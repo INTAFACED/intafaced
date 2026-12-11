@@ -1,18 +1,4 @@
 #!/usr/bin/env node
-/**
- * Real-HTTP admin HSTS harness (CLASS: TRUTH).
- *
- * Proves that Strict-Transport-Security follows the RUNTIME environment, not the build: `next build` ONCE (with a decoy
- * HSTS_MAX_AGE_SECONDS in the build environment, to catch any inlining), then `next start` that same build three times:
- *
- *   A. no HSTS variables            -> `max-age=86400`
- *   B. APP_ENV=staging, 604800 + includeSubDomains on a leaf ADMIN_ORIGIN -> `max-age=604800; includeSubDomains`
- *   C. HSTS_MAX_AGE_SECONDS=63072001 -> the process exits 1 with `config.hsts_invalid` and never listens
- *
- * It also asserts the built routes manifest has no Strict-Transport-Security rule and the decoy is nowhere in the build output.
- * Each server is a unique free port (never 3100 or any stack port) and only the pid this script spawned is stopped.
- * Run: `pnpm --filter @intafaced/admin test:hsts-runtime`.
- */
 import { spawn, execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -63,7 +49,6 @@ async function uniquePort() {
   return fail('could not allocate a free port outside the forbidden set');
 }
 
-/** A clean child environment: nothing from the caller's shell that could change posture or HSTS. */
 function cleanEnv(extra = {}) {
   const env = { ...process.env, NEXT_TELEMETRY_DISABLED: '1' };
   for (const key of Object.keys(env)) {
@@ -123,7 +108,6 @@ async function stop({ child, exited }) {
     try {
       process.kill(-child.pid, 'SIGKILL');
     } catch {
-      /* gone */
     }
   }, 5_000);
   await Promise.race([exited, sleep(6_000)]);

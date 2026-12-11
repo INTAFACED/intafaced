@@ -1,4 +1,3 @@
-/** The stops and targets our engine holds for entries that still rest (svc-trade venue/entry-exits.ts), on any market. */
 import { useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { displayAmount, parseAmount } from '../../../../shared/money';
@@ -9,7 +8,6 @@ import { RefusalAlert, useApproveProtectionAgent, type Refusal } from './VenuePr
 import { venueProtectCopy } from './venue-protect-copy';
 
 const READ_MS = 5_000;
-/** The venue's agents are a heavy read: asked only while an exit waits, and seldom. */
 const AGENT_READ_MS = 15_000;
 
 export function useEntryExits(owner: string) {
@@ -17,7 +15,6 @@ export function useEntryExits(owner: string) {
   return useVenueRead((signal) => venue.entryExits(owner, signal), `entry-exits:${owner}`, READ_MS);
 }
 
-/** Says which position has no stop yet and why, whichever market is open; nothing when no exit waits or failed. */
 export function EntryExits({ owner }: { owner: string }) {
   const { t } = venueProtectCopy.useCopy();
   const shown = useBalance();

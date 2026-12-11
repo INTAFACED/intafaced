@@ -5,7 +5,6 @@ const deviceList = deviceListSchema;
 export type DeviceList = z.infer<typeof deviceList>;
 export type Device = DeviceList['sessions'][number];
 
-/** A short, honest name from what the browser reported: "Chrome on Windows". Falls back to the stored device name. */
 export function deviceName(device: Pick<Device, 'userAgent' | 'device'>): string | null {
   const ua = device.userAgent ?? '';
   const browser = /Edg\//.test(ua)
@@ -34,7 +33,6 @@ export function deviceName(device: Pick<Device, 'userAgent' | 'device'>): string
   return browser ?? system ?? (device.device?.trim() ? device.device.trim() : null);
 }
 
-/** One row per sign-in (family), this device first, then newest activity first. */
 export function byFamily(sessions: readonly Device[]): Device[] {
   const seen = new Map<string, Device>();
   for (const session of sessions) {

@@ -1,7 +1,3 @@
-/**
- * A position's take-profit and stop-loss (J-derivatives-03, D-orders-05): which legs to show, and the estimated result
- * at a price. Pure, so the rules are tested without a screen. Money stays exact decimal strings; unknown is null.
- */
 import type { Position } from '@intafaced/exchange-contract/schemas';
 import { dec, str, sub, times } from '../../../../data/decimal';
 import type { ConditionalOrder } from './api';
@@ -10,10 +6,6 @@ export type Leg = 'take_profit' | 'stop_loss';
 
 const LIVE = new Set<ConditionalOrder['status']>(['armed', 'triggered']);
 
-/**
- * The leg to show for each side of the pair: the live one when there is one, otherwise the most recent that finished,
- * so a fired or cancelled leg stays readable until a new one is set.
- */
 export function legsOf(orders: readonly ConditionalOrder[], positionId: string | null): Record<Leg, ConditionalOrder | null> {
   const pick = (leg: Leg) => {
     const mine = orders.filter((o) => o.positionId === positionId && o.attachment === leg);
@@ -24,11 +16,6 @@ export function legsOf(orders: readonly ConditionalOrder[], positionId: string |
   return positionId === null ? { take_profit: null, stop_loss: null } : { take_profit: pick('take_profit'), stop_loss: pick('stop_loss') };
 }
 
-/**
- * The result if the position (or `quantity` of it) closed at `price`, before fees: (price − entry) × size, negated for
- * a short. A position's size is in the base asset, as its notional and unrealised PnL are worked out. Null when any
- * input is unknown or malformed: never a guessed figure.
- */
 export function estimatedResult(position: Position, price: string, quantity?: string | null): string | null {
   const at = dec(price);
   const entry = dec(position.entryPrice);
@@ -38,18 +25,15 @@ export function estimatedResult(position: Position, price: string, quantity?: st
   return str(times(move, size));
 }
 
-/** Which side of the mark each leg must sit on, for the field hint. Null when the side is unknown. */
 export function sideOfMark(position: Position, leg: Leg): 'above' | 'below' | null {
   if (position.side !== 'long' && position.side !== 'short') return null;
   return legSide(position.side, leg);
 }
 
-/** A long's take profit and a short's stop loss sit above the mark; the other two below. */
 export function legSide(side: 'long' | 'short', leg: Leg): 'above' | 'below' {
   return (side === 'long') === (leg === 'take_profit') ? 'above' : 'below';
 }
 
-/** A part leg's size: empty is the whole position; otherwise above zero and at most the position. */
 export function partProblem(value: string, contracts: string): 'invalid' | 'overPosition' | null {
   if (value.trim() === '') return null;
   const parsed = dec(value.trim());
@@ -58,7 +42,6 @@ export function partProblem(value: string, contracts: string): 'invalid' | 'over
   return held !== null && parsed > held ? 'overPosition' : null;
 }
 
-/** What a leg covers: the whole position, or its own size and what is left beside it. Null when not readable. */
 export function coverage(
   order: ConditionalOrder,
   contracts: string,
@@ -70,18 +53,12 @@ export function coverage(
   return { whole: false, part: order.quantity, rest: str(held > part ? sub(held, part) : 0n) };
 }
 
-/** A price field's problem before anything is sent. Empty is allowed: it clears that leg. */
 export function priceProblem(value: string): 'invalid' | null {
   if (value.trim() === '') return null;
   const parsed = dec(value.trim());
   return parsed === null || parsed <= 0n ? 'invalid' : null;
 }
 
-/**
- * A take profit or stop loss typed on the ticket, for the position the order opens or adds to: empty is none; otherwise
- * a positive price on its side of the mark (above it for a long's take profit, below it for its stop loss). The
- * service checks the same against its own mark; with no mark known only the number is checked here.
- */
 export function entryLegProblem(side: 'long' | 'short', leg: Leg, value: string, mark: string | null): 'invalid' | 'wrongSide' | null {
   if (value.trim() === '') return null;
   const price = dec(value.trim());
@@ -91,12 +68,6 @@ export function entryLegProblem(side: 'long' | 'short', leg: Leg, value: string,
   return (legSide(side, leg) === 'above' ? price > at : price < at) ? null : 'wrongSide';
 }
 
-/**
- * What a failed take profit, stop loss or stop left behind (J-derivatives-03 step 7): how much its finished attempts
- * closed (null when none), whether its last close order reached the book (that order's own fills are listed with the
- * orders, so nothing is claimed about them here), and the position it was on as it stands now. `unknown` while the
- * positions cannot be read, so the line never guesses.
- */
 export function failedOutcome(
   order: ConditionalOrder,
   positions: readonly Position[] | null,

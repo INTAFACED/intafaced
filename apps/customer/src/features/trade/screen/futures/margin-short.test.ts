@@ -19,7 +19,6 @@ describe('marginShortfall (#12898)', () => {
     expect(marginShortfall({ ...order, position: { side: 'short', size: '80' } })).toBeNull();
   });
   it('an order that flips a position is short by the cost of the part past it only', () => {
-    // 10 of 50 opens past a 40 short: its cost is that part's, 59,137.215 (openingShare below), against 8,250.5 free.
     expect(marginShortfall({ ...order, cost: '59137.215', position: { side: 'short', size: '40' } })).toBe('50886.715');
   });
   it('an order on the same side as the position pays its whole cost', () => {

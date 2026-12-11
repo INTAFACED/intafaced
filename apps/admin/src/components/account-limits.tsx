@@ -7,10 +7,8 @@ import { aboveCeiling, allowanceRefusal, ceilingFor, overrideFigures, type Allow
 import { useKept } from '@/lib/hooks/use-kept';
 import { useResource } from '@/lib/hooks/use-resource';
 
-/** As identity's figure: at most 20 whole digits and 18 decimals. */
 const FIGURE = /^(?:0|[1-9]\d{0,19})(?:\.\d{1,18})?$/;
 
-/** The end time of an override that lasts `minutes` from now, to the second: taken when it is sent, never earlier. */
 function endsAfter(minutes: number): string {
   return new Date(Math.floor((Date.now() + minutes * 60_000) / 1000) * 1000).toISOString();
 }
@@ -34,13 +32,7 @@ function historyText(event: AccountLimitResult): string {
   return event.action === 'clear' ? 'ended early' : `set: ${overrideFigures(event.after)}`;
 }
 
-/**
- * What svc-pay, which enforces the withdrawal limit, applies to this customer now for each asset: the base figure for their
- * verification level, an override in force, what the last 24 hours used and what is left. Read again whenever `reading`
- * changes, so an override set or ended here shows at once.
- */
 function WithdrawalAllowances({ userId, reading }: { userId: string; reading: string }) {
-  /** undefined while reading; a string when svc-pay could not be read at all. */
   const { resource } = useResource(async (): Promise<AllowanceRow[] | string> => {
     try {
       const res = await fetch(`/api/accounts/limits/allowance?id=${encodeURIComponent(userId)}`, { cache: 'no-store' });
@@ -116,12 +108,6 @@ function WithdrawalAllowances({ userId, reading }: { userId: string; reading: st
   );
 }
 
-/**
- * Limit overrides of one customer (J-ops-console-04 #12): the owner policy (longest lifetime, ceilings), each override
- * with its stored end time and status, a new override, and ending one early. At or under the owner ceiling one founder
- * sets it here; above it, it is a two-founder request (you propose, the other founder approves on their own console, you
- * run it). After the stored end time identity stops answering with the override, and the base limit applies again.
- */
 export function AccountLimits({
   userId,
   founderId,
@@ -129,11 +115,9 @@ export function AccountLimits({
 }: {
   userId: string;
   founderId: string;
-  /** Why nothing here may change (an archived record), or null. */
   readOnly?: string | null;
 }) {
   const id = userId.toLowerCase();
-  /** undefined while reading or unreadable, null when identity has no such customer. */
   const [state, setState] = useState<AccountLimitsState | null | undefined>(undefined);
   const [history, setHistory] = useState<AccountLimitResult[] | null>([]);
   const [error, setError] = useState('');
@@ -193,15 +177,12 @@ export function AccountLimits({
   const policy = state?.policy;
   const self = id === founderId.toLowerCase();
   const ceilings = policy?.configured ? policy.ceilings.filter((row) => row.rail === RAIL) : [];
-  /** Changes whenever an override is set, ended or reaches its end time, so the svc-pay figures are read again. */
   const reading = JSON.stringify(state?.overrides.map((row) => [row.assetId, row.version, row.status]) ?? []);
   const ceiling = policy && assetId ? ceilingFor(policy, RAIL, assetId) : null;
   const current = state?.overrides.find((row) => row.rail === RAIL && row.assetId === assetId) ?? null;
   const version = current?.version ?? '0';
   const figures = { perTx: figureOf(perTx), rolling24h: figureOf(rolling) };
-  // One minute under the owner's longest lifetime, so a browser clock a little ahead of identity's is not refused.
   const maxMinutes = policy?.configured ? Number(policy.maxLifetimeHours) * 60 - 1 : 0;
-  /** The reading a direct change is made on: the override version and the newest history entry. */
   const basis = history === null ? null : { version, after: history[0]?.auditId ?? null };
   const minuteCount = /^[1-9]\d{0,5}$/.test(minutes.trim()) ? Number(minutes.trim()) : null;
   const raise =
@@ -250,7 +231,6 @@ export function AccountLimits({
       )}
       {state === undefined && !error && <p className="adm-subtle">Reading the customer’s limit overrides…</p>}
       {state === null && !error && <p>Identity has no customer with this id, so it has no limits (target.not_found).</p>}
-      {/* svc-pay's own read, shown whatever identity answered: it names its own blockers. */}
       <WithdrawalAllowances userId={id} reading={reading} />
       {state && policy && (
         <>

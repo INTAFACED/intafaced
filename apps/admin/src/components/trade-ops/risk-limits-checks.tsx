@@ -33,15 +33,6 @@ import {
 import { ConfirmAction } from './confirm-action';
 import { OutcomeNotice } from './outcome-notice';
 
-/**
- * The operator limits svc-trade enforces on the order path, per market: read the current values and every earlier
- * version, then change them with a two-person approval. Reading is audited by the service. A blank limit is unset and
- * does nothing; the desk never fills one in.
- *
- * Changing: (1) propose, which files a request bound to the exact values; (2) a second founder approves it in the
- * Approvals room; (3) apply with the approval id. The service refuses a stale version or an approval for other values.
- */
-
 const EMPTY = Object.fromEntries(ENGINE_CHECKS.map((c) => [c.field, ''])) as Record<OperatorLimitField, string>;
 
 export function RiskLimitsChecks({ markets }: { markets: readonly MarketRow[] }) {
@@ -56,7 +47,6 @@ export function RiskLimitsChecks({ markets }: { markets: readonly MarketRow[] })
 
   const loaded = read?.kind === 'ok' ? read.data : null;
   const symbol = markets.find((m) => m.id === marketId)?.symbol ?? '';
-  // The kind of the market whose limits were read, so the form never offers or sends a check that does not apply there.
   const kind = loaded ? markets.find((m) => m.id === loaded.current.marketId)?.kind : undefined;
   const sent = valuesFor(values, kind);
   const check = loaded ? checkRiskSet(loaded.current, sent, reason.length >= 12 ? reason : 'x'.repeat(12)) : null;
@@ -66,7 +56,6 @@ export function RiskLimitsChecks({ markets }: { markets: readonly MarketRow[] })
     setBusy(true);
     setProposed(null);
     setHash(null);
-    // The band is read only for a futures market: nothing else has one.
     const futures = markets.find((m) => m.id === marketId)?.kind === 'futures';
     const out = await tradeOpsAction<RiskRead>('risk-limits', { action: 'read', market: marketId, band: futures });
     setRead(out);
@@ -77,7 +66,6 @@ export function RiskLimitsChecks({ markets }: { markets: readonly MarketRow[] })
     setBusy(false);
   }
 
-  /** A new market drops the read, so nothing read for one market is shown, sent or applied for another. */
   function chooseMarket(id: string) {
     setMarketId(id);
     setRead(null);
@@ -270,16 +258,10 @@ const REASON_TEXT: Record<PriceBandChangeRow['reason'], string> = {
   inputs_missing: 'Mark or book unreadable: the usual band',
 };
 
-/** A fraction as a percentage, to four places. */
 const pct = (fraction: string | null) => (fraction === null ? '—' : formatPercent(fraction, 'en', { maxFractionDigits: 4 }));
 
 const utc = (iso: string) => iso.replace('T', ' ').slice(0, 19);
 
-/**
- * The futures market's band as svc-trade's job last worked it out, and each change. Read only: the range is set with
- * the limits above. New orders are held to this band only while it is fresh and was worked for the limits in force;
- * otherwise, and while the range is blank, to the usual one.
- */
 function PriceBandPanel({ band, refusal, limitsVersion }: { band: PriceBandView | null; refusal: string | null; limitsVersion: string }) {
   const now = band?.current ?? null;
   const columns: TableColumn<PriceBandChangeRow & { readonly n: number }>[] = [

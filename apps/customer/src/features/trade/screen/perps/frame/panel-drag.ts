@@ -1,10 +1,8 @@
 import { dropBox } from '../desk-settle';
 import type { Place } from '../layouts';
 
-/** A panel held by its name: the panel it is over, and where on it it would land. */
 export type Drag = { id: string; over: { id: string; to: Place; box: { x: number; y: number; w: number; h: number } } | null };
 
-/** Where a point lands on the panel under it: against a side when it is near one, else in the panel's place. */
 export function dropAt(x: number, y: number, moved: string): Drag['over'] {
   const slot = document
     .elementsFromPoint(x, y)

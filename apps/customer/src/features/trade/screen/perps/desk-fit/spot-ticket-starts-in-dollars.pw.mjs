@@ -5,8 +5,6 @@ import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.m
 
 useDemoNode();
 
-// Spot's amount type set to dollars in Settings, Orders (issue 12946): after a reload the spot ticket takes dollars, and the
-// coin amount they buy, rounded down to the market's step, is in the field and in the review; under the minimum it says so.
 test('spot: with Dollars as its amount type, 20 buys the whole steps it covers at the ask, and 0.5 shows the minimum', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await prepareDemoPage(page, {
@@ -15,7 +13,6 @@ test('spot: with Dollars as its amount type, 20 buys the whole steps it covers a
     refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
   });
   await routeDeskSettings(page);
-  // TEST: the venue takes every order it is asked about, locking what the order costs.
   await page.route(/\/api\/v1\/venue\/preview(\?|$)/, (route) => {
     const { intent } = JSON.parse(route.request().postData());
     const value = {
@@ -29,7 +26,6 @@ test('spot: with Dollars as its amount type, 20 buys the whole steps it covers a
     };
     return route.fulfill({ json: { venueId: 'hyperliquid-testnet', asOf: new Date(DEMO_NOW).toISOString(), test: true, value } });
   });
-  // TEST: the demo account's spot balance holds the USDC the order costs.
   await page.route(/\/api\/v1\/venue\/account-mode(\?|$)/, (route) => {
     const r = route.request();
     const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn: true, now: DEMO_NOW });
@@ -54,7 +50,6 @@ test('spot: with Dollars as its amount type, 20 buys the whole steps it covers a
   const form = page.locator('[data-testid="dk-form"][data-side="buy"]');
   const { ask } = demoAnswer('http://demo/api/v1/venue/best-prices?symbol=PURR-USDC', 'GET', null, { signedIn: true, now: DEMO_NOW }).json
     .value;
-  // 20 USDC at 4.5795 covers 4.36 PURR; the market trades whole coins.
   expect(ask).toBe('4.5795');
   await form.getByRole('textbox', { name: 'Price', exact: true }).fill(ask);
   const total = form.getByRole('textbox', { name: 'Total' });

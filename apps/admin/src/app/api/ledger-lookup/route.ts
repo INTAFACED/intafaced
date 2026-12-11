@@ -3,15 +3,6 @@ import { adminSessionErrorResponse, AdminSessionError, authorizeAdminRequest } f
 import { lookupQuery } from '@/lib/ledger-lookup';
 import { readLedgerLookup } from '@/lib/ledger/lookup-server';
 
-/**
- * The ledger object lookup (J-ops-console-03, OPS-rules-monitoring-12).
- *
- * GET `?txId=` reads one booked transaction; GET `?businessKey=` traces a business key to the transaction it booked. The
- * call goes to svc-edge's named lookup route with the signed-in founder's OWN token (never a deployment credential), so
- * svc-ledger records the lookup under the person before it reads (owner decision 2026-10-23: `admin:read` with a second
- * factor). svc-ledger's refusals come back with its own code; an answer that is not the shape asked for is refused.
- */
-
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {

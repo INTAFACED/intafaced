@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// The perp desk chart's settings, comparisons and drawings, kept in the account's desk settings record: what the desk
-// writes is what the account's door accepts, and reading it back gives the same settings, comparisons and drawings.
 import { describe, expect, it } from 'vitest';
 import { DESK_SETTINGS_NAMESPACE, deskSettingsValueSchema, type DeskSettingsValue } from '@intafaced/contracts/desk-settings-preferences';
 import { deskSettingsPreferenceSchema } from '@intafaced/contracts/desk-settings-preferences';
@@ -24,7 +22,6 @@ import { EMPTY_STORE, FRESH_STORE, addStudy, type StudyStore } from '../../../ch
 import { readStudies } from '../../../charts';
 import { CHART_SETTING_KEYS, DEFAULT_CHART_SETTINGS, chartSettingsKey, readDeviceChartSettings } from '../../../charts';
 
-/** Through the wire and the door's own check, as a second device reads it. */
 const stored = (value: unknown) => {
   const parsed = deskSettingsPreferenceSchema.parse(JSON.parse(JSON.stringify({ namespace: DESK_SETTINGS_NAMESPACE, version: 4, value })));
   return parsed.value!;
@@ -76,7 +73,6 @@ describe("the perp desk chart's saved comparisons", () => {
     expect(both.orders).toEqual({ perpetual: { timeInForce: 'GTC' } });
     expect(both.chart?.interval).toBe('4h');
     expect(both.chart?.gridLines).toBe(false);
-    // The last one removed drops the market's entry; a market never compared reads none.
     const cleared = stored(withComparisons(both, 'BTC-PERP', []));
     expect(cleared.chart?.compare).toEqual({ 'ETH-PERP': ['BTC-PERP'] });
     expect(comparisonsOf(cleared, 'SOL-PERP')).toEqual([]);
@@ -84,7 +80,6 @@ describe("the perp desk chart's saved comparisons", () => {
 
   it('never writes the market compared with itself, or one market twice', () => {
     expect(comparisonsOf(stored(withComparisons({}, 'BTC-PERP', ['BTC-PERP', 'ETH-PERP', 'ETH-PERP'])), 'BTC-PERP')).toEqual(['ETH-PERP']);
-    // The door refuses such a record from anywhere else.
     expect(deskSettingsValueSchema.safeParse({ chart: { compare: { 'BTC-PERP': ['BTC-PERP'] } } }).success).toBe(false);
     expect(deskSettingsValueSchema.safeParse({ chart: { compare: { 'BTC-PERP': ['ETH-PERP', 'ETH-PERP'] } } }).success).toBe(false);
   });
@@ -100,17 +95,12 @@ describe("the perp desk chart's saved drawings", () => {
   });
 });
 
-// Issue 13043: the Charts room keeps a person's drawings on this device (its first chart, the workbench `/charts/:symbol`
-// opens); the desk kept only the account's, so drawings made in the room never showed on the desk.
 describe("a person's drawings from the Charts room, on the desk", () => {
   const ROOM_DOC: DrawingDoc = { ...DOC, drawings: [DOC.drawings[1]!], groups: [] };
-  /** Kept the way the room keeps them: its own key for the workbench `/charts/BTC-PERP` opens, on this device. */
   const roomKey = (userId: string, symbol: string) => drawingsKey(userId, workbenchId(''), symbol);
   const keptInRoom = (userId: string, symbol: string, doc: DrawingDoc) =>
     expect(writeDoc(localStorage, roomKey(userId, symbol), doc)).toBe(true);
-  /** The room's drawings for the market, as the desk is given them. */
   const room = (userId: string, symbol: string) => readDoc(localStorage, roomKey(userId, symbol));
-  // The desk's reads with the room's drawings passed in (typed by hand, so this file loads on code that takes none).
   const shownOnDesk: (value: DeskSettingsValue, symbol: string, chart: string | null, room: DrawingDoc) => DrawingDoc = drawingsOf;
   const keptOnDesk: (value: DeskSettingsValue, symbol: string, doc: DrawingDoc, chart: undefined, room: DrawingDoc) => DeskSettingsValue =
     withDrawings;
@@ -122,9 +112,7 @@ describe("a person's drawings from the Charts room, on the desk", () => {
     expect(room('u2', 'BTC-PERP')).toEqual(EMPTY_DOC);
     expect(shownOnDesk(stored({}), 'BTC-PERP', null, room('u1', 'BTC-PERP'))).toEqual(ROOM_DOC);
     expect(shownOnDesk(stored({}), 'ETH-PERP', null, room('u1', 'ETH-PERP'))).toEqual(EMPTY_DOC);
-    // A chart with a place of its own and nothing kept for this market shows them too.
     expect(shownOnDesk(stored({}), 'BTC-PERP', 'chart-a', room('u1', 'BTC-PERP'))).toEqual(ROOM_DOC);
-    // Once the account keeps a set for the market, that set is shown.
     const kept = stored(keptOnDesk({}, 'BTC-PERP', DOC, undefined, room('u1', 'BTC-PERP')));
     expect(shownOnDesk(kept, 'BTC-PERP', null, room('u1', 'BTC-PERP'))).toEqual(DOC);
   });
@@ -136,7 +124,6 @@ describe("a person's drawings from the Charts room, on the desk", () => {
     const cleared = stored(keptOnDesk(withDrawings({}, 'ETH-PERP', DOC), 'BTC-PERP', EMPTY_DOC, undefined, fromRoom));
     expect(shownOnDesk(cleared, 'BTC-PERP', null, fromRoom)).toEqual(EMPTY_DOC);
     expect(drawingsOf(cleared, 'ETH-PERP')).toEqual(DOC);
-    // Where the room keeps none, a cleared market still drops its entry.
     expect(stored(withDrawings(cleared, 'ETH-PERP', EMPTY_DOC)).chart?.drawings).toEqual({ 'BTC-PERP': EMPTY_DOC });
   });
 });
@@ -163,7 +150,6 @@ describe("the perp desk chart's settings, moved from the device to the account",
     const device = { gridLines: false, logScale: true, showTime: false };
     const fresh = chartSwitchesOf({}, device);
     expect(fresh).toEqual({ ...DEFAULT_CHART_SETTINGS, gridLines: false, logScale: true, showTime: false });
-    // The first write keeps what was carried over, so the account holds it from then on.
     const written = stored(withChartSwitches({}, { ...fresh, priceScale: false }));
     expect(chartSwitchesOf(written, {})).toEqual({ ...fresh, priceScale: false });
     expect(chartSwitchesOf(stored({ chart: { gridLines: true } }), device).gridLines).toBe(true);
@@ -208,7 +194,6 @@ describe('the desk’s indicators in the account record (#12906)', () => {
 });
 
 describe('each chart keeps its own indicators, comparisons and drawings (#12941)', () => {
-  // Chart ids as the desk makes them (newChartId): the panel's id and the moment, in base 36.
   const A = 'chart-mipsxa00';
   const B = 'chart-2-mipt9s00';
   const sma = addStudy(deskStudies(EMPTY_STORE), 'sma');
@@ -226,7 +211,6 @@ describe('each chart keeps its own indicators, comparisons and drawings (#12941)
     expect(comparisonsOf(value, 'BTC-PERP', B)).toEqual(['SOL-PERP']);
     expect(drawingsOf(value, 'BTC-PERP', A)).toEqual(DOC);
     expect(drawingsOf(value, 'BTC-PERP', B)).toEqual(EMPTY_DOC);
-    // The shared settings are untouched.
     expect(value.chart?.studies).toBeUndefined();
     expect(value.chart?.compare).toBeUndefined();
     expect(value.chart?.drawings).toBeUndefined();
@@ -239,7 +223,6 @@ describe('each chart keeps its own indicators, comparisons and drawings (#12941)
       expect(comparisonsOf(today, 'BTC-PERP', id)).toEqual(['ETH-PERP']);
       expect(drawingsOf(today, 'BTC-PERP', id)).toEqual(DOC);
     }
-    // And with nothing kept at all, this device's indicators, as before.
     expect(studiesOf({}, rsi, A)).toEqual(studiesOf({}, rsi));
   });
 
@@ -248,7 +231,6 @@ describe('each chart keeps its own indicators, comparisons and drawings (#12941)
     const cleared = stored(withComparisons(withDrawings(today, 'BTC-PERP', EMPTY_DOC, { id: A }), 'BTC-PERP', [], { id: A }));
     expect(drawingsOf(cleared, 'BTC-PERP', A)).toEqual(EMPTY_DOC);
     expect(comparisonsOf(cleared, 'BTC-PERP', A)).toEqual([]);
-    // The shared ones, and so every other chart, keep theirs.
     expect(drawingsOf(cleared, 'BTC-PERP')).toEqual(DOC);
     expect(comparisonsOf(cleared, 'BTC-PERP', B)).toEqual(['ETH-PERP']);
   });
@@ -272,7 +254,6 @@ describe('each chart keeps its own indicators, comparisons and drawings (#12941)
     expect(kept).toHaveLength(DESK_CHART_PANELS_MAX);
     expect(kept).toContain(fresh);
     for (const id of live) expect(kept).toContain(id);
-    // The oldest one no layout uses went.
     expect(kept).not.toContain(ids[10]);
   });
 });

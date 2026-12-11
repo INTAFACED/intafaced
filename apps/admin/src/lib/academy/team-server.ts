@@ -39,19 +39,12 @@ import {
 } from '@intafaced/contracts/academy-admin-records';
 import { ACADEMY_ADMIN_COURSES } from '@intafaced/contracts/academy-admin-procedures';
 
-/**
- * The moderation desk and the course team desk as the signed-in operator. svc-academy records the operator from their own
- * token, checks their roles on the course on every change, and refuses a change from a session that may only read. No
- * money moves.
- */
-
 const ACADEMY: PartLabels = {
   service: 'svc-academy',
   forbiddenMessage: 'svc-academy did not accept your session. These desks need the Academy operator permission (admin:read).',
   refusedMessage: (code) => (code ? teamRefusal(code, 409).body : null),
 };
 
-/** These desks' own words for the codes they share with other desks; the rest come from the shared catalogue. */
 const OWN_COPY: Record<string, Omit<RefusalView, 'code' | 'changed'>> = {
   'academy.reason_required': {
     title: 'A reason is required',

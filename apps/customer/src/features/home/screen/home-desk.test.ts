@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-// Layout c, the desk, is Simple Home's only layout on every build, so `?look=a` and `?look=b` draw it too, and nothing of layouts a and b is left.
 const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
 
 describe('Simple Home keeps the desk only', () => {

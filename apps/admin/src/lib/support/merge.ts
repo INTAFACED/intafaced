@@ -1,17 +1,8 @@
 import { SUPPORT_MERGE_REASON_MAX, supportMergePreviewSchema, type SupportMergePreview } from '@intafaced/contracts/support-merge';
 import { isTicketId, type ActionGate } from './model';
 
-/**
- * Merging a duplicate request into the one that stays, as the console reads and sends it.
- *
- * A merge cannot be undone: the source's messages and files move under the survivor and the source ends closed. The
- * console therefore reads what would move first (`previewMerge`), shows it, and sends only after a second, plainly
- * worded click. A reason is required and is kept in the log of both requests.
- */
-
 export const MERGE_REASON_MAX = SUPPORT_MERGE_REASON_MAX;
 
-/** The preview as svc-support answered it, or null when the answer is not exactly that shape. */
 export function readMergePreview(raw: unknown): SupportMergePreview | null {
   const parsed = supportMergePreviewSchema.safeParse(raw);
   return parsed.success ? parsed.data : null;
@@ -24,7 +15,6 @@ export interface MergeForm {
 
 export const emptyMergeForm: MergeForm = { survivorId: '', reason: '' };
 
-/** Whether the form is complete enough to read a preview for: a different request, named by its id. */
 export function mergeTargetGate(sourceId: string, form: MergeForm): ActionGate {
   const id = form.survivorId.trim();
   if (!isTicketId(id)) return { ok: false, why: 'Paste the id of the request that stays (the full ticket id).' };
@@ -32,7 +22,6 @@ export function mergeTargetGate(sourceId: string, form: MergeForm): ActionGate {
   return { ok: true };
 }
 
-/** Whether the merge may be armed: a complete target, a reason, and a preview that did not refuse. */
 export function mergeGate(sourceId: string, form: MergeForm, preview: SupportMergePreview | null, busy: boolean): ActionGate {
   if (busy) return { ok: false, why: 'A step is already in progress.' };
   const target = mergeTargetGate(sourceId, form);
@@ -47,7 +36,6 @@ export function mergeGate(sourceId: string, form: MergeForm, preview: SupportMer
   return { ok: true };
 }
 
-/** What a merge would do, in words for the confirmation. */
 export function mergeConsequence(preview: SupportMergePreview): string {
   const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
   const stays = [preview.staysOnSource.rating ? 'its rating' : null, preview.staysOnSource.caseFile ? 'its case file' : null].filter(

@@ -17,7 +17,6 @@ vi.mock('../session/session', async (original) => {
   };
 });
 vi.mock('../../shared/resource', () => ({
-  // Only the chain status is answered; every other source stays loading, so the rooms show their own checking state.
   useResource: (_load: unknown, key: string) => ({
     resource:
       key.endsWith(':chain') && answers.chain

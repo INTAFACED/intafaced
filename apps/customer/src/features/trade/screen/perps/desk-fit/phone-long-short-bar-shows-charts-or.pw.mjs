@@ -3,9 +3,6 @@ import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
-// On a 390x844 phone (issues 12911, 12942): exactly one Long and Short on every part of the desk. On the chart they are
-// the chart's, or with its book open the book's, with its size; on the order ticket its own sides; on the positions and
-// the markets a bar at the window's foot. Each brings the ticket up on its side.
 test('desk at 390x844: one Long and Short shows on each part of the desk, and each brings the ticket up', async ({ page }) => {
   await openDesk(page, 390, 844);
   const pairs = () =>
@@ -34,7 +31,6 @@ test('desk at 390x844: one Long and Short shows on each part of the desk, and ea
     await showPart(page, part);
     await expect.poll(pairs, part).toEqual(['venue-phone-bar']);
     await expect(page.getByTestId('venue-phone-bar')).toBeInViewport({ ratio: 1 });
-    // Over the app's dock, never on it (issue 13481), each key half the bar.
     const bar = await page.getByTestId('venue-phone-bar').boundingBox();
     const dock = await page.locator('.mobile-doors').boundingBox();
     expect(bar.y + bar.height, part).toBeLessThanOrEqual(dock.y);
@@ -46,7 +42,6 @@ test('desk at 390x844: one Long and Short shows on each part of the desk, and ea
   await showPart(page, 'Chart');
   await page.getByTestId('venue-book-tape-toggle').click();
   await expect.poll(pairs).toEqual(['perps-book-long', 'perps-book-short']);
-  // The book's limit key fits beside them without pushing Long or Short out of view.
   for (const id of ['perps-book-long', 'perps-book-short', 'perps-book-long-limit'])
     await expect(page.getByTestId(id), id).toBeInViewport();
   await bringsTicket(page.getByTestId('perps-book-long'), 'Long');

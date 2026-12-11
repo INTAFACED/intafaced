@@ -1,8 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-// The trading desks and the front door on the desk's kit (issue 13995): what the look gate found off the kit on the
-// options, OTC, execution, margin and convert rooms, the venue spot desk, a blocked room's note and the landing page.
 const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
 const css = (file: string) => read(file).replace(/\/\*[\s\S]*?\*\//g, '');
 
@@ -13,7 +11,6 @@ const roomFiles = ROOMS.flatMap((dir) =>
     .map((f) => dir + f),
 );
 
-// The older Tailwind names: a type size, weight or face, and the colours that read the old tokens (`--color-*`).
 const OLD_CLASS =
   /(?:^|[\s"'`])(?:text-(?:2xs|xs|sm|base|md|lg|xl|[2-9]xl|fg(?:-[23])?|warn|accent-text|muted)|font-(?:medium|semibold|bold|mono)|bg-(?:panel|field|lime)|border-line|rounded-(?:sm|md|pill))(?=$|[\s"'`])/;
 

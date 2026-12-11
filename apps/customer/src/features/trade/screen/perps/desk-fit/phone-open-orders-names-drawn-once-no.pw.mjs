@@ -4,8 +4,6 @@ import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.m
 
 useDemoNode();
 
-// Issue 12942: the positions part holds the open orders; the one Long and Short there is the bar at the window's foot,
-// and the order's Cancel key scrolls clear of it.
 test('desk at 390x844: one open order’s names are drawn once, and its Cancel key is clear of the Long and Short bar at the foot', async ({
   page,
 }) => {

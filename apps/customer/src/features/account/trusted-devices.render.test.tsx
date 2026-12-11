@@ -3,8 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// TEST data only. Trusted devices in Security: the service stores a browser's raw user agent as each row's
-// label; the row names it the way Your devices does ("Chrome on Linux"), and a label that is no browser string stays.
 const USER = '12345678-1234-4234-8234-123456789abc';
 const UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36';
 const world = vi.hoisted(() => ({ list: null as unknown }));

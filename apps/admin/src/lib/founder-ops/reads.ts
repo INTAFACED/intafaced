@@ -22,12 +22,6 @@ import {
   PAY_FOUNDER_ADMIN_OPS_NOTES_LIST,
 } from '@intafaced/contracts/pay-founder-admin-procedures';
 
-/**
- * The founder reads added in #4870, one loader each. Every loader returns a named outcome and never invents a row: a
- * service that is off, slow or answering in a shape this console does not know shows as that, not as an empty list.
- */
-
-/** One merchant section. The answer must be the section that was asked for, or it is treated as unreadable. */
 export function loadSection(
   ctx: PayCallContext,
   merchantId: string,
@@ -82,7 +76,6 @@ export function loadLiveSummary(ctx: PayCallContext) {
   return payRecordCall(ctx, PAY_FOUNDER_ADMIN_LIVE_SUMMARY, {});
 }
 
-/** The caller picks the cutoff (there is no default N) and the window; "all projected days" sends no window at all. */
 function riskInput(window: RiskWindowKey): FounderRiskSummaryInput {
   const preset = RISK_WINDOWS.find((w) => w.key === window)?.preset ?? null;
   return { topN: RISK_TOP_N, ...(preset ? { window: { kind: 'preset' as const, preset } } : {}) };
@@ -92,17 +85,14 @@ export function loadRiskSummary(ctx: PayCallContext, window: RiskWindowKey) {
   return payRecordCall(ctx, PAY_FOUNDER_ADMIN_RISK_SUMMARY, riskInput(window));
 }
 
-/** Clears waiting for a second founder. The same read the Halts desk uses. */
 export function loadPendingClears(ctx: PayCallContext) {
   return payRecordCall(ctx, PAY_HALTS_PENDING_CLEARS, { limit: 50 });
 }
 
-/** The merchant's 30-day snapshot, used here only for its per-asset balances. */
 export function loadBalances(ctx: PayCallContext, merchantId: string) {
   return payRecordCall(ctx, PAY_FOUNDER_ADMIN_METRICS_MERCHANT, { merchantId, window: { kind: 'preset', preset: 'rolling_30d' } });
 }
 
-/** A merchant's operator notes, newest first. Retracted notes are listed only when asked for. */
 export function loadNotes(ctx: PayCallContext, merchantId: string, query: Query | undefined) {
   const cursor = one(query, 'cursor');
   return payRecordRead(

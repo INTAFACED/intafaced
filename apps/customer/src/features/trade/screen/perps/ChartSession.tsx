@@ -1,8 +1,3 @@
-/**
- * The trading session of a market that follows a home market with its own hours, highlighted on the desk's chart. The
- * venue publishes the session as it is now and, while it is shut, when it reopens, and no past sessions: so the band covers
- * the newest candle and, while shut, runs on to the reopening. A market with no published session draws nothing.
- */
 import { useRef, useState } from 'react';
 import type { VenueMarket } from '../../venue-api';
 import { boxColours } from '../../../../shared/box-colours';
@@ -14,7 +9,6 @@ import { perpsChartCopy } from './chart-copy';
 
 type Session = Extract<VenueMarket['session'], { known: true }>['value'];
 
-/** How many bars the band covers from the newest candle: that one, and while shut every one up to the reopening. */
 export function sessionBars(session: Pick<Session, 'state' | 'reopensAt'>, newestMs: number, stepMs: number): number {
   if (session.state === 'open' || session.reopensAt === null) return 1;
   return Math.max(1, Math.ceil((Date.parse(session.reopensAt) - newestMs) / stepMs));
@@ -34,7 +28,6 @@ export function ChartSession({
 }: {
   host: ChartHost;
   session: Session;
-  /** The newest candle's opening time. */
   newestMs: number;
   stepMs: number;
 }) {

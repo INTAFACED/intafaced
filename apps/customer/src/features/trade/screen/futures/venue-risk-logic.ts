@@ -3,20 +3,14 @@ import type { VenueCollateral, VenueMarket, VenuePosition, VenuePriceBand } from
 
 const ONE = parseAmount('1');
 
-/** A scaled fraction as a percent, exact: `0.025` is `2.5`. */
 export function percentOf(rate: string): string {
   return formatAmount(parseAmount(rate) * 100n);
 }
 
-/** Basis points as a percent, exact: `500` is `5`, `1250` is `12.5`. */
 export function bpsToPercent(bps: string): string {
   return formatAmount(parseAmount(bps) / 100n);
 }
 
-/**
- * Buying power from the venue's own figures: the free balance of each asset the venue takes as margin, less its haircut,
- * summed. Unknown when any taken asset the person holds has no published haircut (never a guessed one). Nothing else counts.
- */
 export function buyingPower(
   taken: readonly VenueCollateral[],
   freeOf: (asset: string) => string,
@@ -31,7 +25,6 @@ export function buyingPower(
   return { known: true, value: formatAmount(total) };
 }
 
-/** The room left under the market's open-interest cap, as the venue reports both figures; null where it reports none. */
 export function roomLeft(market: VenueMarket): string | null {
   const oi = market.openInterest?.known ? market.openInterest.value : null;
   if (!oi || oi.capSize === null) return null;
@@ -39,25 +32,14 @@ export function roomLeft(market: VenueMarket): string | null {
   return formatAmount(room > 0n ? room : 0n);
 }
 
-/**
- * The ticket's Margin asset choices: the market's settle asset first, then each asset the venue account holds, never
- * the market's own margin balance under its own name (Hyperliquid's `USDC-PERP`): that balance is what the settle
- * asset already draws on, so offering it again would offer the same money twice, one of them refused.
- */
 export function marginAssetChoices(market: Pick<VenueMarket, 'quoteAsset' | 'marginBalance'>, held: readonly string[]): string[] {
   return [...new Set([market.quoteAsset, ...held.filter((asset) => asset !== market.marginBalance)])];
 }
 
-/** The assets the venue takes as margin on the market, or null where it publishes no list. */
 export function takenAssets(market: VenueMarket): string[] | null {
   return market.collateral?.known ? market.collateral.value.map((c) => c.asset) : null;
 }
 
-/**
- * Check a limit price against the venue's published price band (J-derivatives-02 #5 #8). When outside, returns the
- * nearer edge rounded onto `tickSize` inside the band (low rounded up, high rounded down) so the adjusted order is
- * always accepted by the venue.
- */
 export function clampToBand(
   price: string,
   band: Pick<VenuePriceBand, 'bandLow' | 'bandHigh'>,
@@ -81,11 +63,6 @@ export function clampToBand(
 export type SplitPlan =
   { splitable: true; parts: string[]; capLabel: string } | { splitable: false; reason: 'lot_above_cap'; capLabel: string };
 
-/**
- * When an order exceeds the venue's published `maxOrderQty` or `maxOrderNotional` (J-derivatives-02 #5), split `size`
- * into the fewest lot-aligned child orders that each stay within both caps and sum exactly to `size`. Returns `null`
- * when the order fits in one order or the venue publishes neither cap.
- */
 export function planSplitOrders(
   size: string,
   price: string,
@@ -105,7 +82,6 @@ export function planSplitOrders(
   if (!overQty && !overNotional) return null;
 
   const byQty = maxQty !== null ? (maxQty / lot) * lot : null;
-  // Largest lot-aligned base amount whose ceiling notional <= maxNotional.
   let byNotional: bigint | null = null;
   if (maxNotional !== null) {
     let raw = ((maxNotional * ONE) / px / lot) * lot;
@@ -140,12 +116,6 @@ export interface ProjectedVenueTier {
   confirmRequired: boolean;
 }
 
-/**
- * The venue margin tier an order (or split batch) places the position in, from the venue's published `marginTiers` and
- * current open positions (J-derivatives-02 #6). Returns `null` when the venue publishes no tiers. Only what the order
- * leaves open counts: an order against the position first closes it and only the part past it opens a new one, so one
- * that only reduces it places it in no new tier.
- */
 export function projectedVenueTier(
   market: Pick<VenueMarket, 'symbol' | 'marginTiers'>,
   positions: readonly VenuePosition[],

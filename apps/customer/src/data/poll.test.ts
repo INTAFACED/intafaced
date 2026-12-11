@@ -75,7 +75,6 @@ describe('poller: dedupe and cadence', () => {
     expect(fetcher.mock.calls.length).toBe(1);
     const fast = poller.source('k', fetcher, { intervalMs: 5_000 }).subscribe(() => undefined);
     await vi.advanceTimersByTimeAsync(10_000);
-    // 5 s interval plus up to 20 % phase offset: one or two more calls in 10 s (the 30 s subscriber alone would give none).
     expect(fetcher.mock.calls.length).toBeGreaterThanOrEqual(2);
     expect(fetcher.mock.calls.length).toBeLessThanOrEqual(3);
     fast();
@@ -148,7 +147,6 @@ describe('poller: request budget', () => {
     const stops: Array<() => void> = [];
     let started = 0;
     for (let i = 0; i < 80; i += 1) {
-      // 80 distinct keys, each wanting a request every 2 s = 2400 per minute.
       const fetcher: Fetcher<number> = async () => {
         started += 1;
         return ok(i);
@@ -163,7 +161,6 @@ describe('poller: request budget', () => {
     expect(stats.peakPerMinute).toBeLessThanOrEqual(120);
     expect(stats.deferred).toBeGreaterThan(0);
     expect(stats.totalRequests).toBe(started);
-    // The budget is spent, not wasted: close to 120 per minute over 3 minutes.
     expect(stats.totalRequests).toBeGreaterThan(300);
     expect(stats.totalRequests).toBeLessThanOrEqual(3 * 120 + 120);
     stops.forEach((s) => s());
@@ -200,8 +197,6 @@ describe('poller: request budget', () => {
   });
 
   it('over budget, waiting reads take turns: a slow read is never starved by fast ones', async () => {
-    // The desk with four resting orders in its DOM: each order's place in the queue reads every 3 s, which with the book
-    // and the tape asks for more than the budget. Open orders (every 10 s) must still refresh well inside 20 s.
     const poller = createPoller({ visibility: visibility(), budgetPerMinute: 120 });
     const plan: Array<[string, number]> = [
       ['book', 2_000],
@@ -234,7 +229,6 @@ describe('poller: request budget', () => {
     expect(poller.stats().deferred).toBeGreaterThan(0);
     expect(poller.stats().peakPerMinute).toBeLessThanOrEqual(120);
     const gaps = reads.slice(1).map((at, i) => at - (reads[i] ?? at));
-    // Every 10 s plus its turn in line; before the line and the pacing, a burst left it 25 s without a read.
     expect(Math.max(...gaps)).toBeLessThanOrEqual(16_000);
     stops.forEach((s) => s());
     poller.dispose();
@@ -256,7 +250,6 @@ describe('poller: request budget', () => {
     await vi.advanceTimersByTimeAsync(30_000);
     const before = orders.mock.calls.length;
     poller.refresh('orders');
-    // The bucket refills one read in 0.6 s: the refresh is the next read, ahead of every fast one waiting.
     await vi.advanceTimersByTimeAsync(700);
     expect(orders.mock.calls.length).toBe(before + 1);
     stops.forEach((s) => s());
@@ -286,8 +279,6 @@ describe('poller: request budget', () => {
   });
 
   it('a frozen wall clock never stops the budget refilling: a read past the burst still starts (#14326)', async () => {
-    // The demo world freezes the page's Date (page.clock.setFixedTime) while time passes; the desk's Scanner opened its
-    // chart cards after the first 20 reads and their candle reads waited forever, the cards stuck on loading.
     vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
     const poller = createPoller({ visibility: visibility(), budgetPerMinute: 120 });
     const stops: Array<() => void> = [];
@@ -297,7 +288,6 @@ describe('poller: request budget', () => {
     expect(poller.stats().totalRequests).toBe(20);
     const late = poller.source('chart-card', async () => ok('drawn'), { intervalMs: 60_000 });
     stops.push(late.subscribe(() => undefined));
-    // Past the burst a read waits its turn at the budget's rate (100 more a minute: 600 ms each), then starts.
     await vi.advanceTimersByTimeAsync(2_000);
     expect(late.getSnapshot()).toMatchObject({ status: 'ready', data: 'drawn', asOf: 1_800_000_000_000 });
     stops.forEach((s) => s());
@@ -336,7 +326,7 @@ describe('poller: failures', () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(source.getSnapshot()).toEqual({ status: 'refused', code: 'trade.no_book' });
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(fetch).toHaveBeenCalledTimes(1); // a refusal is the answer: never retried early
+    expect(fetch).toHaveBeenCalledTimes(1);
     stop();
     poller.dispose();
   });
@@ -375,15 +365,15 @@ describe('poller: failures', () => {
     await vi.advanceTimersByTimeAsync(1_998);
     expect(calls()).toBe(1);
     await vi.advanceTimersByTimeAsync(1);
-    expect(calls()).toBe(2); // 2 s after the first read
+    expect(calls()).toBe(2);
     await vi.advanceTimersByTimeAsync(3_999);
     expect(calls()).toBe(2);
     await vi.advanceTimersByTimeAsync(1);
-    expect(calls()).toBe(3); // then 4 s
+    expect(calls()).toBe(3);
     await vi.advanceTimersByTimeAsync(8_000);
     expect(source.getSnapshot()).toMatchObject({ status: 'ready', data: 9 });
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(calls()).toBe(4); // once answered, back to the source's own interval
+    expect(calls()).toBe(4);
     stop();
     poller.dispose();
   });
@@ -426,7 +416,7 @@ describe('poller: failures', () => {
       stop = source.subscribe(() => undefined);
       await vi.advanceTimersByTimeAsync(1);
       expect(fetcher.mock.calls).toHaveLength(1);
-      await vi.advanceTimersByTimeAsync(600_000 - 1_002 - 1); // the backoff still ends on time: 2 intervals after the read at 0
+      await vi.advanceTimersByTimeAsync(600_000 - 1_002 - 1);
       expect(fetcher.mock.calls).toHaveLength(1);
       await vi.advanceTimersByTimeAsync(1);
       expect(fetcher.mock.calls).toHaveLength(2);
@@ -441,10 +431,10 @@ describe('poller: failures', () => {
     const fetcher: Fetcher<number> = vi.fn(async (): Promise<Outcome<number>> => ({ ok: false, reason: 'unreachable', status: 503 }));
     const source = poller.source('parked', fetcher, { intervalMs: 60_000 });
     const stop = source.subscribe(() => undefined);
-    await vi.advanceTimersByTimeAsync(14_000); // reads at 0, 2, 6 and 14 s
+    await vi.advanceTimersByTimeAsync(14_000);
     expect(vi.mocked(fetcher).mock.calls.length).toBe(4);
     await vi.advanceTimersByTimeAsync(14 * 60_000);
-    expect(vi.mocked(fetcher).mock.calls.length).toBe(5); // the fourth failure waits 8 intervals
+    expect(vi.mocked(fetcher).mock.calls.length).toBe(5);
     stop();
     poller.dispose();
   });
@@ -459,7 +449,7 @@ describe('poller: failures', () => {
     const stop = source.subscribe(() => undefined);
     await vi.advanceTimersByTimeAsync(1);
     good = false;
-    await vi.advanceTimersByTimeAsync(960_000); // fails at about 300 and 900 s: past the 900 s stale limit
+    await vi.advanceTimersByTimeAsync(960_000);
     expect(source.getSnapshot().status).toBe('error');
     good = true;
     await vi.advanceTimersByTimeAsync(8_000);
@@ -480,11 +470,11 @@ describe('poller: failures', () => {
     expect(source.getSnapshot().status).toBe('ready');
     good = false;
     await vi.advanceTimersByTimeAsync(12_000);
-    expect(source.getSnapshot().status).toBe('ready'); // one dropped request is not an error
+    expect(source.getSnapshot().status).toBe('ready');
     await vi.advanceTimersByTimeAsync(120_000);
-    expect(source.getSnapshot().status).toBe('error'); // stale for too long
+    expect(source.getSnapshot().status).toBe('error');
     const calls = (fetcher as unknown as { mock: { calls: unknown[] } }).mock.calls.length;
-    expect(calls).toBeLessThan(1 + 132_000 / 10_000); // backed off: fewer than one per interval
+    expect(calls).toBeLessThan(1 + 132_000 / 10_000);
     stop();
     poller.dispose();
   });
@@ -518,7 +508,7 @@ describe('sources: combine and switchMap', () => {
     const stop = joined.subscribe(listener);
     await vi.advanceTimersByTimeAsync(5);
     expect(joined.getSnapshot()).toMatchObject({ status: 'ready', data: 2 });
-    await vi.advanceTimersByTimeAsync(12_000); // outer polls again, same list
+    await vi.advanceTimersByTimeAsync(12_000);
     expect(built).toEqual(['BTC,ETH']);
     list = ['BTC', 'ETH', 'IFC'];
     await vi.advanceTimersByTimeAsync(12_000);
@@ -544,8 +534,8 @@ describe('poller: refresh after a save', () => {
     const source = poller.source('book', fetcher, { intervalMs: 60_000 });
     const stop = source.subscribe(() => undefined);
     await vi.advanceTimersByTimeAsync(1);
-    expect(pending).toHaveLength(1); // the read that started before the save
-    poller.refresh('book'); // the save finished
+    expect(pending).toHaveLength(1);
+    poller.refresh('book');
     await vi.advanceTimersByTimeAsync(1);
     expect(pending).toHaveLength(2);
     pending[1]!(ok('after the save'));

@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-/** The futures desk's old address, /trade/perps, as the beta's build opens it with the venue on: the desk, on the market the link names. */
 import { expect, it, vi } from 'vitest';
 import { betaRoomList } from '../beta-volt';
 import { rooms } from '../navigation';

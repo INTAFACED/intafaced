@@ -21,21 +21,6 @@ import {
 } from '@intafaced/contracts/identity-action-approval-records';
 import { PAY_FOUNDER_ADMIN_REGISTRIES_PREVIEW } from '@intafaced/contracts/pay-founder-admin-registries-procedures';
 
-/**
- * Merchants panel BFF: registry preview, second-founder approval and save.
- *
- * Founder-only (`authorizeAdminRequest`: sealed cookie, exact origin, CSRF nonce,
- * live founder entitlement), `no-store` on every answer, and every call to the
- * services carries the signed-in founder's own Bearer token. The browser never
- * sees a token and never names an actor.
- *
- *   POST { action: 'preview',  registry, change }            what would this change need, and its hash
- *   POST { action: 'propose',  registry, change }            step 1: ask identity for a second-founder approval
- *   POST { action: 'approve',  registry, change, approvalId } step 2: the OTHER founder approves
- *   POST { action: 'reject',   approvalId }                  the other founder declines
- *   POST { action: 'save',     registry, change }            write it (approvalId + operationId inside `change` when dual control applies)
- */
-
 export const dynamic = 'force-dynamic';
 const withoutApproval = (change: Record<string, unknown>): Record<string, unknown> => {
   const { approvalId: _a, operationId: _o, ...rest } = change;
@@ -44,7 +29,6 @@ const withoutApproval = (change: Record<string, unknown>): Record<string, unknow
 
 const viewParser = (kind: RegistryKind) => (kind === 'venue' ? asVenue : kind === 'network' ? asNetwork : asWalletRoute);
 
-/** The change read by the preview record first, so a change it refuses is refused here as `payRecordCall` refuses it. */
 async function previewOf(
   ctx: PayCallContext,
   kind: RegistryKind,
@@ -137,14 +121,12 @@ export async function POST(request: Request) {
       }
       const approvalId = typeof body.approvalId === 'string' ? body.approvalId.trim() : '';
       if (approvalId === '' || approvalId.length > 128) throw new AdminSessionError('admin.merchants_input', 400);
-      // Bind the approval to the change this founder just reviewed: identity refuses unless its stored hash equals this one.
       const approved = await payRecordCall(ctx, IDENTITY_ACTION_APPROVAL_APPROVE, { approvalId, expectedPayloadHash: hash.payloadHash });
       if (approved.kind !== 'ok') return fromFailure(approved);
       const a = approved.data;
       return json({
         ok: true,
         approval: { approvalId: a.approvalId, status: a.status, payloadHash: a.payloadHash },
-        // False means the approval was issued for a different change than the one this founder just reviewed.
         matchesReviewedChange: a.payloadHash === hash.payloadHash,
         reviewedPayloadHash: hash.payloadHash,
       });

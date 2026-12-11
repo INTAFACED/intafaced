@@ -3,12 +3,8 @@ import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
-/** The calls that send an order on its way to the venue (`features/trade/venue-api.ts`): prepared, signed and submitted. */
 const SENDS = /\/api\/v1\/venue\/(prepare|submit|orders|spot-orders|agent\/orders|protections)(\/|\?|$)/;
 
-// The book's last price is the redesign ladder's last-price key (issue 13829): a round pill 24 tall, its figure 13px bold
-// with 16px ends, no fade, its fill alone changing under the pointer and while pressed. A press puts the last price on the
-// ticket as a limit price, on the side the ticket is already on, and sends nothing.
 test('desk at 1710x985: the book last price is a 24px round key that puts the price on the ticket on its side', async ({ page }) => {
   const sent = [];
   page.on('request', (r) => {
@@ -50,7 +46,6 @@ test('desk at 1710x985: the book last price is a 24px round key that puts the pr
   expect(held.fill, 'and again while pressed').not.toBe(over.fill);
   expect([over.text, held.text], 'its figure keeps its colour').toEqual([rest.text, rest.text]);
 
-  // A press puts the last price on the ticket as a limit, on the side the ticket is on: Short chosen first, Short kept.
   const ticket = page.getByTestId('perps-ticket');
   const side = (name) => ticket.getByRole('button', { name, exact: true });
   await side('Short').click();
@@ -60,7 +55,6 @@ test('desk at 1710x985: the book last price is a 24px round key that puts the pr
   await expect(side('Short')).toHaveAttribute('aria-pressed', 'true');
   await expect(ticket.getByTestId('venue-order-types')).toHaveAttribute('data-value', 'limit');
   await expect(ticket.getByTestId('perps-ticket-price')).toHaveValue(last.replace(/,/g, ''));
-  // On Long, a press keeps Long.
   await side('Long').click();
   await key.click();
   await expect(side('Long')).toHaveAttribute('aria-pressed', 'true');
@@ -72,7 +66,6 @@ test('desk at 1710x985: the book last price is a 24px round key that puts the pr
 
 test('desk at 390x844: the book last price key shows whole and takes a finger', async ({ page }) => {
   await openDesk(page, 390, 844);
-  // A phone's chart starts with its book closed; its key opens it.
   await page.getByTestId('venue-book-tape-toggle').click();
   const key = page.getByTestId('perps-chart').getByTestId('perps-book-last');
   await key.scrollIntoViewIfNeeded();
@@ -87,7 +80,6 @@ test('desk at 390x844: the book last price key shows whole and takes a finger', 
       whole: el.scrollWidth <= el.clientWidth + 1,
       inWindow: r.left >= 0 && r.right <= innerWidth,
       finger: Math.round(r.height) >= 44 && Math.round(r.width) >= 44,
-      // Its middle, and each round end's centre: a pill takes no press in the corners its rounding cuts away.
       shown: [
         [r.left + r.width / 2, r.top + r.height / 2],
         [r.left + r.height / 2, r.top + r.height / 2],

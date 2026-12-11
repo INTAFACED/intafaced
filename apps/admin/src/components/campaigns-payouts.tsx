@@ -15,16 +15,6 @@ import type { RuleAnswer } from '@/lib/campaigns-ops/builder-browser';
 import { payoutsChange, payoutsRead } from '@/lib/campaigns-ops/payouts-browser';
 import './desk.css';
 
-/**
- * CAMPAIGN PAYOUT BOARD (J-campaigns-19; CM-payouts-ledger-02, CM-airdrop-campaigns-01).
- *
- * Every reward intent by where it stands on its way to the customer's own connected wallet: owed, pending funding,
- * sending, paid, failed, or another named state, with its business key, the ledger transactions that owed and booked it,
- * and the chain transaction that carried it. With an airdrop's plan: each account at the snapshot, counted, excluded for a
- * negative equity, or named and held out when its equity could not be read. Running the distribution again resumes it;
- * svc-campaigns owes each share once under its key, so nobody is paid twice. Every row is svc-campaigns' own, read on this visit.
- */
-
 type Refusal = Extract<RuleAnswer<never>, { ok: false }>;
 
 export type PayoutsInitial = {
@@ -235,7 +225,6 @@ function PlanView({ campaignId, initial }: { campaignId: string; initial: RuleAn
     const next = await payoutsChange<DistributionRun>({ op: 'run', campaignId, reason });
     if (next.ok) setRun(next.data);
     else setRefusal(next);
-    // Read the plan again either way: a run that may have arrived shows in the plan, never repeated on its own.
     setAnswer(await payoutsRead<DistributionPlan>(`?plan=${encodeURIComponent(campaignId)}`));
     setBusy(false);
   }, [campaignId, reason]);

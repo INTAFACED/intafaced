@@ -1,8 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// Status and changelog read the notices an operator published; nothing is invented, and a field the service has no value
-// for reads "not set" or "not measured" in plain words. The changelog's own words also read in Spanish and French
-// (J-cex-spot-15 #2); an entry's title and body come from the operator, in the reader's language when written.
 export const liveCopy = defineCopy(
   'developers-live',
   {

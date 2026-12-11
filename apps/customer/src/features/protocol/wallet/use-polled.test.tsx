@@ -5,14 +5,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ApiResult } from '../../../shared/api';
 import { usePolled } from './use-polled';
 
-/**
- * Unit card — usePolled keeps its reply steady
- *
- * 1. Promise: between reads the hook hands back the same reply object and the same `reload`, so a caller can memo on the
- *    reply itself without turning off `react-hooks/exhaustive-deps`.
- * 2. Break: it built a new `{ data, failure, reload }` and a new `reload` on every render.
- * 3. Done bar: a render with nothing new keeps both; a new read gives a new reply with the new data and the same `reload`.
- */
 type Reply = ReturnType<typeof usePolled<number>>;
 
 let root: Root;

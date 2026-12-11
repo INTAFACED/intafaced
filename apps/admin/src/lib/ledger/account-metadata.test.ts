@@ -3,11 +3,6 @@ import { readDeskRequest, confirmPhrase, describeRequest } from '@/lib/desk';
 import { metadataSetBody, parseAccountMetadata, parseMetadataWrite, revisionOf, type AccountMetadata } from './account-metadata';
 import { decodeMetadataDelete } from './account-metadata-delete';
 
-/**
- * The console's side of account metadata (J-ops-console-03 #6, #7): what it accepts from svc-ledger, what it will send, the
- * two-founder delete request, and how an approved delete's answer reads. TEST labels only.
- */
-
 const ACCOUNT = '0b4f6c2e-1111-4222-8333-444455556666';
 const CHANGE = {
   seq: '9',
@@ -89,7 +84,6 @@ describe('an approved delete’s answer', () => {
     const done = decodeMetadataDelete({ reached: true, status: 200, body: { accountId: ACCOUNT, change: CHANGE } }, ACCOUNT, 'desk.label');
     expect(done).toMatchObject({ ok: true });
     expect(done.ok && done.detail).toContain('approved by founder-b');
-    // Another key's change is not this delete.
     expect(
       decodeMetadataDelete({ reached: true, status: 200, body: { accountId: ACCOUNT, change: CHANGE } }, ACCOUNT, 'desk.note'),
     ).toMatchObject({

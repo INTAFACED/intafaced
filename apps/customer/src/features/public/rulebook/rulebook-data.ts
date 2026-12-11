@@ -1,8 +1,3 @@
-/**
- * The published trading rulebook (RC-cex-spot-08): svc-matching's owner versions, read through svc-trade's public
- * `GET /api/v1/rulebook` (the version in force, section by section) and `GET /api/v1/rulebook/versions` (every version,
- * with the sections it changed). Signed in or not. Nothing here holds or invents rule text: unpublished is an answer.
- */
 import { z } from 'zod';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import type { Fetcher } from '../../../data/poll';
@@ -29,7 +24,6 @@ export const rulebookFetcher =
     return { ok: true, data: { current: current.data, history: history.data } };
   };
 
-/** An ISO time in the page's language, in UTC so every reader sees the same moment: "6 Nov 2026, 12:00 UTC". */
 export function rulebookTime(iso: string, locale: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;

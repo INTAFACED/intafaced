@@ -30,17 +30,10 @@ function RefusalLine({ code, status, testId }: { code: string | null; status: nu
   );
 }
 
-/**
- * One ledger account's operator metadata (J-ops-console-03 #6, #7, OPS-ledger-desk-01): the keys it holds, the history of
- * every set and delete with the value before and after, a form to set or overwrite a key on one founder's word, and a
- * two-founder desk to delete one. Labels only: nothing here can change a posting or a balance. Under the posting freeze
- * the read still answers and both writes are refused by svc-ledger with `ledger.frozen`.
- */
 export function AccountMetadataPanel({ accountId, userId, onClose }: { accountId: string; userId: string; onClose: () => void }) {
   const [view, setView] = useState<View>({ kind: 'reading' });
   const [deleting, setDeleting] = useState<string | null>(null);
 
-  // A re-read after a write keeps the panel (and the write's own answer) on screen until the new answer arrives.
   const load = useCallback(async () => {
     setView((current) => (current.kind === 'ready' ? current : { kind: 'reading' }));
     try {

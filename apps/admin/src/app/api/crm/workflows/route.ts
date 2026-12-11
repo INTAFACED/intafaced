@@ -32,10 +32,8 @@ import {
 export const dynamic = 'force-dynamic';
 type Schema = { safeParse(value: unknown): { success: true; data: unknown } | { success: false } };
 type Send = (config: AdminSessionConfig, input: unknown, accessToken: string) => Promise<unknown>;
-/** One call: the input it takes (null: none), the answer it gives, and how it is sent. */
 type Call = [Schema | null, Schema, Send];
 type EdgeRecord = Parameters<typeof founderEdgeRecordCall>[1];
-/** A call sent through its record: the record's own input and answer, the input already checked against it here. */
 function viaRecord<R extends EdgeRecord>(record: R): Call {
   const takesNone = record.input === NO_INPUT;
   return [
@@ -235,7 +233,6 @@ export async function POST(request: Request) {
         kind = 'interaction_recorded';
       }
     }
-    // Receipts without actor fields are verified against the protected immutable audit.
     const audit = crm.crmWorkflowAuditPageSchema.safeParse(
       await founderEdgeRecordCall(
         config,

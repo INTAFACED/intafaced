@@ -7,7 +7,6 @@ import type { RoomApi } from './api';
 import { EditLimits } from './FollowDetail';
 import type { WriteGuard } from './guard';
 
-// Edit limits on a follow (J-copy-bots-otc-02 #2 #3): what Save sends when a cap is changed or cleared.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
 let root: Root;
@@ -44,7 +43,6 @@ const guard: WriteGuard = {
   signedIn: true,
 };
 
-/** Types into a box as a person does: the browser's own value setter, then the input event React listens to. */
 function type(box: HTMLInputElement, text: string) {
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
   setter.call(box, text);

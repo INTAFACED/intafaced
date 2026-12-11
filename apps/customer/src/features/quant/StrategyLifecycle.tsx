@@ -17,10 +17,6 @@ import { SelectField } from '@intafaced/ui/lit/templates';
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 const utcText = (iso: string) => iso.slice(0, 16).replace('T', ' ');
 
-/**
- * A version's lifecycle (AL-lifecycle-01): its stage, every gate check as it reads now, and Promote. Promote is keyed by
- * the number of decisions the page read, so a press after a lost reply reads the first answer instead of asking again.
- */
 export function StrategyLifecycle({ strategy }: { strategy: QuantStrategyDetail }) {
   const { t } = lifecycleCopy.useCopy();
   const newest = Math.max(...strategy.versions.map((row) => row.version));
@@ -129,7 +125,6 @@ function CheckRow({ check }: { check: QuantGateCheckResult }) {
 
 const UNSET_NAME = { paperMinutes: 'unsetPaperMinutes', maxDrawdownPercent: 'unsetMaxDrawdownPercent' } as const;
 
-/** A refusal in the gate's words: the criteria the owner left blank, or a version already past paper. */
 function PromoteRefusal({ failure, lifecycle }: { failure: Failed; lifecycle: QuantLifecycle }) {
   const { t } = lifecycleCopy.useCopy();
   const text = failure.message ?? '';

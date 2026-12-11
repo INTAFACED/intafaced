@@ -1,11 +1,5 @@
 import { createHash } from 'node:crypto';
 
-/**
- * The approval a lead needs is bound to a hash of exactly what is approved: the application, the name it lists under
- * and the criteria the founders measured it by. svc-trade recomputes it when the second founder confirms
- * (services/svc-trade/src/copy/lead-applications.ts, `leadApprovalPayload`) and refuses an approval bound to anything
- * else, so this is byte for byte the same canonical form: keys sorted, no spaces, numbers as JSON writes them.
- */
 export const COPY_LEAD_ACTION_TYPE = 'trade.copy_lead_approve';
 export const COPY_LEAD_TARGET_SERVICE = 'svc-trade';
 export const COPY_LEAD_POLICY_VERSION = 'trade-copy-lead-v1';

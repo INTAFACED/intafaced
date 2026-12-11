@@ -1,11 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { VipDecision, VipTrialRules } from './vip-review';
 
-/**
- * The approvals a VIP decision needs are bound to a hash of exactly what will be decided. svc-trade recomputes it when
- * the decision is applied (services/svc-trade/src/admin/vip-review.ts) and refuses an approval bound to anything else,
- * so this is byte for byte the same canonical form: keys sorted, no spaces, numbers as JSON writes them.
- */
 export const VIP_REVIEW_ACTION_TYPE = 'trade.vip_application_review';
 export const VIP_TRIAL_GRANT_ACTION_TYPE = 'trade.vip_trial_grant';
 export const VIP_TARGET_SERVICE = 'svc-trade';
@@ -26,7 +21,6 @@ function canonicalJson(value: unknown): string {
 
 const hash = (payload: unknown) => `sha256:${createHash('sha256').update(canonicalJson(payload)).digest('hex')}`;
 
-/** A review: the decision, its reason and the trial an approval would grant (none for a rejection). */
 export function vipReviewPayloadHash(input: {
   applicationId: string;
   decision: VipDecision;
@@ -42,7 +36,6 @@ export function vipReviewPayloadHash(input: {
   });
 }
 
-/** A trial grant for an application approved while none was published. */
 export function vipTrialGrantPayloadHash(input: { applicationId: string; reason: string; trial: VipTrialRules }): string {
   return hash({ actionType: VIP_TRIAL_GRANT_ACTION_TYPE, applicationId: input.applicationId, reason: input.reason, trial: input.trial });
 }

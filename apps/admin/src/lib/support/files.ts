@@ -1,12 +1,6 @@
 import type { SupportAttachment, SupportAttachmentScanState } from '@intafaced/contracts';
 import { isRecord } from '@intafaced/contracts/guards';
 
-/**
- * The files on one ticket, as the operator desk shows them. Types only from the contracts package: a client component may
- * not pull its runtime into the browser bundle. A file is opened only when its scan state is `clean`.
- */
-
-/** How many rows the list asks for. svc-support requires a page size; this is only the width of the list. */
 export const FILES_PAGE = 100;
 
 export type TicketFile = SupportAttachment;
@@ -36,12 +30,10 @@ export const isFileId = (value: unknown): value is string => typeof value === 's
 
 const STATES: readonly string[] = ['scanning', 'clean', 'blocked'];
 
-/** Strict: a row with a missing, extra or mistyped key makes the whole list invalid, so a guess is never printed. */
 export function readTicketFiles(raw: unknown): TicketFile[] | null {
   if (!Array.isArray(raw)) return null;
   const out: TicketFile[] = [];
   for (const row of raw) {
-    // `uploadedBy` is absent from a service that predates it, which reads as the owner's own upload.
     if (
       !isRecord(row) ||
       Object.keys(row)
@@ -63,7 +55,6 @@ export function readTicketFiles(raw: unknown): TicketFile[] | null {
   return out;
 }
 
-/** What the download route reads from svc-support: the bytes as base64. */
 export interface FileDownload {
   readonly id: string;
   readonly byteLength: number;
@@ -72,25 +63,15 @@ export interface FileDownload {
 
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 
-/** A download the desk serves: the file it asked for, as bytes the route can decode. */
 export const downloadServes = (got: FileDownload, attachmentId: string): boolean => got.id === attachmentId && BASE64.test(got.bodyBase64);
 
-/** A file the desk added: on the ticket it was added to, and by an operator, not its owner. */
 export const addedByOperatorOn = (file: TicketFile, ticketId: string): boolean => file.ticketId === ticketId && file.uploadedBy !== null;
 
-/**
- * The most bytes the console carries for one upload. This is a transport guard so one request cannot fill memory; it is not
- * the desk's file size, which is the owner's setting and is enforced by svc-support.
- */
 export const UPLOAD_TRANSPORT_BYTES = 16 * 1024 * 1024;
 
 const UPLOAD_KEY = /^[A-Za-z0-9:._-]{1,200}$/;
 const UPLOAD_TYPE = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$/;
 
-/**
- * The retry key for adding one file to one ticket: the same file to the same ticket is the same business act, so a lost
- * reply replays instead of adding it twice. `digest` is the file's SHA-256 in lower-case hex.
- */
 export const uploadKey = (ticketId: string, digest: string): string => `admin-attach:${ticketId}:${digest}`;
 
 export interface UploadParams {
@@ -99,7 +80,6 @@ export interface UploadParams {
   readonly contentType: string;
 }
 
-/** The ticket and retry key from the query and the media type from the header; anything else is not an upload. */
 export function readUploadParams(url: string, contentTypeHeader: string | null): UploadParams | null {
   const query = new URL(url).searchParams;
   const ticketId = query.get('id');
@@ -109,7 +89,6 @@ export function readUploadParams(url: string, contentTypeHeader: string | null):
   return { ticketId, clientRequestId, contentType };
 }
 
-/** Who added a file, in words: the customer, or the operator (short id) who added it for them. */
 export function addedByLabel(file: TicketFile): string {
   return file.uploadedBy === null ? 'Customer' : `Support · ${file.uploadedBy.slice(0, 8)}`;
 }

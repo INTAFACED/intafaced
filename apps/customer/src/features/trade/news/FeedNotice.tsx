@@ -1,6 +1,5 @@
 import { newsCopy } from './news-copy';
 
-/** The feed.news notice the rooms and the desk chart's news open with: its sentence and its allowlist code, in one status. */
 export function FeedNotice({ text }: { text: string }) {
   const { t } = newsCopy.useCopy();
   return (

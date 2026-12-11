@@ -1,7 +1,3 @@
-/**
- * The words for the developer models' states, shared by the pages (DocsPages.tsx) and their markdown variants
- * (developers-markdown.ts), so both say the same thing about the same row.
- */
 import type { docsCopy } from './developers-docs-copy';
 import type { ConnectivityOption, ConnectivityState, DATA_TERMS } from './developers-model';
 

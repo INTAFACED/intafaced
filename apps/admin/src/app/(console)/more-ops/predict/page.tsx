@@ -3,10 +3,6 @@ import { requireModulePage } from '@/lib/module-page-guard';
 import { DeskSectionSet } from '@/components/desk-section-set';
 import '@/components/desk.css';
 
-/**
- * Predict operations. No Predict service runs yet (INTACORE and Predict are not built), so the desk is the common eight
- * sections, each naming that blocker. It reads nothing and offers no action rather than show an empty board as healthy.
- */
 export default async function Page() {
   requireModulePage('more-ops');
   await requireFounderPage();

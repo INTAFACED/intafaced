@@ -4,7 +4,6 @@ import { savePreferences, usePreferences } from '../../shared/preferences';
 import { parseQuickSizes, quickSizesText } from './trading-settings';
 import { tradingSettingsCopy } from './trading-settings-copy';
 
-/** The order form's own settings (SP-desk-account-01): what is wired is a control; what has no source says so beside its row. */
 export function TradingSettings() {
   const { t } = tradingSettingsCopy.useCopy();
   const preferences = usePreferences();

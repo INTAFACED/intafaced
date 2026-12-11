@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// Privacy mode leaves the stop, target and entry lines off the perp desk's chart: a line on a priced axis is its price.
-// With it off, the lines show the venue's figures. Every figure is TEST.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -25,12 +23,10 @@ vi.mock('./VenueProtect', async (original) => ({
   useExitSigner: () => vi.fn(),
 }));
 
-// A fake holds only the members ExitLines reads; each field it writes is checked against the real type.
 const fake = <T,>(part: Partial<T>): T => part as T;
 type Chart = ChartOrderHost['chart'];
 type Pane = ReturnType<Chart['panes']>[number];
 
-// TEST chart: price p is drawn at y = 4000 - p, in one 2000-pixel price pane.
 function fakeHost(paneHeight = 2000): ChartOrderHost {
   const stage = document.createElement('div');
   const element = document.createElement('div');
@@ -77,7 +73,6 @@ const exit = (role: 'stop_loss' | 'take_profit', price: string) =>
     venueClientOrderId: `0x${role}`,
     trigger: { price, role, state: 'waiting' },
   }) as VenueOrder;
-// No closing fee in the basis keeps the arithmetic plain: 0.05 × (2850 − 3000) = −7.5, 0.05 × (3200 − 3000) = +10.
 const basis = { ok: true, openingFees: 0n, closeFeeBps: 0n } as const;
 
 let host: HTMLDivElement;
@@ -158,7 +153,6 @@ describe('the Breakeven key on a phone’s chart', () => {
     return { left, right: left + width, top, bottom: top + height };
   };
 
-  // The entry is drawn at y = 1000, the stop 35 px under it and the target 35 px above.
   it.each([
     ['past the stop', 2000, { left: 8, top: 1048 }],
     ['beside the stop in a plot that ends under it', 1060, { left: 226, top: 1014 }],

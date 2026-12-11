@@ -6,7 +6,6 @@ import { ReadProblem } from '@/components/trade-ops/blocker-panel';
 import { OrdersBoard } from '@/components/trade-ops/orders-board';
 import { ReconcileSweep } from '@/components/trade-ops/reconcile-sweep';
 
-/** Orders room: open orders across accounts (GET /api/v1/admin/orders/open, limit always sent). */
 export const dynamic = 'force-dynamic';
 
 export default async function OrdersPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {

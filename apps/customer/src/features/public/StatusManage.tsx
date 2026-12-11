@@ -20,13 +20,8 @@ export type View = ProcedureOutput<typeof NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_GET>;
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type T = ReturnType<typeof statusSubscribeCopy.useCopy>['t'];
 
-/** Codes that mean the link in the mail no longer opens anything. */
 export const DEAD = new Set(['status.subscription_link_invalid', 'status.subscriber_unknown']);
 
-/**
- * /status/manage (SP-status-04), on the settings template: the subscription a status mail's manage link opens, what it
- * covers, its webhook, and Unsubscribe. Opening the page changes nothing; the token leaves the address bar once read.
- */
 export function StatusManageRoom() {
   const { t } = statusSubscribeCopy.useCopy();
   const { api } = useDataEnv();
@@ -82,7 +77,6 @@ export function StatusManageRoom() {
 
 const NONE: StatusPage['components'] = [];
 
-/** One subscription: its address and state, what it covers, its webhook, Save and Unsubscribe. */
 export function ManageSubscription({ token, view, onChange, t }: { token: string; view: View; onChange: (view: View) => void; t: T }) {
   const { api } = useDataEnv();
   const componentsRead = useResource(

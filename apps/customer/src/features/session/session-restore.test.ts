@@ -11,7 +11,6 @@ import {
   type LockManagerLike,
 } from './session-restore';
 
-/** Longer than the wait for another tab's word on a refused token, plus one refresh. */
 const WORD_AND_REFRESH_MS = 2_000;
 const USER = '11111111-1111-4111-8111-111111111111';
 const SECRET = 'rt-secret-that-must-never-reach-the-page';
@@ -35,7 +34,6 @@ function fakeFetch(answer: (call: Call, n: number) => Response | Promise<Respons
   }) as typeof fetch;
   return { calls, fetcher };
 }
-/** A Web Locks stand-in shared by several "tabs": exclusive, first come first served. */
 function fakeLocks() {
   let tail: Promise<unknown> = Promise.resolve();
   const names: string[] = [];
@@ -172,7 +170,6 @@ describe('session controller', () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
-  // retryDelayMs 0: the refresher's own in-grace retry is tested separately; here an outage costs exactly two calls.
   function build(
     answer: (call: Call, n: number) => Response | Promise<Response>,
     logout = vi.fn(async () => ({ ok: true as const, data: { ok: true as const } })),
@@ -187,7 +184,6 @@ describe('session controller', () => {
   }
 
   it('refreshes at most once a minute when this device’s clock runs ahead of the server’s', async () => {
-    // Every token identity hands back already looks due here: its expiry is the server's time, a month behind this clock.
     const { controller, calls } = build(() => ok(session('rotated', -30 * 86_400_000)));
     await controller.start();
     expect(calls).toHaveLength(1);
@@ -275,7 +271,6 @@ describe('session controller', () => {
     expect(refused.controller.getState().session).toBeNull();
     refused.controller.stop();
 
-    // One silent attempt = two calls (the refresher's own retry). Then the pauses grow: 5 s, 10 s, 20 s.
     const outage = build((_call, n) =>
       n === 1 ? ok(session('t1', 60_000)) : n <= 7 ? new Response('', { status: 503 }) : ok(session('t8', 900_000)),
     );
@@ -299,8 +294,6 @@ describe('session controller', () => {
     outage.controller.stop();
   });
   it('a tab that slept past its token refreshes on the 401 instead of signing out; a refused refresh still signs out', async () => {
-    // A frozen or sleeping tab runs no timers, so it wakes holding a token that has run out, and its first call is
-    // answered 401 before the overdue refresh lands. The cookie is still good: that 401 is the missed refresh, not an end.
     const slept = build((_call, n) => ok(session('t' + n, 60_000)));
     await slept.controller.start();
     vi.setSystemTime(Date.now() + 30 * 60_000);
@@ -309,14 +302,11 @@ describe('session controller', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(slept.calls).toHaveLength(2);
     expect(slept.controller.getState().session?.accessToken).toBe('t2');
-    // More 401s from the same wake, sent with the old token, change nothing and ask nothing more.
     slept.controller.unauthorized('t1');
     await vi.advanceTimersByTimeAsync(0);
     expect(slept.calls).toHaveLength(2);
     slept.controller.stop();
 
-    // Offline while the token ran out: the timer's refresh failed and waits to retry. The 401 that comes back with the
-    // network proves it is back, so the refresh runs now rather than after the pause (beta, 2026-11-27 10:08 UTC).
     const offline = build((_call, n) =>
       n === 1 ? ok(session('t1', 60_000)) : n <= 3 ? new Response('', { status: 503 }) : ok(session('t' + n)),
     );
@@ -457,7 +447,6 @@ describe('lost reply recovery (server reuse grace is 10 s)', () => {
     await vi.advanceTimersByTimeAsync(1_500);
     expect(await pending).toMatchObject({ kind: 'session', session: { accessToken: 'recovered' } });
     expect(sent).toEqual([0, 6_500]);
-    // 6.5 s after the first send: inside the 10 s grace.
     expect(sent[1]!).toBeLessThan(10_000);
   });
   it('retries only once per flight, and not after a definite answer', async () => {
@@ -541,7 +530,6 @@ describe('server-ended sessions and boot outages', () => {
     controller.stop();
   });
   it('a boot outage asks again on its own with growing pauses, keeping Retry on screen, and restores when identity answers', async () => {
-    // Identity is out for two boot flights (two calls each), then answers: nobody presses Retry (J-pay-03 #6, #8318).
     const { controller, calls } = build((n) => (n <= 4 ? new Response('', { status: 503 }) : ok(session('back'))));
     await controller.start();
     expect(calls).toHaveLength(2);
@@ -550,7 +538,6 @@ describe('server-ended sessions and boot outages', () => {
     expect(calls).toHaveLength(2);
     await vi.advanceTimersByTimeAsync(200);
     expect(calls).toHaveLength(4);
-    // Still out: the panel never flips to loading or to "Sign in"; the next pause is longer.
     expect(controller.getState()).toEqual({ session: null, restoring: false, restoreFailed: true, notice: null });
     await vi.advanceTimersByTimeAsync(9_800);
     expect(calls).toHaveLength(4);
@@ -579,7 +566,6 @@ describe('server-ended sessions and boot outages', () => {
 describe('tabs talking over the session channel', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
-  /** BroadcastChannel stand-in: a message reaches every other open channel, never the sender. */
   function bus() {
     const open = new Set<ChannelLike>();
     return () => {
@@ -636,7 +622,6 @@ describe('tabs talking over the session channel', () => {
     const a = tab(open, () => ok(session('first')));
     await a.controller.start();
     await vi.advanceTimersByTimeAsync(1_000);
-    // The reloaded tab's boot refresh rotates the sign-in: the server refuses 'first' from here on.
     const reloaded = tab(open, () => ok(session('second')));
     await reloaded.controller.start();
     a.controller.unauthorized('first');
@@ -776,7 +761,6 @@ describe('a refresh cookie another account now holds (#9745)', () => {
     expect(net.calls).toHaveLength(2);
     expect(controller.getState()).toMatchObject({ session: null, restoring: false, restoreFailed: false });
     expect(JSON.stringify(posted)).not.toContain('other-account');
-    // Signed out: no timer is left to refresh again.
     await vi.advanceTimersByTimeAsync(3_600_000);
     expect(net.calls).toHaveLength(2);
     controller.stop();
@@ -958,7 +942,6 @@ describe('acting as a sub-account in this tab (auth.subAccountSession)', () => {
     await vi.advanceTimersByTimeAsync(SILENT);
     expect(controller.getState()).toMatchObject({ session: { accessToken: 'main2' }, notice: 'subaccount_ended' });
     expect(controller.getState().session?.subAccountId).toBeUndefined();
-    // Waiting, then main with the notice: never main without it.
     expect(seen.filter((s) => (s as { session: { subAccountId?: string } }).session?.subAccountId === undefined)).toEqual([
       expect.objectContaining({ notice: 'subaccount_ended' }),
     ]);
@@ -998,7 +981,6 @@ describe('acting as a sub-account in this tab (auth.subAccountSession)', () => {
 
   it('a 401 on the sub-account token asks again instead of signing out; on the main account identity’s refusal signs out', async () => {
     const { controller, ask, calls } = build(
-      // The fourth refresh is the cookie asked after the main token's 401: identity refuses it.
       (n) => (n === 4 ? refusal(401, 'auth.session_invalid') : ok(session('main' + n))),
       async (main) =>
         main.accessToken === 'main1' && ask.mock.calls.length > 1 ? { ok: false, reason: 'unauthorized', message: 'rotated' } : asked(main),
@@ -1263,7 +1245,6 @@ describe('acting as a sub-account in this tab (auth.subAccountSession)', () => {
 describe('a tab whose token another tab replaced (#13272)', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
-  /** BroadcastChannel stand-in: a message reaches every other open channel, never the sender. */
   function bus() {
     const open = new Set<ChannelLike>();
     return () => {
@@ -1280,7 +1261,6 @@ describe('a tab whose token another tab replaced (#13272)', () => {
       return channel;
     };
   }
-  /** Seeded, so a failure replays exactly. */
   function random(seed: number) {
     let a = seed >>> 0;
     return () => {
@@ -1292,12 +1272,6 @@ describe('a tab whose token another tab replaced (#13272)', () => {
     };
   }
   const POLL_MS = 300;
-  /**
-   * identity as it behaves: a refresh rotates the sign-in, which ends every access token of the old one at once; the
-   * just-rotated cookie is answered again with its successor for 10 s (the reuse grace), and refused after. One browser:
-   * one cookie jar, one Web Lock manager, one channel. A tab's request is judged when it reaches the server, halfway
-   * through its trip; a tab unloaded before the answer is back never sees it, and its cookie is not set.
-   */
   function browser(seed: number) {
     const rnd = random(seed);
     const latency = () => 20 + Math.floor(rnd() * 400);
@@ -1338,7 +1312,6 @@ describe('a tab whose token another tab replaced (#13272)', () => {
       });
       return { controller, page, unload: () => ((page.alive = false), controller.stop()) };
     }
-    /** The desk's reads: one every 300 ms on the tab's current token, a 401 for a token the server no longer accepts. */
     function poll(at: ReturnType<typeof tab>) {
       const tick = async () => {
         while (at.page.alive) {
@@ -1375,7 +1348,6 @@ describe('a tab whose token another tab replaced (#13272)', () => {
       let other = world.tab();
       void other.controller.start();
       for (let reload = 0; reload < 30; reload += 1) {
-        // Most reloads let the page load; about one in five comes while its sign-in answer is still on its way.
         await vi.advanceTimersByTimeAsync(world.rnd() < 0.2 ? Math.floor(world.rnd() * 200) : 1_000 + Math.floor(world.rnd() * 5_000));
         other.unload();
         other = world.tab();
@@ -1383,7 +1355,6 @@ describe('a tab whose token another tab replaced (#13272)', () => {
       }
       await vi.advanceTimersByTimeAsync(15_000);
       expect({ seed, signedOut }).toEqual({ seed, signedOut: 0 });
-      // The desk ends on the token the server accepts, and asked the cookie itself only when no tab told it.
       expect(desk.controller.getState().session?.accessToken).toBe(world.server.live);
       expect(world.refreshes()).toBeLessThan(31 * 2 + 20);
       other.unload();
@@ -1405,7 +1376,6 @@ describe('a tab whose token another tab replaced (#13272)', () => {
   });
 
   it('a token the cookie just gave, refused again with no newer one from any tab, signs out at once', async () => {
-    // The server answers the cookie but accepts none of its access tokens: one ask of the cookie, then signed out.
     const world = browser(12);
     const desk = world.tab();
     void desk.controller.start();
@@ -1434,7 +1404,6 @@ describe('a tab whose token another tab replaced (#13272)', () => {
     const old = desk.controller.getState().session!.accessToken;
     const other = world.tab();
     void other.controller.start();
-    // The server has rotated (the other tab's request is half way): the desk's old token is refused before the word comes.
     await vi.advanceTimersByTimeAsync(220);
     const answer = desk.controller.unauthorized(old);
     await vi.advanceTimersByTimeAsync(WORD_AND_REFRESH_MS);

@@ -16,12 +16,6 @@ import { VipApply } from './VipApply';
 import { VenueTier } from './VenueFees';
 import { isHiddenPath } from '../../app/feature-registry';
 
-/**
- * /fees/my-tier: the person's own fee tier (SP-fees-vip-03, J-cex-spot-10 #5-#6). The tier their next order keeps,
- * the volume counted toward the next snapshot and what it reaches, the next threshold, when the next snapshot runs,
- * what is counted and what is not, and the snapshot rows with the figures each used. A rule the owner left blank says
- * so; nothing is a sample.
- */
 export function MyTierPage() {
   const { session } = useSession();
   const location = useLocation();
@@ -61,13 +55,6 @@ function SignedInTier() {
   return <MyTierView load={useSource(source)} apply={<VipApply />} venue={<VenueTier />} ownBook={ownBook} />;
 }
 
-/** `apply` is the VIP application: shown whatever the tier read answers, so a pending application stays in view. */
-/** `venue` is the venue's own tier for the connected wallet (J-cex-spot-10 #6), beside our programme's. */
-/**
- * `ownBook` false: our own order book is off, so every order pays the venue's tier, by the venue's own volume window, and
- * our programme (its 30-day volume, snapshots and thresholds) counts nothing; the page names that instead of a second
- * tier and a second volume window.
- */
 export function MyTierView({
   load,
   apply,
@@ -134,7 +121,6 @@ function Tier({ tier }: { tier: FeeTier }) {
   const copy = feeTierCopy.useCopy();
   const name = (tierId: string) => (tierId === 'regular' ? copy.t('regular') : tierId);
   const { program, volume } = tier;
-  // A new trader on a programme with no tiers published yet: what this page will track, and where to start.
   const first = program === null && !tier.lastSnapshot && !tier.trial;
   return (
     <>
@@ -254,11 +240,6 @@ function Tier({ tier }: { tier: FeeTier }) {
   );
 }
 
-/**
- * Our VIP programme's own part with our own book off (J-cex-spot-10 #7): the venue sets the person's rates, and our
- * programme still gives its benefits. The benefits tier the person is on, a VIP trial's until it ends or else the
- * regular one, and the benefits table; never a volume window, thresholds or snapshots of ours, which count nothing.
- */
 function Programme({ tier }: { tier: FeeTier }) {
   const copy = feeTierCopy.useCopy();
   const name = (tierId: string) => (tierId === 'regular' ? copy.t('regular') : tierId);
@@ -289,10 +270,6 @@ function Programme({ tier }: { tier: FeeTier }) {
 
 const NOT_SET = { prioritySupport: null, vipPortal: null, ambassador: null, subAccountCap: null, withdrawalLimit24h: null } as const;
 
-/**
- * The owner's benefits table: one row per tier of the programme, lowest first, the person's own marked. A cell the owner
- * left blank, or a tier with no row, says "not set".
- */
 function Benefits({
   benefits,
   tiers,

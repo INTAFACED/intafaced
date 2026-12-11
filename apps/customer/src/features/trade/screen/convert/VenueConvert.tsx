@@ -1,9 +1,3 @@
-/**
- * Convert on the person's own venue account (J-cex-spot-11 under the launch money model, docs/adr/2026-11-10-launch-money-model.md).
- * We hold none of the person's money: a price is the venue's best price bounded by the owner's slippage limit and holds
- * nothing; Convert now signs one venue order in the person's wallet; Recent conversions reads the venue's own fills. The
- * room keeps the Convert layout (card, pickers, review, recent list); every figure is the venue's, with its TEST label.
- */
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { AssetIcon, Button } from '@intafaced/ui/lit';
 import { DecimalInput, Table, TabList, type Column } from '@intafaced/ui/lit/templates';
@@ -63,7 +57,6 @@ const units = (v: string): bigint | null => {
   }
 };
 
-/** The pair joining two coins, bought (`to` is its base) or sold. */
 function pairOf(pairs: readonly ConvertPair[], from: string, to: string): { pair: ConvertPair; side: 'buy' | 'sell' } | null {
   const buy = pairs.find((p) => p.quote === from && p.base === to);
   if (buy) return { pair: buy, side: 'buy' };
@@ -71,10 +64,6 @@ function pairOf(pairs: readonly ConvertPair[], from: string, to: string): { pair
   return sell ? { pair: sell, side: 'sell' } : null;
 }
 
-/**
- * How `from` reaches `to`: the pair joining them, or, for a cash currency the partner converts through a coin (#11), the
- * pair that buys `to` with that coin, as two linked steps.
- */
 function joinOf(
   pairs: readonly ConvertPair[],
   cash: readonly CashOffer[],
@@ -96,12 +85,10 @@ const reachable = (pairs: readonly ConvertPair[], from: string, cash: readonly C
   return [...new Set(pairs.flatMap((p) => (p.quote === from ? [p.base] : p.base === from ? [p.quote] : [])))].sort();
 };
 
-/** The Convert room in venue mode: the card, its review, and Recent conversions. */
 type Unconfirmed = { actionKey: string; venueClientOrderId: string };
 const unconfirmedKey = (owner: string) => `venue-convert-unconfirmed:${owner}`;
 const noop = () => undefined;
 
-/** The conversion this device sent whose answer never came back, if any; anything else stored there reads as none. */
 function readUnconfirmed(owner: string): Unconfirmed | null {
   try {
     const kept: unknown = JSON.parse(localStorage.getItem(unconfirmedKey(owner)) ?? 'null');
@@ -166,8 +153,6 @@ function VenueConvert({
   const { t: ct } = convertCopy.useCopy();
   const convert = useConvertApi();
   const owner = useOwner();
-  // A venue whose orders a trading session's key signs (status `tradesSignedBy`): a conversion's order is signed by this
-  // tab's live key, as on the desk; the room offers the same Start where none is on.
   const session = useDeskSession(owner, status);
   const pairsRead = usePolled((signal) => convert.pairs(signal), 'cvt-venue-pairs', 15_000);
   const pairs = pairsRead.data;
@@ -235,7 +220,6 @@ function VenueCard({
   status: VenueUp;
   owner: string;
   pairs: readonly ConvertPair[];
-  /** Cash currencies the partner converts through a coin for this person now (#11). */
   cash: readonly CashOffer[];
   paused: boolean;
   asked: { from: string | null; to: string | null };
@@ -245,7 +229,6 @@ function VenueCard({
   const convert = useConvertApi();
   const wallet = useWallet();
   const signing = useDeskSigning();
-  // Who signs this room's order, in its words: the trading session on a venue whose trades only a session key signs.
   const bySession = signing?.tradesSignedBy === 'session_key';
   const orderSigner = useExitSigner(owner);
   const v = venueCopy.useCopy().t;
@@ -269,7 +252,6 @@ function VenueCard({
   const [reviewing, setReviewing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  // A conversion whose answer was lost stays on this device until Check again finds it at the venue, so a reload keeps its note.
   const [unknown, setUnknown] = useDeviceStored<Unconfirmed | null>(unconfirmedKey(owner), () => readUnconfirmed(owner), noop);
   const [checkNote, setCheckNote] = useState<string | null>(null);
   const [done, setDone] = useState<{ actionKey: string; order: VenueOrder | null } | null>(null);
@@ -296,13 +278,11 @@ function VenueCard({
   const joined = joinOf(pairs, cash, from, to);
   const pair = joined?.pair ?? null;
   const side = joined?.side ?? 'buy';
-  // A cash currency is paid by the partner's step first (#11): its figure is the partner's, not the trading account's.
   const cashLeg = joined?.cash ?? null;
   const assets = [...new Set([...pairs.flatMap((p) => [p.base, p.quote]), ...cash.map((c) => c.asset)])].sort();
   const balances = account.balances.data;
   const free = cashLeg ? cashLeg.available : balances ? (balances.value.find((b) => b.asset === from)?.free ?? '0') : null;
   const typed = units(amount);
-  // Above the per-conversion limit (in the asset being spent) the instant card stops and points to the quote desk.
   const cap = pair?.maxPerConvert && pair.maxPerConvert.asset === from ? pair.maxPerConvert : null;
   const tooLarge = typed !== null && cap !== null && typed > parseAmount(cap.amount);
   const short = !tooLarge && typed !== null && typed > 0n && free !== null && typed > parseAmount(free);
@@ -361,7 +341,6 @@ function VenueCard({
     return answer.data;
   }
 
-  /** One signed action: the door's prepared order, signed once by the wallet, sent once. */
   async function signAndSend(prepared: PreparedAnswer) {
     const step = preparedStep(prepared, { kept: undefined, refusedBeforeSend: false, promptedHere: true });
     if (step.step === 'outcome') return { kind: 'outcome' as const, outcome: step.outcome };
@@ -371,7 +350,6 @@ function VenueCard({
     const p = prepared.prepared;
     let signature: { digest: string; signature: string; signedBy: string };
     if (p.signer.role === 'agent') {
-      // Prepared for the trading session key: that key signs it here, with no wallet prompt, while it is still the live one.
       const live = signing?.live ?? null;
       if (!live || live.address.toLowerCase() !== p.signer.address.toLowerCase())
         return { kind: 'message' as const, text: v('Session key gone') };
@@ -724,10 +702,8 @@ function VenueCard({
   );
 }
 
-/** The price's lines, each the venue's figure or ours named as ours. */
 function QuoteFacts({ quote: q, t, testid }: { quote: ConvertQuote; t: T; testid: string }) {
   const time = useTimeText();
-  // On a cash convert (#11) the venue order spends the coin the partner pays in, so its prices are in that coin.
   const spent = q.cashLeg ? q.cashLeg.coin : q.from;
   const [base, quoteAsset] = q.side === 'buy' ? [q.to, spent] : [q.from, q.to];
   const legs: [string, string, string][] = q.cashLeg
@@ -796,7 +772,6 @@ function QuoteFacts({ quote: q, t, testid }: { quote: ConvertQuote; t: T; testid
   );
 }
 
-/** A cash convert's two linked steps (#11), each as its own record says: the partner's, then the wallet's order. */
 function LinkedLegs({ legs, testid }: { legs: NonNullable<Conversion['legs']>; testid: string }) {
   const { t } = venueConvertCopy.useCopy();
   const cash = 'unread' in legs.cash ? null : legs.cash;
@@ -827,7 +802,6 @@ function LinkedLegs({ legs, testid }: { legs: NonNullable<Conversion['legs']>; t
   );
 }
 
-/** The receipt of one conversion, read from the venue's own fills by its key. */
 function Receipt({
   owner,
   done,
@@ -894,7 +868,6 @@ function Receipt({
   );
 }
 
-/** A pair no venue market joins: a cash currency needs a partner's cash leg, which no partner offers here (#11). */
 function VenueRouteCard({ from, to }: { from: string; to: string }) {
   const { t } = venueConvertCopy.useCopy();
   const { t: ct } = convertCopy.useCopy();
@@ -937,7 +910,6 @@ function VenueRouteCard({ from, to }: { from: string; to: string }) {
   );
 }
 
-/** Recent conversions: only accepted ones, each with what the venue's fills took and gave, and when. */
 function VenueRecent({ owner, test }: { owner: string; test: boolean }) {
   const { t } = venueConvertCopy.useCopy();
   const { t: ct } = convertCopy.useCopy();

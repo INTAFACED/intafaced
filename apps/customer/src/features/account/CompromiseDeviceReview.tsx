@@ -17,10 +17,6 @@ const copy = defineCopy('account.compromise-devices', {
   back: 'Back to your case',
 });
 
-/**
- * Beside the devices list on Security, only while a compromised-account case is open (J-identity-13 #4): the person says
- * they reviewed their devices, and identity records it on the case, whose checklist then shows the item done.
- */
 export function CompromiseDeviceReview() {
   const { t, languageFor } = copy.useCopy();
   const { api } = useSession();

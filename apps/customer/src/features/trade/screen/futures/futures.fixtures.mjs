@@ -1,8 +1,3 @@
-// TEST DATA ONLY. Not real balances, marks or positions: the numbers are invented but consistent, and every screenshot
-// taken with them is filed under harness-test/ and labelled TEST. These are WIRE shapes: the exact JSON svc-trade sends
-// (services/svc-trade/src/private-rest.ts, futures/*), so the real data layer and the real client parse them.
-// `FuturesExchange` is a small stateful stand-in for the futures doors so open, margin, leverage and close can be walked
-// end to end. The real local service lists no futures market, which is why this exists (tasks/TRFUT-BACKEND-NEEDS.md #1).
 import { markets as spotMarkets, candles, scaled, plain } from '../desk/desk.fixtures.mjs';
 
 const SYMBOL = 'BTC/USDT:USDT';
@@ -54,7 +49,6 @@ const futuresMarket = () => ({
   lifecycle: { state: 'OPEN' },
 });
 
-/** One wire position. Money fields are exact decimal strings. */
 function wirePosition({
   id,
   side = 'long',
@@ -66,8 +60,6 @@ function wirePosition({
   collateral,
   closingReason = null,
   at = Date.now() - 3_600_000,
-  // false mirrors what svc-trade sends today (presentPosition): maintenanceMargin, unrealizedPnl, percentage, contractSize, markPrice
-  // and realizedPnl are null. true shows the room reading those fields once the service sends them.
   publish = false,
 }) {
   const notional = mul(scaled(size), scaled(mark));
@@ -121,10 +113,10 @@ export class FuturesExchange {
       planeOff: false,
       fundingPublished: true,
       acknowledged: true,
-      openMode: 'ok', // ok | lose (answer never arrives, request was taken)
-      closeMode: 'ok', // ok | closing (no usable mark) | lose
-      marginCall: null, // position id with a delivered margin call
-      seed: 'two', // none | one | two | risky
+      openMode: 'ok',
+      closeMode: 'ok',
+      marginCall: null,
+      seed: 'two',
       ...opts,
     };
     this.requests = [];
@@ -301,7 +293,7 @@ export class FuturesExchange {
       if (taken) return json(taken);
       if (scaled(body.leverage) > scaled(LEVERAGE_CAP)) return error('trade.leverage_too_high', 'leverage above cap');
       if (this.opts.openMode === 'drop' && !this.dropped) {
-        this.dropped = true; // the request never reaches the service
+        this.dropped = true;
         return 'abort';
       }
       const created = wirePosition({

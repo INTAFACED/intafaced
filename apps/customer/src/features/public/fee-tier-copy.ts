@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// English source only. Every figure on the page is the service's own read; a rule the owner left blank says so.
 export const feeTierCopy = defineCopy('public-fee-tier', {
   title: 'My fee tier',
   lead: 'The tier your orders are charged at, the trading volume counted toward the next one, and what does not count.',
