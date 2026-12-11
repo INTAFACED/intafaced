@@ -259,7 +259,6 @@
     "src/features/trade/screen/perps/price-box-holds-under-the-caret.render.test.tsx",
     "src/features/trade/screen/perps/ticket-own-rates.render.test.tsx",
     "src/features/trade/screen/perps/ticket-value-size.render.test.tsx",
-    "src/features/trade/screen/perps/ticket-zero-price.render.test.tsx",
     "src/features/trade/screen/perps/trading-keys.render.test.tsx",
     "src/features/trade/screen/trade-otc-copy.render.test.tsx",
     "src/features/trade/use-venue-mode.render.test.tsx",

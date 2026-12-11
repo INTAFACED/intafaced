@@ -167,8 +167,6 @@ export const venueCopy = defineCopy('trade.venue', {
   'Not a step': '{field} must be a multiple of {step}.',
   'Enter amount': 'Enter an amount.',
   'Enter price': 'Enter a price.',
-  'Amount not above zero': 'Enter an amount above zero.',
-  'Price not above zero': 'Enter a price above zero, such as 100 or 100.5.',
 
   Withdraw: 'Withdraw to your wallet',
   'Withdraw amount': 'Amount to withdraw',
