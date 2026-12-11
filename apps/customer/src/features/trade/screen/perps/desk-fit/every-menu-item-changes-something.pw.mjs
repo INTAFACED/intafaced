@@ -3,15 +3,11 @@ import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
-// The desk's own panel and chart menus; the top bar's menus (account, settings, alerts, news) open rooms and dialogs of
-// their own and are left to their own checks.
 const KEYS = 'main button[aria-expanded]:not([data-testid="perps-bar"] *)';
 const ITEMS =
   ':is([role=dialog], [role=menu], [role=listbox], [popover]) :is(button, [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=option], [role=switch], [role=checkbox], [role=tab])';
 const LEAVE = /^(Close|Cancel|Disconnect|Flatten everything|Delete.*|Remove.*|Reset.*)$/i;
 
-// What a person could see change: the address, focus, every control's state, open layers, words, inline sizes, chart
-// pixels, and the pressed item's own pressed, checked, expanded or selected state; the item itself is left out otherwise.
 const seen = (page) =>
   page.evaluate(() => {
     const me = document.querySelector('[data-sweep-item]');
@@ -56,7 +52,6 @@ async function openKey(page) {
     );
     if (!opened) return false;
   }
-  // An inline disclosure opens no layer: it is not a menu, so it is left out.
   return expect
     .poll(() => page.locator(ITEMS).filter({ visible: true }).count(), { timeout: 2000 })
     .toBeGreaterThan(0)
@@ -137,7 +132,6 @@ test('desk at 1440x900: every item in every desk panel and chart menu changes so
       const item = page.locator('[data-sweep-item]');
       await item.focus({ timeout: 2000 }).catch(() => undefined);
       const before = await seen(page);
-      // An item under another layer, or still moving, is no press: it is left out, as a person couldn't press it either.
       const hit = await item.click({ timeout: 2000 }).then(
         () => true,
         () => false,
@@ -152,9 +146,7 @@ test('desk at 1440x900: every item in every desk panel and chart menu changes so
           () => false,
         );
       if (!changed) dead.push(`${key} > ${name}`);
-      // A press may open a dialog over the desk: close every layer so the next menu opens on the desk again.
       for (let i = 0; i < 3; i += 1) await page.keyboard.press('Escape');
-      // A press that moved to another room (risk rules opens its own settings) is undone, so later menus open on the desk.
       if (page.url() !== start) {
         await page.goto(start);
         await expect.poll(() => page.locator(KEYS).filter({ visible: true }).count(), { timeout: 15_000 }).toBeGreaterThan(5);
