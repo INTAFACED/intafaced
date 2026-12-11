@@ -55,6 +55,21 @@ describe('RiskStrip', () => {
     expect(host.querySelector('[data-testid="venue-risk-open"]')?.previousElementSibling?.textContent).toBe('Open P&L after fees');
   });
 
+  it('prints each USDC figure to the cent, never the raw fraction a fee leaves (#14972)', () => {
+    act(() =>
+      root.render(
+        <RiskStrip
+          positions={[position]}
+          orders={[stop]}
+          quote="USDC"
+          netAt={(_p, price) => (price === '95000' ? '-193.04160512' : '19.70984113')}
+        />,
+      ),
+    );
+    expect(text('venue-risk-open')).toBe('+19.71 USDC');
+    expect(text('venue-risk-stops')).toBe('-193.04 USDC');
+  });
+
   it('a resting stop is totalled at its trigger: 0.5 long from 96,000 stopped at 95,000 loses 500', () => {
     act(() => root.render(<RiskStrip positions={[position]} orders={[stop]} quote="USDC" netAt={net} />));
     expect(text('venue-risk-stops')).toBe('-500.00 USDC');

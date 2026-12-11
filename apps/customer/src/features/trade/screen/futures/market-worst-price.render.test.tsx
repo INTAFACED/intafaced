@@ -350,6 +350,18 @@ describe('a corrected stop clears the refusal for the old one', () => {
     expect(note?.textContent).toContain('At the stop it loses 10.59 USDC, after the venue’s fee');
     expect(preview).not.toHaveBeenCalled();
   });
+
+  it('a risk too small for one step names the loss that step takes in cents, never the raw fraction (#14972)', async () => {
+    render({ ...STATUS, builder: { address: '0x7e57000000000000000000000000000000000b1d', feeBps: '0.5' } });
+    await chooseType('Market');
+    await press(button(ticket(), 'More order options'));
+    await press(ticket().querySelector<HTMLButtonElement>('button[role="switch"][aria-label="Size from my risk"]')!);
+    type(riskField(), '0.5');
+    type(ticketField('Stop loss (optional)'), '89000');
+    const note = ticket().querySelector<HTMLElement>('[data-testid="venue-risk-size"]');
+    expect(note?.dataset.reason).toBe('below_minimum');
+    expect(note?.textContent).toMatch(/which loses \d+\.\d{2} USDC at this stop/);
+  });
 });
 
 describe('size from risk while the venue holds the fee read', () => {
