@@ -8,7 +8,7 @@ import { PayError } from '../../payment-service.js';
  * definite `pay.withdrawal_fee_unbound`, with an alert for the operator. The withdrawal stays as it was (a settle refused
  * after the rail sent leaves the hold for an operator to reconcile; nothing is reversed on a guess).
  */
-export const LEDGER_WITHDRAW_FEE_UNBOUND = 'ledger.withdraw_fee_unbound';
+const LEDGER_WITHDRAW_FEE_UNBOUND = 'ledger.withdraw_fee_unbound';
 
 export interface WithdrawFeeUnboundAlert {
   readonly withdrawalId: string;
@@ -23,7 +23,7 @@ export function setWithdrawFeeUnboundSink(next: ((alert: WithdrawFeeUnboundAlert
   sink = next ?? (() => undefined);
 }
 
-export function isWithdrawFeeUnbound(error: unknown): boolean {
+function isWithdrawFeeUnbound(error: unknown): boolean {
   return typeof error === 'object' && error !== null && (error as { code?: unknown }).code === LEDGER_WITHDRAW_FEE_UNBOUND;
 }
 

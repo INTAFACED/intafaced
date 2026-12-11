@@ -10,9 +10,9 @@ import { founderChangeHash } from '@intafaced/contracts/founder-change-hash';
 import type { Context } from '@intafaced/contracts';
 import { sqlCasConsume, sqlGetApprovalForUpdate } from '../auth/action-approval-store.js';
 
-export const REVOKE_SESSIONS_ACTION = 'identity.revoke_sessions';
-export const REVOKE_SESSIONS_SERVICE = 'svc-identity';
-export const REVOKE_SESSIONS_VERSION = '1';
+const REVOKE_SESSIONS_ACTION = 'identity.revoke_sessions';
+const REVOKE_SESSIONS_SERVICE = 'svc-identity';
+const REVOKE_SESSIONS_VERSION = '1';
 
 export const IDENTITY_CLIENT_REQUEST_ID_UNSET = 'identity.client_request_id_unset' as const;
 export const IDENTITY_REVOKE_APPROVAL_REQUIRED = 'identity.revoke_approval_required' as const;

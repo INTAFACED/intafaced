@@ -12,15 +12,15 @@
  * when a new mirror is planned, in that same transaction. Existing
  * positions are not closed.
  */
-import { formatAmount, parseAmount, sub, type Amount } from '@intafaced/ledger-client';
+import { parseAmount, sub, type Amount } from '@intafaced/ledger-client';
 import { ORDER_FINAL, isOrderStatus } from '../spot/order-status.js';
 import { CopyError } from './errors.js';
 import { mirrorDivergence } from './mirror-events.js';
 
-export const SLIPPAGE_BPS_MIN = 1;
-export const SLIPPAGE_BPS_MAX = 10_000;
+const SLIPPAGE_BPS_MIN = 1;
+const SLIPPAGE_BPS_MAX = 10_000;
 /** Postgres integer. A storage bound, not a default cap. */
-export const CONCURRENT_MAX = 2_147_483_647;
+const CONCURRENT_MAX = 2_147_483_647;
 
 export function mirrorOccupiesConcurrencySlot(status: string | null | undefined): boolean {
   if (status == null) return true;
@@ -131,8 +131,4 @@ export function drawdownDecision(peak: Amount | null, current: Amount, cap: Amou
     return { peak: peak ?? current, stop: true };
   }
   return { peak: next, stop: false };
-}
-
-export function formatPeak(peak: Amount | null | undefined): string | null {
-  return peak === undefined || peak === null ? null : formatAmount(peak);
 }

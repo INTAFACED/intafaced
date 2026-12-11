@@ -42,7 +42,7 @@ export class CategoryPolicyError extends Error {
   }
 }
 
-export const BUSINESS_CATEGORY_CHANGE_ACTION = PAY_BUSINESS_CATEGORY_CHANGE;
+const BUSINESS_CATEGORY_CHANGE_ACTION = PAY_BUSINESS_CATEGORY_CHANGE;
 
 interface CategoryRow {
   key: string;

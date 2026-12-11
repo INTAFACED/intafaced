@@ -62,7 +62,7 @@ function triggerOf(raw: unknown): Amount | null {
   }
 }
 
-export function wantsOco(rec: { readonly oco?: boolean; readonly takeProfit?: unknown; readonly stopLoss?: unknown }): boolean {
+function wantsOco(rec: { readonly oco?: boolean; readonly takeProfit?: unknown; readonly stopLoss?: unknown }): boolean {
   return rec.oco === true || rec.takeProfit !== undefined || rec.stopLoss !== undefined;
 }
 
@@ -88,18 +88,18 @@ export function bindOco(input: PlaceOrderInput): PlaceWithOco {
   return { ...extra, oco: true, takeProfit: stashed.takeProfit, stopLoss: stashed.stopLoss };
 }
 
-export function takeProfitRefuse(takeProfit: Amount | null): TradeError | null {
+function takeProfitRefuse(takeProfit: Amount | null): TradeError | null {
   if (takeProfit !== null) return null;
   return new TradeError('an OCO take-profit is missing; trade does not invent a trigger', 'trade.missing_oco_trigger');
 }
 
-export function stopLossRefuse(stopLoss: Amount | null): TradeError | null {
+function stopLossRefuse(stopLoss: Amount | null): TradeError | null {
   if (stopLoss !== null) return null;
   return new TradeError('an OCO stop-loss is missing; trade does not invent a trigger', 'trade.missing_oco_trigger');
 }
 
 /** The limit the caller put on the stop-loss leg (`stopLoss.price`), or null. Only a buy OCO uses it. */
-export function stopLimitOf(raw: unknown): Amount | null {
+function stopLimitOf(raw: unknown): Amount | null {
   const leg = asLeg(raw);
   if (!leg || leg.price === undefined) return null;
   try {
@@ -115,7 +115,7 @@ export function stopLimitOf(raw: unknown): Amount | null {
  * buys at or above its trigger, so the worse leg is the stop's limit. Refuses a buy OCO that has no such limit
  * (a market stop has no worst price) or whose legs are out of order; trade never invents either price.
  */
-export function buyHoldPrice(takeProfit: Amount, stopTrigger: Amount, stopLimit: Amount | null): Amount {
+function buyHoldPrice(takeProfit: Amount, stopTrigger: Amount, stopLimit: Amount | null): Amount {
   if (stopLimit === null) {
     throw new TradeError(
       'a buy OCO needs a stop-loss limit price (stopLoss.price): the single hold is sized at the worst price the stop may pay',

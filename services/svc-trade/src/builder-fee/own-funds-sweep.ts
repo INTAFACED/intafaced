@@ -31,7 +31,7 @@ import {
  * The float, the schedule (how often a run happens), the wallet and the builder key are the owner's; any one blank and the
  * run waits, naming it. If this crashes after the send, the stored row is read back on the next run: no second withdrawal.
  */
-export const OWN_FUNDS_ASSET = 'USDC';
+const OWN_FUNDS_ASSET = 'USDC';
 
 export type OwnFundsSweepState = 'sent' | 'held' | 'posted' | 'failed';
 

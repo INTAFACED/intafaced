@@ -1,16 +1,16 @@
 import type { Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
 import { requireScope, type Principal } from '@intafaced/auth';
-import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { childOrderIds } from '../algo/algo-list.js';
 import { DeskError } from '../desk/errors.js';
 
-export const ORDER_EVENT_KINDS = ['ack', 'reject', 'rest', 'amend', 'cancel', 'partial', 'fill', 'expire'] as const;
+const ORDER_EVENT_KINDS = ['ack', 'reject', 'rest', 'amend', 'cancel', 'partial', 'fill', 'expire'] as const;
 export type OrderEventKind = (typeof ORDER_EVENT_KINDS)[number];
 
-export const TRADE_ALGO_REPORTS_LIMIT_UNSET = 'trade.algo_reports_limit_unset' as const;
-export const TRADE_ALGO_REPORTS_CURSOR_INVALID = 'trade.algo_reports_cursor_invalid' as const;
-export const ALGO_REPORTS_LIMIT_MAX = 500;
+const TRADE_ALGO_REPORTS_LIMIT_UNSET = 'trade.algo_reports_limit_unset' as const;
+const TRADE_ALGO_REPORTS_CURSOR_INVALID = 'trade.algo_reports_cursor_invalid' as const;
+const ALGO_REPORTS_LIMIT_MAX = 500;
 
 export interface OrderEventInput {
   readonly orderId: string;
@@ -74,7 +74,7 @@ export async function appendOrderEvent(sql: Queryable, event: OrderEventInput): 
   `;
 }
 
-export function publishedAlgoReportsLimit(value: number | undefined | null): number {
+function publishedAlgoReportsLimit(value: number | undefined | null): number {
   if (value === undefined || value === null || !Number.isInteger(value) || value < 1 || value > ALGO_REPORTS_LIMIT_MAX) {
     throw new DeskError('algo reports limit is unset — refuse to invent 50', TRADE_ALGO_REPORTS_LIMIT_UNSET);
   }
@@ -169,8 +169,4 @@ function presentEvent(row: Record<string, unknown>): OrderEventRow {
     code: String(row.code),
     at: new Date(String(row.at)).toISOString(),
   };
-}
-
-export function eventQuantity(qty: Amount | null): string | null {
-  return qty === null ? null : formatAmount(qty);
 }

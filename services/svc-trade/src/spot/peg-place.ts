@@ -15,10 +15,6 @@ type PlaceWithPeg = PlaceOrderInput & {
   relative?: boolean | null;
 };
 
-export const PEG_UNSUPPORTED = 'peg_unsupported' as const;
-export const MIDPOINT_UNSUPPORTED = 'midpoint_unsupported' as const;
-export const RELATIVE_UNSUPPORTED = 'relative_unsupported' as const;
-
 function wantsPegIntent(rec: Record<string, unknown>): boolean {
   return rec.peg !== undefined || rec.midpoint !== undefined || rec.relative !== undefined;
 }

@@ -2,12 +2,7 @@ import type { Queryable } from '@intafaced/db';
 import { z } from 'zod';
 import type { Sql } from 'postgres';
 import { router, TRPCError } from '@intafaced/contracts/trpc';
-import {
-  depositFreezeResultSchema,
-  depositFreezeViewSchema,
-  depositUnfreezeResultSchema,
-  type DepositFreezeView,
-} from '@intafaced/contracts/pay-deposit-freezes';
+import { type DepositFreezeView } from '@intafaced/contracts/pay-deposit-freezes';
 import {
   consumePayApproval,
   payActionPayloadHash,
@@ -53,7 +48,7 @@ const KIND: Record<DepositFreezeErrorCode, TRPCError['code']> = {
   'deposit_freeze.freeze_changed': 'CONFLICT',
 };
 
-export class DepositFreezeError extends Error {
+class DepositFreezeError extends Error {
   constructor(
     readonly code: DepositFreezeErrorCode,
     message: string,
@@ -68,7 +63,7 @@ export type DepositFreezeInput = z.infer<typeof depositFreezeInputSchema>;
 export type DepositUnfreezeInput = z.infer<typeof depositUnfreezeInputSchema>;
 
 // The output shapes live in contracts, so the admin console reads what this declares (one file, no copy).
-export { depositFreezeViewSchema, depositFreezeResultSchema, depositUnfreezeResultSchema, type DepositFreezeView };
+export { type DepositFreezeView };
 
 const depositUnfreezePreviewSchema = z.object({ actionType: z.string(), payloadHash: z.string() }).strict();
 
@@ -128,7 +123,7 @@ export interface DepositFreezesMountDeps {
   readonly book: DepositFreezeBook;
 }
 
-export class DepositFreezeService {
+class DepositFreezeService {
   constructor(private readonly deps: DepositFreezesMountDeps) {}
 
   /** The customer's deposit addresses (each unique per network), with its open freeze and how many deposits it holds. */

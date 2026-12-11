@@ -68,7 +68,7 @@ export interface ApprovalDetail extends PayoutApproval {
   readonly founderFirstUserId: string | null;
 }
 
-export function toApprovalView(row: ApprovalRow, now: Date): ApprovalDetail {
+function toApprovalView(row: ApprovalRow, now: Date): ApprovalDetail {
   const live = row.status === 'pending' || row.status === 'approved';
   const status = live && row.expires_at.getTime() <= now.getTime() ? 'expired' : row.status;
   return {
@@ -101,7 +101,7 @@ export function toContractApproval(detail: ApprovalDetail): PayoutApproval {
 }
 
 /** Founder queue row: the merchant view plus which founder already confirmed, if any. */
-export function toFounderQueueItem(detail: ApprovalDetail): FounderApprovalQueueItem {
+function toFounderQueueItem(detail: ApprovalDetail): FounderApprovalQueueItem {
   return { ...toContractApproval(detail), founderFirstUserId: detail.founderFirstUserId };
 }
 

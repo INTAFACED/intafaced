@@ -56,7 +56,7 @@ export interface AddressBookDeps {
 }
 
 /** The refusal's code leads the message, as the launch refusals do, so the page can read it. */
-export function addressBookTrpcError(err: unknown): TRPCError {
+function addressBookTrpcError(err: unknown): TRPCError {
   if (err instanceof TRPCError) return err;
   if (err instanceof WalletSessionRefusedError) {
     const code =

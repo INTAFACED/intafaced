@@ -6,12 +6,12 @@
  */
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 
-export const MISSING_INPUT = 'missing_input' as const;
-export const HAIRCUT_UNSET_SUMMARY = 'haircut_unset' as const;
+const MISSING_INPUT = 'missing_input' as const;
+const HAIRCUT_UNSET_SUMMARY = 'haircut_unset' as const;
 /** Positions in more than one margin asset: no figure adds them up, since that would add different assets. */
-export const MARGIN_ASSETS_MIXED = 'margin_assets_mixed' as const;
+const MARGIN_ASSETS_MIXED = 'margin_assets_mixed' as const;
 /** Equity at or below zero: the ratio has no meaning there, and the position is past its liquidation level. */
-export const EQUITY_NOT_POSITIVE = 'equity_not_positive' as const;
+const EQUITY_NOT_POSITIVE = 'equity_not_positive' as const;
 
 export interface MarginSummaryPosition {
   readonly initialMargin: string | null;

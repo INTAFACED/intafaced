@@ -31,8 +31,8 @@ const MAX_TTL_SECONDS = 86_400;
 /** The brief's ceiling. A published cap above this is unwired, not clamped. */
 const MAX_ATTEMPTS = 5;
 
-export const CONTACT_TTL_KEY = 'IDENTITY_CONTACT_CHANGE_TTL_SECONDS';
-export const CONTACT_ATTEMPTS_KEY = 'IDENTITY_CONTACT_CHANGE_MAX_ATTEMPTS';
+const CONTACT_TTL_KEY = 'IDENTITY_CONTACT_CHANGE_TTL_SECONDS';
+const CONTACT_ATTEMPTS_KEY = 'IDENTITY_CONTACT_CHANGE_MAX_ATTEMPTS';
 export const MAIL_PORT_KEY = 'IDENTITY_MAIL_TRANSPORT';
 
 export type ContactChannel = 'email' | 'phone';
@@ -83,14 +83,14 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE = /^\+[1-9][0-9]{7,14}$/;
 const DUMMY_HASH = hashToken('contact-change-compare-dummy');
 
-export function publishedContactChangeTtlSeconds(value: number | undefined): number | undefined {
+function publishedContactChangeTtlSeconds(value: number | undefined): number | undefined {
   if (value === undefined) return undefined;
   if (!Number.isInteger(value) || value < 1 || value > MAX_TTL_SECONDS) return undefined;
   return value;
 }
 
 /** 1 to 5. Blank and anything above the ceiling stay unpublished. */
-export function publishedContactChangeMaxAttempts(value: number | undefined): number | undefined {
+function publishedContactChangeMaxAttempts(value: number | undefined): number | undefined {
   if (value === undefined) return undefined;
   if (!Number.isInteger(value) || value < 1 || value > MAX_ATTEMPTS) return undefined;
   return value;
@@ -108,7 +108,7 @@ export function normaliseContactPhone(raw: string): string | null {
   return PHONE.test(phone) ? phone : null;
 }
 
-export function contactPayloadHash(scope: string, userId: string, field: string, value: string): string {
+function contactPayloadHash(scope: string, userId: string, field: string, value: string): string {
   return customerStepUpPayloadHash(scope, { actor: userId, [field]: value });
 }
 
@@ -148,7 +148,7 @@ export function requirePublishedBudget(deps: ContactDeps): { ttlSeconds: number;
   return { ttlSeconds, maxAttempts };
 }
 
-export function mapStepUpError(err: unknown): never {
+function mapStepUpError(err: unknown): never {
   if (err instanceof ActionApprovalError) {
     const code =
       err.code === 'action_approval.expired'

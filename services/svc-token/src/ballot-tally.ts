@@ -15,9 +15,9 @@ export type VotingType = TokenVotingType;
 /** Whole-ballot basis points for `weighted` and `quadratic` splits. */
 export const BALLOT_BPS = TOKEN_BALLOT_BPS;
 /** Fewest and most choices a non-basic proposal carries. */
-export const MIN_CHOICES = 2;
+const MIN_CHOICES = 2;
 export const MAX_CHOICES = TOKEN_MAX_CHOICES;
-export const MAX_CHOICE_LENGTH = 200;
+const MAX_CHOICE_LENGTH = 200;
 
 /**
  * One ballot for a non-basic proposal. Abstain is allowed on every type and

@@ -321,8 +321,6 @@ export type DeveloperKeysDeps = {
   now?: () => Date;
 };
 
-export { signsByDefault };
-
 export type Caller = { userId: string; sid: string; kid?: string | undefined; sub_account?: string | undefined; scopes: readonly string[] };
 
 /** No key is issued while the owner has set no budget for its environment (J-cex-spot-15 #7): it could make no call. */
@@ -543,7 +541,7 @@ export async function listDeveloperKeys(deps: DeveloperKeysDeps, userId: string,
 
 export const notFound = () => new DeveloperKeyError('No key with this id on your account', 'identity.key_not_found');
 
-export async function ownKey(sql: Sql, userId: string, keyId: string): Promise<KeyRow & { require_non_empty_ip_allowlist: boolean }> {
+async function ownKey(sql: Sql, userId: string, keyId: string): Promise<KeyRow & { require_non_empty_ip_allowlist: boolean }> {
   // Another account's key and a missing key answer the same: not found.
   const rows = await sql<Array<KeyRow & { require_non_empty_ip_allowlist: boolean }>>`
     SELECT ${sql.unsafe(KEY_COLUMNS)}, require_non_empty_ip_allowlist FROM api_keys WHERE id = ${keyId} AND user_id = ${userId}

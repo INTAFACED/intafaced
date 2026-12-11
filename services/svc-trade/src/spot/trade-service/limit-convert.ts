@@ -106,7 +106,7 @@ const businessIdOf = (id: string) => `convert-limit:${id}`;
  * The row id, from the business key (the user and their request id), never a random one: the same request again, or two
  * at once, name the same row, the same `strategy.start` admission and the same ledger hold key.
  */
-export function limitConvertIdFor(userId: string, clientLimitId: string): string {
+function limitConvertIdFor(userId: string, clientLimitId: string): string {
   const h = createHash('sha256').update(`convert-limit:${userId.toLowerCase()}:${clientLimitId}`).digest('hex');
   const variant = ((parseInt(h.slice(16, 17), 16) & 0x3) | 0x8).toString(16);
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${variant}${h.slice(17, 20)}-${h.slice(20, 32)}`;

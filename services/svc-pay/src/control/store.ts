@@ -3,7 +3,7 @@ import type { Sql } from 'postgres';
 import { z } from 'zod';
 import type { PayCap, PayPayoutFee } from '@intafaced/contracts';
 import { payCapSchema, payPayoutFeeSchema } from '@intafaced/contracts/merchant-control';
-import { parseAmount, formatAmount, type Amount } from '@intafaced/ledger-client';
+import { parseAmount, type Amount } from '@intafaced/ledger-client';
 import { ControlRefusal } from './errors.js';
 import type { PricingBand, PricingLayer, PricingRule, RoundingBeneficiary } from './pricing.js';
 
@@ -103,7 +103,7 @@ export function toTier(row: TierRow): TierConfig {
   };
 }
 
-export async function loadTier(q: Queryable, tierId: string): Promise<TierConfig | null> {
+async function loadTier(q: Queryable, tierId: string): Promise<TierConfig | null> {
   const rows = await q<TierRow[]>`SELECT * FROM pay.control_tiers WHERE id = ${tierId}`;
   return rows[0] ? toTier(rows[0]) : null;
 }
@@ -235,5 +235,3 @@ export async function monthlyIntake(q: Sql, merchantId: string, assetCode: strin
   `;
   return rows[0] ? parseAmount(rows[0].used) : 0n;
 }
-
-export const money = { parse: parseAmount, format: formatAmount };

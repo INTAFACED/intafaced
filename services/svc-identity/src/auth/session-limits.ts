@@ -22,8 +22,6 @@ import { IDENTITY_SET_IDLE_SIGNOUT } from '@intafaced/contracts/identity-set-idl
  * person may choose is the sign-in's absolute lifetime.
  */
 export type SessionLimits = { idleSeconds: number | null; maxConcurrent: number | null };
-
-export const SESSION_IDLE = 'auth.session_idle' as const;
 export const SESSION_SETTING_OUT_OF_RANGE = 'identity.session_setting_out_of_range' as const;
 
 function wholeAboveZero(name: string, raw: string | undefined, max: number): number | null {

@@ -46,7 +46,7 @@ const ALERT_LIST_LIMIT = 50;
 export const CAPITAL_EVALUATE_MS = 60_000;
 
 /** The UTC day a breach is counted in: one alert per asset per day. */
-export function breachDay(at: Date): string {
+function breachDay(at: Date): string {
   return at.toISOString().slice(0, 10);
 }
 
@@ -58,7 +58,7 @@ const VENUES_NOT_CONNECTED: OpsCapitalVenues = {
 };
 
 /** The ledger's accounts summed per asset. A source that could not be read is "unknown", never zero. */
-export function composeOwnFunds(read: SourceRead<LedgerOwnFunds>): OpsCapitalOwnFunds {
+function composeOwnFunds(read: SourceRead<LedgerOwnFunds>): OpsCapitalOwnFunds {
   if (!read.ok) return { status: 'unknown', code: read.code, message: read.message };
   const sums = new Map<string, { amount: Amount; accounts: number }>();
   for (const a of read.value.accounts) {
@@ -151,7 +151,7 @@ function thresholdView(stored: StoredThreshold | undefined): OpsCapitalThreshold
  * One row per asset that has own funds or a threshold. A blank threshold is `not_monitored` with its typed code, never
  * `ok`. With the ledger unread, a set threshold is `unknown`: neither ok nor a breach, and no alert is opened.
  */
-export function composeBuffers(ownFunds: OpsCapitalOwnFunds, thresholds: ReadonlyMap<string, StoredThreshold>): OpsCapitalBuffer[] {
+function composeBuffers(ownFunds: OpsCapitalOwnFunds, thresholds: ReadonlyMap<string, StoredThreshold>): OpsCapitalBuffer[] {
   const held = new Map<string, string>(ownFunds.status === 'read' ? ownFunds.assets.map((a) => [a.assetId, a.amount]) : []);
   const assets = [...new Set([...held.keys(), ...[...thresholds.values()].filter((t) => t.minimum !== null).map((t) => t.assetId)])].sort();
   return assets.map((assetId) => {
@@ -320,7 +320,7 @@ export class CapitalDesk {
 }
 
 /** What a founder asked for, trimmed and checked. Every failure is its own typed refusal, before any approval is spent. */
-export function parseThresholdChange(input: Pick<OpsCapitalThresholdSetInput, 'assetId' | 'minimum' | 'contact' | 'reason'>) {
+function parseThresholdChange(input: Pick<OpsCapitalThresholdSetInput, 'assetId' | 'minimum' | 'contact' | 'reason'>) {
   const assetId = input.assetId.trim();
   const minimum = input.minimum.trim();
   const contact = input.contact.trim();

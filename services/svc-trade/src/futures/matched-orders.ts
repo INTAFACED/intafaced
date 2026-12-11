@@ -168,22 +168,22 @@ function fillMustWait(err: unknown): err is MatchedOrderError {
 export const MATCHED_FILL_RETRY_BATCH = 200;
 
 /** A fill that pairs a matched futures order with an order from the spot path. Neither path can settle it. */
-export const FUTURES_FILL_CROSSES_ORDER_PATHS = 'trade.futures_fill_crosses_order_paths';
+const FUTURES_FILL_CROSSES_ORDER_PATHS = 'trade.futures_fill_crosses_order_paths';
 
 /** A reduce-only order with no open isolated position on the other side of the market to reduce. */
 export const FUTURES_REDUCE_ONLY_NO_POSITION = 'trade.futures_reduce_only_no_position';
 /** A reduce-only order larger than its position less the position's other live reduce-only orders. */
 export const FUTURES_REDUCE_ONLY_EXCEEDS_POSITION = 'trade.futures_reduce_only_exceeds_position';
 /** A second closing order on a position whose live reduce orders already claim all of it. */
-export const FUTURES_ONE_CLOSING_ORDER = 'trade.futures_one_closing_order';
+const FUTURES_ONE_CLOSING_ORDER = 'trade.futures_one_closing_order';
 /** A reduce-only limit past the position's bankruptcy price: the fill could lose more than the margin. */
-export const FUTURES_REDUCE_PAST_BANKRUPTCY = 'trade.futures_reduce_past_bankruptcy';
+const FUTURES_REDUCE_PAST_BANKRUPTCY = 'trade.futures_reduce_past_bankruptcy';
 /** A market reduce whose bankruptcy price lies beyond the whole band: no price in the band is inside the bound. */
-export const FUTURES_REDUCE_BANKRUPTCY_OUTSIDE_BAND = 'trade.futures_reduce_bankruptcy_outside_band';
+const FUTURES_REDUCE_BANKRUPTCY_OUTSIDE_BAND = 'trade.futures_reduce_bankruptcy_outside_band';
 /** In one-way mode, an opening order on the side opposite an open position or a live opening order. */
-export const FUTURES_ONE_WAY_FLIP_REFUSED = 'trade.futures_one_way_flip_refused';
+const FUTURES_ONE_WAY_FLIP_REFUSED = 'trade.futures_one_way_flip_refused';
 /** A reduce fill whose position is no longer open, or no longer as large as the fill. Needs an operator. */
-export const FUTURES_REDUCE_FILL_UNMATCHED = 'trade.futures_reduce_fill_unmatched';
+const FUTURES_REDUCE_FILL_UNMATCHED = 'trade.futures_reduce_fill_unmatched';
 
 export const MATCHED_ORDER_STATUSES = [
   'pending',
@@ -217,14 +217,14 @@ export const MATCHED_ORDER_FINAL = {
 export const FUTURES_ORDER_ORIGINS = ['user', 'stop', 'take_profit', 'stop_loss', 'trailing_stop', 'liquidation', 'reverse'] as const;
 export type FuturesOrderOrigin = (typeof FUTURES_ORDER_ORIGINS)[number];
 /** The origins a fired conditional order places under (`placeOnInstruction`). */
-export const CONDITIONAL_ORDER_ORIGINS = ['stop', 'take_profit', 'stop_loss', 'trailing_stop'] as const;
+const CONDITIONAL_ORDER_ORIGINS = ['stop', 'take_profit', 'stop_loss', 'trailing_stop'] as const;
 export type ConditionalOrderOrigin = (typeof CONDITIONAL_ORDER_ORIGINS)[number];
 
 /** A trader's own tag on an order: 1 to 36 of letters, digits and `. _ : -`. Per user; it decides nothing. */
 export const ORDER_LABEL_PATTERN = /^[A-Za-z0-9._:-]{1,36}$/;
 export const ORDER_LABEL_INVALID = 'trade.order_label_invalid';
 /** A liquidation order works for the venue's liquidation of the position; its trader cannot cancel it. */
-export const FUTURES_ORDER_NOT_CANCELLABLE = 'trade.futures_order_not_cancellable';
+const FUTURES_ORDER_NOT_CANCELLABLE = 'trade.futures_order_not_cancellable';
 
 export interface PlaceMatchedOrderInput {
   readonly userId: string;
@@ -849,7 +849,7 @@ export async function reservedReduceQty(tx: Sql | TransactionSql, positionId: st
  * The same claims as `reservedReduceQty`, with the orders that make them, oldest first: what a refusal names when the
  * position is already wholly claimed (J-derivatives-04 step 6).
  */
-export async function reducingClaims(
+async function reducingClaims(
   tx: Sql | TransactionSql,
   positionId: string,
 ): Promise<{ reserved: Amount; claims: { id: string; origin: string; status: string; left: Amount }[] }> {

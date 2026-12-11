@@ -104,7 +104,7 @@ const PRICE_FIELDS = ['triggerPrice', 'limitPrice', 'trailingDistance'] as const
 export const VENUE_LABEL = 'Rests on the venue as its trigger order';
 export const ENGINE_LABEL = 'Runs on our engine under your agent permission';
 /** The agent name the person's wallet sees when it approves the protection key on the venue. */
-export const PROTECTION_AGENT_NAME = 'protections';
+const PROTECTION_AGENT_NAME = 'protections';
 
 export interface ProtectionRequest {
   readonly owner?: unknown;

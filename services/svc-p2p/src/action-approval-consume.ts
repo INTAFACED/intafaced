@@ -74,7 +74,7 @@ export function createIdentityApprovalClient(
 }
 
 /** Identity action type for a dispute ruling. Operator audience: svc-p2p is already an operator target. */
-export const DISPUTE_RESOLVE_ACTION = 'p2p.dispute_resolve';
+const DISPUTE_RESOLVE_ACTION = 'p2p.dispute_resolve';
 
 /**
  * Hash of the ruling the second person approved.

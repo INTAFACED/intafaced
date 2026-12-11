@@ -18,7 +18,7 @@ export const FUTURES_EXECUTION_KINDS = ['open', 'close', 'liquidation', 'adl'] a
 export type FuturesExecutionKind = (typeof FUTURES_EXECUTION_KINDS)[number];
 /** The largest page one read may ask for; a blank or larger limit refuses rather than picking one. */
 export const FUTURES_EXECUTIONS_LIMIT_MAX = 200;
-export const FUTURES_EXECUTIONS_CURSOR_INVALID = 'trade.invalid_cursor';
+const FUTURES_EXECUTIONS_CURSOR_INVALID = 'trade.invalid_cursor';
 
 export interface FuturesExecution {
   /** Stable per execution: the fill's key, or `adl:<pair>`. */
@@ -81,7 +81,7 @@ interface Row {
 }
 
 /** The cursor is the last row's time and id, so a page never repeats or skips a row that shares a timestamp. */
-export function encodeExecutionCursor(atMicros: string, id: string): string {
+function encodeExecutionCursor(atMicros: string, id: string): string {
   return Buffer.from(JSON.stringify([atMicros, id]), 'utf8').toString('base64url');
 }
 

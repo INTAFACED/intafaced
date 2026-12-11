@@ -116,7 +116,7 @@ export function getUserOperationHash(args: { userOp: UserOperation; entryPoint: 
 }
 
 /** Signature envelope modes — byte 0, matching SmartAccount. */
-export const SIGNATURE_MODE = { owner: 0x00, session: 0x01 } as const;
+const SIGNATURE_MODE = { owner: 0x00, session: 0x01 } as const;
 export type SignatureMode = keyof typeof SIGNATURE_MODE;
 
 export class SignatureEnvelopeError extends Error {

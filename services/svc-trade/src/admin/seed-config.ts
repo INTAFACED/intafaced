@@ -27,7 +27,7 @@ import {
  */
 
 export const MM_SEED_UNSET = 'mm.seed_unset';
-export const MM_SEED_ACTION_TYPE = 'trade.mm_seed';
+const MM_SEED_ACTION_TYPE = 'trade.mm_seed';
 
 export type MidSource = 'configured' | 'venue';
 
@@ -175,7 +175,7 @@ function rowOf(r: DbRow): SeedConfigRow {
 }
 
 /** The latest version of every market that has one. */
-export async function latestSeedConfigs(sql: Sql): Promise<SeedConfigRow[]> {
+async function latestSeedConfigs(sql: Sql): Promise<SeedConfigRow[]> {
   return (await latestRows(sql)).map(rowOf).sort((a, b) => a.symbol.localeCompare(b.symbol));
 }
 

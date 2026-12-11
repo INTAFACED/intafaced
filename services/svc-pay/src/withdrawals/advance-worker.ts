@@ -17,16 +17,6 @@ import { WITHDRAWAL_CANCELED_CODE } from './status.js';
 
 type WithdrawAdvanceErrorCode = 'pay.withdraw_advance_interval_unset' | 'pay.withdraw_advance_batch_limit_unset';
 
-export class WithdrawAdvanceError extends Error {
-  constructor(
-    message: string,
-    readonly code: WithdrawAdvanceErrorCode,
-  ) {
-    super(message);
-    this.name = 'WithdrawAdvanceError';
-  }
-}
-
 export type WithdrawAdvanceConfig =
   | { readonly mode: 'off'; readonly blocker: WithdrawAdvanceErrorCode; readonly message: string }
   | { readonly mode: 'on'; readonly intervalMs: number; readonly batchLimit: number };

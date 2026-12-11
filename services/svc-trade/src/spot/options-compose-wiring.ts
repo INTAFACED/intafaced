@@ -13,17 +13,17 @@ export function tradeComposeBlock(): string {
   return composeServiceBlock(compose, 'svc-trade');
 }
 
-export function optionsSettlementAssetLawComposeWired(): boolean {
+function optionsSettlementAssetLawComposeWired(): boolean {
   const block = tradeComposeBlock();
   return /TRADE_OPTIONS_SETTLEMENT_ASSET_LAW:\s*\$\{TRADE_OPTIONS_SETTLEMENT_ASSET_LAW:-\}/.test(block);
 }
 
-export function optionsSettlementFixingComposeWired(): boolean {
+function optionsSettlementFixingComposeWired(): boolean {
   const block = tradeComposeBlock();
   return /TRADE_OPTIONS_SETTLEMENT_FIXING:\s*\$\{TRADE_OPTIONS_SETTLEMENT_FIXING:-\}/.test(block);
 }
 
-export function optionsJobsComposeWired(): boolean {
+function optionsJobsComposeWired(): boolean {
   const block = tradeComposeBlock();
   return (
     /TRADE_OPTIONS_JOBS_ENABLED:\s*\$\{TRADE_OPTIONS_JOBS_ENABLED:-false\}/.test(block) &&

@@ -5,7 +5,6 @@
 export { CADENCES, occurrenceStart, lastOccurrenceBefore, planDue } from './schedule.js';
 export {
   MAX_ATTEMPTS_PER_CYCLE,
-  STALL_REASONS,
   assertKeyedByPeriod,
   assertWithinMandateCeiling,
   assertWithinMandateWindow,

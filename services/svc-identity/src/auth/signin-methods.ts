@@ -144,7 +144,7 @@ async function methodsOf(sql: Queryable, userId: string, user: UserRow): Promise
  * How many ways in the account has. A mailed code counts only to an address the owner proved. A phone number is a name
  * to sign in by, never a way in of its own, so it is not counted.
  */
-export function signinMethodCount(methods: SigninMethods): number {
+function signinMethodCount(methods: SigninMethods): number {
   const emailCode = methods.emailCode.on && methods.emailCode.proved;
   return (methods.password ? 1 : 0) + (emailCode ? 1 : 0) + methods.passkeys + methods.wallets.length + methods.providers.length;
 }
@@ -287,10 +287,10 @@ export async function linkEmailCode(sql: Sql, userId: string): Promise<SigninMet
  * Engineering bounds of a texted link code, like a wallet challenge's: it lives ten minutes, five wrong codes spend it
  * (the brief's ceiling), a new one waits 30 seconds, and an account is texted at most five link codes an hour.
  */
-export const PHONE_CODE_TTL_MS = 10 * 60 * 1000;
-export const PHONE_CODE_MAX_ATTEMPTS = 5;
-export const PHONE_CODE_RESEND_MS = 30 * 1000;
-export const PHONE_CODE_HOURLY = 5;
+const PHONE_CODE_TTL_MS = 10 * 60 * 1000;
+const PHONE_CODE_MAX_ATTEMPTS = 5;
+const PHONE_CODE_RESEND_MS = 30 * 1000;
+const PHONE_CODE_HOURLY = 5;
 
 export type PhoneConfig = { readonly sms: SmsTransport | undefined; readonly now?: () => Date };
 

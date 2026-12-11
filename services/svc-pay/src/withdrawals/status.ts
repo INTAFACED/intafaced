@@ -105,10 +105,6 @@ function isLegalTransition(from: WithdrawalStatus, to: WithdrawalStatus): boolea
   return TRANSITIONS[from].includes(to);
 }
 
-export function legalTransitionsFrom(from: WithdrawalStatus): readonly WithdrawalStatus[] {
-  return TRANSITIONS[from];
-}
-
 /** Throws `wallet.withdrawal_transition_refused`. Call it BEFORE posting anything for the move. */
 export function assertTransition(from: WithdrawalStatus, to: WithdrawalStatus): void {
   if (!isLegalTransition(from, to)) {

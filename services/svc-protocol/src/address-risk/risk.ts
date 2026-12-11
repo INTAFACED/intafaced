@@ -15,8 +15,8 @@ import { getAddress as toChecksum, isAddress, type Address } from 'viem';
  * the read says `not_loaded`, never that the address is clean.
  */
 export const REPORT_DUPLICATE = 'protocol.reports.duplicate' as const;
-export const REPORT_ADDRESS_INVALID = 'protocol.reports.address_invalid' as const;
-export const REPORT_EVIDENCE_INVALID = 'protocol.reports.evidence_invalid' as const;
+const REPORT_ADDRESS_INVALID = 'protocol.reports.address_invalid' as const;
+const REPORT_EVIDENCE_INVALID = 'protocol.reports.evidence_invalid' as const;
 type RefusalCode = typeof REPORT_DUPLICATE | typeof REPORT_ADDRESS_INVALID | typeof REPORT_EVIDENCE_INVALID;
 
 export class AddressReportRefusedError extends Error {

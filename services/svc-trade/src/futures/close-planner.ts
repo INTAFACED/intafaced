@@ -15,8 +15,6 @@ import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { futuresLossCall, futuresProfitCall, futuresReleaseCall } from './close-calls.js';
 import { unrealizedPnl } from './liquidation-planner.js';
 
-const SCALE = 10n ** 18n;
-
 export interface ClosePosition {
   positionId: string;
   userId: string;
@@ -143,9 +141,4 @@ export function planClose(input: ClosePlanInput): ClosePlan {
     profitId,
     reason,
   };
-}
-
-/** Exposed for tests — notional helper if needed later. */
-export function notionalAt(size: Amount, price: Amount): Amount {
-  return (size * price) / SCALE;
 }

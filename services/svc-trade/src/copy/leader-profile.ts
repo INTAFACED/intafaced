@@ -15,7 +15,7 @@ import { CopyError } from './errors.js';
 import { publishedCopyPageLimit, type CopyLeaderCustomerStatus, type LeaderDirectoryRow } from './leader-listing.js';
 
 /** The metrics a lead page lists, in this order. */
-export const COPY_LEADER_METRICS = ['publishedReturn', 'maximumDrawdown', 'winRate', 'sharpeRatio'] as const;
+const COPY_LEADER_METRICS = ['publishedReturn', 'maximumDrawdown', 'winRate', 'sharpeRatio'] as const;
 export type CopyLeaderMetric = (typeof COPY_LEADER_METRICS)[number];
 
 /** Owner-published wording that says what each metric means. Unpublished: every metric reads "not set". */
@@ -246,7 +246,7 @@ function compareNewestFirst(aAt: Date, aId: string, bAt: Date, bId: string): num
 }
 
 /** How many of the leader's most recent orders the table pairs. Older orders are outside the record shown. */
-export const LEADER_TRADE_ORDERS_MAX = 2000;
+const LEADER_TRADE_ORDERS_MAX = 2000;
 
 export type LeaderTradesPage = { readonly trades: readonly LeaderTrade[]; readonly nextCursor: string | null };
 

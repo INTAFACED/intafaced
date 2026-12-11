@@ -21,7 +21,7 @@ export interface CreateBodyRefusal extends CcxtErrorBody {
 type Issue = { path: ReadonlyArray<PropertyKey>; message: string };
 
 /** The page section that explains a code: its entry in the published order error catalogue. */
-export function errorDocsLink(intafacedCode: string): string {
+function errorDocsLink(intafacedCode: string): string {
   return tradeErrorDocsLink(intafacedCode);
 }
 

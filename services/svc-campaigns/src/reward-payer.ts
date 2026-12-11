@@ -41,8 +41,8 @@ export const WALLET_SHORT = 'campaigns.reward_wallet_short';
 export const NO_WALLET = 'campaigns.no_connected_wallet';
 /** A send not found on the chain after the wait: still looked for, never sent again (#8581). */
 export const PAYMENT_UNCONFIRMED = 'campaigns.reward_payment_unconfirmed';
-export const PAYMENT_REVERTED = 'campaigns.reward_payment_reverted';
-export const AMOUNT_UNPAYABLE = 'campaigns.reward_amount_unpayable';
+const PAYMENT_REVERTED = 'campaigns.reward_payment_reverted';
+const AMOUNT_UNPAYABLE = 'campaigns.reward_amount_unpayable';
 /** A send whose answer was lost: it may be on the chain, so it is looked for there and never sent again (J-campaigns-19 #2). */
 export const SEND_UNANSWERED = 'campaigns.reward_send_unanswered';
 /**
@@ -59,7 +59,7 @@ const LEDGER_WORDS = { postingFrozen: 'ledger.frozen' } as const;
 export const FROZEN = LEDGER_WORDS.postingFrozen;
 
 /** How long a send with no answer is looked for on the chain before its reward says so (the TEST chain mines at once). */
-export const LOST_PAYMENT_AFTER_MS = 60_000;
+const LOST_PAYMENT_AFTER_MS = 60_000;
 
 /** What the payer needs from a chain: our wallet's token balance, one token transfer from it, and its receipt. */
 export interface RewardChain {
@@ -79,7 +79,7 @@ export interface RewardChain {
 }
 
 /** The coin a network fee is paid in on the chain rewards are paid on, and its decimals (18 on an EVM chain). */
-export const NETWORK_FEE_ASSET = 'ETH';
+const NETWORK_FEE_ASSET = 'ETH';
 const NETWORK_FEE_DECIMALS = 18;
 
 /** Our own-funds place rewards are paid from: its ledger id (`<chain>:<name>`) and its address on the chain. */

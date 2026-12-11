@@ -16,7 +16,7 @@ import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
 import { VenueRefusalError, encodeVenueWire, type AsOf, type UserVenueDeposit } from '@intafaced/venue-contracts';
 
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
-export const INTERNAL_DEPOSITS_CALLERS: ReadonlySet<string> = new Set(['svc-campaigns']);
+const INTERNAL_DEPOSITS_CALLERS: ReadonlySet<string> = new Set(['svc-campaigns']);
 
 export interface InternalDepositsDoor {
   account(owner: string): Promise<{ venueId: string; owner: string; subAccount: string | null }>;

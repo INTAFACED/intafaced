@@ -71,7 +71,7 @@ function refuse(message: string, code: PayErrorCode, detail?: Record<string, unk
 }
 
 /** A blank or whitespace owner figure is unpublished. Zero is a published figure. */
-export function publishedAmount(raw: string | null | undefined): Amount | null {
+function publishedAmount(raw: string | null | undefined): Amount | null {
   if (raw == null) return null;
   const trimmed = raw.trim();
   if (!trimmed) return null;

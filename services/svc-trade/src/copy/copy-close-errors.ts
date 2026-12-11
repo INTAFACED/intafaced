@@ -5,7 +5,7 @@
  */
 import { TRPCError } from '@intafaced/contracts/trpc';
 
-export const COPY_CLOSE_ERROR_STATUS = {
+const COPY_CLOSE_ERROR_STATUS = {
   /** The amount asked is above what is open on that copied position. */
   'trade.copy_close_qty_exceeds': 'BAD_REQUEST',
   /** The amount is not a positive decimal. */

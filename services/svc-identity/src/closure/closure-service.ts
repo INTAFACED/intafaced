@@ -12,8 +12,8 @@ import { ActionApprovalError } from '../auth/action-approval-service.js';
 import { userCopy } from '../user-copy.js';
 import type { ClosureBalance, ClosureBlocker, ClosureCheckResult } from './closure-client.js';
 
-export const CLOSE_SCOPE = 'identity.step_up.close_account';
-export const CLOSE_LIMIT_MAX = 200;
+const CLOSE_SCOPE = 'identity.step_up.close_account';
+const CLOSE_LIMIT_MAX = 200;
 const DAY_MS = 86_400_000;
 
 export type ClosureStatus = 'requested' | 'cancelled' | 'blocked' | 'closed';
@@ -96,7 +96,7 @@ function postgresCode(err: unknown): string | undefined {
   return typeof code === 'string' ? code : undefined;
 }
 
-export function publishedCoolingOffDays(value: number | undefined): number | undefined {
+function publishedCoolingOffDays(value: number | undefined): number | undefined {
   if (value === undefined) return undefined;
   if (!Number.isInteger(value) || value < 1 || value > 90) return undefined;
   return value;

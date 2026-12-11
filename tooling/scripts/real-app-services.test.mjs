@@ -174,8 +174,7 @@ const BLANK = { code: 0, timedOut: false, stdout: '{"agents":["LOCAL_STACK_AGENT
     for (const pid of pids) {
       try {
         process.kill(pid, 'SIGKILL');
-      } catch {
-      }
+      } catch {}
     }
     rmSync(state, { recursive: true, force: true });
   }

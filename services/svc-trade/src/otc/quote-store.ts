@@ -21,7 +21,7 @@ export type OtcStoredQuote =
   | { readonly lifecycle: 'settled'; readonly quote: OtcQuote; readonly bound: BoundOtcFill; readonly settledAt: string };
 
 /** Expire must not clobber a bound/settled quote — that would invent a flatten. */
-export function refuseRfqExpireOverwrite(lifecycle: OtcQuoteLifecycle): void {
+function refuseRfqExpireOverwrite(lifecycle: OtcQuoteLifecycle): void {
   if (lifecycle === 'bound' || lifecycle === 'settled') {
     throw new OtcError(
       'A bound professional RFQ cannot expire — that would unwind a firm accept into a book fill',

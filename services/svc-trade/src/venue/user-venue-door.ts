@@ -155,7 +155,7 @@ export function assertTradingLevel(principal: Principal, kind: VenueIntent['kind
  * account's owner (OWNER 298); a withdrawal to any other address keeps the approved level. Refused before anything is
  * stored or asked of the venue.
  */
-export function assertOwnWalletWithdrawal(principal: Principal, owner: string, intent: VenueIntent): void {
+function assertOwnWalletWithdrawal(principal: Principal, owner: string, intent: VenueIntent): void {
   if (intent.kind !== 'withdraw' || TIER_ORDER[principal.tier] >= TIER_ORDER.basic) return;
   if (
     String(intent.destination ?? '')
@@ -182,7 +182,7 @@ const MARKET_MISS_REREAD_MS = 5_000;
  * moves the cap is held to. The plain door refuses them, at prepare and at submit, so no move reaches the venue around
  * that check.
  */
-export const AGENT_ACCOUNT_INTENTS: ReadonlySet<VenueIntent['kind']> = new Set<VenueIntent['kind']>([
+const AGENT_ACCOUNT_INTENTS: ReadonlySet<VenueIntent['kind']> = new Set<VenueIntent['kind']>([
   'create_sub_account',
   'sub_account_transfer',
 ]);
@@ -232,7 +232,7 @@ export interface DoorCaller {
 }
 
 /** A live strategy run's keys (`algo:order:`, `algo:liquidate:`, `algo:stop:`, `algo:deploy:`): only the run stores or sends one. */
-export const LIVE_RUN_KEY_PREFIX = 'algo:';
+const LIVE_RUN_KEY_PREFIX = 'algo:';
 
 function assertLiveRunKey(key: string, caller: DoorCaller | undefined): void {
   if (key.startsWith(LIVE_RUN_KEY_PREFIX) && !caller?.liveRun) {
@@ -267,7 +267,7 @@ function assertConvertKey(key: string, caller: DoorCaller | undefined): void {
  *
  * Nothing leaves the venue and the ledger posts nothing: the coins only move between two accounts the same wallet owns.
  */
-export const OWN_SUB_ACCOUNT_PREFIX = 'own:sub-account:';
+const OWN_SUB_ACCOUNT_PREFIX = 'own:sub-account:';
 export const OWN_MOVE_PREFIX = 'own:move:';
 
 function isOwnSubAccountKey(kind: VenueIntent['kind'], key: string): boolean {
@@ -308,13 +308,13 @@ function assertDoorMay(intent: VenueIntent, caller: DoorCaller | undefined, key:
 export const AGENT_ORDER_PREFIX = 'agent:order:';
 
 /** The origin an order stored under `businessKey` carries: `agent:<keyId>` for the assistant's, else `null` (the person's own). */
-export function orderOriginOf(businessKey: string): string | null {
+function orderOriginOf(businessKey: string): string | null {
   if (!businessKey.startsWith(AGENT_ORDER_PREFIX)) return null;
   const keyId = businessKey.slice(AGENT_ORDER_PREFIX.length).split(':')[0] ?? '';
   return UUID_RE.test(keyId) ? `agent:${keyId.toLowerCase()}` : null;
 }
 
-export const VENUE_WITHDRAW_STEP_UP_SCOPE = 'trade.step_up.venue.withdraw' as const;
+const VENUE_WITHDRAW_STEP_UP_SCOPE = 'trade.step_up.venue.withdraw' as const;
 
 /** Identity's step-up request id is at most 128 characters. */
 const STEP_UP_REQUEST_ID_MAX = 128;
@@ -545,7 +545,7 @@ const personPresses = (caller: DoorCaller): boolean =>
 const approvalBase = (key: string) => key.replace(/:\d+$/, '');
 
 /** The longest Idempotency-Key header accepted (DV-auth-03). */
-export const IDEMPOTENCY_KEY_MAX = 255;
+const IDEMPOTENCY_KEY_MAX = 255;
 /** How long one request may hold a key's send before another request can take it over (a crashed request). */
 const SEND_CLAIM_MS = 30_000;
 /**

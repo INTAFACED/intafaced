@@ -193,7 +193,7 @@ const TRAVEL_RULE_REASON: Record<string, PayCustodyDepositReason> = {
 export type ReversalUnsureWhy = 'frozen' | 'refused' | 'retried';
 
 /** A reversal still `unsure` this long after it started (three in-flight bounds, so three rounds at least) raises an alert. */
-export const REVERSAL_UNSURE_ALERT_SECONDS = 3 * POST_IN_FLIGHT_BOUND_SECONDS;
+const REVERSAL_UNSURE_ALERT_SECONDS = 3 * POST_IN_FLIGHT_BOUND_SECONDS;
 
 export class CustodyDepositBook {
   /**

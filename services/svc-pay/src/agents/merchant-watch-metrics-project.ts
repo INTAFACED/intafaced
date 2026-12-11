@@ -2,7 +2,7 @@ import type postgres from 'postgres';
 import type { MerchantWatchMetricPoint } from './merchant-watch-metrics-store.js';
 
 /** Rolling window for payment-derived approval samples (24h). */
-export const PAY_MERCHANT_WATCH_PROJECT_WINDOW_MS = 86_400_000 as const;
+const PAY_MERCHANT_WATCH_PROJECT_WINDOW_MS = 86_400_000 as const;
 
 type PaymentAggRow = {
   rail_id: string;

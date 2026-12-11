@@ -86,7 +86,7 @@ type RewardRow = {
 
 export const RISK_REVIEW = 'risk.review';
 export const RISK_WITHHELD = 'risk.withheld';
-export const RISK_REVOKED = 'risk.revoked';
+const RISK_REVOKED = 'risk.revoked';
 export const THRESHOLD_UNSET = 'campaigns.risk_threshold_unset';
 
 export class RiskService implements RewardGate {

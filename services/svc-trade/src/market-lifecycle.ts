@@ -13,7 +13,6 @@ import {
   type AuthorityEvidence,
   type MarketAction,
   type MarketAdmissionDossier,
-  type MarketAdmissionDecision,
   type MarketLifecycleState,
   type MarketStateSnapshot,
   type MarketTransitionRecord,
@@ -25,7 +24,7 @@ import type { Market } from './spot/types.js';
 import type { MatchingClient, MatchingUnavailableError } from './spot/matching-client.js';
 
 /** Technical publication clock policy; owner/legal evidence remains external. */
-export const MARKET_LIFECYCLE_CLOCK_SKEW_MS = 5 * 60_000;
+const MARKET_LIFECYCLE_CLOCK_SKEW_MS = 5 * 60_000;
 
 /**
  * PX-S01 authority boundary for svc-trade.
@@ -38,7 +37,7 @@ export const MARKET_LIFECYCLE_CLOCK_SKEW_MS = 5 * 60_000;
  * refuse-closed gate on both projection and order admission.
  */
 
-export const MARKET_LIFECYCLE_REASON = {
+const MARKET_LIFECYCLE_REASON = {
   AUTHORITY_UNAVAILABLE: 'trade.lifecycle_authority_unavailable',
   DOSSIER_REQUIRED: 'trade.lifecycle_dossier_required',
   DOSSIER_INVALID: 'trade.lifecycle_dossier_invalid',
@@ -102,7 +101,7 @@ export function lifecycleTransitionId(marketId: string, expectedState: string, r
   return stableId('trade.lifecycle.transition', `${marketId}|${expectedState}|${requestedState}|${idempotencyKey}`);
 }
 
-export function lifecycleReconciliationKey(marketId: string, transitionId: string): string {
+function lifecycleReconciliationKey(marketId: string, transitionId: string): string {
   return stableId('trade.lifecycle.reconcile', `${marketId}|${transitionId}`);
 }
 
@@ -726,36 +725,6 @@ export class SqlMarketLifecycleAuthority implements MarketLifecyclePort {
   }
 }
 
-/** Immutable local evidence log for transition/correction reconciliation. */
-export class AppendOnlyMarketLifecycleLog {
-  private readonly records: MarketTransitionRecord[] = [];
-  private readonly corrections: CorrectionLink[] = [];
-
-  append(record: MarketTransitionRecord): MarketTransitionRecord {
-    const parsed = marketTransitionRecordSchema.parse(record);
-    const existing = this.records.find((item) => item.transitionId === parsed.transitionId);
-    if (existing) return existing;
-    this.records.push(parsed);
-    return parsed;
-  }
-
-  list(marketId?: string): readonly MarketTransitionRecord[] {
-    return this.records.filter((record) => marketId === undefined || record.marketId === marketId);
-  }
-
-  appendCorrection(correction: CorrectionLink): CorrectionLink {
-    const parsed = correctionLinkSchema.parse(correction);
-    const existing = this.corrections.find((item) => item.correctionId === parsed.correctionId);
-    if (existing) return existing;
-    this.corrections.push(parsed);
-    return parsed;
-  }
-
-  listCorrections(): readonly CorrectionLink[] {
-    return this.corrections;
-  }
-}
-
 /** Durable append-only adapter used by the service process when SQL is available. */
 export class SqlMarketLifecycleEvidenceStore {
   constructor(
@@ -889,20 +858,4 @@ export class SqlMarketLifecycleEvidenceStore {
     `;
     return parsed;
   }
-}
-
-export function marketAdmissionDecisionFor(
-  snapshot: MarketStateSnapshot,
-  action: MarketAction,
-  checkedAt = snapshot.observedAt,
-): MarketAdmissionDecision {
-  const decision = decideMarketAction(snapshot, action, checkedAt);
-  return decision.decision === 'ELIGIBLE'
-    ? { decision: 'ELIGIBLE', dossierId: snapshot.transitionId, checkedAt, blockingSockets: [] }
-    : {
-        decision: 'REFUSED',
-        dossierId: snapshot.transitionId,
-        checkedAt,
-        blockingSockets: [decision.reasonCode ?? 'trade.lifecycle.refused'],
-      };
 }

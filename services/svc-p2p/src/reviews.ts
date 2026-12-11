@@ -102,11 +102,11 @@ function missingTrade(tradeId: string): ReviewError {
   return new ReviewError(`Trade ${tradeId} not found`, 'p2p.trade_not_found');
 }
 
-export function encodeReviewCursor(row: { createdAtExact: string; id: string }): string {
+function encodeReviewCursor(row: { createdAtExact: string; id: string }): string {
   return Buffer.from(`${row.createdAtExact}\n${row.id}`, 'utf8').toString('base64url');
 }
 
-export function decodeReviewCursor(cursor: string): { createdAtExact: string; id: string } {
+function decodeReviewCursor(cursor: string): { createdAtExact: string; id: string } {
   let raw: string;
   try {
     raw = Buffer.from(cursor, 'base64url').toString('utf8');

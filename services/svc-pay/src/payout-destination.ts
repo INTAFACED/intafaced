@@ -16,7 +16,7 @@
  * live bank rail is configured — shape only, before withdrawHold.
  */
 
-export const PAYOUT_DESTINATION_KINDS: Readonly<Record<string, readonly string[]>> = {
+const PAYOUT_DESTINATION_KINDS: Readonly<Record<string, readonly string[]>> = {
   'crypto-native': ['crypto'],
   'card-sandbox': ['bank'],
   // Absent until a live bank rail ships; kind map ready so refuse is kind-correct if posture is relaxed.
@@ -71,7 +71,7 @@ function isIfscRef(ref: string): boolean {
 }
 
 /** Bank ref is an IBAN or IFSC structural shape. */
-export function isBankDestinationRef(ref: string): boolean {
+function isBankDestinationRef(ref: string): boolean {
   return isIbanRef(ref) || isIfscRef(ref);
 }
 

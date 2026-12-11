@@ -59,7 +59,7 @@ type ReviewRow = Sealed & {
 const PROTECTED: readonly CustomerDetailKey[] = CUSTOMER_PROTECTED_DETAIL_KEYS;
 const proposedSchema = customerDetailsSchema.pick({ legalName: true, dateOfBirth: true, taxNumber: true }).partial().strict();
 
-export const EMPTY_CUSTOMER_DETAILS: CustomerDetails = customerDetailsSchema.parse(
+const EMPTY_CUSTOMER_DETAILS: CustomerDetails = customerDetailsSchema.parse(
   Object.fromEntries(CUSTOMER_DETAIL_KEYS.map((key) => [key, null])),
 );
 

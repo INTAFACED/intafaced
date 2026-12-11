@@ -424,7 +424,7 @@ export function planReduceFill(input: {
 }
 
 /** The root every ledger key of one reduce fill hangs off: the fill intent's own key. */
-export function reduceFillRoot(fillKey: string): string {
+function reduceFillRoot(fillKey: string): string {
   return `fill:${fillKey}`;
 }
 

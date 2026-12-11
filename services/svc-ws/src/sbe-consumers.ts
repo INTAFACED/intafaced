@@ -52,7 +52,7 @@ export class SbeConsumers {
   }
 }
 
-export const SBE_STATUS_SECRET_ENV = 'WS_STATUS_READ_SECRET';
+const SBE_STATUS_SECRET_ENV = 'WS_STATUS_READ_SECRET';
 /** The only caller that may read the consumer list, the founder console's door: the record's one caller. */
 const [CALLER] = WS_SBE_CONSUMERS.access.callers;
 

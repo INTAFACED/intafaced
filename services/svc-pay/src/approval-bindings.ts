@@ -8,20 +8,16 @@
  */
 import { payActionPayloadHash } from './action-approval-consume.js';
 
-export const PAY_FRAUD_OPEN_DISPUTE = 'pay.fraud_open_dispute';
-export const PAY_FRAUD_RESOLVE_REVIEW = 'pay.fraud_resolve_review';
-export const PAY_FRAUD_CONTEST_DISPUTE = 'pay.fraud_contest_dispute';
-export const PAY_MERCHANT_PROFILE_REVIEW = 'pay.merchant_profile_review';
-export const PAY_DEPOSIT_CREDIT = 'pay.deposit_credit';
-export const PAY_PSP_SET_PRICING = 'pay.psp_set_pricing';
-export const PAY_PSP_ENABLE_MODE = 'pay.psp_enable_mode';
+const PAY_FRAUD_OPEN_DISPUTE = 'pay.fraud_open_dispute';
+const PAY_FRAUD_RESOLVE_REVIEW = 'pay.fraud_resolve_review';
+const PAY_MERCHANT_PROFILE_REVIEW = 'pay.merchant_profile_review';
 
-export function boundText(value: string | null | undefined): string {
+function boundText(value: string | null | undefined): string {
   return value?.trim() ?? '';
 }
 
 /** Only a strict true changes the payment to disputed. */
-export function boundFlag(value: boolean | null | undefined): string {
+function boundFlag(value: boolean | null | undefined): string {
   return value === true ? 'true' : 'false';
 }
 

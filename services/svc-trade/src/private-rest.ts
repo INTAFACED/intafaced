@@ -188,7 +188,7 @@ const TRADE_ACCOUNT_TRADES_LIMIT_UNSET = 'trade.account_trades_limit_unset' as c
 const TRADE_POSITIONS_CLOSED_LIMIT_UNSET = 'trade.positions_closed_limit_unset' as const;
 const TRADE_ADL_EVENTS_LIMIT_UNSET = 'trade.adl_events_limit_unset' as const;
 /** Batch size is deliberately finite: each item owns its own retry fence and money path. */
-export const MAX_BATCH_ORDERS = 100;
+const MAX_BATCH_ORDERS = 100;
 
 /**
  * A request deadline that has passed is waived for a replay of a booked clientOrderId. The lookup runs only then, so an
@@ -536,7 +536,7 @@ export function suppliedPriceFields(source: Record<string, unknown> | null | und
 }
 
 /** One refusal shape, so both routes say it identically. */
-export function priceNotAcceptedBody(fields: readonly string[]): { error: string; message: string } {
+function priceNotAcceptedBody(fields: readonly string[]): { error: string; message: string } {
   return {
     error: 'trade.price_not_accepted',
     message:
@@ -850,7 +850,7 @@ export function presentCcxtOrder(order: OrderRecord, symbol: string, opts?: { fi
 }
 
 /** Integer bps → decimal rate string for tradeSchema.fee.rate (10 bps → "0.001"). */
-export function bpsToFeeRate(bps: number): string {
+function bpsToFeeRate(bps: number): string {
   if (!Number.isInteger(bps) || bps < 0) return '0';
   const whole = Math.floor(bps / 10_000);
   const frac = bps % 10_000;
@@ -873,12 +873,12 @@ export function presentCcxtTradingFee(market: Market) {
 }
 
 /** Which published block the fill path charges a market from: spot rows, the futures `perpetual` block, none for options. */
-export function feeProductOf(market: Market): 'spot' | 'perpetual' | null {
+function feeProductOf(market: Market): 'spot' | 'perpetual' | null {
   return market.kind === 'spot' ? 'spot' : market.kind === 'futures' ? 'perpetual' : null;
 }
 
 /** Whether a market's rate depends on the caller's fee tier: live spot only (paper and futures are always regular). */
-export function tieredMarket(market: Market): boolean {
+function tieredMarket(market: Market): boolean {
   return market.kind === 'spot' && !market.paper;
 }
 
@@ -940,7 +940,7 @@ export function presentAccountFees(
 }
 
 /** Where the operator fee read gets its numbers. Listing-row bps are not charged and never appear on this wire. */
-export const ADMIN_FEE_SOURCE = 'TRADE_FEE_SCHEDULE' as const;
+const ADMIN_FEE_SOURCE = 'TRADE_FEE_SCHEDULE' as const;
 
 export type AdminFeeRefusal =
   'trade.fee_product_unpublished' | 'trade.fee_schedule_blank' | 'trade.rebate_recipe_unavailable' | 'trade.min_fee_recipe_unavailable';
@@ -1077,7 +1077,7 @@ const CLOSED_STATUS_WORDS: Record<string, 'filled' | 'cancelled' | 'rejected' | 
 export type ClosedOrderType = 'market' | 'limit' | 'stop_limit' | 'stop';
 const CLOSED_ORDER_TYPES: readonly string[] = ['market', 'limit', 'stop_limit', 'stop'];
 
-export function parseClosedFilters(query: {
+function parseClosedFilters(query: {
   side?: unknown;
   status?: unknown;
   type?: unknown;

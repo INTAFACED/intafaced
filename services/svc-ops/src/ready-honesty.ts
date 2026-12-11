@@ -18,12 +18,12 @@ const OPS_SOURCE_HARDCODED_ABSENT = 'hardcoded-absent' as const;
 
 export type OpsHardcodedAbsentSource = typeof OPS_SOURCE_HARDCODED_ABSENT;
 
-export const identityHonestySchema = z.discriminatedUnion('status', [
+const identityHonestySchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('absent'), code: z.literal(OPS_IDENTITY_UNWIRED) }),
   z.object({ status: z.literal('configured'), code: z.literal(OPS_IDENTITY_UNPROBED) }),
 ]);
 
-export const supportHonestySchema = z.discriminatedUnion('status', [
+const supportHonestySchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('absent'), code: z.literal(OPS_SUPPORT_UNWIRED) }),
   z.object({ status: z.literal('configured'), code: z.literal(OPS_SUPPORT_UNPROBED) }),
 ]);

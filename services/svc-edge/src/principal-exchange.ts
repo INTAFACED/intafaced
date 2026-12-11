@@ -63,7 +63,7 @@ import {
  */
 
 /** Headers a client may never supply. Stripped before anything else happens. */
-export const RESERVED_HEADER_PREFIX = 'x-intafaced-';
+const RESERVED_HEADER_PREFIX = 'x-intafaced-';
 
 export interface ExchangeResult {
   /** Headers to forward upstream. Never includes anything the client sent. */
@@ -167,7 +167,7 @@ export interface ExchangeOptions {
  * allowlist fails closed on a missing IP when the list is bound. A client-
  * supplied value would let a stolen key pick its own allowed address.
  */
-export const HOP_BY_HOP_HEADERS: ReadonlySet<string> = new Set([
+const HOP_BY_HOP_HEADERS: ReadonlySet<string> = new Set([
   'connection',
   'keep-alive',
   'proxy-authenticate',
@@ -564,7 +564,7 @@ export function apiVersionDefaultFromExchange(data: unknown): ApiVersion | null 
 }
 
 /** The `rateLimit` identity put in the exchange answer. Absent, null or a shape this edge cannot read: no limit. */
-export function rateLimitFromExchange(data: unknown): KeyRateLimit | null {
+function rateLimitFromExchange(data: unknown): KeyRateLimit | null {
   if (!data || typeof data !== 'object') return null;
   const parsed = keyRateLimitSchema.safeParse((data as { rateLimit?: unknown }).rateLimit);
   return parsed.success ? parsed.data : null;

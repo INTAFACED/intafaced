@@ -15,7 +15,7 @@
  * default count, window, or lifetime.
  */
 
-export const EMAIL_INVITE_PREFIX = 'email:';
+const EMAIL_INVITE_PREFIX = 'email:';
 
 /**
  * Splits a merchant's label from the email token stored for display.

@@ -8,7 +8,7 @@
 import { CopyError } from './errors.js';
 import type { CopyLeaderListingState } from './leader-listing.js';
 
-export const COPY_LEADER_EVENT_KINDS = [
+const COPY_LEADER_EVENT_KINDS = [
   'listing_edited',
   'strategy_version_changed',
   'suspended',

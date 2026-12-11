@@ -9,11 +9,11 @@ import { TradeError, type TradeErrorCode } from '../spot/types.js';
 
 export const SYSTEM_OVERLOAD = 'trade.system_overload' as const;
 
-export function orderDoorOverloaded(env: NodeJS.ProcessEnv = process.env): boolean {
+function orderDoorOverloaded(env: NodeJS.ProcessEnv = process.env): boolean {
   return env.TRADE_ORDER_OVERLOAD === 'true';
 }
 
-export function admitUnderOverload(input: {
+function admitUnderOverload(input: {
   readonly overloaded: boolean;
   readonly reduceOnly?: boolean;
   readonly closePosition?: boolean;

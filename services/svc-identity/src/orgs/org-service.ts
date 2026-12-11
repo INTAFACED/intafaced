@@ -394,7 +394,7 @@ export async function listOrgInvites(sql: Sql, actorUserId: string | null | unde
  * Lock every admin seat of an organization (`FOR UPDATE`, stable order) and return their user ids.
  * Call inside a transaction before any change that can remove an admin seat.
  */
-export async function lockOrgAdmins(tx: Queryable, orgId: string): Promise<string[]> {
+async function lockOrgAdmins(tx: Queryable, orgId: string): Promise<string[]> {
   const rows = await tx<Array<{ user_id: string }>>`
     SELECT user_id FROM organization_members WHERE org_id = ${orgId} AND role = 'admin' ORDER BY user_id FOR UPDATE`;
   return rows.map((r) => r.user_id);
