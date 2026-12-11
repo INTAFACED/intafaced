@@ -7,20 +7,18 @@ export interface OtcQuotedMid {
 
 export type OtcMidSource = (pairKey: string) => OtcQuotedMid | null | Promise<OtcQuotedMid | null>;
 
+export const NO_OTC_MIDS: OtcMidSource = () => null;
+
 export function normalizeOtcAsset(asset: string): string | null {
   const a = asset.trim().toUpperCase();
-  if (!a || a.includes('/')) return null;
-  return a;
+  return !a || a.includes('/') ? null : a;
 }
 
 export function otcPairKey(baseAsset: string, quoteAsset: string): string | null {
   const base = normalizeOtcAsset(baseAsset);
   const quote = normalizeOtcAsset(quoteAsset);
-  if (base == null || quote == null) return null;
-  return `${base}/${quote}`;
+  return base == null || quote == null ? null : `${base}/${quote}`;
 }
-
-export const NO_OTC_MIDS: OtcMidSource = () => null;
 
 export function parseOtcMids(raw: string | null | undefined): Map<string, string> {
   const map = new Map<string, string>();
@@ -31,8 +29,7 @@ export function parseOtcMids(raw: string | null | undefined): Map<string, string
     if (extra !== undefined || base == null || quote == null) continue;
     const pair = otcPairKey(base, quote);
     const mid = part.slice(idx + 1).trim();
-    if (pair == null || !isPositiveLedgerMid(mid)) continue;
-    map.set(pair, mid);
+    if (pair != null && isPositiveLedgerMid(mid)) map.set(pair, mid);
   }
   return map;
 }
@@ -46,19 +43,13 @@ function isPositiveLedgerMid(mid: string): boolean {
 }
 
 export function createConfigOtcMidSource(raw: string | null | undefined, bootAsOf: Date = new Date()): OtcMidSource {
-  const mids = parseOtcMids(raw);
-  return (pairKey) => {
-    const mid = mids.get(pairKey);
-    if (mid == null) return null;
-    return { mid, asOf: bootAsOf };
-  };
+  return createObservedOtcMidSource(raw, () => bootAsOf);
 }
 
 export function createObservedOtcMidSource(raw: string | null | undefined, asOf: () => Date): OtcMidSource {
   const mids = parseOtcMids(raw);
   return (pairKey) => {
     const mid = mids.get(pairKey);
-    if (mid == null) return null;
-    return { mid, asOf: asOf() };
+    return mid == null ? null : { mid, asOf: asOf() };
   };
 }

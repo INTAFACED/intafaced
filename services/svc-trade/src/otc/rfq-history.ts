@@ -147,35 +147,14 @@ async function selectPage(
   cursor: { createdAt: string; quoteId: string } | null,
   limit: number | null,
 ): Promise<StoredRow[]> {
-  const cursorAt = cursor ? new Date(cursor.createdAt) : null;
-  if (cursor && cursorAt && limit != null) {
-    return sql<StoredRow[]>`
-      SELECT quote_id, side, base_asset, quote_asset, qty::text AS qty, quoted_price::text AS quoted_price,
-             user_notional::text AS user_notional, lifecycle, created_at
-      FROM otc_desk_quotes
-      WHERE user_id = ${userId}
-        AND created_at >= ${window.from}
-        AND created_at <= ${window.to}
-        AND (created_at < ${cursorAt} OR (created_at = ${cursorAt} AND quote_id < ${cursor.quoteId}))
-      ORDER BY created_at DESC, quote_id DESC
-      LIMIT ${limit}
-    `;
-  }
-  if (limit != null) {
-    return sql<StoredRow[]>`
-      SELECT quote_id, side, base_asset, quote_asset, qty::text AS qty, quoted_price::text AS quoted_price,
-             user_notional::text AS user_notional, lifecycle, created_at
-      FROM otc_desk_quotes
-      WHERE user_id = ${userId} AND created_at >= ${window.from} AND created_at <= ${window.to}
-      ORDER BY created_at DESC, quote_id DESC
-      LIMIT ${limit}
-    `;
-  }
+  const after = cursor && limit != null ? { at: new Date(cursor.createdAt), id: cursor.quoteId } : null;
   return sql<StoredRow[]>`
     SELECT quote_id, side, base_asset, quote_asset, qty::text AS qty, quoted_price::text AS quoted_price,
            user_notional::text AS user_notional, lifecycle, created_at
     FROM otc_desk_quotes
     WHERE user_id = ${userId} AND created_at >= ${window.from} AND created_at <= ${window.to}
+      ${after ? sql`AND (created_at < ${after.at} OR (created_at = ${after.at} AND quote_id < ${after.id}))` : sql``}
     ORDER BY created_at DESC, quote_id DESC
+    ${limit != null ? sql`LIMIT ${limit}` : sql``}
   `;
 }
