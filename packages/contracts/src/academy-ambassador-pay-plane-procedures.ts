@@ -1,15 +1,8 @@
 import { z } from 'zod';
 import { defineProcedure, NO_INPUT } from './procedure.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-academy `ambassadorPayPlane.*`, one record per call: svc-academy mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-academy', module: 'academy', transport: 'trpc' } as const;
 
-/**
- * IFC pay / revenue share under rate authority (D26-P1-C2).
- * Settlement stays dark (no ledger recipe). Quote path opens when owner rates published.
- */
 export const ACADEMY_AMBASSADOR_PAY_PLANE = defineProcedure({
   ...base,
   name: 'academy.ambassadorPayPlane',

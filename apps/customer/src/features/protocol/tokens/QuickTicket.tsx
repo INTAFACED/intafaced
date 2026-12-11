@@ -22,14 +22,6 @@ type Pair = TokenPageData['pairs'][number];
 type Quote = { key: string; amountOut: bigint; priceImpactBps: number } | { key: string; refused: true };
 type Follow = { hash: string; state: 'pending' | 'mined' | 'reverted' };
 
-/**
- * The token page's quick ticket (D-portfolio-wallet-07): buy or sell this token in one of its pools, with 25, 50 and 100
- * percent shortcuts of the wallet's balance of the token paid. It quotes like the swap form in Simple mode (the minimum at
- * the owner's slippage ceiling, a note when the trade moves the pool by more), and Review takes the same path: the
- * representation gate first, then a fresh quote, the allowance and the built swap, all under one plain-words sheet the
- * person's wallet signs. The ticket follows the swap until it is mined. Nothing posts to the ledger; a balance the wallet
- * cannot read, a blank setting or a refused quote stops the ticket in words.
- */
 export function QuickTicket({ data, api, t }: { data: TokenPageData; api: ProtocolApi; t: TokensTranslate }) {
   const { language } = usePreferences();
   const swap = swapCopy.forLocale(language).t;
@@ -56,7 +48,6 @@ export function QuickTicket({ data, api, t }: { data: TokenPageData; api: Protoc
   const owner = connected && wallet.guard?.ok === true ? wallet.address : null;
   const pending = follow?.state === 'pending';
 
-  // The balance of the token paid, read through the person's own wallet; read again on request and once a swap is mined.
   const balanceRead = useResource(
     (): Promise<ApiResult<bigint | 'unread' | null>> =>
       owner && paid
@@ -72,7 +63,6 @@ export function QuickTicket({ data, api, t }: { data: TokenPageData; api: Protoc
   const amountIn = paid ? toBaseUnits(amount, paid.decimals) : null;
   const quoteKey = pair && paid && amountIn !== null ? `${pair.pool}:${paid.address}:${amountIn}` : null;
 
-  // The quote shown before Review, read from the pool now; Review reads it again right before it builds the swap.
   const quoteRead = useResource(
     (signal): Promise<ApiResult<Quote>> =>
       quoteKey && pair && paid && amountIn !== null
@@ -86,7 +76,6 @@ export function QuickTicket({ data, api, t }: { data: TokenPageData; api: Protoc
     `quick-ticket:quote:${quoteKey ?? ''}`,
   );
 
-  // Follows the last swap by its hash until it is mined, then reads the balance again.
   const following = useRef(follow);
   following.current = follow;
   useInterval(
@@ -145,8 +134,6 @@ export function QuickTicket({ data, api, t }: { data: TokenPageData; api: Protoc
   };
 
   const send = async (from: string, chosen: Pair, inToken: TokenBasics, outToken: TokenBasics, units: bigint, bps: number) => {
-    // The pool is read again right before the swap is built and the minimum taken from that read, as the swap form does:
-    // the service checks the minimum against its own fresh read, so a stale one would be refused.
     const fresh = await api.poolQuote({ pool: chosen.pool, tokenIn: inToken.address, amountIn: units.toString() });
     if (!fresh.ok) return setProblem(swap('quoteRefused'));
     const min = minimumOut(BigInt(fresh.data.amountOut), bps);
@@ -177,13 +164,11 @@ export function QuickTicket({ data, api, t }: { data: TokenPageData; api: Protoc
         request: { kind: 'transaction' as const, to: call.data.to, data: call.data.data },
       },
     ];
-    // Anyone can list a token, so the sheet names each token's contract, not only its name.
     const facts = [
       { label: swap('contractOf', { token: name(inToken) }), value: inToken.address },
       { label: swap('contractOf', { token: name(outToken) }), value: outToken.address },
     ];
     const result = await wallet.sendSequence({ title: swap('stepsTitle'), steps, facts });
-    // Steps already sent stay sent: say so with their hashes, never "nothing was sent".
     const earlier =
       result.status === 'sent' ? '' : result.sent.length > 0 ? ` ${swap('earlierSent', { hashes: result.sent.join(', ') })}` : '';
     if (result.status === 'rejected') return setProblem(`${result.sent.length > 0 ? swap('rejectedAfter') : swap('rejected')}${earlier}`);
@@ -198,7 +183,6 @@ export function QuickTicket({ data, api, t }: { data: TokenPageData; api: Protoc
     setFollow(null);
     setBusy(true);
     try {
-      // A trade is a signing action: the representation gate comes first and never fails open.
       const gate = await api.representationStatus(owner);
       if (!gate.ok)
         return setProblem(
@@ -256,7 +240,6 @@ export function QuickTicket({ data, api, t }: { data: TokenPageData; api: Protoc
               value={poolAddress}
               disabled={locked}
               onChange={(event) => {
-                // Another pool can be paid in another token, so an amount typed for the first one is not carried over.
                 setPool(event.target.value);
                 clear();
               }}

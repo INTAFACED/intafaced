@@ -9,13 +9,11 @@ import { installSnippets, renderSecurityHeaders, signingSecurityHeaders } from '
 
 const customer = dirname(dirname(fileURLToPath(import.meta.url)));
 const read = (name) => readFileSync(join(customer, name), 'utf8');
-// Comments removed first: a commented-out include must not count.
 const conf = read('nginx.conf').replace(/#.*$/gm, '');
 const FULL = '/etc/nginx/snippets/security-headers.conf';
 const API = '/etc/nginx/snippets/security-headers-api.conf';
 const SIGN = '/etc/nginx/snippets/security-headers-sign.conf';
 
-/** Brace-matched `location ... { }` blocks of the server, with their match expression. */
 function locations(source) {
   const found = [];
   const start = /^\s*location\s+([^{]+?)\s*\{/gm;
@@ -40,7 +38,6 @@ test('every nginx location that sets add_header includes a security-headers snip
   assert.ok(conf.includes(`include ${FULL};`), 'server level include');
   for (const { match, body } of all) {
     if (!/\badd_header\b/.test(body)) continue;
-    // add_header in a location replaces the server-level ones, so the include must be repeated here.
     assert.ok(body.includes(`include ${match.startsWith('^~ /api/') ? API : FULL};`), `location ${match} drops the security headers`);
   }
   const included = [...conf.matchAll(/include (\/etc\/nginx\/snippets\/[^;]+);/g)].map((m) => m[1]);
@@ -81,7 +78,6 @@ test('snippets carry every required header, with non-empty values', () => {
 
   const permissions = full.get('permissions-policy');
   for (const denied of ['geolocation=()', 'payment=()']) assert.ok(permissions.includes(denied), denied);
-  // Academy live sessions publish camera, mic and screen; passkeys must keep their default allowlist.
   for (const kept of ['camera=(self)', 'microphone=(self)', 'display-capture=(self)']) assert.ok(permissions.includes(kept), kept);
   assert.doesNotMatch(permissions, /publickey-credentials/);
 
@@ -110,7 +106,7 @@ test('the built index.html has no inline script, so script-src needs no hash or 
   try {
     html = readFileSync(join(customer, 'dist/index.html'), 'utf8');
   } catch {
-    return; // not built; the proxy test requires dist as well
+    return;
   }
   assert.deepEqual(
     [...html.matchAll(/<script\b([^>]*)>/g)].filter((m) => !/\bsrc="\/assets\//.test(m[1])).map((m) => m[0]),
@@ -133,7 +129,6 @@ test('nginx accepts the config with the snippets in place', (t) => {
       .replace('/usr/share/nginx/html', temp)
       .replaceAll('svc-edge:4000', '127.0.0.1:1')
       .replaceAll('svc-ws:4014', '127.0.0.1:1')
-      // nginx -t binds the listen sockets; port 80 needs root, which a CI runner's user is not.
       .replaceAll('listen 80;', 'listen 127.0.0.1:18080;')
       .replaceAll('listen [::]:80;', 'listen 127.0.0.1:18081;');
     const config = join(temp, 'nginx.conf');
@@ -157,7 +152,6 @@ const cspOf = (rendered) =>
       .map(([name, ...sources]) => [name, sources]),
   );
 
-/** The embedded wallet's provider API, which the page signs at directly (J-wallet-22 #8): the one fixed external connect origin. */
 const WALLET_PROVIDER_API = 'https://api.turnkey.com';
 
 test('unset deploy variables give the tight default: only the wallet provider as external connect origin, no media origin, no bare wss:', () => {
@@ -219,7 +213,6 @@ test('an invalid origin stops rendering instead of widening the policy', () => {
     { CUSTOMER_LIVEKIT_ORIGIN: 'wss://lk.example.com/path' },
     { CUSTOMER_LIVEKIT_ORIGIN: 'ftp://lk.example.com' },
     { CUSTOMER_LIVEKIT_ORIGIN: 'wss:' },
-    // A newline lets a second line smuggle directives past a line-by-line grep; the character whitelist refuses it.
     { CUSTOMER_LIVEKIT_ORIGIN: 'lk.example.com\nevil.example; worker-src *; report-uri /r' },
     { CUSTOMER_LIVEKIT_ORIGIN: 'lk.example.com\n' },
     { CUSTOMER_LIVEKIT_ORIGIN: 'wss://lk.example.com extra.example.com' },

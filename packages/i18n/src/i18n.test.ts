@@ -14,12 +14,6 @@ import {
   type ParamValue,
 } from './t.js';
 
-// ── Fixtures ────────────────────────────────────────────────────────────────
-
-/**
- * A partial Russian catalog. Russian selects `one` / `few` / `many` on integers
- * — a `n === 1 ? a : b` ternary is wrong for 2, 3, 4, 22, 23 …
- */
 const ru: PartialCatalog = {
   'wallet.assets': {
     one: '{count} актив',
@@ -31,7 +25,6 @@ const ru: PartialCatalog = {
   'trade.filled': 'Исполнено {qty} {symbol}',
 };
 
-/** Arabic uses all six CLDR categories. Markers are ASCII so the assertions stay legible. */
 const ar: PartialCatalog = {
   'wallet.assets': {
     zero: 'ZERO {count}',
@@ -51,8 +44,6 @@ function collect(): { reports: MissingReport[]; onMissing: (r: MissingReport) =>
 beforeEach(() => {
   resetMissingReportCache();
 });
-
-// ── Catalog ─────────────────────────────────────────────────────────────────
 
 describe('catalog — the key set is closed and complete', () => {
   it('makes every key reachable and renderable with no leftover placeholders', () => {
@@ -89,8 +80,6 @@ describe('catalog — the key set is closed and complete', () => {
   });
 });
 
-// ── Interpolation ───────────────────────────────────────────────────────────
-
 describe('interpolation', () => {
   it('substitutes named params', () => {
     const t = createTranslator('en', en, { mode: 'dev' });
@@ -100,7 +89,6 @@ describe('interpolation', () => {
 
   it('localises numeric params rather than pasting raw digits', () => {
     const t = createTranslator('ru', ru, { mode: 'prod', onMissing: () => {} });
-    // ru groups with a no-break space; the point is that Intl decided, not us.
     expect(t.t('wallet.assets', { count: 21 })).toBe('21 актив');
   });
 
@@ -123,8 +111,6 @@ describe('interpolation', () => {
   });
 });
 
-// ── Pluralisation ───────────────────────────────────────────────────────────
-
 describe('pluralisation via Intl.PluralRules', () => {
   it('selects Russian one / few / many — the case a ternary gets wrong', () => {
     const t = createTranslator('ru', ru, { mode: 'prod', onMissing: () => {} });
@@ -135,7 +121,6 @@ describe('pluralisation via Intl.PluralRules', () => {
     expect(t.t('wallet.assets', { count: 21 })).toBe('21 актив');
     expect(t.t('wallet.assets', { count: 22 })).toBe('22 актива');
 
-    // English would have produced the plural form for every count above 1.
     const enT = createTranslator('en', en, { mode: 'dev' });
     expect(enT.t('wallet.assets', { count: 1 })).toBe('1 asset');
     expect(enT.t('wallet.assets', { count: 2 })).toBe('2 assets');
@@ -163,8 +148,6 @@ describe('pluralisation via Intl.PluralRules', () => {
   });
 });
 
-// ── Missing keys ────────────────────────────────────────────────────────────
-
 describe('missing key policy', () => {
   it('falls back and reports in prod — never a blank UI', () => {
     const { reports, onMissing } = collect();
@@ -189,11 +172,6 @@ describe('missing key policy', () => {
   });
 
   it('does not let a locale with no catalog pass itself off as translated', () => {
-    // THE REGRESSION THIS LOCKS. `catalog` used to default to English, so this
-    // translator resolved every key out of the English catalog as though it were
-    // Arabic's own: `hasOwn` said true, no report ever fired, and coverage for a
-    // language nobody has written a word of came back at 100%. The words on
-    // screen were right; the instrument we would have measured by was lying.
     const { reports, onMissing } = collect();
     const t = createTranslator('ar', undefined, { mode: 'dev', onMissing });
 
@@ -201,23 +179,17 @@ describe('missing key policy', () => {
     expect(t.hasOwn('wallet.deposit')).toBe(false);
     expect(reports[0]).toEqual({ kind: 'no-catalog', key: '', locale: 'ar' });
 
-    // English is still served — a declared-but-empty locale must never blank a
-    // screen or echo a key. Only the accounting changed.
     expect(t.t('wallet.deposit')).toBe('Deposit');
     expect(reports).toContainEqual({ kind: 'untranslated', key: 'wallet.deposit', locale: 'ar' });
   });
 
   it('does not mirror the layout of an RTL locale that is rendering English', () => {
-    // `dir` used to follow the REQUESTED locale. Arabic has no catalog, so the
-    // strings are English — and `dir: 'rtl'` around left-to-right words is a
-    // defect a user sees on the first screen, not a subtle one.
     expect(isRtl('ar')).toBe(true);
     expect(hasCatalog('ar')).toBe(false);
 
     const t = createTranslator('ar', undefined, { mode: 'prod', onMissing: () => {} });
     expect(t.dir).toBe('ltr');
     expect(t.renderedLocale).toBe('en');
-    // The requested locale is still readable — we did not silently rewrite it.
     expect(t.locale).toBe('ar');
 
     // The day a catalog lands, both flip back with no code change here. The
@@ -245,8 +217,6 @@ describe('missing key policy', () => {
   });
 });
 
-// ── Money ───────────────────────────────────────────────────────────────────
-
 describe('formatMoney — decimal strings, never floats', () => {
   const LEDGER_PRECISION = '1234.123456789012345678';
 
@@ -254,9 +224,6 @@ describe('formatMoney — decimal strings, never floats', () => {
     expect(formatMoney(LEDGER_PRECISION, 'USD', 'en', { maxFractionDigits: 18 })).toBe('$1,234.123456789012345678');
   });
 
-  // garden/no-number-money judges format.ts for every Number(), parseFloat(), parseInt() and new Number(), whatever the
-  // value is called (tooling/lint/oxlint-plugin-garden/money-rules.js). Run strict: a disable comment for the rule counts
-  // as a finding, so a float on money cannot be silenced from inside the formatter. Comments may name the hazard.
   const FORMAT = 'packages/i18n/src/format.ts';
   const NUMBER_MONEY = 'garden/no-number-money';
 
@@ -284,8 +251,6 @@ describe('formatMoney — decimal strings, never floats', () => {
   }, 60_000);
 
   it('converts no amount through a float on any formatting path', () => {
-    // Comments may name the hazard. The code may not call it: `Number` survives only as its static guards
-    // (`Number.isNaN`). Every float door is swapped for a counting one while each formatter runs.
     const calls: string[] = [];
     const real = { Number: globalThis.Number, parseFloat: globalThis.parseFloat, parseInt: globalThis.parseInt };
     const counted = (name: string, fn: (...args: never[]) => unknown) =>
@@ -329,7 +294,6 @@ describe('formatMoney — decimal strings, never floats', () => {
   });
 
   it('rounds display precision half-up on the digit string, not through a float', () => {
-    // (2.675).toFixed(2) === '2.67' because 2.675 is not representable. Ours is exact.
     expect((2.675).toFixed(2)).toBe('2.67');
     expect(formatMoney('2.675', 'USD', 'en')).toBe('$2.68');
     expect(formatMoney('0.005', 'USD', 'en')).toBe('$0.01');
@@ -379,8 +343,6 @@ describe('formatMoney — decimal strings, never floats', () => {
   });
 });
 
-// ── Other formatters ────────────────────────────────────────────────────────
-
 describe('formatNumber / formatPercent / dates', () => {
   it('keeps every digit of a decimal string by default', () => {
     expect(formatNumber('1234.123456789012345678', 'en')).toBe('1,234.123456789012345678');
@@ -398,8 +360,6 @@ describe('formatNumber / formatPercent / dates', () => {
   });
 });
 
-// ── Locales ─────────────────────────────────────────────────────────────────
-
 describe('locale registry', () => {
   it('negotiates the closest supported locale', () => {
     expect(isSupportedLocale('pt-BR')).toBe(true);
@@ -414,21 +374,15 @@ describe('locale registry', () => {
   });
 });
 
-// ── The catalog registry — declared vs written ──────────────────────────────
-
 describe('catalog registry — what we declare vs what we have written', () => {
   it('resolves a catalog through locale aliases, and does not claim empty rows as written', () => {
     expect(catalogFor('en')).toBe(en);
     expect(hasCatalog('en')).toBe(true);
     expect(hasCatalog('es')).toBe(true);
     expect(hasCatalog('fr')).toBe(true);
-    // Alias path: a browser sending `zh-CN` resolves to `zh-Hans`, which is
-    // declared and empty — so hasCatalog is honest "no", while catalogFor
-    // still returns the fallback row so $t never raw-keys.
     expect(hasCatalog('zh-CN')).toBe(false);
     expect(catalogFor('zh-CN')).toBeDefined();
     expect(Object.keys(catalogFor('zh-CN')!)).toEqual([]);
-    // Not a locale we know at all.
     expect(hasCatalog('kl')).toBe(false);
     expect(catalogFor('kl')).toBeUndefined();
   });

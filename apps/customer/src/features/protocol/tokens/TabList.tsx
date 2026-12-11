@@ -1,10 +1,5 @@
 import { useId, type ReactNode } from 'react';
 
-/**
- * A tab list with real tab semantics (role=tablist, tab, tabpanel) for the Tokens room and the token page: each panel is
- * named by its tab, and only the open panel is drawn. Arrow keys (in reading order), Home and End move between tabs.
- * The shared `Tabs` stays a group of pressed buttons, which other rooms and their journey tests rely on.
- */
 export function TabList<T extends string>({
   label,
   tabs,
@@ -40,7 +35,6 @@ export function TabList<T extends string>({
             className="lt-tab"
             onClick={() => onChange(tab.id)}
             onKeyDown={(event) => {
-              // Arrows follow the reading direction: in a right-to-left language the next tab is to the left.
               const forward = getComputedStyle(event.currentTarget).direction === 'rtl' ? 'ArrowLeft' : 'ArrowRight';
               const back = forward === 'ArrowLeft' ? 'ArrowRight' : 'ArrowLeft';
               if (event.key === forward) go(current + 1);

@@ -3,7 +3,6 @@ import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
-// Issue 13372: on a phone the desk's parts jumped as the chart's candles arrived, so a tap landed on the wrong thing.
 test('desk at 390x844: signed in, it loads with a total layout shift of 0.1 or less, the candles arriving last', async ({ page }) => {
   await openDesk(page, 390, 844);
   await page.addInitScript(() => {

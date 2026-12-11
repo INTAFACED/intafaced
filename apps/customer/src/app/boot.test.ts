@@ -9,7 +9,6 @@ import { savePreferences } from '../shared/preferences';
 const here = dirname(fileURLToPath(import.meta.url));
 const html = document.documentElement;
 
-/** Runs the boot script as the browser would, on a page with an empty #root. */
 function boot(path: string, view?: object) {
   history.replaceState(null, '', path);
   localStorage.clear();

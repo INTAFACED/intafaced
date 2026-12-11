@@ -43,14 +43,11 @@ interface LimitSql {
 
 export interface PostgresQuotaOptions {
   readonly schema?: string;
-  /** The owner's default profile for an account with no assignment. Null refuses `quant.quota_profile_unset`. */
   readonly defaultProfile: string | null;
-  /** The TEST stack's seeded profile; inserted once, never over a row an operator set. Null everywhere else. */
   readonly seed?: QuotaSeed | null;
   readonly now?: () => Date;
 }
 
-/** Quota profiles, assignments and their audit rows in Postgres, and the gate the counted writes call in their transactions. */
 export function createPostgresQuota(sql: Sql, options: PostgresQuotaOptions): { repository: QuotaRepository; gate: QuotaGate } {
   const schema = options.schema ?? 'quant';
   const limitsTable = relation(schema, 'quota_limits');
@@ -66,7 +63,6 @@ export function createPostgresQuota(sql: Sql, options: PostgresQuotaOptions): { 
     return db.unsafe(text, params as never[]);
   }
 
-  /** The TEST seed, on its own connection so a refused write that rolls back never takes the seed with it. */
   function ensureSeed(): Promise<void> {
     if (!seed) return Promise.resolve();
     seeded ??= (async () => {
@@ -120,7 +116,6 @@ export function createPostgresQuota(sql: Sql, options: PostgresQuotaOptions): { 
       }));
   }
 
-  /** A stored operator write under this key: the same write replays it, a different one refuses. */
   async function priorWrite<T>(
     db: Queryable,
     key: string,

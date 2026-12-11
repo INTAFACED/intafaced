@@ -10,7 +10,6 @@ const REFUSAL_WORDS: Record<Exclude<Refusal, 'too-many' | 'last'>, 'Name blank' 
   taken: 'Name taken',
 };
 
-/** Rename: one field, its refusal said under it; nothing changes until it is accepted. */
 export function RenameDialog({
   layout,
   close,

@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-/** English source only. The perp desk's markets column (watchlists and market search) and its account panel. */
 export const deskMarketsCopy = defineCopy('trade.perps.markets', {
   Markets: 'Markets',
   'Search markets': 'Search markets',

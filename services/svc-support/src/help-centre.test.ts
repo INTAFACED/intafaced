@@ -10,8 +10,6 @@ import { createSupportRouter } from './router.js';
 import { SupportService } from './support-service.js';
 import { founderApproves, withApprovalIds } from './survey-approval.fixture.js';
 
-/** SP-help-centre-03 — publish switch, languages and translation gaps. A blank field stays null. */
-
 const authConfig = {
   secret: 'a-support-help-centre-test-secret-long-enough',
   issuer: 'intafaced',
@@ -174,7 +172,6 @@ describe('help centre settings', () => {
     await expect(
       visitor.kbSearchClick({ articleId: 'kb-account-access', query: 'sign', clientRequestId: 'click-while-off-1' }),
     ).rejects.toMatchObject(off);
-    // The desk still reads its own answers, and the settings stay readable signed out.
     expect((await lead.listKb({ limit: 100 })).length).toBeGreaterThan(0);
     expect((await visitor.helpCentre()).published).toBe(false);
     await lead.setHelpCentre({ reason: 'Switch back on', expectedRevision: 1, published: true });
@@ -257,7 +254,6 @@ describe('help centre settings', () => {
     await expect(
       lead.setHelpCentreTranslation({ ...input, articleId: 'kb-not-a-real-article', clientRequestId: 'translate-missing-1' }),
     ).rejects.toMatchObject({ code: 'NOT_FOUND', message: 'support.not_found' });
-    // A desk agent is not a lead, and a customer is not staff: neither records a translation.
     await expect((await as(AGENT)).setHelpCentreTranslation({ ...input, clientRequestId: 'translate-agent-1' })).rejects.toMatchObject({
       code: 'FORBIDDEN',
     });

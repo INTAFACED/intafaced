@@ -1,5 +1,3 @@
-// What the copy desk's three open/closed facts mean to a customer. The service sends booleans plus its own internal
-// wording; only the booleans are used here, so the words are always ours.
 import { dec, str } from '../../../../data/decimal';
 import type { CopyDesk } from './api';
 
@@ -14,7 +12,6 @@ export function deskState(desk: CopyDesk | null): DeskState | null {
   return { open: desk.feeSharePublished && desk.jurisdictionPublished, reasons };
 }
 
-/** Basis points as a percent: "250" is "2.5%". Whole-number strings only; anything else is unknown. */
 export function bpsText(bps: string | null): string | null {
   if (bps === null || !/^\d+$/.test(bps)) return null;
   const whole = bps.length > 2 ? bps.slice(0, -2) : '0';
@@ -22,7 +19,6 @@ export function bpsText(bps: string | null): string | null {
   return `${whole}${fraction ? `.${fraction}` : ''}%`;
 }
 
-/** A fee ratio as a percent: "0.001" is "0.1%", "0.0025" is "0.25%". Unknown or malformed input is null. */
 export function ratioPercent(ratio: string | null): string | null {
   if (ratio === null) return null;
   const value = dec(ratio);

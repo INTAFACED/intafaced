@@ -4,11 +4,6 @@ import { ReadProblem } from '@/components/trade-ops/blocker-panel';
 import { MakerProgrammeRoom } from '@/components/trade-ops/maker-programme-room';
 import { readClawbacks, readMembers, readTerms } from '@/lib/trade-ops/maker-programme-calls';
 
-/**
- * Maker programme (J-cex-spot-20 #8, RC-cex-spot-06): the programme's terms (tiers, rebates, obligations, cancel-to-fill
- * ceiling, clawback window, equal-access criteria) and its members, each a versioned two-person write, and the clawback
- * records, read only. Period settlement and payment are not connected.
- */
 export const dynamic = 'force-dynamic';
 
 export default async function MakerProgrammePage() {

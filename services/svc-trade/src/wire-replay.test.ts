@@ -229,7 +229,6 @@ import { withMarketDelistedPlace } from './spot/market-delisted-place.js';
 import { withCancelAllAfter } from './spot/cancel-all-after.js';
 import { layered } from './layered.js';
 
-// The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
 const LayeredTradeService = layered(
   TradeService,
   withBracketPlace,
@@ -264,29 +263,6 @@ const LayeredTradeService = layered(
   withCancelAllAfter,
 );
 
-/**
- * The wire replay for svc-trade: every trade call's current answer, recorded before anyone moves its callers.
- *
- * `wire-replay.golden/` holds what svc-trade answered (main 2026-11-19, as it is, bugs included) to a matrix of
- * requests: every tRPC procedure of the router `index.ts` mounts and every HTTP route `index.ts` registers, with six
- * inputs, five people and the signed services that call trade, sent through one Fastify app built the way `index.ts`
- * builds it (route inventory, raw body, the doors in their order, then the tRPC mount with its edge context). A later
- * move of these calls must answer each one byte for byte the same; a wrong scope, a changed refusal code, a widened
- * input or a reshaped envelope shows here as a difference.
- *
- * No database, ledger, matching engine, bus, identity or token service: each is a recording stub that refuses any call
- * with its own name (`replay stub: <name>`), so the recording pins the boundary (who may call, what input is accepted,
- * how each refusal is shaped) and which dependency an accepted call reaches first. Every setting svc-trade reads is
- * blanked for the run (owner settings blank, as on a stack nobody configured), so a developer's shell can't change an
- * answer; the timers and jobs `index.ts` starts are not started, since none of them answers a request.
- *
- * `WIRE_REPLAY_WRITE=1` rewrites the recording. Only for a change that is meant to change the wire, named in its PR.
- */
-
-/**
- * What the replay hands the futures jobs, and what `futuresJobsHostDeps` answered: the replay must start the jobs with
- * the live host's own answer, never a copy of its wiring.
- */
 const FUTURES_WIRING = vi.hoisted(() => ({ hostAnswers: [] as unknown[], started: [] as unknown[] }));
 vi.mock('./futures/futures-jobs-host.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('./futures/futures-jobs-host.js')>();
@@ -310,13 +286,8 @@ vi.mock('./futures/futures-jobs.js', async (importOriginal) => {
   };
 });
 
-/**
- * Before any import reads the process: every setting `env.ts` and its shared schemas name, and every TRADE_ variable,
- * is removed; then the fixed values below are set. `env.js` is parsed once, at import, from what is left.
- */
 const SAVED_ENV = vi.hoisted(() => {
   const saved = { ...process.env };
-  // Every setting env.ts names outside TRADE_, its shared schemas', the screening switches and the TEST doors.
   const named = new Set([
     'AGENTS_URL',
     'APP_ENV',
@@ -370,21 +341,14 @@ const SAVED_ENV = vi.hoisted(() => {
 });
 
 const GOLDEN = new URL('./wire-replay.golden/', import.meta.url);
-/**
- * Error replies no longer carry tRPC's stack. Recordings made before that hold `"stack":"<stack>"` in their error bodies;
- * it is dropped on reading, while the live side still turns any stack into `<stack>`, so a stack that comes back fails.
- */
 const RECORDED_STACK = '\\"stack\\":\\"<stack>\\",';
-/** One recorded JSON file in the recording folder. */
 const goldenJson = (name: string) => new URL(`./wire-replay.golden/${name}.json`, import.meta.url);
-/** One review part holds 400 KB and a new file is one hunk, so each recorded file stays under this. */
 const SHARD_BYTES = 350_000;
 const SECRET = 'a-trade-wire-replay-edge-secret-long-enough';
 const INTERNAL = 'a-trade-wire-replay-internal-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
 const ID = '22222222-2222-4222-8222-222222222222';
 
-/** A dependency nobody wired: any property is another stub, any call refuses with the path it was reached by. */
 function stub(name: string): never {
   const target = function () {};
   return new Proxy(target, {
@@ -401,11 +365,6 @@ function stub(name: string): never {
   }) as never;
 }
 
-/**
- * The app as `index.ts` builds it, from `const app = Fastify(...)` to the tRPC mount, in its order and with its
- * arguments. Every client that would dial a service, the database or the bus is a stub; a port `index.ts` builds from
- * a setting that is blank here (no NOTIFY_URL, QUANT_URL or identity admission secret) is built as it is.
- */
 async function serve(routes: Array<{ method: string; url: string; body: unknown }>) {
   const sql = stub('sql');
   const bus = stub('bus');
@@ -438,7 +397,6 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
   });
   const feeSchedule = parseFeeScheduleJson(env.TRADE_FEE_SCHEDULE);
   assertMakerRebatesPayable(feeSchedule);
-  // One fixed request id keeps an added call from shifting every later answer.
   const app = Fastify({ logger: false, maxParamLength: 5_000, genReqId: () => 'replay-request' });
   app.addHook('onRoute', (route) => {
     for (const method of [route.method].flat()) {
@@ -586,7 +544,6 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     const best = depth.bids[0];
     return best ? parseAmount(best[0]) : null;
   };
-  // IDENTITY_URL has a default, so `index.ts` wires identity's approvals here: a stub.
   const stepUp = createStepUpCheck({ service: 'svc-trade', approvals: stub('identityStepUpApprovals') });
   const userVenueWiring = wireUserVenue({ app, sql, bus, stepUp, perks, outS2s: undefined, doorS2s: undefined });
   const { userVenueDoors, userVenue, userVenueRouter, userVenueStore, venueListings, venueDelistingNotices, venueSellQuotes } =
@@ -736,7 +693,6 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
       if (market) return { paper: market.paper, lotSize: market.lotSize };
       return venueCopy ? venueCopy.inspectMarket(symbol).catch(() => null) : null;
     },
-    // `index.ts` reads the leader's fills and a fill's fee with its own SQL here: the stub refuses them the same way.
     listLeaderFillsSince: async (leaderId, after, limit, followId) => {
       const v = await onVenue(followId);
       if (v) return v.leaderFillsSince(leaderId, after, limit);
@@ -895,7 +851,6 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
   const liquidationFeeFraction = loadLiquidationFeeFraction(process.env);
   const fundingMaxAbsRate = resolveFundingMaxAbsRateForBoot({ fundingMarketIds, maxAbsRateRaw: env.TRADE_FUTURES_FUNDING_MAX_ABS_RATE });
   const matchedLiquidation: { current: MatchedLiquidationPort | null } = { current: null };
-  // With TRADE_FUTURES_JOBS_ENABLED blank no futures job starts; its reads (marks, ladder, published rates) still answer.
   const futuresJobs = startFuturesJobs(
     futuresJobsHostDeps(env, {
       sql,
@@ -1518,7 +1473,6 @@ interface Caller {
   readonly region: string;
 }
 
-/** Nobody; a signed-in person holding no scope; a verified trader holding trade's own scopes; a holder of every scope, in a served and an unserved region. */
 const CALLERS: ReadonlyArray<[string, Caller]> = [
   ['anon', { scopes: null, tier: 'none', mfa: false, region: 'DE' }],
   ['no-scope', { scopes: [], tier: 'basic', mfa: false, region: 'DE' }],
@@ -1527,7 +1481,6 @@ const CALLERS: ReadonlyArray<[string, Caller]> = [
   ['all-US', { scopes: [...SCOPES], tier: 'full', mfa: true, region: 'US' }],
 ];
 
-/** The signed services svc-trade's calls and doors name (its own jobs and every service a door admits), each with a body-bound signature. */
 const SERVICES = [
   'svc-trade',
   'svc-ops',
@@ -1543,7 +1496,6 @@ const SERVICES = [
 
 type Json = { [k: string]: unknown };
 
-/** Strings tried against a schema's pattern, in order: the first that matches is the sample. */
 const PATTERN_TRIES = [
   '1.50',
   '1',
@@ -1561,7 +1513,6 @@ const PATTERN_TRIES = [
   '0x' + 'a'.repeat(40),
 ];
 
-/** A plain sample of what an input's own JSON schema asks for. Not always accepted (custom checks are not in the schema): that answer is recorded too. */
 function sample(schema: unknown, depth = 0): unknown {
   if (acceptsAnyJson(schema)) return null;
   if (typeof schema !== 'object' || schema === null || depth > 8) return null;
@@ -1600,7 +1551,6 @@ function sample(schema: unknown, depth = 0): unknown {
         const re = new RegExp(s.pattern as string, 'u');
         return PATTERN_TRIES.find((t) => re.test(t)) ?? 'x';
       }
-      // A sample says it is a placeholder, so the secret scan never reads a sample `key` as a committed credential.
       const min = typeof s.minLength === 'number' ? s.minLength : 1;
       const max = typeof s.maxLength === 'number' ? s.maxLength : Infinity;
       return 'placeholder'.length <= max ? 'placeholder'.padEnd(min, 'x') : 'x'.repeat(Math.max(1, min));
@@ -1622,10 +1572,6 @@ function sampleInput(proc: Proc): unknown {
   }
 }
 
-/**
- * The two inputs made from a call's own schema, recorded in the golden file so a changed schema cannot change its own
- * requests. Kept as the JSON text that is sent, byte for byte.
- */
 type Samples = { readonly sample: string; readonly 'sample-nulls': string };
 
 function nulls(valid: unknown): unknown {
@@ -1638,7 +1584,6 @@ function samplesOf(valid: unknown): Samples {
   return { sample: JSON.stringify(valid ?? null), 'sample-nulls': JSON.stringify(nulls(valid)) };
 }
 
-/** Each call gets: nothing; null; a wrong type; an object missing every field; a sample; the sample with every field null. */
 function inputs(samples: Samples): Array<[string, unknown]> {
   return [
     ['absent', undefined],
@@ -1654,16 +1599,10 @@ type Answer = { status: number; body: string };
 
 interface Golden {
   readonly callers: unknown;
-  /** The requests made from each call's schema when the recording was written: replayed as they are. */
   readonly inputs: Record<string, Samples>;
-  /** Per call, per `<input> <caller>`: the answer. */
   readonly answers: Record<string, Record<string, Answer>>;
 }
 
-/**
- * The shard a call is kept in: its namespace (`ops`), or for REST its first two fixed path parts (`rest-api-v1`);
- * `depth` adds one more part when a shard would pass SHARD_BYTES.
- */
 function shardOf(call: string, depth: number): string {
   const rest = /^[A-Z]+ (\/.*)$/.exec(call);
   if (rest)
@@ -1679,7 +1618,6 @@ function shardOf(call: string, depth: number): string {
   return call.split('.').slice(0, depth).join('.');
 }
 
-/** One shard file: each distinct body once, every answer a status and that body's index. One line per body and per call. */
 function shardText(calls: string[], g: Golden): string {
   const bodies: string[] = [];
   const index = new Map<string, number>();
@@ -1701,7 +1639,6 @@ function shardText(calls: string[], g: Golden): string {
   ].join('\n');
 }
 
-/** Writes the recording in the repo's own format (the format check reads JSON), each shard under SHARD_BYTES. */
 async function writeGolden(g: Golden) {
   const prettier = await import('prettier');
   const format = async (name: string, text: string) => {
@@ -1758,8 +1695,6 @@ async function send(
     headers: payload === undefined ? h : { ...h, 'content-type': 'application/json' },
     ...(payload === undefined ? {} : { payload }),
   });
-  // tRPC's dev stack trace carries file paths and line numbers, which move with any edit; an unexpected failure's
-  // reference is a fresh random id; a time the service reads from its clock moves with every run.
   return {
     status: res.statusCode,
     body: res.body
@@ -1783,7 +1718,6 @@ async function replay(recorded: Golden['inputs'] | null): Promise<Golden> {
     for (const path of Object.keys(procedures).sort()) {
       const proc = procedures[path]!;
       if (proc._def.type === 'subscription') continue;
-      // A call missing from the recording gets samples from its schema; its answers then match no recorded key and fail.
       samples[path] = recorded?.[path] ?? samplesOf(sampleInput(proc));
       const query = proc._def.type === 'query';
       for (const [inputName, input] of inputs(samples[path])) {
@@ -1791,7 +1725,6 @@ async function replay(recorded: Golden['inputs'] | null): Promise<Golden> {
         const payload = query ? undefined : input === undefined ? '' : JSON.stringify(input);
         for (const [callerName, caller] of CALLERS)
           (answers[path] ??= {})[`${inputName} ${callerName}`] = await send(app, query ? 'GET' : 'POST', url, payload, headers(caller));
-        // Every call is also sent signed by each service, with no person.
         for (const service of SERVICES)
           (answers[path] ??= {})[`${inputName} ${service}`] = await send(
             app,
@@ -1802,7 +1735,6 @@ async function replay(recorded: Golden['inputs'] | null): Promise<Golden> {
           );
       }
     }
-    // HTTP: every route, path parameters filled with one id; a body-taking route gets the same six bodies.
     for (const route of [...routes].sort((a, b) => `${a.url} ${a.method}`.localeCompare(`${b.url} ${b.method}`))) {
       const name = `${route.method} ${route.url}`;
       const url = route.url.replace(/:[A-Za-z_]+/g, ID).replace(/\*$/, 'any');
@@ -1831,7 +1763,6 @@ async function replay(recorded: Golden['inputs'] | null): Promise<Golden> {
 
 describe('the wire replay: svc-trade answers every trade call as recorded', () => {
   beforeEach(() => {
-    // The package's setup file turns the futures switches on before each test; this stack has every setting blank.
     for (const name of ['TRADE_FUTURES_ENABLED', 'TRADE_FUTURES_JOBS_ENABLED', 'TRADE_COLLATERAL_HAIRCUT_BPS']) delete process.env[name];
   });
   afterAll(() => {
@@ -1858,10 +1789,6 @@ describe('the wire replay: svc-trade answers every trade call as recorded', () =
   }, 600_000);
 });
 
-/**
- * `jsonValueSchema` (z.json()) as JSON Schema: a choice of every JSON kind. Main had `z.unknown()` there (`{}`), which
- * the sampler read as null; this reads the same, so the replay sends main's request (tooling/codemod/call-records/portable.mjs).
- */
 function acceptsAnyJson(schema: unknown): boolean {
   if (typeof schema !== 'object' || schema === null) return false;
   const options = (schema as { anyOf?: unknown }).anyOf;

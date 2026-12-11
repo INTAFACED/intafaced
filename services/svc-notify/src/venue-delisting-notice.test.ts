@@ -1,7 +1,3 @@
-/**
- * J-cex-spot-16 #8: a scheduled venue delisting puts one dated notice in every customer's inbox, filed under the
- * delisting's own key, so a republish or redelivery adds nothing. The copy names the market and the date, not the venue.
- */
 import { describe, expect, it } from 'vitest';
 import { MemoryEventBus } from '@intafaced/events';
 import { MemoryNotifyStore } from './store.js';

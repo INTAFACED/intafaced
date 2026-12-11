@@ -23,7 +23,6 @@ const states = (live: Partial<Record<keyof typeof LIVE_ROOMS, LiveState>> = {}):
 const stateOf = (out: string, id: string) =>
   out.match(new RegExp(`data-tile="${id}"[\\s\\S]*?<span data-testid="more-tile__state"([^>]*)>([\\s\\S]*?)</span></span></a>`));
 
-// J-more-catalogue-01 #1: the six rooms are listed with their real state, none hidden.
 describe('More room states', () => {
   it('Market, Launch and Token say what their service answers now, and only the six room tiles carry a state', () => {
     const out = renderToStaticMarkup(<MoreHub states={states({ market: 'not_answering', launch: 'checking' })} />);

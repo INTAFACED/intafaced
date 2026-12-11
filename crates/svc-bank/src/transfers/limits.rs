@@ -1,9 +1,3 @@
-//! Limit increase requests (`transfers/limit-requests.ts`, BK-acct-04): a person asks for a higher per-transfer or daily
-//! limit with a reason; compliance decides it with a second look (`ops.limitRequests`, `ops.decideLimitRequest`, slice
-//! `ops-desk`, which calls [`queue`] and [`decide`] here). An approved grant replaces the published limit of its kind for
-//! that person alone ([`granted_limits`], read by every quote and send). Nothing is defaulted: an approval names its
-//! grant, and a page size is never 50 unless asked for.
-
 use postgres::GenericClient;
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
@@ -15,25 +9,20 @@ use crate::errors::Refusal;
 use crate::partner::refuse;
 use crate::spaces::space::{pg, with};
 
-/// The partial unique index that keeps one open request per person, asset and kind.
 const OPEN_UNIQUE_INDEX: &str = "limit_increase_requests_open_uq";
 
-/// `COLUMNS`, in [`LimitRequest::from_row`]'s order.
 const COLUMNS: &str = "id::text, user_id::text, asset_id, kind, requested::text, reason, status, granted::text, \
      decided_by, decision_note, floor(extract(epoch from created_at) * 1000)::int8, \
      floor(extract(epoch from decided_at) * 1000)::int8";
 
-/// One request (`Row`, shown as `LimitRequest`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LimitRequest {
     pub id: String,
     pub user_id: String,
     pub asset_id: String,
-    /// `per_transfer` or `daily`.
     pub kind: String,
     pub requested: Amount,
     pub reason: String,
-    /// `open`, `approved` or `declined`.
     pub status: String,
     pub granted: Option<Amount>,
     pub decided_by: Option<String>,
@@ -69,7 +58,6 @@ impl LimitRequest {
         })
     }
 
-    /// `requestOut`, in its schema's key order.
     pub fn fields(&self) -> Vec<(String, Json)> {
         let opt = |v: Option<&String>| v.map_or(Json::Null, |s| Json::str(s.clone()));
         vec![
@@ -97,14 +85,12 @@ impl LimitRequest {
         ]
     }
 
-    /// `requestOut.extend({ replayed })`.
     pub fn json_replayed(&self, replayed: bool) -> Json {
         let mut f = self.fields();
         f.push(("replayed".to_owned(), Json::Bool(replayed)));
         Json::Object(f)
     }
 
-    /// `requestOut.extend({ userId })`: the desk's queue line.
     pub fn json_with_user(&self) -> Json {
         let mut f = self.fields();
         f.push(("userId".to_owned(), Json::str(self.user_id.clone())));
@@ -112,7 +98,6 @@ impl LimitRequest {
     }
 }
 
-/// `grantedLimits`: the person's latest approved grant of each kind in the asset, `(perTransfer, daily)`.
 pub fn granted_limits(
     c: &mut impl GenericClient,
     user_id: &str,
@@ -140,7 +125,6 @@ pub fn granted_limits(
     Ok((per, daily))
 }
 
-/// What a person asks for.
 pub struct Ask<'a> {
     pub request_id: &'a str,
     pub asset_id: &'a str,
@@ -160,7 +144,6 @@ fn by_id(c: &mut impl GenericClient, id: &str) -> Result<Option<LimitRequest>, R
     .transpose()
 }
 
-/// `LimitRequestService.request`: the request and whether it is a replay of one already made under its id.
 pub fn request(
     c: &mut impl GenericClient,
     user_id: &str,
@@ -220,8 +203,6 @@ pub fn request(
             if !open_slot {
                 return Err(pg(&e));
             }
-            // ON CONFLICT (id) absorbs only the id key. A retry racing its own first call loses on the open key
-            // instead: a row under this id means replay, none means another id holds the slot.
             if by_id(c, ask.request_id)?.is_none() {
                 return Err(refuse(
                     "bank.limit_request_open",
@@ -261,7 +242,6 @@ pub fn list_limit_unset() -> Refusal {
     )
 }
 
-/// `LimitRequestService.mine`: the person's own requests, newest first.
 pub fn mine(
     c: &mut impl GenericClient,
     user_id: &str,
@@ -281,7 +261,6 @@ pub fn mine(
     .collect()
 }
 
-/// `LimitRequestService.queue`: the open requests, oldest first (the desk's queue).
 pub fn queue(c: &mut impl GenericClient, limit: Option<i64>) -> Result<Vec<LimitRequest>, Refusal> {
     let limit = limit.ok_or_else(list_limit_unset)?;
     c.query(
@@ -297,18 +276,14 @@ pub fn queue(c: &mut impl GenericClient, limit: Option<i64>) -> Result<Vec<Limit
     .collect()
 }
 
-/// A compliance decision.
 pub struct Decision<'a> {
     pub request_id: &'a str,
-    /// `true` approves, `false` declines.
     pub approve: bool,
     pub granted: Option<Amount>,
     pub note: &'a str,
     pub decider_id: &'a str,
 }
 
-/// `decide`'s checks of the decision itself, made before any read: a short note, an approval with no grant, a decline
-/// with one.
 pub fn check_decision(d: &Decision<'_>) -> Result<(), Refusal> {
     let note = d.note.trim();
     if note.encode_utf16().count() < 10 {
@@ -329,7 +304,6 @@ pub fn check_decision(d: &Decision<'_>) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// `LimitRequestService.decide`: the decided request and whether it repeats a decision already made.
 pub fn decide(
     c: &mut impl GenericClient,
     d: &Decision<'_>,
@@ -387,13 +361,11 @@ fn text<'v>(v: &'v service_kit::schema::Value, key: &str) -> &'v str {
     v.get(key).as_str().unwrap_or_default()
 }
 
-/// The page size the schema let through (an integer from 1 to 200), or none.
 fn limit_of(v: &service_kit::schema::Value) -> Option<i64> {
     #[allow(clippy::cast_possible_truncation, reason = "an integer from 1 to 200")]
     v.get("limit").as_number().map(|n| n as i64)
 }
 
-/// The answer of `limits.requestIncrease` or `limits.myRequests`; `None` for any other path.
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     let user = ctx
         .principal
@@ -415,7 +387,6 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
         })()),
         "limits.myRequests" => Some((|| {
             let limit = limit_of(input);
-            // The page size refuses before any read, as `mine` does.
             limit.ok_or_else(list_limit_unset)?;
             let rows = with(d.store, |c| mine(c, user, limit))?;
             Ok(Json::Array(

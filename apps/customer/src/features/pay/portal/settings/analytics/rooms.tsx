@@ -8,7 +8,6 @@ import { FeesRoom } from './Fees';
 
 const link = (href: string, label: string) => <LinkButton href={href}>{label}</LinkButton>;
 
-/** Money here is test money unless the account is live. Until the account says it is live, it carries the TEST tag. */
 function useIsTest(): boolean {
   const { access } = useMerchantAccess();
   return access.status === 'ready' ? access.kybStatus !== 'approved' : true;

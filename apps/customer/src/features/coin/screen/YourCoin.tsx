@@ -14,10 +14,6 @@ import {
   type Holding,
 } from './deps';
 
-/**
- * "Your {BASE}" (UI-SPEC 5.5): only for a coin the person holds. The amount, its value, what is free and what is set
- * aside for orders, and Send and Convert (each only while that page is live).
- */
 export function YourCoin({ asset, holding }: { asset: string; holding: Holding }) {
   const { t } = coinCopy.useCopy();
   const { hideBalances } = usePreferences();
@@ -62,11 +58,6 @@ export function YourCoin({ asset, holding }: { asset: string; holding: Holding }
   );
 }
 
-/**
- * "Your position" (J-portfolio-10 #4): what the open lots of this coin cost, read from the same lot book as Profit and
- * loss (svc-tax `lotBook`, the account's saved method), and what they make at the live price. A cost the book does not
- * know stays unknown, never zero.
- */
 function CoinPosition({ asset, priceUsd }: { asset: string; priceUsd: string | null }) {
   const { t } = coinCopy.useCopy();
   const { hideBalances } = usePreferences();

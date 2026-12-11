@@ -1,15 +1,3 @@
-//! The operator's agent alert desk (`alerts/routes.ts`, AG-analytics-02, AG-guardrails-02; J-agents-16).
-//!
-//! A rule is a measure over every agent action recorded (refusal or failure rate in percent of the window's actions,
-//! or cost in the fee asset), a threshold the operator typed (blank refused by name, 0 a value), a window in minutes,
-//! and optionally one agent. The evaluator reads each rule's current window and the one before (aligned to the epoch);
-//! a window with no actions has no rate and fires nothing; a breach writes one alert per rule and window, in the same
-//! statement, so a second evaluation writes nothing. An alert is handed to notifications (`agentAlertFired`) once, on
-//! its business key, while they are on; one the bus refuses stays pending for the next sweep.
-//!
-//! The managed baseline is the owner's (`AGENTS_POLICY_BASELINE`); this desk shows it and sets this environment's
-//! override per tool class, which may only narrow it. Nothing here moves value.
-
 use service_kit::json::Json;
 use service_kit::pg::Pool;
 use service_kit::time::Instant;
@@ -22,12 +10,9 @@ use crate::ops::{
 };
 use crate::runtime::{envelope, ms};
 
-/// `agentAlertFired`'s subject.
 pub const AGENT_ALERT_FIRED: &str = "intafaced.agents.alert.triggered";
-/// `ALERTS_LISTED`: most alerts one desk read lists, newest first.
 pub const ALERTS_LISTED: i64 = 200;
 
-/// `trimDecimal`: Postgres numeric text without its padding zeros, never through a float.
 pub fn trim_decimal(text: &str) -> String {
     if !text.contains('.') {
         return text.to_owned();
@@ -41,7 +26,6 @@ pub fn trim_decimal(text: &str) -> String {
     }
 }
 
-/// `DECIMAL`: up to 20 digits, then optionally a point and up to 18.
 fn is_decimal(text: &str) -> bool {
     let (whole, fraction) = match text.split_once('.') {
         Some((w, f)) => (w, Some(f)),
@@ -52,7 +36,6 @@ fn is_decimal(text: &str) -> bool {
     digits(whole, 20) && fraction.is_none_or(|f| digits(f, 18))
 }
 
-/// `parseThreshold`: blank refused by name; a rate is a percent from 0 to 100. The decimal string as typed (trimmed).
 pub fn parse_threshold(measure: &str, raw: Option<&str>) -> Result<String, OpsError> {
     let text = service_kit::schema::js_trim(raw.unwrap_or(""));
     if text.is_empty() {
@@ -74,15 +57,12 @@ pub fn parse_threshold(measure: &str, raw: Option<&str>) -> Result<String, OpsEr
     Ok(text.to_owned())
 }
 
-/// The baseline's requirement for one class: blank refuses.
 fn required(baseline: &PolicyBaseline, data_class: &str) -> Result<&'static str, OpsError> {
     baseline
         .of(data_class)
         .ok_or(OpsError::Refused("agents.baseline_value_unset"))
 }
 
-/// `checkChoice`: the built-in law first (a live write never acts without asking), then the baseline narrowed by this
-/// environment's override. Returns what applies.
 pub fn check_choice(
     data_class: &str,
     choice: &str,
@@ -100,7 +80,6 @@ pub fn check_choice(
     Ok(effective.to_owned())
 }
 
-/// A stored rule (`RuleView`).
 #[derive(Debug, Clone)]
 pub struct Rule {
     pub id: String,
@@ -152,7 +131,6 @@ fn rule_of(r: &postgres::Row) -> Result<Rule, StoreError> {
     })
 }
 
-/// The stored rules, oldest first.
 pub fn read_rules(p: &Pool) -> Result<Vec<Rule>, StoreError> {
     db::with_client(p, |c| {
         c.query(
@@ -209,8 +187,6 @@ fn read_alerts(p: &Pool) -> Result<Vec<Json>, StoreError> {
     })
 }
 
-/// `evaluateWindow`: one rule over the window `offset` windows back (0 is the one now open). The measure and the
-/// comparison are Postgres numeric; a breach writes its alert in the same statement, once per rule and window.
 fn evaluate_window(p: &Pool, rule: &Rule, offset: i32) -> Result<Json, StoreError> {
     db::with_client(p, |c| {
         let r = c.query_one(
@@ -276,7 +252,6 @@ fn evaluate_window(p: &Pool, rule: &Rule, offset: i32) -> Result<Json, StoreErro
     })
 }
 
-/// `evaluateAlertRules`: every rule over its current and previous window. The timer and "Evaluate now" both run it.
 pub fn evaluate_alert_rules(p: &Pool) -> Result<Vec<Json>, StoreError> {
     let mut out = Vec::new();
     for rule in read_rules(p)? {
@@ -286,7 +261,6 @@ pub fn evaluate_alert_rules(p: &Pool) -> Result<Vec<Json>, StoreError> {
     Ok(out)
 }
 
-/// `readNotifications`: the one settings row, or on when no one has set it.
 pub fn read_notifications(p: &Pool) -> Result<Json, StoreError> {
     db::with_client(p, |c| {
         let rows = c.query(
@@ -329,9 +303,6 @@ fn set_notifications(p: &Pool, state: &str, set_by: &str) -> Result<(), StoreErr
     })
 }
 
-/// `publishPendingAgentAlerts`: every pending alert handed to notifications once, on its business key, while they are
-/// on, owed in the outbox and sent; marked handed off only once the bus has it, so one the bus refused stays pending.
-/// Returns how many were handed.
 pub fn publish_pending_agent_alerts(
     p: &Pool,
     m: &Metering,
@@ -393,7 +364,6 @@ pub fn publish_pending_agent_alerts(
     Ok(handed)
 }
 
-/// One override (`PolicyOverrideView`).
 struct Override {
     data_class: String,
     choice: String,
@@ -423,7 +393,6 @@ fn overrides(p: &Pool) -> Result<Vec<Override>, StoreError> {
     })
 }
 
-/// `PolicyOverrideStore.forClass`.
 pub fn override_for(p: &Pool, data_class: &str) -> Result<Option<String>, StoreError> {
     db::with_client(p, |c| {
         Ok(c.query(
@@ -451,7 +420,6 @@ fn set_override(p: &Pool, data_class: &str, choice: &str, set_by: &str) -> Resul
     })
 }
 
-/// `readPolicy`: per class, the baseline, the override and the stricter of the two.
 fn read_policy(p: &Pool, baseline: &PolicyBaseline) -> Result<Json, StoreError> {
     let list = overrides(p)?;
     let classes = DATA_CLASSES
@@ -477,13 +445,10 @@ fn read_policy(p: &Pool, baseline: &PolicyBaseline) -> Result<Json, StoreError> 
     Ok(Json::obj([("classes", Json::Array(classes))]))
 }
 
-/// The handler's hand-off after an evaluation or notifications back on: a bus fault leaves the alerts pending for the
-/// timer's next sweep and never fails the operator's call.
 fn hand_off(p: &Pool, m: &Metering, now: Instant) {
     let _ = publish_pending_agent_alerts(p, m, now);
 }
 
-/// Answers one `opsAlerts.*` call.
 pub fn handle(
     call: &str,
     ctx: &Ctx<'_>,
@@ -603,7 +568,6 @@ mod tests {
         ])
     }
 
-    /// alerts.db.test.ts: "a blank threshold is refused by name; 0 is a value; a rate stays within 0 to 100".
     #[test]
     fn a_blank_threshold_is_refused_by_name_zero_is_a_value_and_a_rate_stays_within_0_to_100() {
         assert_eq!(
@@ -646,8 +610,6 @@ mod tests {
         assert_eq!(trim_decimal("40"), "40");
     }
 
-    /// alerts.db.test.ts: "a rule looser than the baseline, or than an override that narrows it, is refused; the
-    /// built-in law comes first".
     #[test]
     fn a_rule_looser_than_the_baseline_or_its_narrowing_override_is_refused_and_the_law_comes_first()
      {

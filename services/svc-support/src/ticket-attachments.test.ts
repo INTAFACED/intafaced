@@ -8,11 +8,6 @@ import { createSupportRouter } from './router.js';
 import { MemorySupportStore } from './store.js';
 import { LIST_ATTACHMENTS_LIMIT_UNSET, SupportError, SupportService, assertListAttachmentsLimit } from './support-service.js';
 
-/**
- * SP-tickets-02 — the files on a ticket. The page size is the caller's and a blank one refuses; an owner reads their own
- * ticket's files with each scan state; someone else's ticket answers as not found; the store key is not on the wire.
- */
-
 const authConfig = {
   secret: 'a-support-ticket-attachments-test-secret-long-enough',
   issuer: 'intafaced',

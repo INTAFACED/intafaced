@@ -4,9 +4,6 @@ import { currency, forProfile, profileField } from './bank-call-schemas.js';
 import { assetId } from './bank-currencies-2-procedures.js';
 import { assetIdSchema } from './asset-id.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-bank `currencies.*`, one record per call: svc-bank mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
 
 export const BANK_CURRENCIES_LIST = defineProcedure({
@@ -30,7 +27,6 @@ export const BANK_CURRENCIES_LIST = defineProcedure({
   ],
 });
 
-/** Take a currency off the account. Refuses `bank.currency_in_use` while it holds anything. */
 export const BANK_CURRENCIES_REMOVE = defineProcedure({
   ...base,
   name: 'bank.currencies.remove',

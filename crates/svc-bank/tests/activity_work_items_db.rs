@@ -119,7 +119,6 @@ impl Bank {
             .get(0)
     }
 
-    /// `workItems.list` as the person, optionally on an API key or a sub-account: the status and the body.
     fn list_as(&self, user: &str, delegated: Option<(&str, &str)>) -> (u16, Json) {
         let mut fields = vec![
             ("sub".to_owned(), Json::str(user)),
@@ -315,7 +314,6 @@ fn a_frozen_card_frozen_by_them_is_theirs_to_lift_frozen_by_the_bank_they_wait_c
                 "bank.card.frozen_by_bank",
                 Some("bank.card_frozen_by_operator")
             ),
-            // Frozen before the bank recorded who froze it: the owner may lift it, so it is theirs, with no reason invented.
             card(&unrecorded, "action", "bank.card.frozen", None),
         ]
     );
@@ -334,7 +332,6 @@ fn only_the_signed_persons_own_records_only_bank_kinds_never_a_loan_payment_and_
 
     let ada = b.items(ADA);
     for item in &ada {
-        // The contract's rules: a bank kind answered by the bank, its id `<kind>:<record>`, a link in the bank's room.
         assert_eq!(s(item, "source"), "bank");
         assert!(s(item, "id").starts_with(&format!("{}:", s(item, "kind"))));
         assert!(s(item, "link").starts_with("/bank/"));

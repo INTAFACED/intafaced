@@ -1,8 +1,3 @@
-/**
- * A notice for each change to a sign-in factor, against Postgres (I-signin-sessions-08; J-identity-05 #6): turning the
- * authenticator app on, off or replacing it, and removing a passkey, queue a factor-changed mail and an outbox row in the
- * change's own transaction; a refused change queues neither. The relay publishes each row once with its business key.
- */
 import { randomBytes } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -77,7 +72,6 @@ if (!available) {
   const actor = { mfa: true, privileged: false, stepUpVerified: true };
 
   let n = 0;
-  /** A TEST account with a password and, unless told otherwise, a proved address. */
   async function account(opts: { proved?: boolean } = {}) {
     const handle = `fc${process.pid}x${++n}`;
     const session = await auth.register({ handle, email: `${handle}@example.com`, password: 'correct horse battery staple', region: 'DE' });
@@ -87,7 +81,6 @@ if (!available) {
   async function withApp(userId: string) {
     const started = await auth.startTotpEnrolment(userId, { mfa: false, privileged: false });
     await auth.confirmTotpEnrolment(userId, { mfa: false, privileged: false }, started.secret, totp(started.secret));
-    // The enrolment spent its step; the next proof in the test may reuse the same 30 seconds.
     await db.sql`UPDATE users SET totp_last_step = NULL WHERE id = ${userId}`;
     return started.secret;
   }
@@ -114,7 +107,6 @@ if (!available) {
       const mailed = await mails(userId);
       expect(mailed.map((m) => m.detail)).toEqual(['totp_added', 'totp_replaced', 'totp_removed']);
       expect(mailed.map((m) => m.dedupe_key)).toEqual(rows.map((r) => r.notice_key));
-      // A notice carries no code and no secret.
       expect(mailed.every((m) => m.code === null)).toBe(true);
     });
 
@@ -139,7 +131,6 @@ if (!available) {
       await unenrollPasskey(db.sql, userId, 'Y3JlZEE');
       expect(await auth.removeWebauthnCredential(userId, actor, 'Y3JlZEI')).toBe(true);
       expect((await events(userId)).map((r) => r.change)).toEqual(['passkey_removed', 'passkey_removed']);
-      // Removing one that is already gone changes nothing and says nothing.
       expect(await auth.removeWebauthnCredential(userId, actor, 'Y3JlZEI')).toBe(false);
       expect(await events(userId)).toHaveLength(2);
     });

@@ -22,7 +22,6 @@ fn s(j: &Json, k: &str) -> Option<String> {
     }
 }
 
-/// The token, from the parts the fixture keeps.
 fn token(case: &Json) -> String {
     let Some(Json::Array(parts)) = case.get("parts") else {
         panic!("parts")

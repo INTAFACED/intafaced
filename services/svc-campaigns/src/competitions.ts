@@ -7,44 +7,16 @@ import { effectiveState } from './campaigns.js';
 import type { PayoutSaga } from './payouts.js';
 import { drawnOf } from './tasks.js';
 
-/**
- * Trading competitions (CM-promotions-events-01, J-campaigns-11). A `competition` campaign ranks its entrants by the
- * volume they trade on the venue through INTAFACED during its period, and pays its prize table and milestone prizes from
- * its pool (the campaign's budget): INTAFACED's own money, each prize owed once and paid once to the winner's own
- * connected wallet through the reward saga and the reward payer, never credited to a balance.
- *
- * - Seats: `CampaignService.join` gives each entrant one seat, one join at a time, so two joins for the last seat give it
- *   to one and refuse the other `campaigns.seats_full`.
- * - Volume: read from the venue's own fills of the entrant's orders placed through our door with our builder fee above
- *   zero (svc-trade `GET /internal/venue/our-fills`), from the later of the period's start and the entrant's join, up
- *   to the period's close, in the competition's volume asset. Each fill is kept once, by the venue, its account and its
- *   own fill id, so a fill read again (or redelivered) adds nothing. A read that fails is named on the board, never read
- *   as no volume.
- * - The leaderboard: volume, high to low; a tie keeps the earlier seat first, so its order never changes between reads.
- * - Milestones: an entrant whose volume reaches a tier is queued that tier's prize once (`competition:<campaign>:<period>:
- *   <account>:m<tier>`): owed at once, held until the period closes, then paid.
- * - The period closes at the campaign's end time, or when operators end it first. A short time after the close (so a fill
- *   the venue reports late is read), the period is settled once: every entrant's fills are read a last time, each place
- *   of the prize table goes to the entrant at that place whose volume reached the threshold
- *   (`competition:<campaign>:<period>:<account>`), and the standings, the winners, every prize and what is left of the
- *   pool are written together. Settling again finds the settlement and writes nothing; a crash before the commit writes
- *   nothing and the next pass settles from the start. Prizes + remainder = pool, checked by the table.
- */
-
 type Sql = postgres.Sql;
 
-/** One period per competition: the campaign's own time frame. */
-export const COMPETITION_PERIOD = '1';
-/** How long after the close a period waits before it is settled, so a fill the venue reports late still counts. */
+const COMPETITION_PERIOD = '1';
 const SETTLE_AFTER_MS = 15_000;
-/** The most standings one board lists. */
 const BOARD_LIMIT = 500;
 
 const placeKeyOf = (campaignId: string, accountId: string) => `competition:${campaignId}:${COMPETITION_PERIOD}:${accountId}`;
 const milestoneKeyOf = (campaignId: string, accountId: string, tier: number) =>
   `competition:${campaignId}:${COMPETITION_PERIOD}:${accountId}:m${tier}`;
 
-/** One fill as svc-trade reads it from the venue. */
 export interface CompetitionFill {
   readonly fillId: string;
   readonly venueAccount: string;
@@ -52,12 +24,10 @@ export interface CompetitionFill {
   readonly quoteAsset: string;
   readonly notional: string;
   readonly builderFee: string;
-  /** The asset the builder fee was charged in, as the venue reports it; absent from an older read. */
   readonly feeAsset?: string;
   readonly filledAt: string;
 }
 
-/** The venue's fills of one person's orders placed through our door since a time; `unread` with a code when unread. */
 export interface CompetitionFillSource {
   ourFills(userId: string, since: Date): Promise<{ venueId: string; asOf: string; fills: readonly CompetitionFill[] } | { unread: string }>;
 }
@@ -93,9 +63,7 @@ export interface CompetitionServiceOptions {
   sql: Sql;
   saga: PayoutSaga | null;
   fills: CompetitionFillSource | null;
-  /** The person's connected wallets, read for them in their own request; null when unread. */
   wallets?: ((forwarded: Record<string, string>) => Promise<string[] | null>) | null;
-  /** Notes the connected wallet on the person's open USDC rewards that have none (TaskService.recordPayTo). */
   payTo?: (accountId: string, forwarded: Record<string, string>) => Promise<boolean>;
   now?: () => Date;
   log?: (msg: string, detail: Record<string, unknown>) => void;
@@ -131,7 +99,6 @@ export class CompetitionService {
     return row;
   }
 
-  /** The terms a live competition must have (the activation gate made sure); a row without them refuses. */
   private terms(row: CompetitionRow): Terms {
     const c = row.competition;
     if (!c || c.volumeAsset === null || c.threshold === null || c.seats === null || !row.budget_asset || row.budget_limit === null) {
@@ -140,7 +107,6 @@ export class CompetitionService {
     return { ...c, volumeAsset: c.volumeAsset, threshold: c.threshold, seats: c.seats };
   }
 
-  /** When the period closed: its end time, or when operators ended it first; null while it is open. */
   private async closedAt(row: CompetitionRow, now: Date): Promise<Date | null> {
     const state = effectiveState(row, now);
     if (!CLOSED_STATES.includes(state)) return null;
@@ -162,10 +128,6 @@ export class CompetitionService {
       ORDER BY sum(f.notional) DESC NULLS LAST, e.seat ASC`;
   }
 
-  /**
-   * Reads one entrant's fills from the venue and keeps each new one once. Only fills from the later of the period's start
-   * and the join, before the close (or now), in the volume asset, count. Returns false when the venue was not read.
-   */
   private async readEntrant(
     row: CompetitionRow,
     terms: Terms,
@@ -202,10 +164,6 @@ export class CompetitionService {
     return true;
   }
 
-  /**
-   * Queues each milestone the entrant's volume has reached and was not queued yet: one row per entrant and tier, and its
-   * prize a reward intent owed now and held until `holdUntil`, the period's close. Returns the keys it queued.
-   */
   private async queueMilestones(row: CompetitionRow, terms: Terms, accountId: string, holdUntil: Date): Promise<string[]> {
     if (terms.milestones.length === 0) return [];
     const [sum] = await this.sql<{ volume: string }[]>`
@@ -232,7 +190,6 @@ export class CompetitionService {
     return queued;
   }
 
-  /** One prize as a reward intent, inside the caller's transaction with the campaign locked; the pool must cover it. */
   private async writePrize(
     tx: Queryable,
     row: CompetitionRow,
@@ -258,7 +215,6 @@ export class CompetitionService {
       VALUES ('svc-campaigns', 'campaign.competition.prize', ${row.id}, ${tx.json({ rewardKey: key, amount })})`;
   }
 
-  /** Owes each new prize: the saga posts it under its own key; one that does not post now is posted by the reconciler. */
   private async owe(keys: readonly string[]): Promise<void> {
     if (!this.saga) return;
     for (const key of keys) {
@@ -270,7 +226,6 @@ export class CompetitionService {
     }
   }
 
-  /** While the period is open: reads each entrant's fills (or only `onlyAccount`'s) and queues the milestones reached. */
   private async refreshOpen(row: CompetitionRow, terms: Terms, onlyAccount?: string): Promise<void> {
     const now = this.now();
     const holdUntil = row.ends_at ?? now;
@@ -280,10 +235,6 @@ export class CompetitionService {
     }
   }
 
-  /**
-   * Settles a closed period once. Every entrant is read a last time up to the close; while any is unread, nothing is
-   * settled and the next pass tries again. Returns true when this call wrote the settlement.
-   */
   async settle(campaignId: string): Promise<boolean> {
     const row = await this.row(campaignId);
     const terms = this.terms(row);
@@ -323,7 +274,6 @@ export class CompetitionService {
         await this.writePrize(tx, row, s.account_id, key, `competition:${COMPETITION_PERIOD}`, prize.amount, null);
         placed.push({ rank: prize.rank, seat: s.seat, accountId: s.account_id, amount: prize.amount, rewardKey: key });
       }
-      // A milestone prize queued before an early close is paid at the close, not at the planned end.
       await tx`
         UPDATE campaigns.reward_intents SET hold_until = ${closedAt}, updated_at = now()
         WHERE campaign_id = ${row.id} AND period LIKE ${`competition:${COMPETITION_PERIOD}:m%`} AND hold_until > ${closedAt}`;
@@ -348,8 +298,6 @@ export class CompetitionService {
     return true;
   }
 
-  /** One pass over every live or closed, unsettled competition: open ones are read and their milestones queued; closed
-   * ones are settled. One competition failing never stops the others. */
   async tick(): Promise<void> {
     const rows = await this.sql<{ id: string }[]>`
       SELECT c.id FROM campaigns.campaigns c
@@ -368,11 +316,6 @@ export class CompetitionService {
     }
   }
 
-  /**
-   * The competition as the caller sees it. In the caller's own request their connected wallet is noted on their entry
-   * (prizes are paid to it) and on their open rewards; while the period is open, their own fills are read first, so a
-   * trade they just made shows.
-   */
   async board(input: { campaignId: string; accountId: string; forwarded?: Record<string, string> }): Promise<CompetitionBoard> {
     const row = await this.row(input.campaignId);
     const terms = this.terms(row);

@@ -1,4 +1,3 @@
-// GridTable and FreshnessTag: the kit's table named as a grid, and the freshness word with its time.
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';

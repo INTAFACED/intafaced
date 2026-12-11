@@ -1,10 +1,3 @@
-/**
- * File-backed fill confirm / manual fill / fill-assign journals — sibling JSONL next to the EMS ack log.
- *
- * Missing file is an honest empty journal: never invent a confirmation, print, or assignment.
- * Confirm/manual are first-write; assign trail is append-only (latest get() is last row).
- * Blank path refuses (named error) — tests inject in-memory.
- */
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { requireExecutionEmsStorePath } from './file-algo-store.js';

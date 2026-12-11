@@ -8,7 +8,6 @@ describe('GET /api/v1/capabilities plane switch', () => {
     const previous = process.env.TRADE_FUTURES_ENABLED;
     const previousCustody = process.env.LEDGER_CUSTODY_LAYER;
     process.env.TRADE_FUTURES_ENABLED = 'false';
-    // A custody-on process (the TEST stack's custodial journeys), where unset spot is on (OWNER 288).
     process.env.LEDGER_CUSTODY_LAYER = 'on';
     const app = Fastify();
     registerPublicRest(app, { now: () => 1 } as PublicRestDeps);

@@ -37,7 +37,6 @@ const repo = (path: string) => readFileSync(new URL(`../../../../../${path}`, im
 
 const REPO = fileURLToPath(new URL('../../../../../', import.meta.url));
 
-/** svc-trade's registrations, read by svc-trade's own parser through the published-routes gate, which writes the list. */
 const tradeDeclarations = () => declaredRoutes(REPO, { isRouteSource, tradeDeclarations: parseTradeDeclarations });
 
 describe('the published route list matches what the services really mount', () => {
@@ -67,9 +66,7 @@ describe('the published route list matches what the services really mount', () =
 
   it('publishes every /api/v1 route svc-trade declares, each once, with the access and scopes its registration declares', () => {
     const declared = tradeDeclarations();
-    // Every registration resolved to a real /api/v1 path; none is left as a variable name.
     for (const route of declared) expect(route.path, `${route.method} ${route.path} in ${route.file}`).toMatch(/^\/api\/v1\//);
-    // The access and scopes are generated from the registrations, never written by hand (tooling/ci/published-routes.mjs).
     expect([...SERVED_ROUTES], 'served-routes.generated.ts is stale: run node tooling/ci/published-routes.mjs --write').toEqual(
       [...new Set(declared.map(declarationKey))].sort(),
     );
@@ -130,7 +127,6 @@ describe('the published route list matches what the services really mount', () =
   });
 
   it('lists every channel svc-ws serves, door by door, each once, with its privacy and its door path', () => {
-    /** The quoted names in `export const <name> ... = [...]`, or the one in `export const <name> = '...'`. */
     const served = (file: string, name: string) => {
       const match = new RegExp(`export const ${name}\\b[^=]*= (\\[[^\\]]*\\]|'[^']*')`).exec(repo(`services/svc-ws/src/${file}`));
       expect(match, `${name} in ${file}`).not.toBeNull();
@@ -161,7 +157,6 @@ describe('the published route list matches what the services really mount', () =
     expect(expected).toHaveLength(12);
     expect(STREAM_REFERENCE.map(({ door, channel, private: isPrivate }) => ({ door, channel, private: isPrivate }))).toEqual(expected);
     expect(STREAM_DOOR_PATH).toEqual(Object.fromEntries(Object.entries(doors).map(([door, entry]) => [door, entry.path])));
-    // Each stream sits under the product svc-ws gives it (`STREAM_PRODUCTS`, served on every `/streams` entry).
     const products = /export const STREAM_PRODUCTS\b[^=]*= \{([^}]*)\}/.exec(repo('services/svc-ws/src/stream-inventory.ts'));
     expect(products, 'STREAM_PRODUCTS in stream-inventory.ts').not.toBeNull();
     const productOf = Object.fromEntries([...products![1]!.matchAll(/'([^']+)': '([^']+)'/g)].map((m) => [m[1]!, m[2]!]));
@@ -177,7 +172,6 @@ describe('the published route list matches what the services really mount', () =
     expect(gateway).toMatch(/if \(door === 'trade'\) return write \? 'trade:write' : 'trade:read';/);
     expect(gateway).toContain("PERMISSION_TABLE_DOCS = '/developers/permissions'");
     expect(repo('services/svc-edge/src/hardening.ts')).toContain(`export const EDGE_RATE_COST = ${CALL_COST} as const;`);
-    // The window is an owner value identity publishes: the pages read it live and never hold a number of their own.
     expect(repo('services/svc-identity/src/auth/api-key-request-sign.ts')).not.toMatch(/REQUEST_SIGN_WINDOW_SECONDS = \d/);
     expect(repo('apps/customer/src/features/developers/developers-signing.ts')).toContain('IDENTITY_REQUEST_SIGNING_POLICY');
     expect(repo('apps/customer/src/features/developers/developers-reference.ts')).not.toMatch(/WINDOW_SECONDS = \d/);
@@ -234,10 +228,7 @@ describe('the machine-readable files', () => {
   });
 
   it("the grid bot and algo routes answer signed out as svc-trade's requirePrincipal does: 401 auth.required", () => {
-    // svc-trade's route-inventory test pins every private route, these included, to 401 intafacedCode auth.required; the
-    // reference said trade.unauthenticated for them (J-developer-01 #5 on main after #7008 and #6976).
     const routes = REST_REFERENCE.filter((r) => /^\/api\/v1\/(bots\/grid|algo)(\/|$)/.test(r.path));
-    // Five grid bot routes, five on /api/v1/algo and four on the algo order API (/api/v1/algo/orders, J-cex-spot-15 #6).
     expect(routes.map((r) => r.name)).toHaveLength(14);
     for (const route of routes) expect(signedOutOf(route), route.name).toEqual(AUTH_REQUIRED);
   });
@@ -254,12 +245,10 @@ describe('the machine-readable files', () => {
   });
 
   it('a scope no key can hold is never offered to a key: admin:read and trade:withdraw read "Never on a key"', () => {
-    // The interactive-only list, read from packages/auth itself: a scope the page says no key holds must be on it.
     const source = repo('packages/auth/src/scopes.ts');
     const list = source.slice(source.indexOf('export const INTERACTIVE_ONLY_SCOPES'));
     const interactiveOnly = [...list.slice(0, list.indexOf('];')).matchAll(/'([a-z]+:[a-z]+)'/g)].map((match) => match[1]);
     expect([...NEVER_ON_A_KEY].filter((scope) => !interactiveOnly.includes(scope))).toEqual([]);
-    // Every scope a route takes is either one a key can hold (a key row) or on the never-on-a-key list.
     const routeScopes = [...new Set(REST_REFERENCE.flatMap((route) => scopesOf(route)))].sort();
     const keyRows = permissionTable().map((row) => row.scope as string);
     expect(routeScopes.filter((scope) => interactiveOnly.includes(scope)).sort()).toEqual(
@@ -274,10 +263,6 @@ describe('the machine-readable files', () => {
     expect(permissions).toMatch(/\| `trade:withdraw` +\| Never on a key: withdrawing is interactive only/);
   });
 
-  /**
-   * The files the build writes into `dist/developers/` and `vite dev` serves (vite.config.ts `developerDocs`), as
-   * generated from the route list, the copy and the host table. They are not committed, so there is no copy to drift.
-   */
   const files = developerFiles();
 
   it('generates every file from the route list, the copy and the host table', () => {
@@ -296,7 +281,6 @@ describe('the machine-readable files', () => {
     for (const page of DOCS_PAGES) expect(files[`${page.slug}.md`]!.startsWith(`# ${page.title}\n`)).toBe(true);
     for (const route of REST_REFERENCE) expect(files['reference.md']).toContain(routeLine(route));
     for (const scope of ['trade:read', 'trade:write', 'trade:withdraw']) expect(files['permissions.md']).toContain(scope);
-    // Live pages and sections published elsewhere are named by their real address, never by a markdown file.
     for (const href of ['/developers/status', '/developers/changelog', '/pay/developer/webhooks'])
       expect(files['llms.txt']).toContain(href);
   });

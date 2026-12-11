@@ -23,7 +23,6 @@ const WORDED = [
 ] as const;
 type Worded = (typeof WORDED)[number];
 const worded = (code: string | undefined): code is Worded => (WORDED as readonly string[]).includes(code ?? '');
-/** Refusals after which this request can never sign in: the person starts over. */
 const FINAL = new Set([
   'auth.code_expired',
   'auth.too_many_attempts',
@@ -32,11 +31,6 @@ const FINAL = new Set([
 ]);
 const POLL_MS = 4000;
 
-/**
- * "Authorise this device" on /login (I-signin-sessions-07, J-identity-02 #5). Shown after every factor passed on a
- * browser with no trusted device for the account. The mailed code approves it here; an approval from a trusted session
- * is picked up by a quiet check every few seconds (or Continue). The flow's secret stays in memory only.
- */
 export function DeviceApproval({
   waiting,
   onSignedIn,
@@ -51,7 +45,6 @@ export function DeviceApproval({
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [final, setFinal] = useState(false);
-  // The request on the wire, if any. A press waits for a background check to land instead of being dropped.
   const inFlight = useRef<Promise<void> | null>(null);
   const done = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);

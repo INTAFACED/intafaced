@@ -1,15 +1,10 @@
 #!/usr/bin/env node
-// The svc-dex request set for the shadow bench (project-state#4572): JSON lines {kind, method, path, headers, body} for
-// shadow-drive (drive-rs). Every call a signed-in wallet makes, each with its valid input, signed by a real key, so the
-// service does its whole work (EIP-712 recovery, the order file's fsync), not an early refusal.
-// Usage: node dex-requests.mjs --n 3000 [--kind order.validate] [--run <id>] > requests.jsonl
-// Needs svc-dex built and EDGE_PRINCIPAL_SECRET plus the DEX_ORDER_DOMAIN the service runs with.
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const SVC = path.join(ROOT, 'services', 'svc-dex');
+const SVC = path.join(ROOT, 'services', 'svc-indexer');
 const req = createRequire(path.join(SVC, 'package.json'));
 const contracts = await import(pathToFileURL(req.resolve('@intafaced/contracts')).href);
 const viemAccounts = await import(pathToFileURL(req.resolve('viem/accounts')).href);
@@ -62,7 +57,6 @@ function headers(i) {
   };
 }
 
-/** A signed price order; `amount` differs per request so each createTrigger stores a new order. */
 async function signedOrder(i) {
   const w = WALLETS[i % WALLETS.length];
   const amountIn = `${10 + i}.${RUN.slice(-6)}`;

@@ -1,11 +1,3 @@
-/**
- * Tests for the React customer + invitation fabricated-money gate (#4571).
- *
- * Imports `./gates.mjs` (not `./fabricated-money-scan.mjs`) at the top level so the base-run check
- * (`bug-test-base.mjs`) loads this file on `main` and observes the registration assertion fail cleanly.
- *
- * Run: node --test tooling/ci/fabricated-money-scan.test.mjs
- */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -181,7 +173,6 @@ test('fails on unlabelled data fixtures, money constants, and unlabelled JSON fi
 test('scoped local demo exemption has no whole-file loophole and fails if <TestTag /> is removed', async () => {
   const { scanSource } = await loadScan();
 
-  // Removing <TestTag /> from DomPreview must immediately fail SAMPLE_LEVELS.
   const untagged = scanSource(
     `
     const SAMPLE_LEVELS = [{ price: '100.30', size: '1.5' }];
@@ -193,7 +184,6 @@ test('scoped local demo exemption has no whole-file loophole and fails if <TestT
   );
   assert.ok(untagged.length > 0, 'removing <TestTag /> must fail local fixture');
 
-  // Adding fabricated money to a live sibling component in a file that ALSO has a <TestTag /> tab must fail.
   const mixedFile = scanSource(
     `
     const SAMPLE_LEVELS = [{ price: '100.30', size: '1.5' }];
@@ -211,7 +201,6 @@ test('scoped local demo exemption has no whole-file loophole and fails if <TestT
     'live sibling component must NOT be exempted by another tab rendering <TestTag />',
   );
 
-  // Removing visible TEST labels from a dedicated /kit file must fail.
   const strippedKit = scanSource(
     `export default function VoltKit() { return <section><Amount value="$12,468.50" /></section>; }`,
     'apps/customer/src/app/kit/VoltKit.tsx',

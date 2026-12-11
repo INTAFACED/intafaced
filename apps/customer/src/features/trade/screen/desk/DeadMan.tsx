@@ -10,16 +10,13 @@ import { Sheet } from '@intafaced/ui/lit/templates';
 import { refusalCopy } from './deps';
 import { clockSeconds } from './time';
 
-/** A note's classes by its tone. */
 const NOTE = { good: 'lt-note lt-note-good', bad: 'lt-note lt-note-bad' } as const;
 
 type Note = { tone: 'good' | 'bad'; text: string };
 
-/** After the deadline, how often and how many times the desk reads the switch while the sweep has not run yet. */
 const SWEEP_CHECK_MS = 2000;
 const SWEEP_CHECKS = 15;
 
-/** The sweep check for one deadline: the checks made so far and the wait before the next (null: no more). */
 type Sweep = { trigger: number | null; tries: number; wait: number | null };
 const sweepFor = (trigger: number | null): Sweep => ({
   trigger,
@@ -27,14 +24,7 @@ const sweepFor = (trigger: number | null): Sweep => ({
   wait: trigger === null ? null : Math.max(0, trigger - Date.now()) + 1500,
 });
 
-/**
- * The dead-man switch (cancel-all-after). The person picks one of the published timeouts (or types another, which the
- * service refuses in words), turns it on and sees the time it fires; refreshing pushes that time out, and "off" sends 0.
- * While "keep refreshing" is ticked this page pushes it out on its own, so it only fires once the page goes quiet.
- * Every open order in every market is cancelled when it fires; the service never touches another person's orders.
- */
 export function DeadMan({ onChanged: onChangedProp }: { onChanged: () => void }) {
-  // The latest `onChanged`, read when called: a new one each render must not restart the keep-alive or the sweep check.
   const onChangedRef = useRef(onChangedProp);
   onChangedRef.current = onChangedProp;
   const onChanged = useCallback(() => onChangedRef.current(), []);
@@ -49,8 +39,6 @@ export function DeadMan({ onChanged: onChangedProp }: { onChanged: () => void })
   const [keepAlive, setKeepAlive] = useState(false);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
-  // A keep-alive refresh on its way. It never blocks the person: their action waits for it, then goes, so a late
-  // refresh can never re-arm a switch they just turned off.
   const quietRef = useRef<Promise<unknown> | null>(null);
   const [note, setNote] = useState<Note | null>(null);
 
@@ -61,8 +49,6 @@ export function DeadMan({ onChanged: onChangedProp }: { onChanged: () => void })
       setUnreadable(false);
     } else setUnreadable(true);
   }, [api]);
-  // Read on arrival, and again for a new api client (a renewed sign-in); an arm, a refresh or a sweep check writes the
-  // same state after it, so the last answer shown is the last one that came.
   useWhenSet(api, () => void load());
 
   const choices = deadManChoices(state?.timeouts);
@@ -72,7 +58,6 @@ export function DeadMan({ onChanged: onChangedProp }: { onChanged: () => void })
   const send = useCallback(
     async (timeout: number, quiet = false): Promise<boolean> => {
       if (quiet) {
-        // A person's action wins over a refresh, and one refresh is on its way at a time.
         if (busyRef.current || quietRef.current) return false;
         const pending = api.armCancelAllAfter(timeout);
         quietRef.current = pending;
@@ -113,15 +98,11 @@ export function DeadMan({ onChanged: onChangedProp }: { onChanged: () => void })
     [api, onChanged, state?.timeouts, timeZone],
   );
 
-  // Keep refreshing: push the deadline out while this page is open and the switch is on.
   useInterval(() => void send(armedTimeout, true), keepAlive && armedTimeout > 0 ? refreshEveryMs(armedTimeout) : null);
 
-  // A deadline that has passed fires on the service's next sweep: read the switch after the deadline, and again every
-  // couple of seconds while it still reads armed for that same deadline, then show what the sweep cancelled.
   const trigger = state?.armed && state.triggerTime ? Date.parse(state.triggerTime) : null;
   const [sweep, setSweep] = useState(() => sweepFor(trigger));
   if (sweep.trigger !== trigger) setSweep(sweepFor(trigger));
-  // The check in flight belongs to the sweep it started from: a new deadline or leaving the page drops its answer.
   const sweepNow = useRef(sweep);
   sweepNow.current = sweep;
   const mounted = useMounted();
@@ -142,7 +123,6 @@ export function DeadMan({ onChanged: onChangedProp }: { onChanged: () => void })
     return s.triggerTime ? clockSeconds(Date.parse(s.triggerTime), timeZone) : '';
   }
   const passed = trigger !== null && trigger <= Date.now();
-  // Never "off" before the switch has been read: an unread switch may be on.
   const label =
     state === null
       ? unreadable

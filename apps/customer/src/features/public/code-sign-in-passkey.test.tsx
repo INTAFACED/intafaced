@@ -6,9 +6,6 @@ import { Storage } from 'happy-dom';
 import { SessionProvider } from '../session';
 import { CodeSignIn } from './CodeSignIn';
 
-// Sign-in by a mailed code (J-identity-02 #3) whose account asks for a passkey as its second step (#6,
-// I-signin-sessions-10): the passkey is offered, an account with no authenticator is never asked for its code, and the
-// passkey's answer opens the session.
 let host: HTMLDivElement, root: Root;
 const fetcher = vi.fn();
 const USER = '7c1f6b8e-2d4a-4f3b-9a5e-1b2c3d4e5f60';
@@ -155,7 +152,6 @@ describe('sign-in by code, second step by passkey', () => {
     await act(async () => {
       await vi.waitFor(() => expect(host.textContent).toContain('That passkey is not one this account signs in with.'));
     });
-    // The challenge is spent: its button goes until the mailed code asks for a new one.
     expect(buttonNamed('Use your passkey')).toBeUndefined();
     await submitCode();
     answers['auth.loginSecondStepPasskey'] = () => refusal('auth.second_step_expired');

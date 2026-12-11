@@ -10,11 +10,6 @@ import { calculateVenueMargin, type VenueCalcResult } from './venue-calculator-l
 import { venueCalculatorCopy } from './venue-calculator-copy';
 import { percentOf } from './venue-risk-logic';
 
-/**
- * Standalone margin and P&L calculator on the venue futures desk (J-derivatives-02 #1). Computes margin, maintenance,
- * liquidation price, P&L, ROE and estimated fees solely from the venue's published rules, naming every formula. Sends
- * nothing to the venue and holds no margin.
- */
 export function VenueCalculator({
   market,
   venueName,
@@ -26,9 +21,7 @@ export function VenueCalculator({
   market: VenueMarket;
   venueName: string;
   builderFeeBps: string | null;
-  /** What the account's cross positions can lose before liquidation, as the venue reports it; null: no cross to work out. */
   crossAvailable?: string | null;
-  /** The venue's rates or the account's cross figure are still being read: Calculate waits, so nothing reads as unpublished. */
   reading?: boolean;
   test: boolean;
 }) {

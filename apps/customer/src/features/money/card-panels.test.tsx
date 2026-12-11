@@ -60,7 +60,6 @@ describe('card screens show every control and say why one is off', () => {
     expect(on).toHaveLength(2);
     expect(off).toHaveLength(2);
     expect(html).not.toContain('aria-checked="mixed"');
-    // The state is written out beside each switch, not only drawn.
     expect(html.match(/>On</g)).toHaveLength(2);
     expect(html.match(/>Off</g)).toHaveLength(2);
   });

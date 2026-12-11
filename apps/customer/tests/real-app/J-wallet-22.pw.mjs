@@ -814,7 +814,9 @@ test(`${J} #8 starts a trading session and places two orders: one approval after
   expect((await testVenue('/test/expire-agent', { account: await venueAccount(address), agentAddress: first })).expired).toBe(true);
   await panel.getByRole('button', { name: 'Place order' }).click();
   await expect(
-    panel.getByText('Your session key can no longer trade. Start a new session to keep trading. (trade.venue.signer_not_authorised)'),
+    panel.getByText(
+      'Your session key can no longer trade. Start a new session to keep trading. Reference · trade.venue.signer_not_authorised',
+    ),
   ).toBeVisible({
     timeout: 20_000,
   });

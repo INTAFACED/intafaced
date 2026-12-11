@@ -26,12 +26,6 @@ import {
 } from '@intafaced/contracts/academy-admin-records';
 import { ACADEMY_ADMIN_COURSE_QUIZ } from '@intafaced/contracts/academy-admin-procedures';
 
-/**
- * A quiz item as the signed-in founder (AC-quizzes-01, 02). svc-academy keeps the revision, records the founder from their
- * own token on every save, publish, take-down and essay score, and never sends an access code back. Attempts waiting for
- * an essay score come under per-quiz aliases, never the account. No money moves.
- */
-
 const ACADEMY: PartLabels = {
   service: 'svc-academy',
   forbiddenMessage:
@@ -44,7 +38,6 @@ const readReviews = parseWith(academyCourseQuizReviewsSchema);
 
 export async function loadQuiz(ctx: FounderCallContext, itemId: string): Promise<QuizView> {
   const quiz = partFrom(await founderRecordRead(ctx, ACADEMY_ADMIN_COURSE_QUIZ, { itemId }, readQuiz), (d) => d, ACADEMY);
-  // Only a quiz that read has a queue; a survey or a quiz with no essay answers an empty one.
   const reviews =
     quiz.kind === 'ok'
       ? partFrom(await founderRecordRead(ctx, ACADEMY_ADMIN_COURSE_QUIZ_REVIEWS, { itemId }, readReviews), (d) => d, ACADEMY)
@@ -73,9 +66,6 @@ function reply(result: FounderCallResult<AcademyAdminCourseQuiz | null>, what: s
   }
 }
 
-/**
- * What the founder sent, checked as svc-academy checks it, so a form mistake is named before anything is sent.
- */
 const OPS = {
   save: {
     schema: academySaveCourseQuizInputSchema,
@@ -105,7 +95,6 @@ export async function changeQuiz(
   const spec = OPS[op];
   const { op: _op, ...input } = body;
   if (op === 'scoreEssays') {
-    // svc-academy scores the attempt only when it is on the quiz named; the quiz is read back so the editor shows it as it is now.
     const parsed = OPS.scoreEssays.schema.safeParse(input);
     if (!parsed.success) return { why: spec.why };
     const scored = await founderRecordRead(ctx, ACADEMY_ADMIN_SCORE_COURSE_QUIZ_ESSAYS, parsed.data, readReviews);

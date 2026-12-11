@@ -5,10 +5,6 @@ import type { venueWalletCopy } from './venue-wallet-copy';
 
 type T = ReturnType<typeof venueWalletCopy.useCopy>['t'];
 
-/**
- * The connection is signed on the app's network. A wallet on another one (a venue desk's) gets the switch here, as the
- * wallet panels and the desk give it, so nobody has to change network inside the wallet and back. Nothing when it is right.
- */
 export function NetworkSwitch({
   guard,
   problem,

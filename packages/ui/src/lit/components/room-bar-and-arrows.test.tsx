@@ -1,5 +1,3 @@
-// RoomBar (a room's bar that stays under the top bar) and the arrow keys of the kit's rows of pressed buttons
-// (Segmented, ToggleChips, SectionTabs), for /coin/:asset (intafaced issue 9564, J-portfolio-10 #1 and #2).
 import * as React from 'react';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -42,18 +40,14 @@ describe('RoomBar', () => {
     expect(css).toMatch(
       /\.lt-room\[data-band\] > \.lt-room-bar \{\s*inset-block-start: var\(--a11y-obscured-top, calc\(var\(--lit-topbar-h\) \+ var\(--lit-legal-band-min-h\)\)\);/,
     );
-    // Opaque, so what scrolls under it does not show through; logical sides only.
     expect(css).toMatch(/\.lt-room-bar \{[^}]*background: var\(--lit-page\);[^}]*border-block-end: 1px solid var\(--lit-line\);/);
   });
 
   it('the measured edge is the top bar’s bottom: a fixed banner’s reach plus the sticky top bar’s height, and the band under it', () => {
-    // The app's bars as trackObscuringBars measures them: the local stack's banner (fixed, 28 high) and the top bar
-    // (sticky, 48 high, stuck under the banner), so its bottom edge, where the room bar sits, is 76.
     const banner = { edge: 'top', height: 28, reach: 28 };
     const topBar = { edge: 'top', height: 48 };
     expect(obscuredInsets([banner, topBar]).top).toBe(76);
     expect(obscuredInsets([topBar]).top).toBe(48);
-    // With the legal band on, the band (sticky, in the flow) stacks under the top bar and the room bar under both.
     expect(obscuredInsets([banner, topBar, { edge: 'top', height: 44 }]).top).toBe(120);
   });
 });
@@ -79,7 +73,6 @@ describe('arrow keys in a row of pressed buttons', () => {
     expect(arrowTarget({ key: 'ArrowRight', at: 0, count: 0 })).toBeNull();
   });
 
-  /** A row of buttons, with `focus` recorded, and a key pressed on one of them. */
   function row(rtl = false) {
     const focused: string[] = [];
     const buttons = RANGES.map((label) => ({ label, focus: () => focused.push(label) }));
@@ -120,7 +113,6 @@ describe('the rows that take the arrow keys', () => {
     expect(out).toContain('<button type="button" aria-pressed="true">1D</button>');
     expect(out).toContain('<button type="button" aria-pressed="false" aria-label="Six months" title="Six months">6M</button>');
     expect(out.match(/aria-pressed="true"/g)).toHaveLength(1);
-    // Every pill stays a Tab stop: no roving tabindex changes how Tab moves.
     expect(out).not.toContain('tabindex');
   });
 

@@ -60,10 +60,6 @@ type CurrentState = Readonly<{
   status: 'loading' | 'failed' | 'revoked' | 'not-revoked' | 'missing';
 }>;
 
-/** Inventory admission and direct-response proof have separate lifetimes.
- * Closing private Review retires its transport, while a verified result can
- * still authorize exact local cleanup. A later owner list never supplies proof.
- */
 export function useApiKeyRevocation(options: Options) {
   const latest = useRef(options);
   latest.current = options;
@@ -188,7 +184,6 @@ export function useApiKeyRevocation(options: Options) {
     () => {
       const captured = contextRef.current;
       if (!captured) return;
-      // Observe replacement even if a batched A→B→A ends with identical bytes.
       retireReview();
       retireCurrentRead();
       knownRef.current = null;
@@ -237,8 +232,6 @@ export function useApiKeyRevocation(options: Options) {
     if (!dialog || !contextCurrent(dialog.review.context) || dialogRef.current !== dialog) return;
     retireReview();
     refreshSaved(dialog.review.context);
-    // Capture the source at admission: the row is disabled before Dialog's
-    // passive effect can remember it. Return only to this still-current row.
     arrivalRef.current =
       dialog.phase === 'review'
         ? Object.freeze({ kind: 'source', context: dialog.review.context, review: dialog.review })
@@ -273,7 +266,6 @@ export function useApiKeyRevocation(options: Options) {
         setNotice(true);
         return;
       }
-      // This receipt cannot supply a second write after its one captured request.
       spentInventory.current = review.inventory;
       let proof: DirectApiKeyRevokeProof | null = null;
       try {
@@ -281,7 +273,6 @@ export function useApiKeyRevocation(options: Options) {
         if (!operationCurrent(operation)) return;
         proof = directApiKeyRevokeProof(result);
       } catch {
-        /* Invocation may have reached the service; retain the original. */
       }
       if (!operationCurrent(operation)) return;
       if (proof) {
@@ -318,8 +309,6 @@ export function useApiKeyRevocation(options: Options) {
     const coordinated = await known.context.journal.coordinate(async (lease) => {
       if (!contextCurrent(known.context) || knownRef.current !== known || !options.actionCurrent()) return;
       const read = lease.read();
-      // If removal succeeded but verification failed, observing empty now is a
-      // local confirmation. Never delete a replacement or infer service proof.
       const finished =
         read.status === 'empty'
           ? { ok: true }
@@ -373,7 +362,6 @@ export function useApiKeyRevocation(options: Options) {
         status = target ? (target.revoked ? 'revoked' : 'not-revoked') : 'missing';
       }
     } catch {
-      /* Failed reads publish no stale private rows. */
     }
     if (!isCurrent()) return;
     currentStateRef.current = Object.freeze({ ...request, status });
@@ -428,9 +416,6 @@ export function ApiKeyRevocation({ action }: { action: ReturnType<typeof useApiK
   const { Copy, t } = copy.useCopy();
   const { saved, known, dialog, currentState } = action;
   const outcome = useRef<HTMLHeadingElement>(null);
-  // Run after the Dialog primitive has restored its prior focus. Recheck the
-  // exact current result before this queued visual action; stale context,
-  // original or Review callbacks must not steal the new view's focus.
   useTimeout(
     () => {
       const arrival = action.arrival;

@@ -1,9 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-/**
- * Copy for the Navigator's on-chain access (RC-agents-01, J-agents-19) and the trades it places inside the cap the
- * person signed (J-agents-19 #4). It names no vendor, never calls the test network mainnet and never claims an audit.
- */
 export const navigatorOnchainCopy = defineCopy('navigator-onchain', {
   title: 'On-chain access',
   intro:

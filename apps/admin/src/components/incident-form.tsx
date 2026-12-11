@@ -12,14 +12,8 @@ export interface IncidentField {
   readonly options?: readonly { readonly value: string; readonly label: string }[];
 }
 
-/** A fresh business key for one change; kept until the change is known to be done, so a retry is the same request. */
 const newKey = (action: string) => `console:incident:${action}:${crypto.randomUUID()}`;
 
-/**
- * One incident change (declare, note, invite, task, resolve) through the console's incident route. The request key stays the
- * same until svc-ops answers that the change was made or refused, so pressing again after a lost reply sends the same request
- * and svc-ops reads it back instead of applying it twice. After every answer the page reads again.
- */
 export function IncidentForm({
   action,
   fields,
@@ -33,7 +27,6 @@ export function IncidentForm({
   fixed?: Readonly<Record<string, string>>;
   submit: string;
   testId: string;
-  /** Declare only: open the new incident's page. */
   onDeclared?: boolean;
 }) {
   const router = useRouter();

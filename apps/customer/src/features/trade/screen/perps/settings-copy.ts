@@ -1,9 +1,5 @@
 import { defineCopy, type CopyCatalog } from '../../../../shared/i18n';
 
-/**
- * English source only. The new perp desk's settings menu, its settings dialog (App: Display and Orders; Chart: Display,
- * Price, Data and Trading; Social: Privacy and Account) and its keyboard shortcuts.
- */
 export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Settings key': 'Settings',
   'Menu settings': 'Settings',
@@ -219,7 +215,6 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
 });
 
 type SettingsMessages = typeof perpsSettingsCopy extends CopyCatalog<infer T> ? T : never;
-/** Every settings word with no value to fill in: the words a list of keys may name without parameters. */
 export type PlainSettingsKey = {
   [K in keyof SettingsMessages]: SettingsMessages[K] extends `${string}{${string}}${string}` ? never : K;
 }[keyof SettingsMessages] &

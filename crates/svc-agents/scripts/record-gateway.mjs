@@ -1,21 +1,3 @@
-// Records, from the TypeScript svc-agents in this checkout, what the Rust gateway slice is held to
-// (`tests/gateway_parity.rs`), into `tests/fixtures/gateway-parity.golden.json`:
-//
-// - `tables`: `parseRoutingTable` on a set of configured tables: the table it returns, or that it refuses.
-// - `mock`: the deterministic mock's completion (text, token counts, stop reason) and embedding for a set of requests,
-//   and `digestOf` the gateway's request built from each (the route's ceiling clamping the caller's).
-// - `upstream`: the HTTP upstream adapter through the gateway, its `fetch` replaced: the request it sends (URL, headers,
-//   body), and for each answer the result or the gateway's refusal (code, copy key, message), with its health after.
-// - `ready`: `agentsReadiness` as `/ready` builds it (the boot's product agents, the fleet card, the live planes) for a
-//   set of providers and tables.
-// - `list`: `routes.list` through the router for a set of tables, providers and metering switches.
-//
-// Run from the repository root, with the workspace packages built (`pnpm --filter "@intafaced/svc-agents^..." build`):
-//   TZ=UTC node --import tsx crates/svc-agents/scripts/record-gateway.mjs          writes the file
-//   TZ=UTC node --import tsx crates/svc-agents/scripts/record-gateway.mjs --check  fails when it is stale
-//
-// It stops being runnable when the TypeScript service is deleted, and from then on what it wrote is the reference.
-
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -67,8 +49,6 @@ const tableView = (t) => ({
   })),
   fallbackTask: t.fallbackTask ?? null,
 });
-
-// ── Tables ─────────────────────────────────────────────────────────────────
 
 const route = (over = {}) => ({
   task: 'a.task',
@@ -124,8 +104,6 @@ const tables = tableInputs.map((input) => {
   }
 });
 
-// ── The mock and the request digest ─────────────────────────────────────────
-
 const mockRequests = [
   { task: 'own.run', request: { messages: [{ role: 'user', content: 'hello' }] } },
   {
@@ -172,8 +150,6 @@ for (const { task, request } of mockRequests) {
   const embedded = await provider.embed({ model: r.model, inputs });
   mock.push({ task, request, digest: digestOf(built), result, embed: { inputs, vectors: embedded.vectors, usage: embedded.usage } });
 }
-
-// ── The upstream through the gateway ────────────────────────────────────────
 
 const upstreamConfig = {
   id: 'primary',
@@ -242,7 +218,6 @@ try {
     }
     upstream.push({ answer, sent, ...outcome, health: healthView(provider.health()) });
   }
-  // Three failures in a row mark the upstream unhealthy; the gateway then refuses before it calls.
   {
     const sent = [];
     globalThis.fetch = async (url, init) => {
@@ -264,8 +239,6 @@ try {
 } finally {
   globalThis.fetch = realFetch;
 }
-
-// ── /ready ──────────────────────────────────────────────────────────────────
 
 const livePlanesEnv = {
   TRADE_URL: 'http://trade',
@@ -340,8 +313,6 @@ const ready = readyCases.map((c) => ({
     ),
   ),
 }));
-
-// ── routes.list through the router ──────────────────────────────────────────
 
 const SECRET = 'placeholder-agents-record-gateway-edge-secret';
 const ctx = () => {

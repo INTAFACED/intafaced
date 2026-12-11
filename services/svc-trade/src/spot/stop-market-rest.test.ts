@@ -12,12 +12,6 @@ import { memoryStopTrigger, type StopTriggerStore } from './stop-trigger-door.js
 import { replacementClientOrderId } from './trade-service/internal.js';
 import type { PlaceOrderInput } from './trade-service.js';
 
-/**
- * Stop-market on spot (J-cex-spot-08 #3). It is placed and held as the stop-limit it becomes, at the owner's protection
- * price from its stop; the stored kind turns it back into a stop-market on the wire. A stop's trigger is changed by a
- * replacement whose trigger is stored before the original is cancelled.
- */
-
 const SECRET = 'a-trade-stop-market-edge-secret-long-enough';
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const market = fakeMarket({ id: 'm-btc', symbol: 'BTC/USDT' });
@@ -111,7 +105,6 @@ describe('stop-market protection price', () => {
     const tick = { symbol: 'BTC/USDT', tickSize: parseAmount('0.01') };
     expect(stopMarketLimit(tick, 'buy', parseAmount('100'), 50)).toBe(parseAmount('100.5'));
     expect(stopMarketLimit(tick, 'sell', parseAmount('100'), 50)).toBe(parseAmount('99.5'));
-    // Off the grid: the buy rounds down and the sell rounds up, so neither leaves the cap.
     expect(stopMarketLimit(tick, 'buy', parseAmount('100.03'), 33)).toBe(parseAmount('100.36'));
     expect(stopMarketLimit(tick, 'sell', parseAmount('100.03'), 33)).toBe(parseAmount('99.7'));
   });
@@ -148,7 +141,6 @@ describe('stop-market placement', () => {
     const { app, seen, triggers, capReads } = await build();
     const res = await post(app, STOP);
     expect(res.statusCode).toBe(201);
-    // The cap is the one in force on this market (the operator's, else the env cap), read per placement.
     expect(capReads).toEqual([market.id]);
     expect(res.json()).toMatchObject({ type: 'stop', stopPrice: '100', price: '99.5', triggered: null });
     expect(seen[0]).toMatchObject({ type: 'limit', price: parseAmount('99.5'), tif: 'GTC' });
@@ -180,7 +172,6 @@ describe('stop-market placement', () => {
 
     const blank = await build({ cap: null });
     const res = await post(blank.app, STOP);
-    // An unpublished owner setting is the venue's gap, not the caller's mistake: the usual 503 for it.
     expect(res.statusCode).toBe(503);
     expect(res.json().intafacedCode).toBe('trade.protection_unset');
     expect(blank.seen).toHaveLength(0);
@@ -234,7 +225,6 @@ describe('changing a stop trigger by replacement', () => {
     expect(await triggers!.readStopMarkets([replacementId])).toEqual(new Set([replacementId]));
     const get = await app.inject({ method: 'GET', url: `/api/v1/orders/${replacementId}`, headers: signed(ALICE) });
     expect(get.json()).toMatchObject({ type: 'stop', stopPrice: '90' });
-    // The replace answer names both as the stops they are, not as bare limits at their protection prices.
     expect(res.json().replacement).toMatchObject({ id: replacementId, type: 'stop', stopPrice: '90', triggered: null });
     expect(res.json().original).toMatchObject({ id: placed.id, type: 'stop', stopPrice: '100' });
     await app.close();
@@ -274,11 +264,8 @@ describe('changing a stop trigger by replacement', () => {
     const stopMarket = (await post(app, STOP)).json();
     const stopLimit = (await post(app, { ...STOP, type: 'stop_limit', price: '95', clientOrderId: 'sl-1' })).json();
     const cases: Array<[string, Record<string, unknown>]> = [
-      // A resting limit swapped for a dormant stop.
       [limit.id, { ...STOP, clientOrderId: 'l-1-r1' }],
-      // A stop swapped for a live limit at its protection price.
       [stopMarket.id, { symbol: 'BTC/USDT', type: 'limit', side: 'sell', amount: '1', price: '99.5', clientOrderId: 'sm-1-r1' }],
-      // One stop kind swapped for the other.
       [stopMarket.id, { ...STOP, type: 'stop_limit', price: '89', stopPrice: '90', clientOrderId: 'sm-1-r2' }],
       [stopLimit.id, { ...STOP, stopPrice: '96', clientOrderId: 'sl-1-r1' }],
     ];

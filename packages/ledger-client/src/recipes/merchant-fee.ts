@@ -4,44 +4,14 @@ import type { AccountRef, EntryInput, PostRequest } from '../types.js';
 import { InvalidEntryError, LedgerError, isValidOwnerId } from '../types.js';
 import { chargeReceivable, houseFees } from '../accounts.js';
 
-/**
- * OUR FEE ON A PAYMENT A BUSINESS RECEIVED STRAIGHT INTO ITS OWN WALLET (launch money model, OWNER 226; J-merchant-04's Money
- * line: "the ledger records only INTAFACED's own fee on the payment, once under the payment's key; a fee left blank refuses
- * with a typed error").
- *
- * At launch a payer's crypto goes straight to an address of the business's own wallet. It never enters our book; only our
- * fee on it is ours, and the business owes it to us:
- *
- *   earn   `charge-receivable:<module>.<merchantId>` → `fees:<module>`   (keyed by our payment id)
- *
- * The receivable is the same boundary as a charge a customer owes us (`chargeReceivable`): its negative balance is exactly
- * what that business owes us, it may never go above zero, and `chargeCollect` brings it back when the fee is paid to one of
- * our own-funds places, keyed by that payment's own outside record. Earned and collected stay two figures; only a collect
- * says money arrived.
- *
- * Both legs are INTAFACED's own accounts (`house`, or a `treasury` boundary), so the recipe moves no customer balance, is not
- * in `customerBalanceRecipes`, and posts with the custodial layer off.
- *
- * Refusals:
- * - Earn is refused while the fee is blank (`ledger.merchant_fee_unset`). The fee is the owner's number (the business's
- *   pricing, or the published default); it has no default here (AGENTS.md floor 8). The recipe computes the fee from the rate
- *   and the payment's gross amount, so a caller cannot book a fee the rate does not give.
- * - A rate of zero, or a payment so small the fee rounds to zero, posts nothing: refused as an invalid entry.
- *
- * What it cannot check, because a recipe does not read the outside world: that the payment really arrived in the business's
- * wallet for that amount. Its caller (svc-pay's capture) books it only after the chain reported it final.
- */
 const KEY_MAX = 200;
 const MAX_BPS = 10_000;
 
-/** A module id, as its fee pot names it (`fees:<module>`): lowercase, no `:` or `.`. */
 const MODULE_ID = /^[a-z0-9][a-z0-9_-]*$/;
-/** Our payment id: no spaces, no `:`. */
 const REF = /^[^\s:]{1,128}$/;
 
 export const MERCHANT_FEE_UNSET_CODE = 'ledger.merchant_fee_unset';
 
-/** Refused: the fee on this business's payments is blank, so nothing can be earned. */
 export class MerchantFeeUnsetError extends LedgerError {
   constructor(readonly merchantId: string) {
     super(
@@ -53,7 +23,6 @@ export class MerchantFeeUnsetError extends LedgerError {
   }
 }
 
-/** The fee on a business's payments, in basis points of the gross amount. `null` or absent means blank, and blank refuses. */
 export interface MerchantFeeRate {
   readonly bps?: number | null;
 }
@@ -80,30 +49,23 @@ function requireAsset(assetId: unknown): string {
 const debit = (account: AccountRef, amount: Amount): EntryInput => ({ account, direction: 'debit', amount });
 const credit = (account: AccountRef, amount: Amount): EntryInput => ({ account, direction: 'credit', amount });
 
-/** What one business owes us in fees on payments to its own wallet, in one asset. */
 export function merchantFeeReceivableAccount(module: string, merchantId: string, assetId: string): AccountRef {
   return chargeReceivable(requireModule(module), requireMerchant(merchantId), requireAsset(assetId));
 }
 
-/** The one key of our fee on one payment. */
 export function earnedMerchantFeeKey(module: string, paymentId: string): string {
   return `merchant-fee:earned:${module}:${paymentId}`;
 }
 
 export interface MerchantFeeEarnInput {
-  /** The module the payment belongs to (svc-pay posts `pay`): our fee lands in `fees:<module>`. */
   readonly module: string;
   readonly merchantId: string;
-  /** Our payment id. One payment earns once. */
   readonly paymentId: string;
   readonly assetId: string;
-  /** The payment's gross amount, as the chain reported it. The business's money: it never enters our book. */
   readonly grossAmount: Amount;
-  /** The fee on this business's payments. Blank refuses. */
   readonly rate: MerchantFeeRate;
 }
 
-/** The fee `rate` gives on `grossAmount`, rounded down: we never book more fee than the rate gives. Blank refuses. */
 export function merchantFeeOf(merchantId: string, grossAmount: Amount, rate: MerchantFeeRate): Amount {
   const bps = rate?.bps ?? null;
   if (bps === null) throw new MerchantFeeUnsetError(merchantId);
@@ -111,7 +73,6 @@ export function merchantFeeOf(merchantId: string, grossAmount: Amount, rate: Mer
   return mulBps(grossAmount, bps, 'floor');
 }
 
-/** Earn our fee on a payment to a business's own wallet: `charge-receivable:<module>.<merchantId>` → `fees:<module>`. */
 export function merchantFeeEarn(input: MerchantFeeEarnInput): PostRequest {
   const module = requireModule(input.module);
   const merchantId = requireMerchant(input.merchantId);

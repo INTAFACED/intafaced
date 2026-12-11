@@ -3,7 +3,6 @@ import { OPS_CAPITAL_SOURCE_UNAVAILABLE, bankPartnerReservesSchema, ledgerOwnFun
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import { baseOf } from '../restore/watermark-reader.js';
 
-/** One source's answer, or why it could not be had. Never a zero. */
 export type SourceRead<T> = { ok: true; value: T } | { ok: false; code: typeof OPS_CAPITAL_SOURCE_UNAVAILABLE; message: string };
 
 export interface CapitalSources {
@@ -21,11 +20,6 @@ interface Door<T> {
   readonly parse: (raw: unknown) => T | null;
 }
 
-/**
- * Reads the capital monitor's two sources: svc-ledger's `ownFunds` and svc-bank's partner reserves, each a signed POST
- * that svc-ops alone may make. A missing URL or credential, a refusal, a timeout and an answer in another shape are each
- * `ops.capital.source_unavailable`, naming the source: the monitor then reads that part "unknown", never zero.
- */
 export function createCapitalSources(options: {
   ledgerUrl?: string;
   bankUrl?: string;

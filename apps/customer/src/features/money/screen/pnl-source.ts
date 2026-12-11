@@ -1,4 +1,3 @@
-/** `tax.lotBook`: the caller's own lots and sales, built from their ledger, and their saved cost-basis choices. */
 import { useCallback, useMemo } from 'react';
 import { useDataEnv, useSource, type Loadable } from '../../../data';
 import { constantSource } from '../../../data/source';
@@ -23,12 +22,10 @@ import { BANK_PORTFOLIO_VALUE_OVER_TIME } from '@intafaced/contracts/bank-portfo
 
 const LOT_BOOK_INTERVAL = 60_000;
 
-/** What the link asks for: the saved choices, a preview of one method, or `null` for a method the service does not offer. */
 export type LotBookAsk = LotMethod | 'saved' | null;
 
 const bookKey = (userId: string, ask: LotMethod | 'saved') => `tax-lot-book:${userId}:${ask}`;
 const missingKey = (userId: string, ask: LotMethod | 'saved') => `tax-missing-basis:${userId}:${ask}`;
-/** Every over-time read asked for in this tab, so a saved choice or price reads each of them again. */
 const pnlKeys = new Set<string>();
 const PNL_KEYS_KEPT = 8;
 const refreshPnl = (env: ReturnType<typeof useDataEnv>) => {
@@ -36,7 +33,6 @@ const refreshPnl = (env: ReturnType<typeof useDataEnv>) => {
 };
 const askInput = (ask: LotMethod | 'saved') => (ask === 'saved' ? {} : { method: ask });
 
-/** `null`: nothing is asked (the service refuses it too), and the screen says so. */
 export function useLotBook(method: LotBookAsk): Loadable<LotBook> {
   const env = useDataEnv();
   return useSource(
@@ -56,7 +52,6 @@ export function useLotBook(method: LotBookAsk): Loadable<LotBook> {
   );
 }
 
-/** `tax.missingBasis`: the open lots and the parts of sales that have no cost, for the same method as the book. */
 export function useMissingBasis(method: LotBookAsk): Loadable<MissingBasis> {
   const env = useDataEnv();
   return useSource(
@@ -76,10 +71,6 @@ export function useMissingBasis(method: LotBookAsk): Loadable<MissingBasis> {
   );
 }
 
-/**
- * `tax.pnlOverTime`: the cumulative result over a range and its breakdown, under the saved choices. `null`: nothing to
- * ask (the room says why).
- */
 export function usePnlOverTime(ask: { from: string; to?: string; utcOffsetMinutes: number } | null): Loadable<PnlOverTime> {
   const env = useDataEnv();
   const from = ask?.from;
@@ -90,7 +81,6 @@ export function usePnlOverTime(ask: { from: string; to?: string; utcOffsetMinute
       if (from === undefined || offset === undefined) return constantSource<PnlOverTime>({ status: 'empty' });
       if (!env.userId) return constantSource<PnlOverTime>({ status: 'refused', code: 'auth.required' });
       const key = `tax-pnl-over-time:${env.userId}:${from}:${to ?? 'now'}:${offset}`;
-      // The newest few ranges only: an older one is read again when it is opened again.
       pnlKeys.delete(key);
       pnlKeys.add(key);
       if (pnlKeys.size > PNL_KEYS_KEPT) pnlKeys.delete(pnlKeys.values().next().value!);
@@ -102,16 +92,9 @@ export function usePnlOverTime(ask: { from: string; to?: string; utcOffsetMinute
   );
 }
 
-/** The bank's own answers that it cannot read now: they arrive as a 503, which the poller would read as a broken link. */
-/** The bank's codes for what it cannot read now; they arrive as a 503, which is a typed refusal, not a broken connection. */
 export const VALUE_DOWN = [VALUE_PRICES_DOWN, BANK_VALUE_HISTORY_UNAVAILABLE];
-/** A range that ended before now cannot change but by a late posting, so it is read again rarely. */
 const PAST_RANGE_INTERVAL = 15 * 60_000;
 
-/**
- * `bank.portfolio.valueOverTime`: what the caller's main account and Spaces were worth over a range, and the
- * change-in-value bridge. `null`: nothing to ask (the room says why).
- */
 export function useValueOverTime(ask: { from: string; to?: string } | null): Loadable<BankValueOverTime> {
   const env = useDataEnv();
   const from = ask?.from;
@@ -135,20 +118,14 @@ export function useValueOverTime(ask: { from: string; to?: string } | null): Loa
   );
 }
 
-/** `unsure`: the write may have been stored (a timeout or a server error after sending); the book is read again either way. */
 export type BasisOutcome = { ok: true } | { ok: false; code: string; unsure: boolean };
 
-/**
- * A price the customer enters for one of their lots with no cost (`tax.basisOverride.set`), or its removal
- * (`tax.basisOverride.remove`). Neither touches a balance. After either, the book and the missing list are read again.
- */
 export function useBasisOverride(): {
   set: (input: { lotId: string; pricePerUnit: string; date: string; sourceNote: string }) => Promise<BasisOutcome>;
   remove: (lotId: string) => Promise<BasisOutcome>;
 } {
   const env = useDataEnv();
   return useMemo(() => {
-    // A price changes the book under every method, so every method's book and missing list is read again.
     const reread = () => {
       if (!env.userId) return;
       for (const each of [...LOT_METHODS, 'saved' as const]) {
@@ -179,7 +156,6 @@ export type LotChoice =
   | { choice: 'saleLot'; input: { saleTxId: string; assetId: string; lotId: string | null } }
   | { choice: 'includeTransfers'; input: { include: boolean | null } };
 
-/** Each choice through its own record. */
 function saveChoice(api: ReturnType<typeof useDataEnv>['api'], choice: LotChoice) {
   switch (choice.choice) {
     case 'lotMethod':
@@ -193,11 +169,6 @@ function saveChoice(api: ReturnType<typeof useDataEnv>['api'], choice: LotChoice
   }
 }
 
-/**
- * Saves one cost-basis choice, then reads the saved book and its missing list again. Settings only: nothing moves. An
- * `uncertain` answer may have been stored, so the book is read again for it too. Whether transfers count changes the book
- * under every method, so that one reads every method's book again.
- */
 export function useSaveLotChoice(): (choice: LotChoice) => Promise<BasisOutcome> {
   const env = useDataEnv();
   return useCallback(
@@ -219,11 +190,6 @@ export function useSaveLotChoice(): (choice: LotChoice) => Promise<BasisOutcome>
 
 const DOLLAR_QUOTES = new Set(['USDC', 'USDT']);
 
-/**
- * The venue's own price now for each coin held in a venue account (J-portfolio-02 #2): what selling it there would get,
- * the venue's best bid on the coin's dollar spot market. A coin with no such market, or no bid, gets no price, so its
- * unrealised result stays not known; nothing is read when no venue coin is held.
- */
 export function useVenuePrices(assets: readonly string[]): VenuePrices {
   const venue = useVenueApi();
   const key = [...new Set(assets)].sort().join(',');

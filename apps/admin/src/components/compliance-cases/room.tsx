@@ -7,11 +7,6 @@ import type { Part } from '@/lib/part';
 import { DefineQueue, FavouriteButton } from './actions';
 import '../desk.css';
 
-/**
- * The case room. Every part is the service's own answer; a part that failed says why and shows no rows, so a down service never
- * reads as an empty inbox. Empty is only ever shown when svc-ops said so.
- */
-
 function Failed({ part, testId }: { part: Extract<Part<unknown>, { kind: 'failed' }>; testId: string }) {
   return (
     <div className="adm-callout" data-tone={part.forbidden || part.notBuilt ? 'warn' : 'danger'} role="status" data-testid={testId}>

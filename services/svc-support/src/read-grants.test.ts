@@ -4,12 +4,6 @@ import { createReadOwners, MemoryReadGrantBook, ReadGrants, type ReadOwners } fr
 import { SupportError } from './support-service.js';
 import type { VerificationAuditRow } from './verification-checks.js';
 
-/**
- * J-support-public-20 #2 (RC-support-public-01; owner row d115): the desk reads a customer's balance or withdrawal
- * destination only under the customer's own grant for a set time. The branches the router test does not reach: a closed
- * request, a read that cannot be listed, an owner that throws, and who may grant.
- */
-
 const OPERATOR = '33333333-3333-4333-8333-333333333333';
 const CUSTOMER = '44444444-4444-4444-8444-444444444444';
 const TICKET = '55555555-5555-4555-8555-555555555555';
@@ -24,7 +18,6 @@ function desk(owners: ReadOwners = { balance: async () => ({ USDT: { free: '20',
   const reads = new ReadGrants({
     book,
     support: {
-      // The desk sees the request; its customer sees it; nobody else does.
       getTicket: async (input) => {
         if (input.ticketId !== TICKET || (input.asOperator !== true && input.userId !== CUSTOMER))
           throw new SupportError('ticket not found', 'support.not_found');

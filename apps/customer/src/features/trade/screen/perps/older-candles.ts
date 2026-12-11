@@ -1,8 +1,3 @@
-/**
- * The desk chart's older candles: the newest window is polled, and each time the person drags back near the oldest candle
- * the page before it is read from the venue, until the venue answers none. "Go to date" reads back the same way, page
- * after page, until a date is reached, the venue has no more, or the chart has read as far back as it goes in one ask.
- */
 import { useMemo, useRef, useState } from 'react';
 import type { VenueCandle } from '@intafaced/contracts/trade-venue-door';
 import type { Candle } from '../../../../data/types';
@@ -15,25 +10,17 @@ import type { ChartSeries } from '../../../charts';
 import { olderBars, withHistory } from '../../../charts';
 import { venueRowsOf, type ChartInterval } from '../chart/candles';
 
-/** The most candles one read of the venue answers. */
 export const OLDER_PAGE = 720;
-/** Older candles are read once fewer than this many are left before the view. */
 const READ_AHEAD = 50;
-/** The most pages one "go to date" reads before it says the date is further back than the chart reaches. */
 const REACH_PAGES = 10;
 
-/** Where a "go to date" read back ended. `oldest` is the oldest candle on the chart after it (epoch ms). */
 export type Reach =
   | { kind: 'reached'; bars: readonly Candle[] }
-  /** The venue has no candles before `oldest`. */
   | { kind: 'ended'; oldest: number }
-  /** Read `REACH_PAGES` pages and still newer than the date. */
   | { kind: 'too-far'; oldest: number }
   | { kind: 'failed' }
-  /** Nothing is drawn yet to read back from. */
   | { kind: 'none' };
 
-/** The parts of the chart's host the older candles read. */
 export interface DraggedChart {
   element: HTMLElement;
   chart: ViewChart;
@@ -42,16 +29,11 @@ export interface DraggedChart {
 
 interface Held {
   key: string;
-  /** The polled window the older candles stand before. */
   recent: readonly Candle[] | null;
   bars: readonly Candle[];
   state: 'idle' | 'reading' | 'failed' | 'ended';
 }
 
-/**
- * The older candles once the polled window has moved on: a candle that left the window joins them, so none is missing
- * between the two. When the window moved past everything it held (a device that slept) they no longer meet: none is kept.
- */
 function carryOver(older: readonly Candle[], before: readonly Candle[], now: readonly Candle[]): readonly Candle[] {
   const last = before[before.length - 1];
   const first = now[0];
@@ -59,16 +41,11 @@ function carryOver(older: readonly Candle[], before: readonly Candle[], now: rea
   return [...older, ...before.filter((bar) => bar.t < first.t)];
 }
 
-/** The candles of `page` older than every candle already held, so a page read twice never puts one time on the chart twice. */
 function before(page: readonly Candle[], now: Held): readonly Candle[] {
   const first = now.bars[0]?.t ?? now.recent?.[0]?.t;
   return first === undefined ? page : page.filter((bar) => bar.t < first);
 }
 
-/**
- * The polled window with the older candles read so far in front. They are read only once the person has moved this chart,
- * never by its own fit on open. `behind`: the newest candle is out of view, so the library labels an older one's price.
- */
 export function useOlderCandles({
   host,
   recent,
@@ -77,12 +54,9 @@ export function useOlderCandles({
   read,
 }: {
   host: DraggedChart | null;
-  /** The polled window, oldest first. */
   recent: readonly Candle[] | null;
-  /** The market and interval drawn: another one starts again with no older candles. */
   chartKey: string;
   interval: ChartInterval;
-  /** The venue's candles that open before a time (ISO). */
   read: (before: string) => Promise<ApiResult<{ value: readonly VenueCandle[] }>>;
 }) {
   const [stored, setHeld] = useState<Held>({ key: chartKey, recent, bars: [], state: 'idle' });
@@ -101,7 +75,6 @@ export function useOlderCandles({
   const move = () => void (moved.current = chartKey);
   useEventListener(host?.element ?? null, 'pointerdown', move);
   useEventListener(host?.element ?? null, 'wheel', move, { passive: true });
-  // A view key on the focused plot (the arrows, + and -, PriceChart's `keys`) moves it as a drag does.
   useEventListener(host?.element ?? null, 'keydown', move);
   const asked = useRef<{ key: string; from: number; again: number } | null>(null);
   const reaching = useRef(false);
@@ -125,10 +98,6 @@ export function useOlderCandles({
 
   const latest = useRef({ bars, held, chartKey });
   latest.current = { bars, held, chartKey };
-  /**
-   * Reads back page after page until the oldest candle is at or before `target` (epoch ms), the venue has no more, a read
-   * fails, or `REACH_PAGES` pages are read; what was read is kept on the chart either way, as a drag back would keep it.
-   */
   const reach = async (target: number): Promise<Reach> => {
     const start = latest.current;
     let oldest = start.bars?.[0]?.t;
@@ -180,6 +149,5 @@ export function useOlderCandles({
     if (moved.current === chartKey && left(Math.floor(range.from) - READ_AHEAD) === null) void load();
   });
 
-  // `readBack`: older candles were read in front of the polled window, so the chart holds more than it opened on.
   return { bars, state: held.state, readBack: held.bars.length > 0, reach, ...view };
 }

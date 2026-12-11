@@ -7,8 +7,6 @@ use service_kit::metrics::GaugeSample;
 use crate::db::Store;
 use crate::reconcile::{self, LastVerified};
 
-/// `reconcileGauges(last)`: the last `ok` run's time in whole Unix seconds and the `chain_tip` seq it covered; 0 means
-/// never proved, which a staleness alert treats as stale.
 pub fn reconcile_gauges(last: &LastVerified) -> Vec<GaugeSample> {
     vec![
         GaugeSample {
@@ -26,7 +24,6 @@ pub fn reconcile_gauges(last: &LastVerified) -> Vec<GaugeSample> {
     ]
 }
 
-/// `gauges: async () => reconcileGauges(await ledger.lastVerified())`: a failed read is the caller's to skip.
 pub fn gauges(store: &Store) -> Result<Vec<GaugeSample>, String> {
     reconcile::read_last_verified(store)
         .map(|last| reconcile_gauges(&last))

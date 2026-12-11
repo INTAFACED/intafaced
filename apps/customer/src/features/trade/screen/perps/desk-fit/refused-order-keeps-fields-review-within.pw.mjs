@@ -5,9 +5,6 @@ import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.m
 
 useDemoNode();
 
-// An order the venue refuses twice over, a price outside its band and a size above its largest order: with both refusals
-// and the split offer showing, the ticket's fields keep a usable height and take a click, so the price can be moved to the
-// band's edge and the order reviewed again (issue 12756).
 for (const [width, height, place] of [
   [1280, 800, 'docked'],
   [1440, 900, 'docked'],
@@ -22,7 +19,6 @@ for (const [width, height, place] of [
       node: node.url,
       refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
     });
-    // The wallet signs each order, so Review is open without a trading session.
     await page.route(/\/api\/v1\/venue\/status(\?|$)/, (route) => {
       const r = route.request();
       const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn: true, now: DEMO_NOW });
@@ -44,7 +40,6 @@ for (const [width, height, place] of [
     await connectDeskWallet(page);
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 
-    // Chart focus has the ticket in the window; Options has it below, so an order opens it over the desk.
     const layout = place === 'docked' ? 'Chart focus' : 'Options';
     await page.getByTestId('perps-layouts').getByRole('button', { name: layout, exact: true }).click();
     if (place !== 'docked') await page.getByTestId('perps-chart-long').click();
@@ -58,12 +53,10 @@ for (const [width, height, place] of [
     await expect(review).toBeInViewport({ ratio: 0.95 });
     await review.click({ timeout: 5_000 });
     const bandRefusal = ticket.locator('[data-code="trade.venue.price_outside_venue_band"]');
-    // Both refusals come into view by themselves.
     await expect(bandRefusal).toBeInViewport({ ratio: 0.95 });
     await expect(ticket.locator('[data-code="trade.venue.order_above_venue_max"]')).toBeInViewport({ ratio: 0.95 });
     await expect(ticket.getByTestId('venue-split-offer')).toBeVisible();
 
-    // Room for three rows of the ticket at least: a field, its words and the next one.
     const fields = await ticket.locator('.pdt-fields').boundingBox();
     expect(fields.height, 'the fields keep a usable height under the refusals').toBeGreaterThanOrEqual(9 * 16);
     await ticket.getByRole('switch', { name: 'Move a price outside the band to its edge' }).click({ timeout: 5_000 });

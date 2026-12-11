@@ -10,13 +10,11 @@ import { useRead } from './use-read';
 import { ReadFailed, ReadLoading } from './ReadState';
 import { ChangelogList, UpcomingView } from './changelog-list/ChangelogList';
 
-/** /developers/changelog: published entries newest first, filtered by area and by the breaking flag. */
 export function ChangelogPage() {
   const { t, requestedLocale } = liveCopy.useCopy();
   const { api } = useSession();
   const [area, setArea] = useState<ChangelogAreaId | null>(null);
   const [breaking, setBreaking] = useState(false);
-  // Read again when the reader picks another language: each entry comes in it when the operator wrote it.
   const { read, reload } = useRead(
     (signal) => readChangelog(api, { area, breaking }, requestedLocale, signal),
     [api, area, breaking, requestedLocale],
@@ -65,7 +63,6 @@ export function ChangelogPage() {
   );
 }
 
-/** /developers/changelog/upcoming: breaking changes not yet in effect, and every retired endpoint. */
 export function UpcomingPage() {
   const { t, requestedLocale } = liveCopy.useCopy();
   const { api } = useSession();

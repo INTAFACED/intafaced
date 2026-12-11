@@ -48,7 +48,6 @@ function JobChip({ status }: { status: ExportStatus }) {
 }
 const kindName = (t: ReturnType<typeof c.useCopy>['t'], kind: string) => (isKnownKind(kind) ? t(`kind_${kind}`) : kind);
 
-/** `/pay/reports/exports` (and `/pay/exports`) on the record-list template, for the account the access resolved. */
 export function ExportsRoom() {
   return <RecordListRoom>{({ role }) => ({ list: <LiveExports role={role} /> })}</RecordListRoom>;
 }
@@ -57,7 +56,6 @@ function LiveExports({ role }: { role: string }) {
   return <Exports api={useSettingsBApi()} role={role} />;
 }
 
-/** `/pay/reports/exports`: ask for a report, watch it build, download it, delete it. Only your own account's rows are in it. */
 function Exports({ api, role, now = Date.now() }: { api: SettingsBApi; role: string | null; now?: number }) {
   const { t } = c.useCopy();
   const { userId } = useSession();
@@ -81,7 +79,6 @@ function Exports({ api, role, now = Date.now() }: { api: SettingsBApi; role: str
   );
   const busy = list.state.status === 'ready' && list.state.items.some(isBuilding);
   const { reload } = list;
-  // A report that is still being built refreshes itself, quietly, until nothing is waiting.
   useInterval(() => reload(true), busy ? 4000 : null);
   const filtered = Boolean(kind || status || date || q);
   const shown = list.state.status === 'ready' ? list.state.items.length : 0;
@@ -329,7 +326,6 @@ function RequestForm({
   const available = columnsFor(kind, role);
   const [chosen, setChosen] = useState<string[] | null>(null);
   const columns = chosen ? available.filter((col) => chosen.includes(col)) : [...available];
-  // One id per request: a double click, or sending it again after a lost reply, returns the same job instead of building two.
   const [requestId, setRequestId] = useState(newRequestId);
   const bad = hasDateRange(kind) && windowProblem(from, to) ? t('errRange') : undefined;
   const statuses = statusesFor(kind);

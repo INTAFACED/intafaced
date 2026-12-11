@@ -109,14 +109,12 @@ describe('privileged dual-control — freeze / KYC / affiliate freeze', () => {
       requestId: 'req-1',
     });
     const ask = { beneficiaryId: TARGET, reason: 'TEST freeze reason', confirmOperatorId: CONFIRM };
-    // No approval ids, blank ones, or a typed-in second name alone: refused before anything is frozen.
     for (const ids of [{}, { approvalId: '', operationId: '' }, { approvalId: null, operationId: null }, { approvalId: 'appr-1' }]) {
       const err = await operator.affiliates.freeze({ ...ask, ...ids }).catch((e: unknown) => e);
       expect((err as { code?: string }).code, JSON.stringify(ids)).toBe('PRECONDITION_FAILED');
     }
     expect(consumed).toEqual([]);
     expect(frozen).toBe(0);
-    // With the approval ids the approval is consumed for this door, then the freeze runs. Ids past 128 never parse.
     await expect(operator.affiliates.freeze({ ...ask, ...APPROVED })).resolves.toMatchObject({ beneficiaryId: TARGET, frozenBy: ACTOR });
     expect(consumed).toEqual([{ targetId: 'affiliates.freeze', ...APPROVED }]);
     expect(frozen).toBe(1);

@@ -1,13 +1,8 @@
-// Issue 12921 (finding 5 of the picture review on 62bb771): the redesign's workspace picture (S01) draws Recent orders'
-// headings one row pitch (40) above the first order's words and about 45 under the title's, the sorted heading and its
-// full ↑ arrow in the headings' grey, and the order's market ("AAOI") bold. Ours held the headings 5 lower (50 under the
-// title, 35 over the first order), drew a small triangle in a third grey and the market at 400.
 import { expect, test } from '@playwright/test';
 import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
-/** Where the words of the title, the sorted heading and the first order's market sit, and how they are drawn. */
 const measure = (orders) =>
   orders.evaluate((panel) => {
     const words = (el) => {
@@ -33,7 +28,6 @@ const measure = (orders) =>
     };
   });
 
-/** Ink width of the arrow's top half and bottom third, from a picture of it: an arrow is wide at its head, narrow at its stem. */
 async function arrowShape(page, box) {
   const png = await page.screenshot({ clip: { x: box.x - 1, y: box.y - 1, width: box.width + 2, height: box.height + 2 } });
   return page.evaluate(async (b64) => {

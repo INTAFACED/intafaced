@@ -49,7 +49,6 @@ describe('coin manifest', () => {
     for (const svg of Object.values(coinArt)) {
       expect(svg).toMatch(/^<svg /);
       expect(svg).not.toMatch(/<script|\son[a-z]+=|<foreignObject|xlink:href|href="http/i);
-      // Drawn inline once per icon: no id to repeat, and nothing pointing at one.
       expect(svg).not.toMatch(/\sid\s*=|url\(|href\s*=/i);
     }
   });

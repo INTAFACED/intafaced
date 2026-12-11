@@ -28,13 +28,6 @@ import { useMounted } from '../../shared/outside';
 
 type Editing = { kind: 'rename' | 'purposes'; credentialId: string } | { kind: 'secondStep' } | null;
 
-/**
- * Passkey names and types in Security (slice I-signin-sessions-09): label, kind, added and last-used time, the owner's
- * per-account limit (or "no limit set"), and rename. Each passkey can be kept for some actions only, and sign-in can
- * ask for a passkey after the password (I-signin-sessions-10). Every change confirms with a fresh 6-digit code or a
- * passkey first, and every attempt asks for its own confirmation, so a refused change never reuses a spent one.
- * `revision` goes up when Security adds or removes a passkey, and these names load again.
- */
 export function PasskeyNames({ revision = 0 }: { revision?: number } = {}) {
   const { t, languageFor } = copy.useCopy();
   const { api, userId } = useSession();
@@ -51,11 +44,9 @@ export function PasskeyNames({ revision = 0 }: { revision?: number } = {}) {
       userId
         ? callAs(api, IDENTITY_LIST_PASSKEYS, { limit: 200 }, passkeyList, { signal })
         : Promise.resolve({ ok: true as const, data: null }),
-    // A passkey added or removed in Security's own list reloads these names.
     `passkey-names:${userId}:${revision}`,
   );
 
-  /** Confirm the change named by `request`, then send it with the approval. */
   async function confirmed(
     element: HTMLFormElement,
     method: 'code' | 'passkey',
@@ -132,7 +123,6 @@ export function PasskeyNames({ revision = 0 }: { revision?: number } = {}) {
   const problemText = problem === 'invalidName' ? t('invalidName') : problem === 'invalidCode' ? t('invalidCode') : null;
   const open = (next: Editing) => (setNote(null), setFailure(null), setProblem(null), setEditing(next));
 
-  /** The code field and the two ways to confirm, shared by every change here. */
   function confirmForm(onConfirm: (method: 'code' | 'passkey', element: HTMLFormElement) => void, fields: ReactNode) {
     return (
       <form

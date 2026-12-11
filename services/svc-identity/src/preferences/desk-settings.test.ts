@@ -148,10 +148,8 @@ const studies = (id: string) => ({
 });
 const empty = { version: 1, drawings: [], groups: [], hiddenAll: false };
 const key = (code: string, shift = false, alt = false) => ({ code, shift, alt });
-/** The most charts whose own settings one record keeps. */
 const CHARTS_KEPT = 64;
 
-/** Each chart's own settings, the favourite intervals and the changed keys. */
 const own = {
   chart: {
     studies: studies('rsi-shared'),
@@ -163,14 +161,12 @@ const own = {
         compare: { 'BTC-PERP': ['ETH-PERP'] },
         drawings: { 'BTC-PERP': doc('a') },
       },
-      // A second chart of the same market, with nothing of its own: an empty comparison list and an empty drawing set are kept.
       'chart-2-mabc124': { compare: { 'BTC-PERP': [] }, drawings: { 'BTC-PERP': empty } },
     },
   },
   keys: { off: true, bound: { buyMarket: key('KeyJ'), sellLimit: null, newLayout: key('KeyM', true, true) } },
 };
 
-/** The door keeps the value as it was sent, field for field. */
 const keeps = (value: unknown) =>
   expect(deskSettingsValueSchema.safeParse(JSON.parse(JSON.stringify(value)))).toEqual({ success: true, data: value });
 const refuses = (value: unknown) => expect(() => parseDeskSettings(value)).toThrow('identity.preferences_value_invalid');

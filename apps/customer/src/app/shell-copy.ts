@@ -63,7 +63,6 @@ const messages = {
   ' · session closed': ' · session closed',
   'No published markets match this search.': 'No published markets match this search.',
   'First 12 matches. Refine your search or open the market selector.': 'First 12 matches. Refine your search or open the market selector.',
-  // Redesigned top bar (UI-SPEC 3.1)
   'Main navigation': 'Main navigation',
   'Go to Home': 'Go to Home',
   Portfolio: 'Portfolio',

@@ -59,32 +59,20 @@ import { TicketFees } from './TicketFees';
 import type { TicketRates } from './ticket-fees';
 import { previewMayAnswerLater, previewRetryDelayMs } from './preview-retry';
 
-/** What a ticket is asked to hold by the DOM, the chart or one-click close (J-charts-desk-14). */
 export interface TicketPick {
   type: VenueOrderType;
-  /** A limit's price; '' for a market order. */
   price: string;
   amount: string;
-  /** A market order's worst price under the owner's protection, or null. */
   worst: string | null;
-  /** Instant placement is on: a limit is checked and sent at once, with no review. */
   instant: boolean;
 }
 
-/** How the desk fills one side's ticket from elsewhere on the page. */
 export interface TicketHandle {
   flatten: (amount: string, worst: string | null, left: string) => void;
   pick: (pick: TicketPick) => void;
-  /** A book level or a print clicked: its price on a limit ticket, the size kept, nothing reviewed or sent. */
   price: (at: string) => void;
-  /** The chart's book Buy or Sell: its size on the ticket, in the base, the price kept, nothing reviewed or sent. */
   amount: (size: string) => void;
-  /**
-   * A desk's trading key: a limit at `at` or a market order bounded by `worst`, with the size the ticket holds, its review
-   * opened. Never sent from here, whatever instant placement says; nothing while an order has no answer yet.
-   */
   key: (type: VenueOrderType, at: string, worst: string | null) => void;
-  /** Puts focus on the size field. */
   focus: () => void;
 }
 
@@ -98,13 +86,10 @@ type Live =
       code?: string;
     };
 
-/** J-cex-spot-10 #3: the venue door refuses before preparing anything while our builder fee is blank. */
 const BUILDER_FEE_BLANK = 'trade.venue.builder_fee_not_published';
 
-/** How long the ticket waits after the last keystroke before it asks the venue for its preview. */
 const PREVIEW_DEBOUNCE_MS = 250;
 
-/** The ticket's words for a market that takes no new order (J-cex-spot-02 #8, J-cex-spot-14 #4). */
 const STOPPED_WORDS = {
   delisted_here: 'Stopped delisted here',
   routing_stopped: 'Stopped routing stopped',
@@ -113,7 +98,6 @@ const STOPPED_WORDS = {
   halted: 'Stopped halted',
 } as const satisfies Record<NewOrdersStopped, string>;
 
-/** One side's ticket; its order key is held while the order is unchanged, so a reopened review names the same order. */
 export function VenueSideForm({
   side,
   type,
@@ -140,11 +124,8 @@ export function VenueSideForm({
 }: {
   side: VenueSide;
   type: VenueOrderType;
-  /** A limit order's time in force, picked once for both tickets; good till date is run by our engine (J-cex-spot-03 #7). */
   tif: DeskTif;
-  /** A good-till-date order's expiry (ISO), in the future; null while none is picked or the time has passed. */
   expireAt?: string | null;
-  /** The owner's market price protection in bps, or null when blank. */
   protectionBps: string | null;
   market: VenueMarket;
   status: VenueUp;
@@ -153,20 +134,15 @@ export function VenueSideForm({
   account: VenueAccount;
   worst: string | null;
   bid: string | null;
-  /** The best ask: a buy above it is worth what it fills at there, which the venue's smallest order judges. */
   ask: string | null;
   sizeUnit: 'base' | 'quote';
   capSet: boolean;
   run: ReturnType<typeof useVenueActions>['run'];
   onPlaced: (intent: OrderIntent, answer: ActionResult, tag: string) => void;
-  /** An earlier order has no definite answer yet: no new order is sent until the venue names it. */
   waiting: boolean;
   settledKeys: readonly string[];
-  /** Flatten (J-cex-spot-05 #8): the sell ticket registers here how it types all the free base in and opens its review. */
   handle?: Ref<TicketHandle>;
-  /** The other side while this one is chosen: kept mounted, so a pick from the book or chart still lands on it. */
   hidden?: boolean;
-  /** The venue's maker and taker rates the ticket states before review, read once by the desk (`useTicketRates`). */
   rates: TicketRates | null;
 }) {
   const { t } = spotVenueCopy.useCopy();
@@ -177,14 +153,10 @@ export function VenueSideForm({
   const sign = useSignPrepared(owner ?? '');
   const connected = useWhenConnected(owner ?? '');
   const entrySigner = useExitSigner(owner ?? '');
-  // Good till date: the order rests on the venue good till cancelled, and our engine cancels it at the expiry.
   const gtd = type === 'limit' && tif === 'GTD';
-  // The draft this form's builder approval is asked under (keys.builderApproval).
   const [approvalDraft] = useState(() => draftId());
   const [price, setPrice] = useState('');
   const [amount, setAmount] = useState('');
-  // The unit flag: the person types the size in the base asset (Amount) or in the quote asset (Total, or Spend on a
-  // market buy); the other field follows. A typed value is dropped when the order type changes (J-cex-spot-03 #1, #9).
   const [chosenUnit, setUnit] = useState<'base' | 'quote' | null>(null);
   const unit = chosenUnit ?? sizeUnit;
   const amountId = useId();
@@ -208,7 +180,6 @@ export function VenueSideForm({
   const [moved, setMoved] = useState(false);
   const [reviewProblem, setReviewProblem] = useState<string | null>(null);
 
-  /** A sell that carries our builder fee, with no approval on the venue: the wallet signs the approval first. */
   async function approve() {
     const requiredBps = requiredBuilderFeeBps(status, review?.preview.value);
     if (!status.builder || !requiredBps || sending.current) return;
@@ -225,15 +196,12 @@ export function VenueSideForm({
     account.reload();
   }
   const draft = useMemo(() => (owner ? new HeldDraft(owner, market.symbol) : null), [owner, market.symbol]);
-  // A key the venue has since named is let go before this render holds one (settle only drops a key still held).
   for (const key of settledKeys) draft?.settle(key);
   const [typed, setTyped] = useState(type);
   if (typed !== type) {
-    // The order type changed: a typed spend or total is dropped, never carried into the next kind of order.
     setTyped(type);
     setValue('');
   }
-  // The price a value is sized at: a limit's own, a market buy's worst price (so its lock stays within it), a market sell's bid.
   const sizingAt = (kind: VenueOrderType, at: string, worstNow: string | null) =>
     kind === 'limit' ? at.trim() || null : worstNow && sizingPrice(kind, side, worstNow, bid);
   const sizedAt = sizingAt(type, price, worst);
@@ -252,19 +220,15 @@ export function VenueSideForm({
   const fields: TicketFields = { side, type, price, amount: sizedAmount, tif: venueTifOf(tif) };
   const issue = ticketProblem(fields, market, worst, capSet, ask);
   const ownIdBad = ownClientIdProblem(ownId);
-  // A market order's worst price is held with its key (HeldDraft.hold): the intent sent under one key never changes.
   const held = draft && issue === null && !ownIdBad ? draft.hold(fields, worst, ownId) : null;
   const intent = held ? intentOf(fields, market, held.worst, held.key, capSet, ask) : null;
   const shownWorst = type === 'market' ? (intent?.price ?? worst) : null;
   const signature = intent ? `${draftSignature(fields)}|${intent.price}|${intent.clientOrderKey}` : null;
 
-  // The venue's preview as the order is typed, asked again while the venue is busy or down; the latest answer kept. A new
-  // order (owner, signature or venue client) shows "checking" at once and is asked once the typing has settled.
   const previewKey = owner && intent && signature ? `${keyOf(venue)}|${owner}|${signature}` : null;
   const [answered, setAnswered] = useState<{ key: string; live: Live; done: boolean } | null>(null);
   const live: Live | null =
     previewKey === null || signature === null ? null : answered?.key === previewKey ? answered.live : { signature, state: 'checking' };
-  // Each run of asks (one per key) waits out the typing first, then asks again only while the venue may answer later.
   const previewRuns = useRef(new WeakMap<AbortSignal, { asked: number; wait: number; done: boolean }>());
   const previewRun = useRef<{ wait: number } | null>(null);
   useBackoffPoll(
@@ -297,16 +261,12 @@ export function VenueSideForm({
 
   const notEnoughFree = useNotEnoughFree();
   const verb = side === 'buy' ? d('Buy asset', { asset: market.baseAsset }) : d('Sell asset', { asset: market.baseAsset });
-  // The venue's own figures: what this order locks against what the venue account has free (J-cex-spot-02 #6).
-  // In standard mode a spot order pays from the spot balance, apart from perps (J-derivatives-29 #2): the shortfall is
-  // judged against spot, as the venue reports it.
   const accountMode = useAccountMode(market.kind === 'spot' ? owner : null);
   const spotRows =
     market.kind === 'spot' && accountMode.state === 'known' && accountMode.read.mode === 'standard' ? (accountMode.read.spot ?? []) : null;
   const balances = spotRows ?? account.balances.data?.value ?? null;
   const short = live?.state === 'ok' && live.signature === signature && balances ? lockShortfall(live.preview.value, balances) : null;
   const refusedNow = live?.state === 'refused' && live.signature === signature;
-  // A buy that spot can't pay in standard mode, or in a mode not known: the move from perps is offered, or refused.
   const spotOffer = side === 'buy' && market.kind === 'spot' && (spotRows !== null || accountMode.state === 'unknown');
   const tagBad = tagProblem(tag);
   const cancelOnly = market.status === 'cancel_only';
@@ -360,10 +320,6 @@ export function VenueSideForm({
     setReview({ intent, preview: answer.data });
   }
 
-  // A ladder click, a chart Buy or Sell or one-click close (J-charts-desk-14): the ticket shows the draft, and it is
-  // reviewed, or with instant placement on (a limit only) checked with the venue and sent at once. Either way it is the
-  // desk's own venue order: one key held for the draft, so one client order id and one signature however often it is
-  // pressed. Nothing is reviewed or sent without a size.
   const take = ({ type: kind, price: at, amount: size, worst: worstNow, instant }: TicketPick) => {
     setUnit('base');
     setValue('');
@@ -373,7 +329,6 @@ export function VenueSideForm({
     setProblem(null);
     if (size.trim() === '') return;
     const f: TicketFields = { side, type: kind, price: kind === 'limit' ? at : '', amount: size, tif: venueTifOf(tif) };
-    // A good-till-date order is never placed at once: its expiry and our engine's cancel are reviewed first.
     if (kind === 'limit' && tif === 'GTD' && expireAt === null) return;
     if (cancelOnly || sessionClosed) return;
     if (!draft || !owner || access !== 'verified' || waiting || ticketProblem(f, market, worstNow, capSet, ask) !== null) return;
@@ -402,10 +357,7 @@ export function VenueSideForm({
       setResult(null);
       setProblem(null);
     },
-    // Flatten: a market sell of `amount`, typed into this ticket and reviewed at once, under the key the draft holds for it,
-    // so every retry of the same flatten sends the same client order id.
     flatten(all: string, worstNow: string | null, left: string) {
-      // The ticket shows the same market sell the review holds, so its draft keeps the one key for it.
       setUnit('base');
       setPrice('');
       setAmount(all);
@@ -428,10 +380,6 @@ export function VenueSideForm({
     setReview({ intent: sell, preview: answer.data, unsold });
   }
 
-  /**
-   * Instant placement: the venue checks the order now, as the review would, and only an order it takes that the venue
-   * account can pay for goes to the wallet. One that needs a builder approval first opens the review, where it is asked.
-   */
   async function sendNow(order: OrderIntent) {
     if (!owner || sending.current) return;
     sending.current = true;
@@ -457,7 +405,6 @@ export function VenueSideForm({
     await send(order, true);
   }
 
-  /** The order goes: the wallet signs it, then the venue answers under the ticket. `sending` is already held. */
   async function send(order: OrderIntent, instant = false) {
     setReview(null);
     setBusy(true);
@@ -475,8 +422,6 @@ export function VenueSideForm({
     sending.current = true;
     const sent = review.intent;
     const turn = reviewTurn.current;
-    // The venue is asked again at Confirm: numbers that moved since the review are shown and asked again, never sent
-    // (J-cex-spot-02 #7). A refusal now is said in the review; nothing is signed.
     const now = await venue.preview(owner, sent);
     if (reviewTurn.current !== turn) {
       sending.current = false;
@@ -493,22 +438,15 @@ export function VenueSideForm({
       setReview({ intent: sent, preview: now.data, unsold: review.unsold ?? null });
       return;
     }
-    // The review closes on Confirm: what follows is the wallet's, then the venue's answer under the ticket.
     if (gtd) return placeGoodTillDate(sent, turn);
     await send(sent);
   }
 
-  /**
-   * Good till date (J-cex-spot-03 #7): our engine keeps the order and its expiry, and the person's wallet signs the order
-   * itself (or the desk's trading session key, where the venue needs one), a good-till-cancelled limit on the venue. A refusal (an expiry now past, no agent permission yet) is said in
-   * the review, and nothing is signed. `sending` is already held.
-   */
   async function placeGoodTillDate(order: OrderIntent, turn: number) {
     if (!owner || !expireAt) {
       sending.current = false;
       return setReviewProblem(t('Expiry past'));
     }
-    // The order itself is the person's: signed by the desk's trading session key where the venue needs one.
     const chosen = entrySigner();
     if ('refusal' in chosen) {
       sending.current = false;
@@ -666,14 +604,12 @@ export function VenueSideForm({
           {t('Worst price line', { price: displayAmount(shownWorst), quote: market.quoteAsset })}
         </p>
       ) : null}
-      {/* Pinned at the ticket column's foot, as on the perps desk: a long ticket never hides the one primary button. */}
       <div className="xd-ticket-go">
         <Button busy={busy} type="submit" tone="primary" size="md" block disabled={!canSend} aria-describedby={`dk-reason-${side}`}>
           {verb}
         </Button>
       </div>
       <div className="lt-stack-tight lt-tight" id={`dk-reason-${side}`} aria-live="polite">
-        {/* The venue's own refusal of a typed order names the state in its words; until then the ticket names it. */}
         {stopped && !refusedNow ? (
           <p className="lt-note lt-note-bad" role="alert" data-testid="venue-ticket-stopped" data-stopped={stopped}>
             {t(STOPPED_WORDS[stopped], { symbol: market.symbol, venue: status.venue.displayName })}
@@ -836,20 +772,12 @@ export function VenueSideForm({
   );
 }
 
-/**
- * The words for an order the venue account can't pay for: what it locks against what is free. In privacy mode (the
- * desk's) the free balance shows as the mask; the check itself reads the real figures.
- */
 export function useNotEnoughFree(): (short: { asset: string; lock: string; free: string }) => string {
   const { t } = spotVenueCopy.useCopy();
   const balance = useBalance();
   return (short) => t('Not enough free', { asset: short.asset, lock: displayAmount(short.lock), free: balance(displayAmount(short.free)) });
 }
 
-/**
- * What the venue's definite answer means for the order just sent (J-cex-spot-03 #4, #6): one that ended at once with
- * nothing filled traded nothing, and the venue released its lock; a post-only order the venue refused was never placed.
- */
 export function TicketOutcome({
   result,
   sent,

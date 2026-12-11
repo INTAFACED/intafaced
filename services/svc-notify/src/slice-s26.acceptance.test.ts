@@ -1,11 +1,3 @@
-/**
- * S26 acceptance — TRD-0201 market halt notice, TRD-0280 deposit credit notice.
- *
- * Seams: notifyOwnersOfMarketHalt and notifyDepositCredit. Both write inbox
- * rows through NotifyService. Neither cancels an order, unhalts a market,
- * nor books a ledger credit.
- */
-
 import { describe, expect, it } from 'vitest';
 import { MESSAGE_KEYS } from '@intafaced/i18n';
 import { MemoryNotifyStore, type InsertNotificationInput, type NotifyStore } from './store.js';

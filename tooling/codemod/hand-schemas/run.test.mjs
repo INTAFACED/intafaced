@@ -1,6 +1,3 @@
-// The hand-schemas move's own pieces (the move itself is proven by its run: `node tooling/codemod/hand-schemas/run.mjs`
-// prints `0 copies moved` on a checkout it has already run on). A -stored sibling that called a service would come back
-// under garden/no-hand-schema, which judges every file that calls one.
 import assert from 'node:assert/strict';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';

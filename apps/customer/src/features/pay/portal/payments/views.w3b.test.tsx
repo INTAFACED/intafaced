@@ -1,6 +1,5 @@
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-// Server rendering has no external store snapshot for the language preference; read it directly.
 vi.mock('../../../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
@@ -34,7 +33,6 @@ const down = failed('', 503, 'unreachable');
 const soon = failed('pay.not_built', 501, 'not_supported');
 const forbidden = failed('pay.merchant_forbidden', 403);
 const noop = () => undefined;
-/** Every page: no service code may reach the reader (B8). */
 const expectPlain = (out: string) => expect(out).not.toMatch(/pay\.[a-z_]+/);
 const fresh = { asOf: '2026-10-15T11:59:56.000Z', lagSeconds: 4 };
 const quietHalts = ready<p.HaltStatus>({ readable: true, states: [] });

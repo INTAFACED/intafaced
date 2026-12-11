@@ -13,10 +13,6 @@ const GROUP_WORD: Record<RfqBoardStatus, 'Board open' | 'Board accepted' | 'Boar
   expired: 'Board expired',
 };
 
-/**
- * The caller's requests (CB-otc-02), as the desk groups them: one group per status with its count, each request with
- * every quote it collected, best first. The order and the counts are the service's; nothing is re-ranked here.
- */
 export function RfqBoard({ board, makers }: { board: Loadable<Board>; makers: Loadable<OtcMakers> }) {
   const { t } = otcCopy.useCopy();
   const names = new Map(makers.status === 'ready' ? makers.data.makers.map((m) => [m.id, m.name] as const) : []);

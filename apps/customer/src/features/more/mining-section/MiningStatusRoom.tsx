@@ -12,7 +12,6 @@ import { moreRoomRoutesCopy } from '../more-room-routes-copy';
 import { preservePaperHref } from '../trade-context';
 import { KitRead, Section } from '../volt-parts';
 
-/** Each section's own address; /mining itself is the overview. */
 const SECTION_PATHS: Readonly<Record<MiningTab, string>> = {
   Overview: '/mining',
   Workers: '/mining/workers',
@@ -21,7 +20,6 @@ const SECTION_PATHS: Readonly<Record<MiningTab, string>> = {
   Status: '/mining/status',
 };
 
-/** The Mining room's sections, the open one pressed; another opens its own address, keeping the simulated view. */
 export function MiningSections({ value, paper }: { value: MiningTab; paper: boolean }) {
   const depth = miningDepthCopy.useCopy();
   return (
@@ -42,12 +40,6 @@ export function MiningSections({ value, paper }: { value: MiningTab; paper: bool
   );
 }
 
-/**
- * /mining/status on the monitor template (J-more-catalogue-05 #4): whether the pool process answers now, the same
- * reachability test as the overview, what mining here still needs, and the pool's public liveness record. Public
- * liveness only: it reads no customer record, and a configured connection is never evidence of a credit or payout. The
- * same reads and words as the old room's Status tab (`../MiningAvailability.tsx`).
- */
 export function MiningStatusRoom({ paper }: { paper: boolean }) {
   const health = useMiningHealth();
   const probe = usePoolProbe();

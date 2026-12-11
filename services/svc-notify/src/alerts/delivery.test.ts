@@ -17,14 +17,6 @@ import { TEST_ALERT_LIMITS } from './test-limits.js';
 import type { MarkSource, PriceAlert } from './types.js';
 import { MemoryAlertWebhookStore, NO_WEBHOOK_POLICY, runWebhookTick, type AlertWebhookPolicy, type Resolve } from './webhook.js';
 
-/**
- * J-charts-desk-10: an alert reaches the person on the channels they chose for it, and nowhere else.
- *   #1 in-app and email, no email sender: the in-app row is written and the email row says why it did not go; nothing reads as emailed.
- *   #2 push, no push gateway: the same, naming push.
- *   #3 a webhook: one POST per firing, logged; a firing replayed after a crash posts nothing new.
- *   #5 the TEST email stand-in set: one email, labelled TEST, with the market, level and time; the replayed firing sends none.
- */
-
 const USER = '11111111-1111-4111-8111-111111111111';
 const BTC = '22222222-2222-4222-8222-222222222222';
 const publicHost: Resolve = async () => [{ address: '93.184.216.34', family: 4 }];
@@ -163,7 +155,6 @@ describe('per-alert channels', () => {
     expect(email.sent).toHaveLength(1);
     expect(email.sent[0]!.address).toBe('person@example.test');
     expect(email.sent[0]!.body).toMatch(/^BTC\/USDT crossed above 100 \(mark 101\) at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} UTC\./);
-    // The same firing again, as a sweep that crashed after the inbox write would replay it: the same key, no second email.
     const fired = await h.alertStore.get(USER, alert.id);
     rearm(h.alertStore, { ...fired!, status: 'active', firedAt: null });
     await h.alerts.evaluateDueAlerts();
@@ -214,11 +205,9 @@ describe('per-alert channels', () => {
     await h.alerts.evaluateDueAlerts();
     expect((await h.alertStore.get(USER, alert.id))!.status).toBe('active');
     expect(email.sent).toHaveLength(0);
-    // The mark falls back below the level before the next sweep: the email does not wait for another crossing.
     mark.price = '99';
     await h.alerts.evaluateDueAlerts();
     expect(email.sent).toHaveLength(1);
-    // The email is the first firing's, at the mark that fired it, not the mark of the retry.
     expect(email.sent[0]!.body).toMatch(/^BTC\/USDT crossed above 100 \(mark 101\)/);
     const { triggers } = await h.alerts.triggers(USER, { limit: 10 });
     expect(triggers).toHaveLength(1);
@@ -226,7 +215,6 @@ describe('per-alert channels', () => {
       expect.objectContaining({ channel: 'email', status: 'accepted', attempts: 2 }),
     );
     expect((await h.alertStore.get(USER, alert.id))!.status).toBe('fired');
-    // Fired: later sweeps send nothing more.
     mark.price = '102';
     await h.alerts.evaluateDueAlerts();
     expect(email.sent).toHaveLength(1);
@@ -258,7 +246,6 @@ describe('per-alert channels', () => {
   });
 
   it("two checks racing, each holding the other's channel, mark the alert fired once both sends are in (#11768)", async () => {
-    // A gate the test opens: the first send on its channel waits until the test lets it go, and says when it is waiting.
     const gate = () => {
       let open!: () => void;
       let entered!: () => void;
@@ -291,8 +278,6 @@ describe('per-alert channels', () => {
     const email = new GatedEmail();
     const h = await harness({ email, inapp: new GatedInApp(), confirmedEmail: true });
     const alert = await h.alerts.create({ ...rule, channels: ['email'] });
-    // The first check holds the in-app send; the second finds it held, then holds the email send; the first, let go, finds the
-    // email held. Each check's own report asks for another go on the channel the other one holds.
     const first = h.alerts.evaluateAlert(USER, alert.id);
     await inappGate.waiting;
     const second = h.alerts.evaluateAlert(USER, alert.id);
@@ -303,7 +288,6 @@ describe('per-alert channels', () => {
     expect((await h.alertStore.get(USER, alert.id))!.status).toBe('active');
     emailGate.open();
     await second;
-    // Both sends are in, so the alert has fired: no sweep is needed to say so, and nothing is sent twice.
     expect(email.sent).toHaveLength(1);
     expect((await h.alertStore.get(USER, alert.id))!.status).toBe('fired');
     const { triggers } = await h.alerts.triggers(USER, { limit: 10 });
@@ -347,7 +331,6 @@ describe('per-alert channels', () => {
     const h = await harness({ email, confirmedEmail: true });
     const alert = await h.alerts.create({ ...rule, channels: ['email'] });
     for (let i = 0; i < 5; i++) await h.alerts.evaluateDueAlerts();
-    // maxAttempts is 3 in the harness: the third failure abandons the row and the alert is fired.
     expect(email.attempts).toBe(3);
     expect((await h.alertStore.get(USER, alert.id))!.status).toBe('fired');
     const { triggers } = await h.alerts.triggers(USER, { limit: 10 });
@@ -357,8 +340,6 @@ describe('per-alert channels', () => {
 
 describe('the trigger history after a replayed firing', () => {
   it('a firing replayed after its inbox write still names its notification, so the history shows where it went (J-charts-desk-10 #5)', async () => {
-    // The first pass writes the inbox and sends, then fails before the trigger is logged; the next pass finds the notification
-    // already written and logs the trigger.
     const log = new (class extends MemoryAlertTriggerLog {
       failed = false;
       override async record(trigger: Parameters<MemoryAlertTriggerLog['record']>[0]) {
@@ -383,7 +364,6 @@ describe('the trigger history after a replayed firing', () => {
   });
 });
 
-/** Puts a fired alert back to active in the memory store, as a sweep that crashed after the inbox write would find it. */
 function rearm(store: MemoryAlertStore, alert: PriceAlert): void {
   const byId: unknown = Reflect.get(store, 'byId');
   if (!(byId instanceof Map)) throw new Error('the memory alert store keeps its alerts in byId');
@@ -485,7 +465,6 @@ describe('the TEST email stand-in', () => {
     const registry = channelsFromEnv({ NOTIFY_EMAIL_TEST_OUTBOX: file, APP_ENV: 'test' } as never);
     const email = registry.get('email');
     expect(email.unavailableReason).toBeNull();
-    // Nothing to probe: the person can add and confirm an address through it, as the settings page reads this status.
     expect(registry.status().find((c) => c.channel === 'email')).toMatchObject({ configured: true, available: true, reason: null });
     expect(registry.status().find((c) => c.channel === 'push')).toMatchObject({ configured: false, available: false });
     await email.deliver({

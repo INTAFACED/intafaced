@@ -1,10 +1,3 @@
-/**
- * KYC attempt limits (I-kyc-compliance-10, J-identity-08 #4). The owner sets how many rejected requests a person may
- * have in a window and how long a request is refused after the last of them (`IDENTITY_KYC_MAX_DENIALS`,
- * `IDENTITY_KYC_DENIAL_WINDOW_HOURS`, `IDENTITY_KYC_LOCKOUT_HOURS`, NO DEFAULT). All three unset is no limit, and the
- * page says so. The count comes from the case history (`kyc_case_events`), so it cannot drift from the cases.
- * At the cap a new request is refused `kyc.attempts_exhausted` with the seconds left, never silently dropped.
- */
 import type { Queryable } from '@intafaced/db';
 import type { KycAttempts } from '@intafaced/contracts/identity-kyc-attempts';
 
@@ -34,10 +27,6 @@ function whole(raw: string, setting: string, max: number): number {
   return value;
 }
 
-/**
- * The three owner settings together. All blank is no limit (null). Only some of them set, or any malformed, stops the
- * service: half a limit would refuse on rules nobody published.
- */
 export function parseKycAttemptLimit(env: {
   IDENTITY_KYC_MAX_DENIALS?: string;
   IDENTITY_KYC_DENIAL_WINDOW_HOURS?: string;
@@ -57,11 +46,6 @@ export function parseKycAttemptLimit(env: {
   };
 }
 
-/**
- * Where the person stands against the limit, on the database's clock (the one the rejections were stamped with).
- * Locked when the last `maxDenials` rejections all fall inside one window, until `lockoutHours` after the newest of
- * them. That holds for the whole lockout even when it is longer than the window. `denialsInWindow` counts back from now.
- */
 export async function readKycAttempts(sql: Queryable, limit: KycAttemptLimit | null, userId: string): Promise<KycAttempts & { now: Date }> {
   if (!limit) {
     const [{ now }] = await sql<[{ now: Date }]>`SELECT now() AS now`;
@@ -88,7 +72,6 @@ export async function readKycAttempts(sql: Queryable, limit: KycAttemptLimit | n
   };
 }
 
-/** Before a request is stored: at the cap, refused with the seconds left. */
 export async function assertAttemptsLeft(sql: Queryable, limit: KycAttemptLimit | null, userId: string): Promise<void> {
   const { lockedUntil, now } = await readKycAttempts(sql, limit, userId);
   if (!lockedUntil) return;

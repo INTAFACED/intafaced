@@ -17,12 +17,6 @@ import {
 import { IDENTITY_STAFF_LIST, IDENTITY_STAFF_INVITE } from '@intafaced/contracts/identity-staff-procedures';
 import { IDENTITY_APPROVAL_POLICY_ROWS, IDENTITY_APPROVAL_POLICY_SET } from '@intafaced/contracts/identity-approval-policy-procedures';
 
-/**
- * The console's side of the staff directory and the approval policy rows (J-ops-console-09 #1, #2). Reads are the
- * signed-in founder's; each change runs only after a second founder approved the exact request, and svc-identity spends
- * that approval once. What a run reports done is what svc-identity's answer shows, never the request.
- */
-
 const forbidden = 'svc-identity did not accept your founder session for this read. It needs a live founder signed in with a second factor.';
 
 export interface PolicyRowsView {
@@ -54,15 +48,12 @@ export async function loadStaff(ctx: FounderCallContext): Promise<StaffView> {
 const WRONG_STATE: ExecuteReply = { ok: false, refusal: explainRefusal('admin.ops_invalid_response', 502, true) };
 
 function refusedReply(refusal: { code: string | null; message: string; status: number }): ExecuteReply {
-  // Identity sends the typed code as the whole message (`action_approval.payload_mismatch`), not in brackets.
   const fromMessage = /^[a-z_]+\.[a-z_.]+$/.test(refusal.message) ? refusal.message : null;
   const code = refusal.code ?? fromMessage ?? codeInText(refusal.message);
   const view = explainRefusal(isKnownCode(code) ? code : null, refusal.status, false);
-  // The typed code is always named, even when the console has no words of its own for it.
   return { ok: false, refusal: { ...view, code: code ?? view.code } };
 }
 
-/** Run an approved row change. The row identity answers with must be the one asked for. */
 export function policySetExecute(ctx: FounderCallContext): ExecuteFn {
   return async (request, ids) => {
     if (request.kind !== 'identity.approval_policy.set') return { ok: false, refusal: explainRefusal('admin.request_invalid', 400, false) };
@@ -89,7 +80,6 @@ export function policySetExecute(ctx: FounderCallContext): ExecuteFn {
   };
 }
 
-/** Run an approved invite. The staff record identity answers with must be for the person approved. */
 export function staffInviteExecute(ctx: FounderCallContext): ExecuteFn {
   return async (request, ids) => {
     if (request.kind !== 'identity.staff.invite') return { ok: false, refusal: explainRefusal('admin.request_invalid', 400, false) };

@@ -1,8 +1,6 @@
-// TEST DATA ONLY. Nothing here is a real merchant, customer, amount or id.
 import { NOT_MINE, DAY, USER_ID, hex, iso, ok, page, refuse } from '../mock/shared.mjs';
 import { fromU, isTaken, toU } from '../mock/world.mjs';
 
-/** Payments, disputes and customers. */
 export function createPaymentsMock(ctx) {
   const { now, state, activity } = ctx;
   const world = ctx.world;
@@ -88,7 +86,6 @@ export function createPaymentsMock(ctx) {
     : [];
   let invoiceLinkCount = 500;
   const invoiceActions = new Map();
-  /** The address of an invoice's payment link is also on the payment link's own page, as with the real service. */
   const mintLink = (invoice) => {
     const prefix = `TESTinv${invoice.id.slice(-2)}`;
     const link = {
@@ -99,7 +96,6 @@ export function createPaymentsMock(ctx) {
       token: `TEST-token-${invoice.id.slice(0, 8)}`,
       alreadyIssued: false,
     };
-    // A sent invoice's link is an ordinary one-time payment link: it is in the links list, with the invoice's amount.
     const record = {
       id: link.id,
       prefix,
@@ -119,7 +115,6 @@ export function createPaymentsMock(ctx) {
     world.links.unshift(record);
     return link;
   };
-  /** The email as the service sends it: whole for the owner, partly hidden for everyone else. */
   const emailFor = (email) => {
     if (email === null || email === undefined) return null;
     if (ctx.role === 'owner') return email;
@@ -130,7 +125,6 @@ export function createPaymentsMock(ctx) {
     return `${email[0]}***@${dot > 0 ? `${domain[0]}***${domain.slice(dot)}` : `${domain[0] ?? '*'}***`}`;
   };
   const asInvoice = (row) => ({ ...row, customerEmail: emailFor(row.customerEmail) });
-  // Every sent or paid invoice already has its payment link in the links list, as it does on the real service.
   for (const invoice of state.invoices.filter((x) => x.paymentLinkId)) {
     const paidVia = invoice.status === 'paid' ? world.payments.find((p) => p.id === invoice.paymentId) : null;
     const prefix = `TESTinv${invoice.id.slice(-2)}`;
@@ -150,7 +144,6 @@ export function createPaymentsMock(ctx) {
       checkoutUrl: `/api/pay/checkout?token=TEST-token-${prefix}`,
     });
   }
-  // exact 18-place arithmetic, so a refused product is refused for the same reason the service refuses it
   const D18 = 10n ** 18n;
   const d18 = (v) => {
     const [whole, frac = ''] = String(v).split('.');
@@ -162,7 +155,6 @@ export function createPaymentsMock(ctx) {
     const frac = (abs % D18).toString().padStart(18, '0').replace(/0+$/, '');
     return `${neg ? '-' : ''}${abs / D18}${frac ? `.${frac}` : ''}`;
   };
-  /** The service's checks on a create, in its order. Returns a refusal code, or the canonical lines. */
   const checkInvoice = (input) => {
     if (!/^\d+(\.\d{1,18})?$/.test(String(input.amount ?? '')) || !/[1-9]/.test(input.amount))
       return { code: 'pay.invoice_amount_invalid' };
@@ -196,8 +188,6 @@ export function createPaymentsMock(ctx) {
     return { lines };
   };
   const payments = world.payments;
-  /** A payment as the service sends it: the world's bookkeeping fields (link, fee, ids of what it belongs to) stay behind. */
-  /** Saved payment views (M-adv-payments-core-01), kept for this stand-in's life. */
   const views = [];
   const listSummary = (rows) => {
     const succeeded = rows.filter((p) => ['captured', 'settled', 'refunded', 'disputed'].includes(p.status)).length;
@@ -215,7 +205,6 @@ export function createPaymentsMock(ctx) {
   const historyOf = (p) => {
     const t0 = Date.parse(p.createdAt);
     let seq = 0;
-    // `ts` is the moment the thing happened, in ms: events are then put in time order, so a history always reads as it happened
     const ev = (event, payload, ts) => ({
       id: hex('ee', p.n * 100 + ++seq),
       event,
@@ -249,8 +238,6 @@ export function createPaymentsMock(ctx) {
           Math.max(Date.parse(settlement.createdAt), minutes(6)),
         ),
       );
-    // Every refund on the payment, a part refund included, is posted to the ledger and then confirmed by the network. The
-    // service puts the same refund id on both events, which is how a page proves that a refund it sent went through.
     for (const refund of world.refundsOf(p.id)) {
       const at = Date.parse(refund.createdAt);
       out.push(
@@ -280,7 +267,6 @@ export function createPaymentsMock(ctx) {
     return out.sort((x, y) => x.ts.localeCompare(y.ts));
   };
   return {
-    /** Returns NOT_MINE for a procedure this part does not own. */
     async handle(procedure, input, route) {
       switch (procedure) {
         case 'payment.list': {
@@ -294,7 +280,6 @@ export function createPaymentsMock(ctx) {
               (!input.search || p.customerRef === input.search || p.id === input.search.toLowerCase()),
           );
           const paged = page(rows, input);
-          // The payer email comes from a paid invoice; no stand-in payment paid one, so every row says none.
           return ok(route, {
             ...paged,
             items: paged.items.map((p) => ({ ...asPayment(p), customerEmail: null })),
@@ -306,7 +291,6 @@ export function createPaymentsMock(ctx) {
         case 'payment.views.create': {
           const same = views.find((v) => v.name.toLowerCase() === String(input.name).trim().toLowerCase());
           if (same) {
-            // The service answers the same content with the view it already holds; only a different view under the name is refused.
             const order = (cols) => [...cols].sort().join(',');
             const alike =
               same.visibility === input.visibility &&
@@ -339,7 +323,6 @@ export function createPaymentsMock(ctx) {
         case 'payment.unmask': {
           const p = payments.find((x) => x.id === input.paymentId);
           if (!p) return refuse(route, 404, 'pay.payment_not_found');
-          // The service's own reason rule (PAYMENT_UNMASK_REASON_MIN, 8 after trimming), so the portal meets its refusal here too.
           if (String(input.reason ?? '').trim().length < 8) return refuse(route, 400, 'pay.payment_unmask_reason_required');
           return ok(route, { paymentId: p.id, field: input.field, value: null, auditId: hex('ad', p.n) });
         }
@@ -407,7 +390,6 @@ export function createPaymentsMock(ctx) {
             i.status = 'sent';
             i.sentAt = iso(Date.now());
           } else {
-            // re-issuing switches the old link off before the new one exists
             const old = world.links.find((l) => l.id === i.paymentLinkId);
             if (old) old.active = false;
           }
@@ -486,7 +468,6 @@ export function createPaymentsMock(ctx) {
         case 'subscription.cycles':
           return ok(route, { subscriptionId: input.subscriptionId, cycles: world.cyclesOf(input.subscriptionId) });
         case 'subscription.productReady':
-          // The whole answer svc-pay sends (subscriptions/mandate-product.ts), its words marked TEST.
           return ok(route, {
             mountain: 'pay.subscriptions',
             boardDoneBar: 'Mandates product-complete; notify gaps honest',
@@ -570,7 +551,6 @@ export function createPaymentsMock(ctx) {
           });
         }
         case 'merchantOps.disputes.funds': {
-          // TEST: the stand-in's opening took the whole disputed amount when its ledger wire posted, and a win gave it back.
           const d = state.disputes.find((x) => x.disputeId === input.disputeId);
           if (!d) return refuse(route, 404, 'pay.dispute_not_found');
           const booked = d.ledgerWire === 'posted';
@@ -640,7 +620,6 @@ export function createPaymentsMock(ctx) {
           return ok(route, page(rows, input));
         }
         case 'merchantOps.customers.series': {
-          // the customer's own payments, one row per day and asset, newest first
           const from = Date.parse(input.from);
           const to = Date.parse(input.to);
           const rows = new Map();

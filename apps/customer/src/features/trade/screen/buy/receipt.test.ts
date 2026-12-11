@@ -4,7 +4,6 @@ import type { Order } from './deps';
 import { fillsComplete } from './order-flow';
 import { fillsOf, receiptFrom } from './receipt';
 
-/** A market buy as the service really returns it (checked on the local stack): cost from the reserved price, no average, no fee, no fills. */
 const order = (overrides: Partial<Order> = {}): Order =>
   ({
     id: 'o-1',
@@ -62,9 +61,7 @@ describe('receiptFrom', () => {
     });
   });
   it("says what a fee in the coin is worth in dollars, at the fills' average price (#10702)", () => {
-    // 0.00000015 BTC at 65,014.18 = 0.009752127
     expect(receiptFrom(order(), [trade()]).fee).toEqual({ cost: '0.00000015', currency: 'BTC', usd: '0.009752127' });
-    // A fee in the dollar coin is that many dollars.
     const sell = receiptFrom(order({ side: 'sell' }), [trade({ fee: { cost: '0.04915925', currency: 'USDT', rate: '0.001' } })]);
     expect(sell.fee).toEqual({ cost: '0.04915925', currency: 'USDT', usd: '0.04915925' });
   });
@@ -105,7 +102,6 @@ describe('receiptFrom', () => {
   });
 
   it('never lets a truncated fill list lower "bought", raise "partly filled" or understate "paid"', () => {
-    // The order filled 0.00015 in two fills; only one of them is in the (capped, newest-first) list.
     const two = order({ filled: '0.00015', amount: '0.00015' });
     const receipt = receiptFrom(two, [trade({ amount: '0.0001', cost: '6.5' })]);
     expect(receipt).toMatchObject({ status: 'filled', filled: '0.00015', cost: null, average: null, fee: null });

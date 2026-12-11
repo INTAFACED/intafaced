@@ -4,8 +4,6 @@ import { readFileSync } from 'node:fs';
 import { PARTS, SPLIT, crateGraph, partArgs, scopeArgs } from './rust-scope.mjs';
 import { rustScope } from './ci-affected.mjs';
 
-// The workspace's shape on 2 Dec 2026: every crate depends on service-kit, service-kit on the vendored tiny_http, and
-// svc-ledger's tests on svc-agents and svc-bank (dev-dependencies).
 const metadata = {
   workspace_root: '/w',
   workspace_members: ['kit', 'bank', 'agents', 'ledger', 'tax'],
@@ -112,7 +110,6 @@ test("ci.yml's Rust matrices run every part, and the Rust job is green only when
   const ahead = readFileSync(new URL('../../.github/workflows/year-ahead.yml', import.meta.url), 'utf8');
   const jobIn = (text, id) => text.split(`\n  ${id}:\n`)[1]?.split(/\n  [a-z-]+:\n/)[0] ?? '';
   const job = (id) => jobIn(ci, id);
-  // The year-ahead Rust tests run nightly on every crate (year-ahead.yml, #14664): no crates named, the whole workspace.
   for (const [id, text, crates] of [
     ['rust-parts', ci, ' \\$RUST_CRATES'],
     ['rust', ahead, ''],

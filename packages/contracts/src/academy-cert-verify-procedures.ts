@@ -1,16 +1,8 @@
 import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-academy `certVerify.*`, one record per call: svc-academy mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-academy', module: 'academy', transport: 'trpc' } as const;
 
-/**
- * Signed-out verification. The body is exactly the credential fields.
- * A blank rate refuses before any lookup. Malformed and unknown ids
- * share one not-found error.
- */
 export const ACADEMY_CERT_VERIFY = defineProcedure({
   ...base,
   name: 'academy.certVerify',

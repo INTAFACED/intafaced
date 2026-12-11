@@ -6,7 +6,6 @@ import type { OwnAgent } from '@intafaced/contracts/agents-own';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-/** The service's answers by procedure, and how often each was read. */
 let answers: Record<string, unknown>;
 const reads: Record<string, number> = {};
 
@@ -89,13 +88,11 @@ describe('the Runs panel while a background run is going (#7533)', () => {
       await act(async () => vi.advanceTimersByTimeAsync(0));
       expect(row(host)).toContain('Running in the background (TEST): step 29 of 6000');
 
-      // svc-agents stops the run at its next step (the agent was quarantined): the panel says so without a reload.
       answers['own.backgroundRuns'] = { ok: true, data: [stopped] };
       await act(async () => vi.advanceTimersByTimeAsync(3000));
       expect(row(host)).toContain('Stopped: agent quarantined');
       expect(row(host)).toContain('agents.agent.quarantined');
 
-      // Nothing is running any more: the panel stops reading.
       const settled = reads['own.backgroundRuns'];
       await act(async () => vi.advanceTimersByTimeAsync(10_000));
       expect(reads['own.backgroundRuns']).toBe(settled);

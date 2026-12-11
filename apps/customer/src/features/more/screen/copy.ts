@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// English source only (UI-SPEC 4.4). Plain words: no internal terms, none of the banned words.
 export const moreCopy = defineCopy('more', {
   More: 'More',
   Account: 'Account',
@@ -85,7 +84,6 @@ export const moreCopy = defineCopy('more', {
   'Chain tile': 'Chain',
   'DEX tile': 'DEX',
   'Protocol tile': 'Protocol',
-  // A Web3 tile's line: "Blocked:" and the room's standing blockers in short words (J-home-ia-02 #2). The room says each in full.
   'Blocked by': 'Blocked: {blockers}',
   'Blocker no_execution_path': 'nothing submits trades',
   'Blocker no_chain_service': 'no chain service',

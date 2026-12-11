@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// The desk's price chart on the real chart library, not a stand-in: a tick label on the price scale is never drawn
-// under a price tag. The text the library writes on its canvases is read back as it is written. TEST bars, not
-// published figures.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -24,10 +21,8 @@ const TOKENS = [
 ];
 const TOKENS_MA = ['--lit-text-1', '--lit-study-1', '--lit-study-2', '--lit-study-3'];
 
-/** Every text the library writes on a canvas, in order. */
 let written: string[] = [];
 beforeAll(() => {
-  // The test DOM has no canvas to draw on: each text written is kept, and every other drawing call goes nowhere.
   const context: Record<string, unknown> = {
     measureText: (text: string) => ({ width: text.length * 7, actualBoundingBoxAscent: 5, actualBoundingBoxDescent: 5 }),
     fillText: (text: string) => void written.push(text),
@@ -57,7 +52,6 @@ afterEach(() => {
 });
 
 const HOUR = 3_600_000;
-/** 41 hourly TEST candles from 57,000.0 up, the last closing back at 58,800.0: one of the scale's ticks. */
 const CANDLES: Candle[] = Array.from({ length: 41 }, (_, i) => {
   const close = i === 40 ? 58_800 : 57_000 + i * 50;
   return {
@@ -74,7 +68,6 @@ const frames = async (n = 6) => {
   for (let i = 0; i < n; i += 1) await act(() => new Promise((done) => requestAnimationFrame(() => done(null))));
 };
 
-/** Draws the desk chart at 800 × 400 and returns the texts of one full paint after it settles. */
 async function drawn(orderLines: readonly ChartOrderLine[], withVolume = false) {
   let host: ChartHost | null = null;
   await act(async () =>

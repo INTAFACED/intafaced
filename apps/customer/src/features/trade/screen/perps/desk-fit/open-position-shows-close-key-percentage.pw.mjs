@@ -4,8 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// The positions panel at a 1440x900 computer, as the desk opens: the open position's close controls (its percentage
-// field and its Close key) lie wholly inside the positions table's visible box, with nothing scrolled sideways.
 test('desk at 1440x900: the open position shows its Close key and its percentage field with nothing scrolled', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await prepareDemoPage(page, {

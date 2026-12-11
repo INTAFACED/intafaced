@@ -1,8 +1,3 @@
-/**
- * The token buyback's IOC buy on Postgres (J-dex-protocol-17): the rewards engine's swept quote is held for one order,
- * a customer ask fills it, the remainder goes back, and a house market-maker ask is refused before and at settlement.
- * Every amount here is TEST.
- */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { TestDatabase } from '@intafaced/db';
 import {
@@ -64,7 +59,6 @@ const database = () => {
 
 const bal = async (ref: AccountRef) => (await ledger.balance(ref)).amount;
 
-/** A TEST fee taken from ALICE, then swept into the rewards engine the way svc-token's buyback run does. */
 async function sweepIntoRewards(amount: string): Promise<void> {
   await fund(ledger, ALICE, 'USDT', amount);
   await ledger.post(
@@ -93,7 +87,6 @@ async function refusal(run: () => Promise<unknown>): Promise<string | undefined>
   }
 }
 
-/** A ledger whose buyback hold post times out with no answer, after (`booked`) or before it commits. */
 function timingOutHold(base: MemoryLedger, booked: boolean): MemoryLedgerBook {
   return new Proxy(base, {
     get(target, key) {
@@ -165,17 +158,14 @@ describe('the buyback IOC buy', () => {
     const makerFee = (amt('100') * BigInt(fill!.fee_bps)) / 10_000n;
     expect(makerFee).toBeGreaterThan(0n);
 
-    // Bob sold 1 BTC for 100 USDT less the maker fee; the bought BTC sits in the rewards engine for the burn.
     expect(await bal(userAvailable(BOB, 'USDT'))).toBe(amt('100') - makerFee);
     expect(await bal(userAvailable(BOB, 'BTC'))).toBe(amt('4'));
     expect(await bal(orderHoldAccount(BOB, 'BTC', ask.id))).toBe(0n);
     expect(await bal(rewardsEngine('BTC'))).toBe(amt('1'));
     expect(await bal(houseFees('trade', 'USDT'))).toBe(makerFee);
-    // 200 swept, 150 held, 100 spent, 50 back.
     expect(await bal(rewardsEngine('USDT'))).toBe(amt('100'));
     expect(await bal(buybackOrderHoldAccount('USDT', result.orderId))).toBe(0n);
 
-    // The house taker leg pays no fee and names the house, never a customer.
     const legs = await database().sql<Array<{ user_id: string; fee_amount: string }>>`
       SELECT user_id, fee_amount::text FROM trade.fills WHERE order_id = ${result.orderId}
     `;
@@ -201,8 +191,6 @@ describe('the buyback IOC buy', () => {
   });
 
   it('lets one of many concurrent calls under one run id place the order; the rest wait or get it, never a raw key clash', async () => {
-    // Every call carries the same id and the same (user, market, run id), so the intent insert races on both unique
-    // keys at once. A loser must refuse as in flight or return the winner's order, never raise 23505.
     for (let round = 0; round < 25; round += 1) {
       const clientOrderId = `race-${round}`;
       matching.scriptFills([], { cancelRemainder: '0.1' });
@@ -222,7 +210,6 @@ describe('the buyback IOC buy', () => {
     }
     const rows = await database().sql`SELECT id FROM trade.orders WHERE user_id = ${HOUSE_BUYBACK_USER_UUID}`;
     expect(rows).toHaveLength(25);
-    // Every run was cancelled whole, so the rewards engine holds all it was swept and nothing is left in a hold.
     expect(await bal(rewardsEngine('USDT'))).toBe(amt('200'));
     expect(ledger.reconcile()).toEqual({ ok: true });
   });
@@ -276,7 +263,6 @@ describe('the buyback IOC buy', () => {
   });
 
   it('refuses at settlement a fill against a house market-maker order, and posts no fill', async () => {
-    // A recorded house market-maker ask that appeared between the pre-check and the match.
     await database().sql`
       INSERT INTO trade.orders (id, user_id, market_id, client_order_id, side, type, price, qty, status, tif, hold_asset, hold_amount, seeded)
       VALUES ('55555555-5555-4555-8555-555555555555', ${HOUSE_MM_USER_UUID}, ${MARKET_ID}, 'mm-1', 'sell', 'limit', 100, 1, 'open', 'GTC', 'BTC', 1, true)
@@ -293,7 +279,6 @@ describe('the buyback IOC buy', () => {
       SELECT recovery_reason FROM trade.orders WHERE user_id = ${HOUSE_BUYBACK_USER_UUID}
     `;
     expect(row?.recovery_reason).toBe('RECONCILIATION_REQUIRED');
-    // The quote stays in the rewards engine's own hold for an operator; nothing reached a customer.
     expect(await bal(rewardsEngine('USDT'))).toBe(amt('100'));
     expect(ledger.journal().some((tx) => tx.reason === 'trade.fill.buyback')).toBe(false);
     expect(await database().sql`SELECT id FROM trade.fills`).toHaveLength(0);
@@ -324,7 +309,6 @@ describe('the buyback IOC buy', () => {
     expect(rows.map((r) => r.status)).toEqual(['hold_unknown']);
     expect(await bal(rewardsEngine('USDT'))).toBe(amt('200'));
     expect(matching.submitted).toHaveLength(0);
-    // A retry under the same run id waits; it never posts a second hold or resubmits.
     expect(
       await refusal(() => trade.placeBuybackIocBuy({ symbol: 'BTC/USDT', qty: amt('1'), price: amt('100'), clientOrderId: 'run-7' })),
     ).toBe('trade.buyback_in_flight');
@@ -356,7 +340,6 @@ describe('the buyback IOC buy', () => {
       trade.placeBuybackIocBuy({ symbol: 'BTC/USDT', qty: amt('2'), price: amt('100'), clientOrderId: 'run-9' }),
     );
     expect(code).toBe('trade.buyback_house_maker');
-    // Bob's fill settled in full; the house fill posted nothing.
     expect(await bal(userAvailable(BOB, 'BTC'))).toBe(amt('4'));
     expect(await bal(orderHoldAccount(BOB, 'BTC', ask.id))).toBe(0n);
     expect(await bal(rewardsEngine('BTC'))).toBe(amt('1'));
@@ -364,7 +347,6 @@ describe('the buyback IOC buy', () => {
       SELECT id, recovery_reason FROM trade.orders WHERE user_id = ${HOUSE_BUYBACK_USER_UUID}
     `;
     expect(row?.recovery_reason).toBe('RECONCILIATION_REQUIRED');
-    // 200 swept, 200 held, 99 spent; the other 101 stays in the buyback's own hold for reconcile, never a customer's.
     expect(await bal(rewardsEngine('USDT'))).toBe(0n);
     expect(await bal(buybackOrderHoldAccount('USDT', row!.id))).toBe(amt('101'));
     expect(ledger.totalsByAsset()).toEqual({ USDT: '0', BTC: '0' });

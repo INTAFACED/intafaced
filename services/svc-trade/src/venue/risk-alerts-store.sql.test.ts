@@ -6,10 +6,6 @@ import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { SqlRiskAlertStore, type RiskAlertClaim } from './risk-alerts-store.js';
 
-// trade.user_venue_risk_alert_* (J-derivatives-06 #6 #7): a crossing is written once while its kind is armed, a key is
-// never reused, editing one level re-arms only its kind, and an alert row is never deleted, never changes what it said,
-// and records its publication once.
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
 const migrations = readdirSync(drizzle)
@@ -62,12 +58,10 @@ describe('SqlRiskAlertStore on Postgres (trade.user_venue_risk_alert_*)', () => 
     });
     const first = await store.claim(claim('liquidation'));
     expect(first).toMatchObject({ sequence: 1, kind: 'liquidation', asked: a('0.51'), publishedAt: null });
-    // Disarmed: the same crossing writes nothing more.
     expect(await store.claim(claim('liquidation'))).toBeNull();
     await store.setArmed(s.id, { kind: 'liquidation', armed: true }, at);
     expect(await store.claim(claim('liquidation'))).toMatchObject({ sequence: 2 });
 
-    // Setting a margin level re-arms the margin kind only.
     await store.setArmed(s.id, { kind: 'margin_call', armed: false }, at);
     const edited = await store.save({
       ...position,
@@ -79,14 +73,12 @@ describe('SqlRiskAlertStore on Postgres (trade.user_venue_risk_alert_*)', () => 
     expect(edited.id).toBe(s.id);
     expect(edited.armed).toEqual({ margin: true, margin_call: false, liquidation: false });
 
-    // Off: nothing is written, and turning on again arms every kind.
     await store.turnOff(s.id, at);
     expect(await store.claim(claim('margin'))).toBeNull();
     const on = await store.save({ ...position, id: SETTING, marginLevel: a('50'), ratioLevel: a('40'), at });
     expect(on.armed).toEqual({ margin: true, margin_call: true, liquidation: true });
     expect((await store.enabled()).map((x) => x.id)).toEqual([s.id]);
 
-    // Published once; the account's alerts newest first.
     expect((await store.unpublished(10)).map((x) => x.sequence)).toEqual([1, 2]);
     await store.markPublished(first!.alertKey, at);
     expect((await store.unpublished(10)).map((x) => x.sequence)).toEqual([2]);
@@ -103,7 +95,6 @@ describe('SqlRiskAlertStore on Postgres (trade.user_venue_risk_alert_*)', () => 
     await expect(
       sql`UPDATE trade.user_venue_risk_alerts SET published_at = now() WHERE setting_id = ${SETTING} AND sequence = 2`,
     ).rejects.toThrow(/only an unpublished alert changes/);
-    // The business key is unique.
     await expect(
       sql`INSERT INTO trade.user_venue_risk_alerts (setting_id, sequence, user_id, venue_id, owner, symbol, kind, alert_key, asset,
             level, margin_with_result, created_at)

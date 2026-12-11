@@ -14,7 +14,6 @@ const STAGE_WORDS: Record<FundingPhase, 'stageInvestigating' | 'stageIdentified'
   resolved: 'stageResolved',
 };
 
-/** A date and time in the person's language and chosen clock, with the zone named (dateStyle cannot carry a zone name). Null when there is none to show. */
 function useFormatWhen() {
   const { requestedLocale } = fundingNoticesCopy.useCopy();
   const { timeZone } = usePreferences();
@@ -37,11 +36,6 @@ function useFormatWhen() {
   };
 }
 
-/**
- * Open funding incidents and maintenance the founders published for this asset on this network only (W-compliance-notices-01),
- * each with its stage and dates. Nothing open shows nothing; a failed read says so and points to the status page. A pair
- * spelled outside the registry's pattern can carry no notice, so it is not asked about.
- */
 export function FundingNoticesBanner({ asset, networkId, networkLabel }: { asset: string; networkId: string; networkLabel: string }) {
   const { api } = useSession();
   const asked = isNoticePair(asset, networkId);
@@ -67,7 +61,6 @@ export function FundingNoticesView({
   const { t } = fundingNoticesCopy.useCopy();
   const formatWhen = useFormatWhen();
   const where = { asset, network: networkLabel };
-  // The wrapper is always there and says where the read stands, so "nothing open" is an answer, not a read still running.
   const state =
     notices.status !== 'ready' ? notices.status : notices.data.incidents.length + notices.data.maintenance.length > 0 ? 'open' : 'none';
   return (

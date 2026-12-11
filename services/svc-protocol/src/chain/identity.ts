@@ -24,7 +24,7 @@ export function fromAnotherChain(stored: string | null | undefined, current: Cha
 }
 
 /** How long a read genesis is reused. A TEST chain started again is seen within this time. */
-export const CHAIN_IDENTITY_TTL_MS = 10_000;
+const CHAIN_IDENTITY_TTL_MS = 10_000;
 
 /**
  * Reads the current chain's identity. A read decides from the identity reused for `ttlMs`; a write asks for

@@ -30,37 +30,6 @@ import { TradeStateError } from './state.js';
 import type { ReferencePriceSource } from './pricing.js';
 import { p2pLedgerOver } from './ledger-client.js';
 
-/**
- * svc-p2p ESCROW MONEY PATHS.
- *
- * Postgres is real, because the trade row / ledger interaction is exactly where
- * a stranded-funds bug would hide. The ledger is `MemoryLedger` — the reference
- * implementation the conformance suite proves equivalent to svc-ledger's
- * Postgres engine (§4.4) — so these tests are about svc-p2p's decisions and
- * ordering, not about the ledger.
- *
- * The standing assertion in almost every test is `totalsByAsset()` being zero.
- * Escrow is the one place where value sits between two owners, and a book that
- * does not close is a book where some of it went somewhere nobody asked for.
- *
- * Public `offers.create` still named-refuses until OWNER KMS (Q-p2p). This
- * file drives `P2pService` directly. Fixture rails here are not a live method
- * registry.
- *
- * H8a PG-hard: this file never `describe.skip` / `postgresAvailable`. CI uses
- * TEST_DATABASE_URL (per-run database via `createTestDatabase` so schema-qualified
- * `p2p.*` SQL stays on `p2p`). Local without that env starts Testcontainers
- * `postgres:16-alpine`. Docker/PG down is a failed suite, not a green skip.
- */
-
-/**
- * A bus that refuses one subject exactly once, then behaves normally.
- *
- * Not a crash — a bus outage, which from `settle()`'s point of view is the same
- * event and is far more common. It is the cheapest way to ask the question that
- * matters about settlement ordering: when a publish fails, is the trade still on
- * the sweep's work list, or has it already been stamped as finished?
- */
 class BusFailingOnce extends MemoryEventBus {
   private armed = true;
 
@@ -141,7 +110,6 @@ describe('svc-p2p escrow', () => {
   let bus!: MemoryEventBus;
   let p2p!: P2pService;
 
-  /** A reference feed that can be switched off, for the floating-price cases. */
   let reference!: { price: string | null };
   const referencePrices: ReferencePriceSource = {
     async price() {
@@ -170,7 +138,7 @@ describe('svc-p2p escrow', () => {
     instruments = new InstrumentService(sql);
     options = {
       instruments,
-      feeBps: 100, // 1% — large enough that a mis-split is visible in a balance
+      feeBps: 100,
       referencePrices,
       deadlines: {
         escrowSeconds: 120,
@@ -182,18 +150,6 @@ describe('svc-p2p escrow', () => {
     };
   }, 120_000);
 
-  /**
-   * A take now requires the SELLER to have somewhere the buyer can pay, and is
-   * refused before any lock otherwise (`p2p.take_refused`). So every
-   * account that ends up on the sell side of a trade in this file needs a
-   * destination, in the currency that trade is priced in.
-   *
-   * The schema below is a FIXTURE, not a claim about any real payment scheme.
-   * The registry ships empty precisely because what a market's rails require is
-   * not this repo's knowledge to invent — a single opaque "account reference"
-   * field is enough to exercise the escrow paths and asserts nothing about how
-   * anyone's bank actually works.
-   */
   async function seedPaymentRails() {
     await instruments.registerMethodSchema({
       methodId: 'sepa',
@@ -202,7 +158,6 @@ describe('svc-p2p escrow', () => {
       fields: [{ key: 'account_reference', label: 'Account reference', required: true }],
     });
 
-    // Every fiat a sellOffer test may list — sell create requires a live destination.
     const fiats = ['USD', 'EUR', 'JPY', 'KWD', 'NGN', 'BRL', 'VND'];
     for (const ownerId of [MAKER, TAKER, OTHER, MODERATOR]) {
       for (const fiatCurrency of fiats) {
@@ -219,7 +174,6 @@ describe('svc-p2p escrow', () => {
     }
   }
 
-  /** Put real value in a user's available balance so an escrow has something behind it. */
   async function fund(userId: string, amount: string) {
     await ledger.post(
       recipes.deposit({
@@ -240,14 +194,12 @@ describe('svc-p2p escrow', () => {
   };
   const houseOf = async () => formatAmount((await ledger.balance(houseFees('p2p', ASSET))).amount);
 
-  /** The standing invariant: the book closes and replays identically. */
   async function expectBooksClosed() {
     expect(ledger.totalsByAsset()[ASSET] ?? '0').toBe('0');
     expect(ledger.reconcile()).toEqual({ ok: true });
     expect(ledger.verifyChain()).toEqual({ ok: true });
   }
 
-  /** A standard sell offer: maker sells USDT for USD at 1.00, 10–500 per trade. */
   async function sellOffer(overrides: Partial<Parameters<P2pService['createOffer']>[0]> = {}) {
     return p2p.createOffer({
       makerId: MAKER,
@@ -264,12 +216,10 @@ describe('svc-p2p escrow', () => {
     });
   }
 
-  /** Age a trade past its deadline without waiting for a real clock. */
   async function expire(tradeId: string) {
     await sql`UPDATE p2p.p2p_trades SET deadline_at = now() - interval '1 hour' WHERE id = ${tradeId}`;
   }
 
-  /** Funded seller + a taken trade, ready to release. */
   async function escrowedTrade(amount = '100') {
     await fund(MAKER, '1000');
     const offer = await sellOffer();
@@ -296,8 +246,6 @@ describe('svc-p2p escrow', () => {
     await adminStop();
   }, 30_000);
 
-  // ── Offers ────────────────────────────────────────────────────────────────
-
   describe('offers', () => {
     it('creates an offer and puts its full inventory on the board', async () => {
       const offer = await sellOffer();
@@ -314,7 +262,6 @@ describe('svc-p2p escrow', () => {
     });
 
     it('refuses a fiat currency the registry does not serve', async () => {
-      // §6.2: 100+ fiat currencies are config, not code. The registry decides.
       await expect(sellOffer({ fiatCurrency: 'HRK' })).rejects.toMatchObject({ code: 'p2p.unsupported_fiat' });
       await expect(sellOffer({ fiatCurrency: 'XYZ' })).rejects.toMatchObject({ code: 'p2p.unsupported_fiat' });
     });
@@ -340,7 +287,6 @@ describe('svc-p2p escrow', () => {
 
       expect(await p2p.listOffers({ asset: ASSET, limit: 50 })).toHaveLength(1);
       await p2p.takeOffer({ offerId: offer.id, takerId: TAKER, amount: amt('450'), method: 'sepa', tradeId: crypto.randomUUID() });
-      // 50 left, below the 400 minimum — nobody can take it, so it leaves the board.
       expect(await p2p.listOffers({ asset: ASSET, limit: 50 })).toHaveLength(0);
     });
 
@@ -369,8 +315,6 @@ describe('svc-p2p escrow', () => {
     });
 
     it('pauses an offer off the board without cancelling open trades', async () => {
-      // Schema always had `paused`; the API never exposed it. Pause hides
-      // remaining liquidity; open trades keep running.
       await fund(MAKER, '1000');
       const offer = await sellOffer({ totalAmt: amt('500'), maxAmt: amt('200') });
       const trade = await p2p.takeOffer({
@@ -390,11 +334,9 @@ describe('svc-p2p escrow', () => {
         code: 'p2p.offer_not_active',
       });
 
-      // Open trade still releasable.
       await p2p.confirmFiatReceived(trade.id, MAKER);
       expect((await p2p.getTrade(trade.id)).status).toBe('released');
 
-      // Resume restores the board.
       const resumed = await p2p.resumeOffer(offer.id, MAKER);
       expect(resumed.status).toBe('active');
       expect((await p2p.listOffers({ limit: 50 })).map((o) => o.id)).toContain(offer.id);
@@ -496,8 +438,6 @@ describe('svc-p2p escrow', () => {
     });
   });
 
-  // ── Happy path ────────────────────────────────────────────────────────────
-
   describe('HAPPY PATH — lock, then release', () => {
     it('locks the seller’s asset into escrow on take', async () => {
       const trade = await escrowedTrade('100');
@@ -520,12 +460,10 @@ describe('svc-p2p escrow', () => {
         tradeId: crypto.randomUUID(),
       });
 
-      // 123.45 × 0.985 = 121.59825 → $121.60
       expect(formatAmount(trade.fiatAmount)).toBe('121.6');
       expect(formatAmount(trade.price)).toBe('0.985');
     });
 
-    // P-trade-orders-23 / J-p2p-01 #7: the seller is told once that the buyer marked the order paid.
     const fiatSentNotices = () => bus.published.filter((env) => env.subject === 'intafaced.p2p.trade_fiat.sent');
     const noticeOwed = async (tradeId: string) =>
       (await sql<Array<{ owed: boolean }>>`SELECT handed_at IS NULL AS owed FROM p2p.fiat_sent_notices WHERE trade_id = ${tradeId}`)[0]!
@@ -541,12 +479,10 @@ describe('svc-p2p escrow', () => {
         payload: { tradeId: trade.id, buyerId: TAKER, sellerId: MAKER, markedAt: marked.fiatSentAt!.toISOString() },
       });
       expect(await noticeOwed(trade.id)).toBe(false);
-      // Nothing is left for the sweep.
       expect(await p2p.sweepFiatSentNotices(100)).toEqual({ sent: 0, handed: [], failures: [] });
       expect(fiatSentNotices()).toHaveLength(1);
     });
 
-    // P-trade-orders-15 / J-p2p-02 #2: the buyer reminds a slow seller, after the owner's wait and up to the owner's count.
     describe('seller reminders', () => {
       const WAIT = 60;
       const reminders = () => bus.published.filter((env) => env.subject === 'intafaced.p2p.trade_reminder.sent');
@@ -554,7 +490,6 @@ describe('svc-p2p escrow', () => {
         p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, { ...options, reminders: policy });
         return p2p;
       };
-      /** Moves the order's paid mark and its reminders back by `seconds`, as if that much time had passed. */
       const later = async (tradeId: string, seconds: number) => {
         await sql`UPDATE p2p.p2p_trades SET fiat_sent_at = fiat_sent_at - make_interval(secs => ${seconds}) WHERE id = ${tradeId}`;
         await sql`UPDATE p2p.trade_reminders SET reminded_at = reminded_at - make_interval(secs => ${seconds}) WHERE trade_id = ${tradeId}`;
@@ -586,7 +521,6 @@ describe('svc-p2p escrow', () => {
           idempotencyKey: `p2p.trade_reminder.sent:${trade.id}:1`,
           payload: { tradeId: trade.id, n: 1, buyerId: TAKER, sellerId: MAKER },
         });
-        // A second press at once is too early, not a second reminder.
         await expect(p2p.remindSeller(trade.id, TAKER)).rejects.toMatchObject({ code: 'p2p.remind_too_early' });
         await later(trade.id, WAIT);
         expect((await p2p.remindSeller(trade.id, TAKER)).count).toBe(2);
@@ -645,7 +579,6 @@ describe('svc-p2p escrow', () => {
       });
     });
 
-    // P-trade-orders-20 / J-p2p-02 #3: the seller reports what arrived in their own bank; the owner's band classifies it.
     describe('amount mismatch reports', () => {
       const reporting = (toleranceBps: number | null = 50) => {
         p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, { ...options, mismatchToleranceBps: toleranceBps });
@@ -660,7 +593,6 @@ describe('svc-p2p escrow', () => {
       it('within the band logs the report and the order goes on; the same report again answers the first', async () => {
         reporting(50);
         const trade = await paid();
-        // 0.1 % short, inside a 0.5 % band, in the currency's own unit.
         const received = trade.fiatAmount - trade.fiatAmount / 1000n - ((trade.fiatAmount - trade.fiatAmount / 1000n) % amt('0.01'));
         const report = await p2p.reportMismatch(trade.id, MAKER, { kind: 'under', amountReceived: received });
         expect(report).toMatchObject({ classification: 'within_tolerance', toleranceBps: 50, expected: trade.fiatAmount });
@@ -671,7 +603,6 @@ describe('svc-p2p escrow', () => {
           code: 'p2p.mismatch_report_exists',
         });
         expect(await rows(trade.id)).toHaveLength(1);
-        // The seller may still release once satisfied; the report moved nothing.
         expect((await p2p.confirmFiatReceived(trade.id, MAKER)).status).toBe('released');
       });
 
@@ -722,10 +653,8 @@ describe('svc-p2p escrow', () => {
       });
     });
 
-    // P-trade-orders-11 / J-p2p-02 #4: the bank rail checks the payment; an exact match releases once, anything else waits.
     describe('payment validation through a bank rail', () => {
       type Confirmation = { confirmationId: string; currency: string; amount: bigint; reference: string } | null;
-      /** A TEST rail: answers what the test says arrived, for the methods it covers. */
       const testRail = (answer: (tradeId: string) => Confirmation, methods = ['sepa']) => ({
         methods: new Set(methods),
         confirmation: async (order: { tradeId: string }) => answer(order.tradeId),
@@ -796,7 +725,6 @@ describe('svc-p2p escrow', () => {
         expect(byRail.status === 'fulfilled' || byHand.status === 'fulfilled').toBe(true);
         expect((await p2p.getTrade(order.id)).status).toBe('released');
         const once = amt(await availableOf(TAKER)) - amt(before);
-        // Exactly the net of one release: a second posting would double it.
         const settled = await p2p.getTrade(order.id);
         expect(once).toBe(settled.amount - (settled.amount * BigInt(settled.feeBps)) / 10_000n);
       });
@@ -843,10 +771,8 @@ describe('svc-p2p escrow', () => {
       await p2p.markFiatSent(trade.id, TAKER);
       await p2p.confirmFiatReceived(trade.id, MAKER);
 
-      // Released before the notice left: "check the payment before you release" would be wrong now.
       expect(await p2p.sweepFiatSentNotices(100)).toEqual({ sent: 0, handed: [], failures: [] });
       expect(fiatSentNotices()).toHaveLength(0);
-      // And it is closed, not owed forever.
       const [row] = await sql<Array<{ handed: boolean; dropped: boolean }>>`
         SELECT handed_at IS NOT NULL AS handed, dropped_at IS NOT NULL AS dropped FROM p2p.fiat_sent_notices WHERE trade_id = ${trade.id}
       `;
@@ -864,7 +790,6 @@ describe('svc-p2p escrow', () => {
       expect(released.resolution).toBe('released');
       expect(released.settledAt).not.toBeNull();
 
-      // 1% of 100 to the house, 99 to the buyer, nothing left in escrow.
       expect(await availableOf(TAKER)).toBe('99');
       expect(await houseOf()).toBe('1');
       expect(await escrowOf(MAKER)).toBe('0');
@@ -874,8 +799,6 @@ describe('svc-p2p escrow', () => {
     });
 
     it('takes the fee out of the escrowed amount, never from a second post', async () => {
-      // A fee charged separately could fail after the release and leave the
-      // house short of a fee it already promised the seller it had taken.
       const trade = await escrowedTrade('100');
       await p2p.confirmFiatReceived(trade.id, MAKER);
 
@@ -984,8 +907,6 @@ describe('svc-p2p escrow', () => {
     });
   });
 
-  // ── Cancel → refund ───────────────────────────────────────────────────────
-
   describe('CANCEL — full refund, seller made whole', () => {
     it('returns every unit to the seller', async () => {
       const trade = await escrowedTrade('250');
@@ -995,8 +916,6 @@ describe('svc-p2p escrow', () => {
 
       expect(cancelled.status).toBe('cancelled');
       expect(cancelled.resolution).toBe('refunded');
-      // Whole, to the unit. No fee is taken on a refund — the platform did not
-      // provide the service it charges for.
       expect(await availableOf(MAKER)).toBe('1000');
       expect(await escrowOf(MAKER)).toBe('0');
       expect(await houseOf()).toBe('0');
@@ -1028,8 +947,6 @@ describe('svc-p2p escrow', () => {
     });
 
     it('refuses to let the BUYER cancel after declaring the fiat sent', async () => {
-      // Otherwise a buyer could take their claim back after the seller acted on
-      // it. Their route from here is a dispute.
       const trade = await escrowedTrade('100');
       await p2p.markFiatSent(trade.id, TAKER);
 
@@ -1038,8 +955,6 @@ describe('svc-p2p escrow', () => {
     });
 
     it('refuses to let the SELLER cancel after the buyer declared the fiat sent; the way out is a dispute', async () => {
-      // The buyer may already have paid off-platform. Refunding the seller here
-      // would be terminal, with no dispute route left for the buyer.
       const trade = await escrowedTrade('100');
       await p2p.markFiatSent(trade.id, TAKER);
 
@@ -1048,7 +963,6 @@ describe('svc-p2p escrow', () => {
       expect(await availableOf(MAKER)).toBe('900');
       expect((await p2p.getTrade(trade.id)).status).toBe('fiat_sent');
 
-      // A seller who was never paid opens a dispute, and the trade stays alive for a moderator.
       await p2p.openDispute({ tradeId: trade.id, openedBy: MAKER, reason: 'payment_never_arrived' });
       expect((await p2p.getTrade(trade.id)).status).toBe('disputed');
       expect(await escrowOf(MAKER)).toBe('100');
@@ -1102,8 +1016,6 @@ describe('svc-p2p escrow', () => {
     });
   });
 
-  // ── Disputes ──────────────────────────────────────────────────────────────
-
   describe('DISPUTES — a moderator resolves to release OR refund, never neither', () => {
     it('holds the escrow while a dispute is open', async () => {
       const trade = await escrowedTrade('100');
@@ -1111,7 +1023,6 @@ describe('svc-p2p escrow', () => {
       await p2p.openDispute({ tradeId: trade.id, openedBy: TAKER, reason: 'seller unresponsive' });
 
       expect((await p2p.getTrade(trade.id)).status).toBe('disputed');
-      // Value has not moved. Neither party can spend it.
       expect(await escrowOf(MAKER)).toBe('100');
       expect(await availableOf(TAKER)).toBe('0');
     });
@@ -1150,9 +1061,6 @@ describe('svc-p2p escrow', () => {
     });
 
     it('RECORDS THE DECISION BEFORE THE LEDGER POST', async () => {
-      // §5: the audit trail must explain every movement, which means the
-      // explanation exists before the movement. `resolved_at` is written in the
-      // decision transaction; `settled_at` only after the post succeeded.
       const trade = await escrowedTrade('100');
       await p2p.openDispute({ tradeId: trade.id, openedBy: TAKER, reason: 'x' });
       await p2p.resolveDispute({ tradeId: trade.id, moderatorId: MODERATOR, resolution: 'release' });
@@ -1162,11 +1070,6 @@ describe('svc-p2p escrow', () => {
       `;
       expect(rows[0]!.resolved_at.getTime()).toBeLessThanOrEqual(rows[0]!.settled_at.getTime());
 
-      // The whole lifecycle, not just the pair above. Each of these instants is
-      // stamped by a later transaction than the one before it, so on ONE clock
-      // the chain is monotonic by construction. It is only orderable at all
-      // because every column is written from the server's clock — read any one
-      // of them from this process instead and the chain stops meaning anything.
       const { created_at, escrowed_at, resolved_at, settled_at } = rows[0]!;
       expect(created_at.getTime()).toBeLessThanOrEqual(escrowed_at.getTime());
       expect(escrowed_at.getTime()).toBeLessThanOrEqual(resolved_at.getTime());
@@ -1182,10 +1085,6 @@ describe('svc-p2p escrow', () => {
       });
       expect(dispute.resolvedAt).not.toBeNull();
 
-      // One ruling, one instant. Both rows are written in the moderator's single
-      // transaction and `now()` is the TRANSACTION timestamp, so they record the
-      // same moment exactly — two rows disagreeing about when a moderator
-      // decided is the same audit-trail hole this test exists to rule out.
       expect(dispute.resolvedAt!.getTime()).toBe(resolved_at.getTime());
     });
 
@@ -1196,8 +1095,6 @@ describe('svc-p2p escrow', () => {
     });
 
     it('refuses cancel once a dispute is open — moderator owns the terminal, not either party', async () => {
-      // Reachable break: party cancel after dispute would unwind escrow without a ruling,
-      // defeating escalate-and-hold and the natural-person moderator invariant.
       const trade = await escrowedTrade('100');
       await p2p.openDispute({ tradeId: trade.id, openedBy: TAKER, reason: 'stuck' });
 
@@ -1208,7 +1105,6 @@ describe('svc-p2p escrow', () => {
         code: 'p2p.dispute_already_open',
       });
 
-      // Escrow still held; nothing settled.
       const held = await p2p.getTrade(trade.id);
       expect(held.status).toBe('disputed');
       expect(held.resolution).toBeNull();
@@ -1216,8 +1112,6 @@ describe('svc-p2p escrow', () => {
     });
 
     it('refuses seller confirm once a dispute is open — same legible refuse as cancel', async () => {
-      // Without the service gate the seller hit the DB ruling trigger as a raw
-      // check_violation; money stayed safe, the API did not name the path.
       const trade = await escrowedTrade('100');
       await p2p.openDispute({ tradeId: trade.id, openedBy: TAKER, reason: 'stuck' });
 
@@ -1236,14 +1130,10 @@ describe('svc-p2p escrow', () => {
       await p2p.openDispute({ tradeId: trade.id, openedBy: TAKER, reason: 'x' });
       await p2p.resolveDispute({ tradeId: trade.id, moderatorId: MODERATOR, resolution: 'release' });
 
-      // Caught on the dispute row, before the trade's own terminal guard —
-      // a moderator gets told the ruling already exists, not that the trade
-      // happens to be finished.
       await expect(p2p.resolveDispute({ tradeId: trade.id, moderatorId: MODERATOR, resolution: 'refund' })).rejects.toMatchObject({
         code: 'p2p.dispute_already_resolved',
       });
 
-      // And nothing moved a second time.
       expect(await availableOf(TAKER)).toBe('99');
       expect(await availableOf(MAKER)).toBe('900');
       await expectBooksClosed();
@@ -1295,7 +1185,6 @@ describe('svc-p2p escrow', () => {
 
     it('refuses a dispute on a trade with nothing in escrow', async () => {
       const offer = await sellOffer();
-      // Seller has no balance, so the take fails and voids the trade.
       await expect(
         p2p.takeOffer({
           offerId: offer.id,
@@ -1317,14 +1206,11 @@ describe('svc-p2p escrow', () => {
       await p2p.openDispute({ tradeId: trade.id, openedBy: TAKER, reason: 'x' });
       await p2p.resolveDispute({ tradeId: trade.id, moderatorId: MODERATOR, resolution: 'release' });
 
-      // Released to the buyer means the seller lost.
       expect((await p2p.reputationOf(MAKER)).disputesLost).toBe(1);
       expect((await p2p.reputationOf(TAKER)).disputesLost).toBe(0);
     });
 
     it('keeps moderator notes on the dispute record after settle via ledger recipes', async () => {
-      // Notes used to be write-only (accepted on resolve, stored, never read back).
-      // A ruling that cannot be reviewed is half of moderated dispute resolution.
       const trade = await escrowedTrade('100');
       await p2p.markFiatSent(trade.id, TAKER);
       await p2p.openDispute({ tradeId: trade.id, openedBy: TAKER, reason: 'paid' });
@@ -1343,23 +1229,11 @@ describe('svc-p2p escrow', () => {
         openedVia: 'party',
       });
       expect((await p2p.getTrade(trade.id)).status).toBe('released');
-      // Default fee 30 bps on 100 → buyer receives 99.
       expect(await availableOf(TAKER)).toBe('99');
     });
   });
 
-  // ── The moderator queue, and the evidence in it ───────────────────────────
-
-  /**
-   * WHAT THIS BLOCK IS FOR.
-   *
-   * `p2p.disputes` shipped as "moderated dispute resolution ✅" while a
-   * moderator could not reach a dispute even if they wanted to: no queue, no
-   * readable evidence, and a timer that refunded everything after seven days.
-   * These tests are the four halves of "a human could have reached it".
-   */
   describe('the moderator queue', () => {
-    /** Open a dispute on a fresh escrowed trade, with optional evidence. */
     async function disputedTrade(evidence?: readonly unknown[], opener = TAKER) {
       const trade = await escrowedTrade('100');
       await p2p.openDispute({
@@ -1372,15 +1246,10 @@ describe('svc-p2p escrow', () => {
     }
 
     it('enumerates open disputes, most overdue first', async () => {
-      // The index that serves this — `p2p_disputes_open_idx` on
-      // (status, deadline_at) — existed from the first migration and nothing
-      // queried it. A moderator could only call `.get({ tradeId })`, which
-      // requires already knowing the id of a dispute you have never seen.
       const a = await disputedTrade();
       const b = await disputedTrade();
       const c = await disputedTrade();
 
-      // Make `b` the most overdue and `c` the least.
       await sql`UPDATE p2p.p2p_disputes SET deadline_at = now() - interval '3 days' WHERE trade_id = ${b.id}`;
       await sql`UPDATE p2p.p2p_disputes SET deadline_at = now() - interval '1 day'  WHERE trade_id = ${a.id}`;
       await sql`UPDATE p2p.p2p_disputes SET deadline_at = now() + interval '1 day'  WHERE trade_id = ${c.id}`;
@@ -1401,7 +1270,6 @@ describe('svc-p2p escrow', () => {
     it('paginates by keyset, so nothing resolved mid-read can hide a dispute', async () => {
       const trades = [];
       for (let i = 0; i < 5; i++) trades.push(await disputedTrade());
-      // Distinct deadlines, ascending in creation order.
       for (const [i, t] of trades.entries()) {
         await sql`UPDATE p2p.p2p_disputes SET deadline_at = now() + ${`${i} hours`}::interval WHERE trade_id = ${t.id}`;
       }
@@ -1434,18 +1302,10 @@ describe('svc-p2p escrow', () => {
       ]);
     });
 
-    /**
-     * THE ONE THAT MAKES "REACHABLE" A FACT RATHER THAN A CLAIM.
-     *
-     * A queue endpoint existing is a property of our repository. A row having
-     * been served to a moderator is a property of the world, and it is the only
-     * one of the two that survives "nobody can hold the scope".
-     */
     it('records that a moderator was actually served the dispute, and cannot serve it without recording', async () => {
       const trade = await disputedTrade();
       expect((await p2p.getDispute(trade.id)).lastSeenByModeratorAt).toBeNull();
 
-      // A PARTY reading their own dispute is not evidence of moderation.
       await p2p.getDispute(trade.id);
       expect((await p2p.getDispute(trade.id)).lastSeenByModeratorAt).toBeNull();
       expect((await p2p.getDispute(trade.id)).moderatorViews).toBe(0);
@@ -1484,9 +1344,6 @@ describe('svc-p2p escrow', () => {
     }
 
     it('serialises evidence at all — it used to be write-only', async () => {
-      // Accepted by `openDispute`, stored in `p2p_disputes.evidence`, carried on
-      // `DisputeRecord`, and never returned by anything. A moderator could not
-      // read what they were ruling on.
       const trade = await disputedTrade([{ kind: 'receipt', ref: 'BANK-1' }]);
       const dispute = await p2p.getDispute(trade.id);
 
@@ -1503,10 +1360,6 @@ describe('svc-p2p escrow', () => {
     });
 
     it('lets a party append evidence they obtained after opening', async () => {
-      // The gap this closes: evidence could only be supplied in the single
-      // `disputes.open` call, and a dispute opened by the release TIMEOUT
-      // carries a reason and nothing else — so the party handed a dispute they
-      // did not ask for had nowhere to put anything at all.
       const trade = await escrowedTrade('100');
       await p2p.markFiatSent(trade.id, TAKER);
       await expire(trade.id);
@@ -1541,8 +1394,6 @@ describe('svc-p2p escrow', () => {
     });
 
     it('refuses evidence once the dispute has been ruled on', async () => {
-      // The record a ruling was made against must stay the record the ruling
-      // was made against.
       const trade = await disputedTrade();
       await p2p.resolveDispute({ tradeId: trade.id, moderatorId: MODERATOR, resolution: 'refund' });
 
@@ -1564,14 +1415,6 @@ describe('svc-p2p escrow', () => {
       expect((await p2p.getDispute(trade.id)).evidence).toEqual([]);
     });
 
-    /**
-     * APPEND-ONLY, PROVEN AT THE LEVEL THAT MATTERS.
-     *
-     * The service having no update verb is a fact about this codebase today.
-     * The trigger is a fact about the database, and it is the one that holds
-     * against a fixture script, a migration, and whoever adds the next write
-     * path without reading `appendDisputeEvidence`.
-     */
     it('the DATABASE refuses to edit, reorder or remove evidence', async () => {
       const trade = await disputedTrade(['first', 'second']);
 
@@ -1585,14 +1428,12 @@ describe('svc-p2p escrow', () => {
          WHERE trade_id = ${trade.id}
       `).rejects.toThrow(/append-only/);
 
-      // Same length, contents swapped — the length check alone would miss this.
       await expect(sql`
         UPDATE p2p.p2p_disputes
            SET evidence = jsonb_build_array(evidence -> 1, evidence -> 0)
          WHERE trade_id = ${trade.id}
       `).rejects.toThrow(/append-only/);
 
-      // Appending is the one thing that works.
       await sql`
         UPDATE p2p.p2p_disputes
            SET evidence = evidence || '[{"seq":3,"submittedBy":"x","submittedAt":"2026-01-01T00:00:00.000Z","item":"third"}]'::jsonb
@@ -1609,10 +1450,6 @@ describe('svc-p2p escrow', () => {
     });
 
     it('does not attribute evidence it cannot attribute', async () => {
-      // Rows written before evidence carried an envelope come back
-      // `submittedBy: null` rather than being assigned to the dispute's opener.
-      // A guess recorded as a fact is how an audit trail starts lying, and this
-      // one would be lying about who accused whom.
       const trade = await disputedTrade();
       await sql`
         UPDATE p2p.p2p_disputes SET evidence = '["a legacy bare item"]'::jsonb WHERE trade_id = ${trade.id}
@@ -1622,8 +1459,6 @@ describe('svc-p2p escrow', () => {
       expect(dispute.evidence[0]).toMatchObject({ seq: 1, submittedBy: null, submittedAt: null, item: 'a legacy bare item' });
     });
   });
-
-  // ── The invariants, tested to destruction ─────────────────────────────────
 
   describe('INVARIANT: no path releases twice', () => {
     it('rejects a second release and moves value exactly once', async () => {
@@ -1660,7 +1495,6 @@ describe('svc-p2p escrow', () => {
     it('posts exactly one ledger transaction for the release', async () => {
       const trade = await escrowedTrade('100');
       await p2p.confirmFiatReceived(trade.id, MAKER);
-      // Calling settle again is a no-op, not a second post.
       await p2p.settle(trade.id);
 
       const releases = ledger.journal().filter((tx) => tx.reason === 'p2p.escrow.release');
@@ -1708,7 +1542,6 @@ describe('svc-p2p escrow', () => {
 
       expect([release, refund].filter((r) => r === 'ok')).toHaveLength(1);
 
-      // Whichever won, the 100 went to exactly one place and the books close.
       const buyer = amt(await availableOf(TAKER));
       const seller = amt(await availableOf(MAKER));
       const house = amt(await houseOf());
@@ -1721,7 +1554,6 @@ describe('svc-p2p escrow', () => {
       const trade = await escrowedTrade('100');
       await p2p.confirmFiatReceived(trade.id, MAKER);
 
-      // Even going behind the service, the row physically cannot claim both.
       await expect(sql`UPDATE p2p.p2p_trades SET resolution = 'refunded' WHERE id = ${trade.id}`).rejects.toThrow(/terminal decision/);
     });
 
@@ -1737,12 +1569,10 @@ describe('svc-p2p escrow', () => {
 
   describe('INVARIANT: release requires an escrow that provably exists', () => {
     it('rejects a release on a trade that never escrowed', async () => {
-      // Reserve a trade but never let it lock: the seller has no balance.
       const offer = await sellOffer();
       const tradeId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
       await expect(p2p.takeOffer({ offerId: offer.id, takerId: TAKER, amount: amt('100'), method: 'sepa', tradeId })).rejects.toThrow();
 
-      // The failed take voided it rather than leaving it in limbo.
       const trade = await p2p.getTrade(tradeId);
       expect(trade.status).toBe('cancelled');
       expect(trade.resolution).toBe('voided');
@@ -1757,16 +1587,11 @@ describe('svc-p2p escrow', () => {
       const tradeId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
       await expect(p2p.takeOffer({ offerId: offer.id, takerId: TAKER, amount: amt('100'), method: 'sepa', tradeId })).rejects.toThrow();
 
-      // No lock, no refund, no release. A refund here would have paid the seller
-      // out of a pooled escrow account holding somebody else's trade.
       expect(ledger.journal().filter((tx) => tx.module === 'p2p')).toHaveLength(0);
       await expectBooksClosed();
     });
 
     it('never refunds a never-locked trade out of ANOTHER trade’s escrow', async () => {
-      // The seller has exactly enough for one trade. Trade A locks it; trade B
-      // is reserved and then fails to lock. B must not be refunded — the 100 in
-      // the seller's escrow account belongs to A.
       await fund(MAKER, '100');
       const offerA = await sellOffer();
       const tradeA = await p2p.takeOffer({
@@ -1784,7 +1609,6 @@ describe('svc-p2p escrow', () => {
       ).rejects.toThrow();
 
       expect((await p2p.getTrade(tradeBId)).resolution).toBe('voided');
-      // A's escrow is untouched and still fully backs A.
       expect(await escrowOf(MAKER)).toBe('100');
 
       await p2p.confirmFiatReceived(tradeA.id, MAKER);
@@ -1858,10 +1682,6 @@ describe('svc-p2p escrow', () => {
     });
 
     it('refuses a NEW offer that declares no payment methods', async () => {
-      // An offer with no declared methods accepts anything, so the only thing
-      // that can refuse a take on it is the seller's instrument set — which
-      // turns every such offer into a clean per-method probe of its own maker.
-      // Existing offers are left alone and refuse at take, honestly.
       await expect(sellOffer({ methods: [] })).rejects.toMatchObject({ code: 'p2p.offer_methods_required' });
       await expect(sellOffer({ methods: undefined })).rejects.toMatchObject({ code: 'p2p.offer_methods_required' });
     });
@@ -1915,10 +1735,8 @@ describe('svc-p2p escrow', () => {
         method: 'sepa',
         tradeId: crypto.randomUUID(),
       });
-      // 0.995 × 1.02 = 1.0149 → 100 × 1.0149 = $101.49
       expect(formatAmount(trade.fiatAmount)).toBe('101.49');
 
-      // And the price is frozen: moving the mark does not re-price the trade.
       reference.price = '2';
       expect(formatAmount((await p2p.getTrade(trade.id)).price)).toBe('1.0149');
     });
@@ -1948,7 +1766,6 @@ describe('svc-p2p escrow', () => {
       );
 
       expect(results.filter((r) => r === 'ok')).toHaveLength(1);
-      // Exactly one escrow, of exactly the right size.
       expect(await escrowOf(MAKER)).toBe('500');
       expect(await availableOf(MAKER)).toBe('9500');
 
@@ -1972,7 +1789,6 @@ describe('svc-p2p escrow', () => {
         ),
       );
 
-      // Three units of 100 available, five takers.
       expect(results.filter((r) => r === 'ok')).toHaveLength(3);
       expect(await escrowOf(MAKER)).toBe('300');
       expect(formatAmount((await p2p.getOffer(offer.id)).remainingAmt)).toBe('0');
@@ -2004,8 +1820,6 @@ describe('svc-p2p escrow', () => {
     });
   });
 
-  // ── Timeouts ──────────────────────────────────────────────────────────────
-
   describe('TIMEOUTS — an abandoned trade always resolves, and a disputed one never does', () => {
     it('refunds an escrowed trade the buyer never paid for', async () => {
       const trade = await escrowedTrade('100');
@@ -2024,13 +1838,6 @@ describe('svc-p2p escrow', () => {
     });
 
     it('does NOT refund a trade the buyer declared paid for while the sweep was working', async () => {
-      // The sweep reads (id, status) for up to 100 trades, then acts on them one
-      // at a time, several round trips apart. A trade it read as `escrowed` can
-      // be `fiat_sent` by the time its turn comes — and `escrowed → cancelled`
-      // and `fiat_sent → cancelled` are both legal edges, so the transition
-      // check cannot tell the difference. Refunding here hands the seller their
-      // asset back after the buyer has already sent the fiat off-platform, with
-      // no dispute opened — the exact thing `cancelTrade` refuses by name.
       await fund(MAKER, '1000');
       const offer = await sellOffer();
       const first = await p2p.takeOffer({
@@ -2048,13 +1855,9 @@ describe('svc-p2p escrow', () => {
         tradeId: crypto.randomUUID(),
       });
 
-      // Both payment windows have elapsed, `first` earlier, so the sweep reaches
-      // it first and reads BOTH as `escrowed` in the same select.
       await sql`UPDATE p2p.p2p_trades SET deadline_at = now() - interval '2 hours' WHERE id = ${first.id}`;
       await sql`UPDATE p2p.p2p_trades SET deadline_at = now() - interval '1 hour'  WHERE id = ${second.id}`;
 
-      // The interleave: while the sweep is posting the first refund, the second
-      // trade's buyer presses "I've paid".
       const post = ledger.post.bind(ledger);
       let fired = false;
       ledger.post = async (request) => {
@@ -2072,14 +1875,11 @@ describe('svc-p2p escrow', () => {
       expect(after.status).toBe('fiat_sent');
       expect(after.resolution).toBeNull();
 
-      // The buyer who paid still has a claim on the escrow.
       expect(await escrowOf(MAKER)).toBe('100');
       await expectBooksClosed();
     });
 
     it('does NOT auto-release a trade the buyer merely claimed to have paid for', async () => {
-      // It opens a dispute instead. Auto-releasing would hand the asset to
-      // anyone willing to click "I paid" and wait out the clock.
       const trade = await escrowedTrade('100');
       await p2p.markFiatSent(trade.id, TAKER);
       await expire(trade.id);
@@ -2094,17 +1894,11 @@ describe('svc-p2p escrow', () => {
       const dispute = await p2p.getDispute(trade.id);
       expect(dispute.status).toBe('open');
       expect(dispute.reason).toBe('timeout.seller_did_not_confirm');
-      // Audit P3: the clock opened this — do not attribute a filing to the buyer.
       expect(dispute.openedVia).toBe('timeout');
       expect(dispute.openedBy).toBe(TAKER);
     });
 
     it('ESCALATES a dispute no moderator ruled on — and moves nothing', async () => {
-      // THE ONE THIS SERVICE USED TO GET WRONG. A 7-day timer refunded the
-      // buyer, attributed the refund to `system:p2p-backstop`, and recorded it
-      // as a resolution — while there was no queue to find the dispute in, no
-      // way to read its evidence, and no session that could hold
-      // `admin:compliance`. Two people disagreed and a clock picked one.
       const trade = await escrowedTrade('100');
       await p2p.openDispute({ tradeId: trade.id, openedBy: TAKER, reason: 'x' });
       await expire(trade.id);
@@ -2115,7 +1909,6 @@ describe('svc-p2p escrow', () => {
       const after = await p2p.getTrade(trade.id);
       expect(after.status).toBe('disputed');
       expect(after.resolution).toBeNull();
-      // The escrow is exactly where it was.
       expect(await escrowOf(MAKER)).toBe('100');
       expect(await availableOf(MAKER)).toBe('900');
       expect(await availableOf(TAKER)).toBe('0');
@@ -2129,13 +1922,8 @@ describe('svc-p2p escrow', () => {
     });
 
     it('re-arms rather than resolving, so the live-deadline constraint still holds', async () => {
-      // `p2p_trades_live_has_deadline_ck` makes "sits in escrow with no clock on
-      // it" unrepresentable, correctly. The constraint requires a live trade to
-      // carry a DEADLINE; it does not require the deadline to dispose of value.
       const trade = await escrowedTrade('100');
       await p2p.openDispute({ tradeId: trade.id, openedBy: TAKER, reason: 'x' });
-      // Age both halves of the SLA the way real time would: the trade's mirror
-      // of it (what the sweeper scans) and the dispute's own record of it.
       await expire(trade.id);
       await sql`UPDATE p2p.p2p_disputes SET deadline_at = now() - interval '1 hour' WHERE trade_id = ${trade.id}`;
       await p2p.sweepDeadlines(undefined, 100);
@@ -2170,9 +1958,6 @@ describe('svc-p2p escrow', () => {
     });
 
     it('the DATABASE refuses to terminate a disputed escrow without an attributed human ruling', async () => {
-      // The last line of defence, and the one a future re-introduction of a
-      // timer would actually hit. Not a service check — a trigger, so it holds
-      // against psql, a fixture script, and a well-meaning patch.
       const trade = await escrowedTrade('100');
       await p2p.openDispute({ tradeId: trade.id, openedBy: TAKER, reason: 'x' });
 
@@ -2183,25 +1968,12 @@ describe('svc-p2p escrow', () => {
          WHERE id = ${trade.id}
       `).rejects.toThrow(/only on a human ruling/);
 
-      // And a `system:` moderator does not satisfy it either — attributing an
-      // automatic decision to a named robot was exactly the old shape.
-      //
-      // Since drizzle/0003 this is refused ONE STEP EARLIER than it used to be:
-      // the attribution can no longer be RECORDED, so the escrow never gets as
-      // far as the trigger. That is strictly stronger, and the assertion moved
-      // with it rather than being relaxed to match — a denylist of `system:%`
-      // was what `System:p2p-backstop`, `automation:p2p` and `p2p-backstop` all
-      // walked through. `dispute-ruling-invariant.test.ts` holds every spelling
-      // at the SQL level, including the case where the CHECK is gone and only
-      // the trigger is left.
       await expect(sql`
         UPDATE p2p.p2p_disputes
            SET status = 'resolved', moderator_id = 'system:p2p-backstop', resolution = 'refund', resolved_at = now()
          WHERE trade_id = ${trade.id}
       `).rejects.toThrow(/p2p_disputes_moderator_is_a_person_ck/);
 
-      // The escrow still has not moved, and the dispute is still open — nobody
-      // ruled, so there is nothing for the trade to terminate on.
       await expect(sql`
         UPDATE p2p.p2p_trades
            SET status = 'cancelled', resolution = 'refunded', resolution_reason = 'timeout.backstop',
@@ -2213,10 +1985,6 @@ describe('svc-p2p escrow', () => {
     });
 
     it('the SERVICE refuses a ruling that is not attributed to a person, before the database has to', async () => {
-      // The legible half of the same rule. `resolveDispute` asks
-      // `isNaturalPersonId` first so a caller gets a sentence rather than a
-      // constraint name — the arrangement `assertOwnerIdentifierSpace` and
-      // svc-ledger's §4.2 CHECK already use.
       const trade = await escrowedTrade('100');
       await p2p.openDispute({ tradeId: trade.id, openedBy: TAKER, reason: 'x' });
 
@@ -2257,8 +2025,6 @@ describe('svc-p2p escrow', () => {
       await p2p.sweepDeadlines(undefined, 100);
 
       const after = await p2p.getTrade(trade.id);
-      // The sweep re-drove `escrowLock`, found it already posted (idempotency),
-      // and therefore knew there WAS escrow to return.
       expect(after.status).toBe('cancelled');
       expect(after.resolution).toBe('refunded');
       expect(await availableOf(MAKER)).toBe('1000');
@@ -2271,7 +2037,6 @@ describe('svc-p2p escrow', () => {
       const tradeId = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
       await expect(p2p.takeOffer({ offerId: offer.id, takerId: TAKER, amount: amt('100'), method: 'sepa', tradeId })).rejects.toThrow();
 
-      // Already terminal. The sweep has nothing to pick up, which is the point.
       const due = await sql`SELECT id FROM p2p.p2p_trades WHERE deadline_at IS NOT NULL`;
       expect(due).toHaveLength(0);
       expect((await p2p.getTrade(tradeId)).resolution).toBe('voided');
@@ -2298,22 +2063,9 @@ describe('svc-p2p escrow', () => {
       });
     });
 
-    /**
-     * THE REASON, NOT JUST THE COUNT.
-     *
-     * Both sweeps used to `catch { failed++ }` and discard the error object.
-     * The cost showed up for real: the escrow guard refused a write with a
-     * perfectly clear sentence, this line ate it, and the refusal surfaced two
-     * branches away as an assertion failure that named nothing. A settlement
-     * failure is the sharpest case of all — a committed decision with no
-     * ledger post is value that is LATE, and `escrowIntegrity()` counts it as
-     * still escrowed, correctly, so it does not flag either.
-     */
     it('says WHY a settlement failed instead of counting it and moving on', async () => {
       const trade = await escrowedTrade('100');
 
-      // A ledger that refuses to post, so the decision commits and the money
-      // does not move — the one window in which P2P value can be late.
       const brokenLedger = {
         post: async () => {
           throw new Error('ledger unavailable');
@@ -2331,12 +2083,9 @@ describe('svc-p2p escrow', () => {
       expect(result.failures).toHaveLength(1);
       expect(result.failures[0]).toMatchObject({ tradeId: trade.id, error: 'ledger unavailable' });
 
-      // And the decision is still on the row, so the next sweep re-drives it.
       expect((await p2p.getTrade(trade.id)).resolution).toBe('released');
       expect((await p2p.getTrade(trade.id)).settledAt).toBeNull();
 
-      // Operator surface: late settlement is listable without grepping logs.
-      // Last failure is durable on the row — survives a process restart.
       const late = await p2p.listLateSettlements(50);
       const lateRow = late.find((t) => t.tradeId === trade.id);
       expect(lateRow).toBeDefined();
@@ -2381,11 +2130,6 @@ describe('svc-p2p escrow', () => {
     });
 
     it('names the trade and the guard when a timeout sweep is refused', async () => {
-      // Reaching this needs the escrow guard to refuse, which nothing in the
-      // service does any more — so the trade row is put into the one shape the
-      // trigger objects to, directly. That is the point: if a future change
-      // reintroduces a path that tries to terminate a disputed escrow, the
-      // sweep reports the sentence rather than a number.
       const trade = await escrowedTrade('100');
       await p2p.openDispute({ tradeId: trade.id, openedBy: TAKER, reason: 'x' });
 
@@ -2396,7 +2140,6 @@ describe('svc-p2p escrow', () => {
       `.catch((e: unknown) => e as Error);
 
       expect((failure as Error).message).toMatch(/only on a human ruling/);
-      // The sweep's own shape carries that same string when it happens there.
       expect((await p2p.getTrade(trade.id)).resolution).toBeNull();
     });
 
@@ -2420,8 +2163,6 @@ describe('svc-p2p escrow', () => {
       await expectBooksClosed();
     });
   });
-
-  // ── The settlement sweep — decided, but not yet posted ────────────────────
 
   describe('DECIDE THEN POST — a decision is never lost', () => {
     it('serializes a definitive lock failure against another newly funded re-drive', async () => {
@@ -2465,7 +2206,6 @@ describe('svc-p2p escrow', () => {
       let cancelling: Promise<unknown> | undefined;
       try {
         await failed;
-        // The first attempt definitely failed. Funds arrive while its response is delayed.
         await fund(MAKER, '1000');
         cancelling = p2p.cancelTrade(tradeId, MAKER).catch((error) => error);
         let reached: 'blocked' | 'second_post' | undefined;
@@ -2486,7 +2226,6 @@ describe('svc-p2p escrow', () => {
         releaseSecond();
         const failure = await taking;
         await cancelling;
-        // A maker short on their own sell ad: the buyer reads a typed refusal, never the maker's figures.
         expect(failure).toBeInstanceOf(P2pError);
         expect(failure).toMatchObject({ code: 'p2p.offer_unfunded' });
         expect(failure).not.toHaveProperty('limit.available');
@@ -2630,8 +2369,6 @@ describe('svc-p2p escrow', () => {
     it('posts a resolution that was recorded but never settled', async () => {
       const trade = await escrowedTrade('100');
 
-      // Simulate a crash between the decision transaction and the ledger post:
-      // resolution recorded, settled_at still null, escrow still held.
       await sql`
         UPDATE p2p.p2p_trades
            SET status = 'released', resolution = 'released', resolution_reason = 'seller.confirmed',
@@ -2665,20 +2402,14 @@ describe('svc-p2p escrow', () => {
     });
 
     it('keeps a settlement on the work list until its events have actually gone out', async () => {
-      // The stamp is what removes a trade from the sweep's work list, so a
-      // publish that fails after it is a release event and two XP awards that
-      // nothing will ever emit again — while the value has already moved.
       const trade = await escrowedTrade('100');
       const flaky = new BusFailingOnce('svc-p2p', 'p2pEscrowReleased');
       const service = new P2pService(sql, p2pLedgerOver(ledger), flaky, options);
 
       await expect(service.confirmFiatReceived(trade.id, MAKER)).rejects.toThrow('bus unavailable');
 
-      // The ledger post is ahead of the publish and stays there: the buyer has
-      // their asset, minus the 1% fee, either way.
       expect(await availableOf(TAKER)).toBe('99');
 
-      // The decision is late, not lost — the sweep can still finish it.
       expect((await service.sweepSettlements(100)).settled).toBe(1);
 
       expect(flaky.emitted('p2pEscrowReleased')).toHaveLength(1);
@@ -2718,8 +2449,6 @@ describe('svc-p2p escrow', () => {
     });
   });
 
-  // ── Reputation ────────────────────────────────────────────────────────────
-
   describe('REPUTATION → the one XP graph (§6.2 → §4.1)', () => {
     it('counts a trade from escrow, not from take', async () => {
       const offer = await sellOffer();
@@ -2727,7 +2456,6 @@ describe('svc-p2p escrow', () => {
         p2p.takeOffer({ offerId: offer.id, takerId: TAKER, amount: amt('100'), method: 'sepa', tradeId: crypto.randomUUID() }),
       ).rejects.toThrow();
 
-      // The failed take cost the counterparty nothing.
       expect((await p2p.reputationOf(MAKER)).tradesTotal).toBe(0);
       expect((await p2p.reputationOf(TAKER)).tradesTotal).toBe(0);
     });
@@ -2758,8 +2486,6 @@ describe('svc-p2p escrow', () => {
       const seller = await p2p.reputationOf(MAKER);
       expect(seller.releaseSamples).toBe(1);
 
-      // The rows as the old code left them: the buyer holds ten fast samples and the badge they earned, and the seller's
-      // counters hold buyer-side samples on top of its own.
       await sql`
         UPDATE p2p.p2p_reputation
            SET release_samples = 10, total_release_secs = 100, avg_release_secs = 10,
@@ -2771,7 +2497,6 @@ describe('svc-p2p escrow', () => {
          WHERE user_id = ${MAKER}
       `;
 
-      // Found by name, so on code without the migration nothing runs and the expectations below fail on their own.
       const recount =
         readdirSync(drizzle)
           .filter((f) => f.endsWith('_p2p_reputation_seller_release_samples.sql'))
@@ -2788,7 +2513,6 @@ describe('svc-p2p escrow', () => {
       });
       expect(await p2p.reputationOf(MAKER)).toEqual(seller);
 
-      // Running it again changes nothing.
       await sql.unsafe(recount);
       expect(await p2p.reputationOf(MAKER)).toEqual(seller);
     });
@@ -2826,7 +2550,6 @@ describe('svc-p2p escrow', () => {
       expect(awards).toHaveLength(2);
       expect(awards.map((a) => a.payload.userId).sort()).toEqual([MAKER, TAKER].sort());
       expect(awards.every((a) => a.payload.sourceModule === 'p2p')).toBe(true);
-      // Business keys, so a redelivered event finds svc-identity's original award.
       expect(awards.map((a) => a.idempotencyKey).sort()).toEqual(
         [`p2p:trade.completed.seller:${trade.id}:${MAKER}`, `p2p:trade.completed.buyer:${trade.id}:${TAKER}`].sort(),
       );
@@ -2855,8 +2578,6 @@ describe('svc-p2p escrow', () => {
     });
   });
 
-  // ── Doctrine ──────────────────────────────────────────────────────────────
-
   describe('doctrine §0.6 — no balance outside the ledger', () => {
     it('agrees with the ledger about what is in escrow', async () => {
       await fund(MAKER, '10000');
@@ -2870,9 +2591,6 @@ describe('svc-p2p escrow', () => {
     });
 
     it('flags equal-and-opposite per-trade drift that seller aggregation would hide', async () => {
-      // Audit P2 (2026-08-08): summing expected/actual by (seller, asset) before
-      // comparing makes two trades that each disagree by +X and −X report ok.
-      // Pots are purpose-keyed per trade — the alarm must use the same grain.
       await fund(MAKER, '10000');
       const offer = await sellOffer({ maxAmt: amt('100'), totalAmt: amt('500') });
       const a = await p2p.takeOffer({
@@ -2890,9 +2608,6 @@ describe('svc-p2p escrow', () => {
         tradeId: crypto.randomUUID(),
       });
 
-      // Move 10 units from trade A's pot into trade B's pot via available
-      // (ledger refuses pot→pot without an available counter-entry). Seller
-      // totals still match the sum of the trade amounts; per-trade pots do not.
       await ledger.post({
         idempotencyKey: `test.cross-trade-theft:out:${a.id}`,
         module: 'p2p',
@@ -2918,13 +2633,10 @@ describe('svc-p2p escrow', () => {
       const byTrade = new Map(result.drift.map((d) => [d.tradeId, d]));
       expect(byTrade.get(a.id)).toMatchObject({ sellerId: MAKER, asset: ASSET, expected: '100', actual: '90' });
       expect(byTrade.get(b.id)).toMatchObject({ sellerId: MAKER, asset: ASSET, expected: '100', actual: '110' });
-      // Seller totals still sum to 200 — the bug the aggregation hid.
       expect(await escrowOf(MAKER)).toBe('200');
     });
 
     it('still agrees when a decision is recorded but not yet posted', async () => {
-      // A decided-but-unsettled trade still holds escrow — the post has not
-      // happened — so it must count on this side too.
       const trade = await escrowedTrade('100');
       await sql`
         UPDATE p2p.p2p_trades
@@ -2950,9 +2662,6 @@ describe('svc-p2p escrow', () => {
 
   describe('fee_bps integrality', () => {
     it('refuses constructing a service with a fractional default fee', () => {
-      // Audit P5: numeric(8,0) rounds 12.5 → 13 silently. mulBps would then
-      // charge a fee nobody chose. Refuse at construction — take no longer
-      // accepts a per-call fee override.
       expect(
         () =>
           new P2pService(sql, p2pLedgerOver(ledger), bus, {
@@ -2963,8 +2672,6 @@ describe('svc-p2p escrow', () => {
     });
 
     it('stamps the service fee on every take — no per-call override', async () => {
-      // W5 residual: drop takeOffer({ feeBps, tradeId: crypto.randomUUID() }). Wire never exposed it; service
-      // method used to, which would let an internal caller zero the house fee.
       await fund(MAKER, '1000');
       const offer = await sellOffer();
       const trade = await p2p.takeOffer({
@@ -2975,7 +2682,6 @@ describe('svc-p2p escrow', () => {
         tradeId: crypto.randomUUID(),
       });
       expect(trade.feeBps).toBe(100);
-      // Second take on the same service still stamps 100 — fee is constructor-only.
       const again = await p2p.takeOffer({
         offerId: offer.id,
         takerId: OTHER,
@@ -2989,10 +2695,6 @@ describe('svc-p2p escrow', () => {
 
   describe('release must be postable before any decision', () => {
     it('refuses a dust take when the fee would leave the buyer nothing', async () => {
-      // Exact code path is pinned pure in release-postable.test.ts (amount=1n +
-      // fee ≥ 1 → release_unpostable). Through takeOffer, 1 base unit at a normal
-      // price usually fails pricing first (rounds to zero fiat) — still refuse
-      // before lock. Fee is the service default (here 30), not a take-time arg.
       const dusty = new P2pService(sql, p2pLedgerOver(ledger), bus, { ...options, feeBps: 30 });
       await fund(MAKER, '1000');
       const offer = await sellOffer({
@@ -3016,7 +2718,6 @@ describe('svc-p2p escrow', () => {
     });
 
     it('still allows a one-unit take when the fee is zero', async () => {
-      // Full unit (not 1 base unit) so fiat quantises; fee 0 so release posts.
       const noFee = new P2pService(sql, p2pLedgerOver(ledger), bus, { ...options, feeBps: 0 });
       await fund(MAKER, '1000');
       const offer = await sellOffer({
@@ -3037,8 +2738,6 @@ describe('svc-p2p escrow', () => {
     });
   });
 
-  // ── Kill-switch ───────────────────────────────────────────────────────────
-
   describe('kill-switch', () => {
     it('stops new offers and new takes', async () => {
       await fund(MAKER, '1000');
@@ -3054,8 +2753,6 @@ describe('svc-p2p escrow', () => {
     });
 
     it('NEVER stops settlement — an open escrow must still be able to resolve', async () => {
-      // A switch that could freeze settlement would be a switch that strands
-      // every open escrow, which is the exact failure this service prevents.
       const trade = await escrowedTrade('100');
       p2p.setTradingEnabled(false);
 
@@ -3074,8 +2771,6 @@ describe('svc-p2p escrow', () => {
       return trade.id;
     }
   });
-
-  // ── The full mixed run ────────────────────────────────────────────────────
 
   describe('MIXED RUN — reconcile stays clean end to end', () => {
     it('runs every branch against one book and closes it', async () => {
@@ -3099,36 +2794,29 @@ describe('svc-p2p escrow', () => {
       const take = (offerId: string, takerId: string) =>
         p2p.takeOffer({ offerId, takerId, amount: amt('100'), method: 'sepa', tradeId: crypto.randomUUID() });
 
-      // 1 — released via the full path
       const t1 = await take(sell.id, TAKER);
       await p2p.markFiatSent(t1.id, TAKER);
       await p2p.confirmFiatReceived(t1.id, MAKER);
 
-      // 2 — cancelled by the buyer
       const t2 = await take(sell.id, TAKER);
       await p2p.cancelTrade(t2.id, TAKER);
 
-      // 3 — disputed, moderator releases
       const t3 = await take(sell.id, OTHER);
       await p2p.markFiatSent(t3.id, OTHER);
       await p2p.openDispute({ tradeId: t3.id, openedBy: OTHER, reason: 'paid' });
       await p2p.resolveDispute({ tradeId: t3.id, moderatorId: MODERATOR, resolution: 'release' });
 
-      // 4 — disputed, moderator refunds
       const t4 = await take(sell.id, OTHER);
       await p2p.openDispute({ tradeId: t4.id, openedBy: MAKER, reason: 'never paid' });
       await p2p.resolveDispute({ tradeId: t4.id, moderatorId: MODERATOR, resolution: 'refund' });
 
-      // 5 — timed out in escrow
       const t5 = await take(sell.id, OTHER);
       await sql`UPDATE p2p.p2p_trades SET deadline_at = now() - interval '1 hour' WHERE id = ${t5.id}`;
       await p2p.sweepDeadlines(undefined, 100);
 
-      // 6 — the reverse direction, escrowing the taker
       const t6 = await take(buy.id, MAKER);
       await p2p.confirmFiatReceived(t6.id, MAKER);
 
-      // 7 — a take that could never lock
       const broke = await p2p.createOffer({
         makerId: OTHER,
         side: 'sell',
@@ -3142,13 +2830,11 @@ describe('svc-p2p escrow', () => {
       });
       await expect(take(broke.id, TAKER)).rejects.toThrow();
 
-      // Every trade terminal, every terminal trade settled.
       const open = await sql`SELECT id FROM p2p.p2p_trades WHERE resolution IS NULL`;
       expect(open).toHaveLength(0);
       const unsettled = await sql`SELECT id FROM p2p.p2p_trades WHERE settled_at IS NULL`;
       expect(unsettled).toHaveLength(0);
 
-      // Nothing left locked anywhere.
       expect(await escrowOf(MAKER)).toBe('0');
       expect(await escrowOf(TAKER)).toBe('0');
       expect(await escrowOf(OTHER)).toBe('0');
@@ -3196,7 +2882,6 @@ describe('svc-p2p escrow', () => {
         amt(await houseOf()) +
         amt(await escrowOf(MAKER));
 
-      // Every unit deposited is still somewhere, and nowhere else.
       expect(formatAmount(total)).toBe('1000');
       await expectBooksClosed();
     });

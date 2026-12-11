@@ -5,7 +5,6 @@ import { MakerProgrammeRoom } from './maker-programme-room';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined, refresh: () => undefined }) }));
 
-// J-cex-spot-20 #8. TEST values only.
 const stamp = { version: '1', operatorId: 'op-a', approverId: 'op-b', approvalId: 'appr-1', writtenAt: '2026-11-06T12:00:00.000Z' };
 const MAKER = '55555555-5555-4555-8555-555555555555';
 

@@ -3,9 +3,6 @@ import { openDesk, publishLiveFigures, showPart, useDemoNode } from '../testing/
 
 useDemoNode();
 
-// The Markets panel's list switcher holds the venue's perpetuals, Gainers, Losers and Favourites (S01 draws no tabs
-// under the list's name): each choice shows whole in the panel, at a computer's size and on a phone, and Gainers and
-// Losers list the perpetuals that rose or fell over 24 hours.
 for (const [width, height] of [
   [1440, 900],
   [390, 844],
@@ -14,7 +11,6 @@ for (const [width, height] of [
     page,
   }) => {
     await openDesk(page, width, height, () => publishLiveFigures(page));
-    // A phone shows one part of the desk at a time, the chart first: the Markets part is pressed to show the list.
     if (width < 1024) await showPart(page, 'Markets');
     const panel = page.getByTestId('perps-watchlist');
     const title = panel.getByTestId('perps-watchlist-switch');
@@ -33,7 +29,6 @@ for (const [width, height] of [
     }
 
     const listed = () => panel.locator('tbody tr[data-symbol]').evaluateAll((rows) => rows.map((r) => r.getAttribute('data-symbol')));
-    // The demo world's day: ETH-PERP up 3.89%, BTC-PERP down 5.98%, the simulator's perpetuals up 14.29%.
     await menu.getByRole('menuitemradio', { name: 'Gainers' }).click();
     await expect(title).toHaveText('Gainers');
     await expect.poll(listed).toContain('ETH-PERP');

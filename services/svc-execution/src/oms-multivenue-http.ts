@@ -1,9 +1,3 @@
-/**
- * Live HTTP doors hitch existing SOR plan + multi-venue refuses.
- * Best-ex claim without owner law refuses. Outage cannot invent a fill.
- * DEX names gas/MEV/reorg or refuses. Never invent a venue.
- * oms-plan.ts / venue-adapters / router.ts are not recut. Never withdrawHold.
- */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { refuseLiveOmsMultivenue, type OmsMultivenueRefusal } from './oms-multivenue-refuse.js';
 import { planOmsRoute, type OmsPlanInput, type OmsPlanResult } from './oms-plan.js';
@@ -21,7 +15,6 @@ export type OmsMultivenueDoorBody = {
   readonly venueId?: string | null;
   readonly wiredVenueIds?: readonly string[];
   readonly symbol?: string;
-  /** Untrusted wire value. Only the exact strings buy and sell are a side. */
   readonly side?: unknown;
   readonly amount?: string;
   readonly venues?: OmsPlanInput['venues'];
@@ -43,7 +36,6 @@ function withWired(body: OmsMultivenueDoorBody, deps: OmsMultivenueDoorDeps): Om
   };
 }
 
-/** Pure door — tests call this. Claim refuse first, then existing plan hitch. */
 export function handleOmsBestExClaimDoor(body: OmsMultivenueDoorBody): OmsMultivenueRefusal | { readonly ok: true } {
   const extra = refuseLiveOmsMultivenue({
     kind: body.kind ?? 'best-ex',
@@ -86,7 +78,6 @@ export type OmsPlanSideRefusal = {
   readonly detail: string;
 };
 
-/** Exact buy or sell. Omitted, blank, and anything else are unnamed — never a default buy. */
 function namedPlanSide(raw: unknown): 'buy' | 'sell' | null {
   return raw === 'buy' || raw === 'sell' ? raw : null;
 }

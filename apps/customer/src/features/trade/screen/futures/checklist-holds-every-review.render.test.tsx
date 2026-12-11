@@ -10,8 +10,6 @@ import { VenueSplitReview } from './VenueSplitReview';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-// The pre-trade checklist (J-derivatives-34 #5) holds an opening order on every review that sends one, not only the
-// single-order review: the split review (above the venue's cap) and the routed review (several venues) too.
 vi.mock('../../venue/shared-read', async (original) => ({
   ...(await original<typeof import('../../venue/shared-read')>()),
   useVenueRead: () => ({ data: null, failure: null, reload: vi.fn() }),
@@ -21,7 +19,6 @@ vi.mock('../../venue/VenueKit', async (original) => ({
   useVenueApi: () => ({ builderFeeApproval: () => Promise.resolve({ ok: true, data: { asOf: '', value: null } }) }),
 }));
 
-// A fake holding only the fields these reviews read; each field it writes is checked against T.
 const partial = <T,>(x: Partial<T>): T => x as T;
 
 const OWNER = '0x1111111111111111111111111111111111111111';

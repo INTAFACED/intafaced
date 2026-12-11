@@ -5,8 +5,6 @@ import { DEMO_NOW } from '../../../../../../tests/demo-world/index.mjs';
 
 useDemoNode();
 
-// Each of the presets, switched from its layout tab: every panel it names is drawn, inside the window, beside its
-// neighbours with none on another's cells (where the order ticket waits below the window, its column scrolls to it), and a picture of it is kept for the review (PERPS_FIT_SHOTS, when set).
 const PRESETS = [
   {
     tab: 'Trade',
@@ -24,10 +22,8 @@ const PRESETS = [
   },
 ];
 
-/** The account's value and P&L over each range and its closed trades, which the demo world leaves out (TEST figures). */
 async function publishAccount(page) {
   const at = (hours) => new Date(DEMO_NOW - hours * 3_600_000).toISOString();
-  // Today's points from 00:00 UTC, the day the desk's day P&L counts from.
   const dayStart = Math.floor(DEMO_NOW / 86_400_000) * 86_400_000;
   const line = (values) => ({
     known: true,
@@ -147,8 +143,6 @@ test('desk at 1440x900: each preset draws its panels inside the window, none on 
         expect(across > 1 && down > 1, `${a.id} on ${b.id}`).toBe(false);
       }
     if (preset.tab === 'P&L') {
-      // The whole account at a glance: both lines drawn inside their panel with nothing scrolled, every closed trade's
-      // result seen, and the day's change equal to the panel's.
       const panel = await page.getByTestId('perps-pnl').boundingBox();
       for (const id of ['perps-pnl-value-line', 'perps-pnl-line']) {
         const line = await page.getByTestId(id).boundingBox();
@@ -164,7 +158,6 @@ test('desk at 1440x900: each preset draws its panels inside the window, none on 
         expect(net.x + net.width).toBeLessThanOrEqual(box.x + box.width + 0.5);
       }
     }
-    // Every chart in the preset draws a plot at least the kit's short canvas high.
     for (const id of preset.panels.filter((one) => one.startsWith('perps-chart'))) {
       const plot = await page.getByTestId(id).getByTestId('pc-host').boundingBox();
       expect(plot?.height ?? 0, id).toBeGreaterThanOrEqual(LEAST_PLOT);

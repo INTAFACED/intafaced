@@ -2,11 +2,6 @@ import type { Sql } from 'postgres';
 import { z } from 'zod';
 import type { BuilderModeAlert, BuilderModeAlertStore } from './builder-mode.js';
 
-/**
- * The builder-mode alerts (`trade.builder_mode_alerts`, drizzle/20261120161629_builder_mode_alerts.sql): one open alert per
- * venue and builder address, held by its partial unique index, so a retry or a concurrent check opens nothing twice.
- */
-
 const AlertRow = z.object({
   id: z.string(),
   venue_id: z.string(),

@@ -8,11 +8,6 @@ import { BANK_STATEMENTS_TOTALS } from '@intafaced/contracts/bank-statements-pro
 
 const DAY = 24 * 60 * 60 * 1000;
 
-/**
- * J-bank-16 #1: with a start and an end day picked, the net per coin of every posted line in those days, folded by the
- * bank the same way a statement's total is, so a statement over the same dates shows the same figure. Whatever the
- * search or direction filters, it totals every line in the dates, and says so.
- */
 export function PeriodTotals({ filters }: { filters: ActivityFilters }) {
   const { api } = useSession();
   const { timeZone } = usePreferences();
@@ -29,7 +24,6 @@ export function PeriodTotals({ filters }: { filters: ActivityFilters }) {
   const refused =
     read.resource.status === 'failed' ? { code: read.resource.failure.code ?? null, message: read.resource.failure.message } : null;
 
-  // A refusal (too many lines, the read unavailable) is shown with its code, never dropped.
   if (refused)
     return (
       <p role="alert" className="lt-error" data-testid="money-period-totals" data-code={refused.code ?? ''}>

@@ -1,10 +1,3 @@
-/**
- * Decimal-string discipline for the SBE adapter wire.
- *
- * This is not the ledger. Do not import ledger-client here — adapter ≠ book.
- * Inputs that are JS numbers are refused (IEEE never enters the public API).
- */
-
 const SIGNED_DECIMAL = /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/;
 
 export const MONEY_FIELDS = ['price', 'qty'] as const;

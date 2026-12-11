@@ -1,8 +1,3 @@
-/**
- * One order submitted many times at once. The order id is made from (user, market, client id), so the id and
- * `orders_client_id_idx` always name the same row: every loser of the insert race must get the row that won, never a
- * 23505 on the client-id key, and exactly one hold is posted.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -102,7 +97,6 @@ describe('order place race (PG-hard)', () => {
           SELECT count(*)::int AS n FROM trade.orders WHERE user_id = ${ALICE} AND client_order_id = ${input.clientOrderId}
         `;
         expect(rows[0]?.n).toBe(1);
-        // One hold per order on a live market, none on a paper market.
         const [id] = [...ids];
         expect(ledger.journal().filter((tx) => tx.idempotencyKey === `order.hold:${id}`)).toHaveLength(paper ? 0 : 1);
       }

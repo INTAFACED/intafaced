@@ -3,7 +3,6 @@ export function createRelayShutdown(options: { closeHttp: () => Promise<unknown>
   return () =>
     (pending ??= (async () => {
       let failed = false;
-      // Drain HTTP before closing storage used to settle in-flight receipts.
       try {
         await options.closeHttp();
       } catch {

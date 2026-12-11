@@ -1,7 +1,3 @@
-//! The navigator slice's fourteen calls, answered as `router.ts`'s `navigator` router and
-//! `navigator/onchain-routes.ts` answer them. The door has already checked the caller, the scope, the region, the
-//! person-only rules and the input.
-
 use service_kit::json::Json;
 use service_kit::schema::Value;
 use service_kit::time::{Instant, zod_datetime};
@@ -21,7 +17,6 @@ use super::tools::{
     effective_plane, invoke_data_tool,
 };
 
-/// Answers one call of the slice.
 pub fn handle(
     ctx: &Ctx<'_>,
     store: &Store,
@@ -73,7 +68,6 @@ fn session_of(v: &Value) -> Option<SessionFixture> {
     })
 }
 
-/// `input.now`, a datetime the schema checked, or the request's time.
 fn now_of(input: &Value, fallback: Instant) -> Instant {
     text(input, "now")
         .and_then(|t| zod_datetime(t, false))
@@ -170,8 +164,6 @@ fn audited(result: &DataTool, occurred_at: &str) -> Json {
     ])
 }
 
-/// `navigator.invokeDataTool`: one data tool over the caller's fixtures, or the live reads on a live plane, with
-/// its one audit row.
 fn invoke(ctx: &Ctx<'_>, rt: &Runtime, user: &str, tier: &str) -> Json {
     let input = &ctx.input;
     let nav = &rt.navigator;
@@ -219,7 +211,6 @@ fn invoke(ctx: &Ctx<'_>, rt: &Runtime, user: &str, tier: &str) -> Json {
             .as_ref()
             .map_or("", |s| s.session_id.as_str())
             .to_owned();
-        // A live miss never falls back to the caller's fixture.
         session = read_live_session(nav.identity_session.as_deref(), &asked_for, user);
     }
     let result = invoke_data_tool(&DataToolInput {

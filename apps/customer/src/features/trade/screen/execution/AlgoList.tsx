@@ -1,4 +1,3 @@
-/** The schedules this device knows, each re-read from the service, and the detail of the one picked. */
 import { Button, EmptyState, StateBlock, Tag } from '@intafaced/ui/lit';
 import { KeyValue, Table, type Column } from '@intafaced/ui/lit/templates';
 import { UNKNOWN, fmtAmount, fmtPrice, type Loadable } from '../rooms/ui';
@@ -13,7 +12,6 @@ import { Gate, Why, kvRows, useWhen } from './parts';
 export type AlgoAction = 'pause' | 'resume' | 'cancel';
 type Ok = Extract<ParentRead, { ok: true }>;
 
-/** A schedule waiting for its trigger price has no end yet: it starts when the price is reached. */
 function endWords(
   parent: Ok['parent'],
   t: (key: 'After the trigger price is reached') => string,
@@ -22,7 +20,6 @@ function endWords(
   return parent.awaitingTrigger ? t('After the trigger price is reached') : when(parent.projectedEndsAt);
 }
 
-/** POV: the newest child's size and the volume or book size it was a share of, as the service stored them. */
 function lastSliceWords(
   parent: Ok['parent'],
   t: (key: 'Last slice of book' | 'Last slice of volume', vars: { qty: string; basis: string }) => string,
@@ -42,25 +39,18 @@ function pctOf(row: Ok): string | null {
   return pct !== null && compareDecimals(pct, '100') === 1 ? '100' : pct;
 }
 
-/**
- * The average price of the schedule's real child fills: the price, 'not_set' when the service answered and nothing has
- * filled, or null when the result could not be read (drawn as a dash, never as a number).
- */
 function averageFill(row: Ok): string | 'not_set' | null {
-  // Zero fills: the room does not ask for the result, and there is no average to show.
   if (row.progress && compareDecimals(row.progress.filledQty, '0') === 0) return 'not_set';
   if (!row.result) return null;
   const priced = row.result.quotes.find((q) => q.averageFillPrice !== null);
   return priced?.averageFillPrice ?? 'not_set';
 }
 
-/** The reason Pause and Resume are off for this schedule, or null when they may be tried. */
 function resumeBlock(row: Ok, t: (key: 'Resume blocked cancel incomplete') => string): string | null {
   const reason = row.parent.haltReason ?? row.progress?.haltReason ?? null;
   return reason === CANCEL_INCOMPLETE ? t('Resume blocked cancel incomplete') : null;
 }
 
-/** A reason the service gave, in plain words when this room knows it. Unknown text stays as the service wrote it. */
 function useReasonWords() {
   const { t } = execCopy.useCopy();
   return (reason: string | null, kind: 'halt' | 'stretch'): { text: string; code: string | null } | null => {
@@ -104,9 +94,7 @@ export function AlgoList({
   locked,
 }: {
   load: Loadable<ParentRead[]>;
-  /** No schedule id is known yet: the service's list and this device hold none. */
   empty: boolean;
-  /** The service's list read: "none" shows only once it has answered, and a refusal is said, never shown as empty. */
   listing: Loadable<unknown>;
   selectedId: string | null;
   onSelect: (id: string) => void;
@@ -127,8 +115,6 @@ export function AlgoList({
     {
       key: 'market',
       label: t('Market'),
-      // Every row names its schedule for assistive technology, whatever its status: a finished row has no action buttons
-      // to carry the id.
       cell: (r) => (
         <>
           {r.ok ? r.parent.symbol : r.id}
@@ -171,7 +157,6 @@ export function AlgoList({
       cell: (r) => {
         if (!r.ok) return UNKNOWN;
         const emitted = r.progress?.childrenEmitted ?? r.parent.childrenEmitted;
-        // A chase has no slice plan: it re-prices one child, so the count is the children placed so far.
         return r.parent.kind === 'chase' ? `${emitted}` : `${emitted} / ${r.parent.slicesPlanned}`;
       },
     },

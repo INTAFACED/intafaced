@@ -1,9 +1,3 @@
-/**
- * Price-alert watchlist store — memory for tests, Postgres for prod.
- *
- * Doctrine §2: notify schema only. No trade tables. Prices are text.
- */
-
 import type { Queryable } from '@intafaced/db';
 import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
@@ -47,9 +41,7 @@ export class AlertValidationError extends Error {
   }
 }
 
-/** A create refused because the person already holds as many open alerts of the kind as the owner allows. Nothing was stored. */
 export class AlertQuotaReachedError extends Error {
-  /** `held` and `wanted` are set when several were asked for at once: the person holds `held` and asked for `wanted` more. */
   constructor(
     readonly limit: number,
     readonly held?: number,
@@ -60,10 +52,8 @@ export class AlertQuotaReachedError extends Error {
   }
 }
 
-/** The owner's burst rule: more than `max` triggers of one alert inside `windowMs` stops it. */
 export type BurstRule = { readonly windowMs: number; readonly max: number };
 
-/** The burst window after one more trigger at `at`: the count restarts when the last window has run out. Pure, so both engines agree. */
 function nextBurst(
   state: { readonly burstStartedAt: Date | null; readonly burstCount: number },
   at: Date,
@@ -76,46 +66,19 @@ function nextBurst(
 
 export interface AlertStore {
   create(input: CreatePriceAlertInput): Promise<PriceAlert>;
-  /**
-   * Create several price alerts for one person as one step: all of them or none. Refused with `AlertQuotaReachedError` when the
-   * person's open price alerts plus these would pass `maxOpen`, with nothing stored.
-   */
   createMany(inputs: readonly CreatePriceAlertInput[], maxOpen: number): Promise<readonly PriceAlert[]>;
-  /** How many alerts of a kind the person holds that are active or paused. Triggered, expired and cancelled ones do not count. */
   countOpen(userId: string, kind: SourcedAlertKind): Promise<number>;
   list(userId: string, limit?: number): Promise<readonly PriceAlert[]>;
   get(userId: string, id: string): Promise<PriceAlert | null>;
-  /** Active alerts for a market — evaluation fan-in. Our own markets unless `marketKind` names the venue's. */
   listActiveByMarket(marketId: string, marketKind?: AlertMarketKind): Promise<readonly PriceAlert[]>;
-  /**
-   * Markets with at least one active watch.
-   *
-   * The sweep's fan-in: it must not need a list of markets from anywhere else,
-   * because a market list held outside this table is a market list that drifts
-   * and silently stops evaluating somebody's watch.
-   */
   activeMarkets(marketKind?: AlertMarketKind): Promise<readonly string[]>;
   markFired(userId: string, id: string, at: Date): Promise<PriceAlert | null>;
   cancel(userId: string, id: string): Promise<PriceAlert | null>;
-  /**
-   * Replace the editable state of an alert that is active or stopped. The side a crossing was last seen on is forgotten, so a
-   * changed target waits for a real crossing. `null` when the alert is not the person's or has already triggered, expired or
-   * been cancelled.
-   */
   replace(userId: string, id: string, next: AlertEditState, at: Date): Promise<PriceAlert | null>;
-  /** Pause (`true`) an active alert or resume (`false`) a stopped one. Any other state is returned as it is. */
   setStopped(userId: string, id: string, stopped: boolean, at: Date): Promise<PriceAlert | null>;
-  /** Remove an alert whatever its state. True when there was one to remove. */
   remove(userId: string, id: string): Promise<boolean>;
-  /** Retire every active watch whose expiry has passed. Returns how many were expired. */
   expireDue(at: Date): Promise<number>;
-  /** Remember which side of the target a crossing watch was last seen on. No-op for a watch that is not active. */
   setLastSide(userId: string, id: string, side: AlertSide): Promise<void>;
-  /**
-   * Count one more trigger of a repeating alert that stays active, and remember the side it triggered on so the next crossing is
-   * a new one. Only applies while the stored fire count is still `fireCount`, so a retried sweep counts the same trigger once.
-   * Returns the alert, or `null` when it was not active or had already counted this trigger.
-   */
   recordRepeat(
     userId: string,
     id: string,
@@ -134,7 +97,6 @@ function sourcedKind(input: CreatePriceAlertInput): SourcedAlertKind {
   return kind;
 }
 
-/** The condition a create stores: the one named, else the level the direction meant before conditions existed. */
 function conditionOf(input: CreatePriceAlertInput): AlertCondition {
   const condition = input.condition ?? conditionOfDirection(input.direction);
   if (!(ALERT_CONDITIONS as readonly string[]).includes(condition)) {
@@ -143,22 +105,16 @@ function conditionOf(input: CreatePriceAlertInput): AlertCondition {
   return condition;
 }
 
-/** A named condition decides the direction; a bare direction keeps meaning a level. */
 function directionOf(input: CreatePriceAlertInput): AlertDirection {
   return input.condition ? directionOfCondition(input.condition) : input.direction;
 }
 
-/**
- * The price source an alert may store: one of the four, and only `mark` for a kind other than `price` (a whale alert watches
- * its own flow, every other kind the mark), so a row never names a side it is not judged on. Shared by create and edit.
- */
 export function assertAlertPriceSource(source: unknown, kind: string): AlertPriceSource {
   if (!isAlertPriceSource(source)) throw new AlertValidationError('alert.invalid_source', `source=${String(source)}`);
   if (source !== 'mark' && kind !== 'price') throw new AlertValidationError('alert.invalid_source', `source=${source} kind=${kind}`);
   return source;
 }
 
-/** A create's kind and price source, each validated once here. */
 function assertCreate(input: CreatePriceAlertInput): { kind: SourcedAlertKind; source: AlertPriceSource; marketKind: AlertMarketKind } {
   if (!input.marketId.trim()) {
     throw new AlertValidationError('alert.invalid_market', 'marketId required');
@@ -182,7 +138,6 @@ export class MemoryAlertStore implements AlertStore {
 
   async create(input: CreatePriceAlertInput): Promise<PriceAlert> {
     const { kind, source, marketKind } = assertCreate(input);
-    // Counted and written with no pause between, so two creates racing for the last place cannot both pass.
     if (input.maxOpen !== undefined && this.openCount(input.userId, kind) >= input.maxOpen) {
       throw new AlertQuotaReachedError(input.maxOpen);
     }
@@ -222,11 +177,9 @@ export class MemoryAlertStore implements AlertStore {
   async createMany(inputs: readonly CreatePriceAlertInput[], maxOpen: number): Promise<readonly PriceAlert[]> {
     const first = inputs[0];
     if (!first) return [];
-    // Counted and written with no pause between, and checked for every input before any is written.
     const held = this.openCount(first.userId, 'price');
     if (held + inputs.length > maxOpen) throw new AlertQuotaReachedError(maxOpen, held, inputs.length);
     for (const input of inputs) assertCreate(input);
-    // Each create writes before it first pauses, so every row is in before anything else can run.
     return Promise.all(inputs.map((input) => this.create({ ...input })));
   }
 
@@ -353,10 +306,6 @@ export class MemoryAlertStore implements AlertStore {
   }
 }
 
-/**
- * Postgres-backed store. Migration `0006_notify_price_alerts.sql`.
- * Instantiated only when DATABASE_URL is configured at boot.
- */
 export class PostgresAlertStore implements AlertStore {
   constructor(private readonly sql: Sql) {}
 
@@ -372,7 +321,6 @@ export class PostgresAlertStore implements AlertStore {
     `;
     if (input.maxOpen === undefined) return mapRow((await insert(this.sql))[0]!);
     const maxOpen = input.maxOpen;
-    // One create per person at a time while the cap is checked, so two racing creates cannot both pass it.
     return this.sql.begin(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`notify.alert_quota:${input.userId}`}, 0))`;
       const [counted] = await tx<{ n: number }[]>`
@@ -522,7 +470,6 @@ export class PostgresAlertStore implements AlertStore {
     side: AlertSide | null,
     burst?: BurstRule,
   ): Promise<PriceAlert | null> {
-    // The row is locked while the window is counted, so two sweeps cannot both count into the same window.
     return this.sql.begin(async (tx) => {
       const [row] = await tx<AlertRow[]>`
         SELECT id, user_id, market_id, kind, direction, target_price, status, fired_at, created_at, condition, name, message, expires_at, last_side, extra_conditions, updated_at, frequency, fire_count, last_fired_at, stop_reason, burst_started_at, burst_count, source, channels, webhook_url, market_kind
@@ -608,23 +555,16 @@ function mapRow(r: AlertRow): PriceAlert {
   };
 }
 
-/** A stored kind outside the two is a broken row (the CHECK should stop it): refuse to read it, never mark it from our ticker. */
 function storedMarketKind(r: AlertRow): AlertMarketKind {
   if (r.market_kind === 'ours' || r.market_kind === 'venue') return r.market_kind;
   throw new Error(`notify.price_alerts ${r.id} has an unknown market kind ${String(r.market_kind)} — refuse rather than mark it`);
 }
 
-/** A stored source outside the four is a broken row (the CHECK should stop it): refuse to read it, never treat it as the mark. */
 function storedSource(r: AlertRow): AlertPriceSource {
   if (isAlertPriceSource(r.source)) return r.source;
   throw new Error(`notify.price_alerts ${r.id} has an unknown source ${String(r.source)} — refuse rather than evaluate it on the mark`);
 }
 
-/**
- * Insert several price alerts for one person inside the caller's transaction: all of them or none. Takes the per-person quota
- * lock a single create takes, counts the open price alerts and refuses with `AlertQuotaReachedError` when these would pass
- * `maxOpen`. Shared by `createMany` and the watchlist rules, which write their own row in the same transaction.
- */
 export async function insertPriceAlerts(
   tx: Queryable,
   inputs: readonly CreatePriceAlertInput[],

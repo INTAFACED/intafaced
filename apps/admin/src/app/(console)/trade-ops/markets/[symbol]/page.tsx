@@ -13,11 +13,6 @@ import { lifecycleLook, oldestAsOf } from '@/lib/trade-ops/markets-model';
 import { readEffectiveFees, readLifecycle, readMarkets, readOpenOrders } from '@/lib/trade-ops/reads';
 import { ORDER_READ_LIMIT } from '@/lib/trade-ops/markets-load';
 
-/**
- * One market: its rules, lifecycle snapshot, the orders resting on it and the five actions.
- * The symbol is in the address with its "/" encoded (AUD%2FUSD). The three reads are independent: a refused
- * lifecycle read (or an unknown market) is shown in its own panel and the others still render.
- */
 export const dynamic = 'force-dynamic';
 
 function decodeSymbol(raw: string): string {

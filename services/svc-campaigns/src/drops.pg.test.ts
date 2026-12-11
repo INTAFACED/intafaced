@@ -23,11 +23,6 @@ import { CampaignsError } from './codes.js';
 import { PayoutSaga, ledgerRewardId } from './payouts.js';
 import { partial } from '@intafaced/service-kit/testing';
 
-/**
- * Seasons and limited drops against real Postgres (RC-campaigns-04, J-campaigns-20 #5): a private database per run with
- * the service's real migrations, so the row lock, the unique claim key and the publish CHECK are the ones that ship.
- */
-
 const adminUrl = process.env.TEST_DATABASE_URL?.trim();
 if (!adminUrl && (process.env.REQUIRE_POSTGRES === '1' || process.env.CI === 'true' || process.env.CI === '1')) {
   throw new Error('TEST_DATABASE_URL is required');
@@ -381,9 +376,7 @@ if (!db) {
         expect(parseAmount(row.amount)).toBe(parseAmount('0.01'));
         expect((await book.balance(rewardOwedAccount(ledgerRewardId(c.id, row.reward_key)))).amount).toBe(parseAmount('0.01'));
       }
-      // Each claimer's wallet was noted on their own claim, before it was owed.
       expect(paidTo.sort()).toEqual(rows.map((r) => r.account_id).sort());
-      // The room shows each winner's reward, owed, with no chain reference until it is paid.
       const winner = rows[0]!.account_id;
       const mine = (await drops.room(winner)).drops[0]!.mine!;
       expect(mine).toMatchObject({
@@ -399,8 +392,6 @@ if (!db) {
       const again = await valued().claim({ dropId: drop.id, accountId: acct(1) });
       expect(again).toMatchObject({ created: false, claim: { claimKey: first.claim.claimKey } });
       expect((await intents()).map((r) => r.state)).toEqual(['owed']);
-      // A saga that never answers (the process stopped after the commit): the claim and its reward stand, open, and the
-      // reconciler owes the same key once.
       const silent = new DropService({
         sql: db!.sql,
         tgeSchedule: () => null,
@@ -426,10 +417,8 @@ if (!db) {
       const c = await dropCampaign({ participation: { exclusions: [], regionScope: 'listed', restrictedRegions: ['DE'] } });
       const drop = await valuedDrop(c.id, '3');
       expect(await code(valued().claim({ dropId: drop.id, accountId: acct(1) }))).toBe('campaigns.region_blocked');
-      // With no way to read the rules, the claim refuses rather than skipping them.
       const blind = new DropService({ sql: db!.sql, tgeSchedule: () => null, saga });
       expect(await code(blind.claim({ dropId: drop.id, accountId: acct(2) }))).toBe('campaigns.participant_unread');
-      // An account that cannot be read is refused too.
       const unread = new DropService({
         sql: db!.sql,
         tgeSchedule: () => null,

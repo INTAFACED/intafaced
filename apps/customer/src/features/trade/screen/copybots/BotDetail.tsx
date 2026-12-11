@@ -34,7 +34,6 @@ export const BOT_WORD: Record<string, string> = {
   completed: 'Finished',
 };
 
-/** Percent of the total that has actually filled (from child fills only), with two places; null when unknown. */
 export function percentFilled(filled: string, total: string): string | null {
   const f = dec(filled);
   const t = dec(total);

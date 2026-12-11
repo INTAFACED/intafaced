@@ -59,43 +59,10 @@ import { valuationPricesFromEnv } from './valuation-prices.js';
 import { ReconciliationAlertStore } from './reconciliation-alerts/store.js';
 import { createCorrectiveTxClient } from './reconciliation-alerts/transactions-client.js';
 
-/**
- * The wire replay for svc-ops: every ops call's current answers, recorded before anyone moves them.
- *
- * `wire-replay.golden.json` and `wire-replay.golden/` hold what svc-ops answered (main 2026-11-19, as it is, bugs
- * included) to a matrix of requests: every procedure of the router `index.ts` mounts, six inputs and five callers, sent
- * through the production Fastify adapter with `index.ts`'s context (edge principal, operator authority, the hashed
- * client address). A later move of these calls must answer each one byte for byte the same; a wrong scope, a changed
- * refusal code, a widened input or a reshaped envelope shows here as a difference.
- *
- * The router is composed as `index.ts` composes it, line for line, in two set-ups:
- * - `blank`: an empty environment (only the secrets the schema requires), as a stack nobody configured: no database, so
- *   every store is absent, and no identity, so every operator call refuses its authority as unavailable.
- * - `stored`: the same, over a freshly migrated database, with `IDENTITY_URL` set. Identity is the one outside service
- *   that answers: its operator entitlement read says `enabled` for whoever asks, and every other call to it (an approval
- *   to spend) gets a 503. Every other outside service stays blank. Requests build state up in the order they run.
- *
- * Ids and times the database or the clock makes are new on every run, so each is recorded by its place: a uuid the
- * replay did not choose becomes `<uuid-N>` in order of first appearance, an ISO time becomes `<time>`. The clock is
- * fixed for the run, and tRPC's stack becomes `<stack>`.
- *
- * Not recorded: `/health` and `/ready` (written inline in `index.ts`, which connects and listens when imported), and the
- * timers `index.ts` starts after it listens (notifications, alerts, capital, reconciliation, staff holds, retention).
- *
- * `WIRE_REPLAY_WRITE=1` rewrites the recording. Only for a change that is meant to change the wire, named in its PR.
- */
-
-/** The recording's index: who may call each procedure, and the shard files below it. */
 const INDEX = new URL('./wire-replay.golden.json', import.meta.url);
-/**
- * Error replies no longer carry tRPC's stack. Recordings made before that hold `"stack":"<stack>"` in their error bodies;
- * it is dropped on reading, while the live side still turns any stack into `<stack>`, so a stack that comes back fails.
- */
 const RECORDED_STACK = '\\"stack\\":\\"<stack>\\",';
 const GOLDEN = new URL('./wire-replay.golden/', import.meta.url);
-/** One recorded shard in the recording folder. */
 const goldenJson = (name: string) => new URL(`./wire-replay.golden/${name}.json`, import.meta.url);
-/** One review part holds 400 KB and a new file is one hunk, so each recorded file stays under this. */
 const SHARD_BYTES = 350_000;
 const SECRET = 'an-ops-wire-replay-edge-secret-long-enough-ok';
 const INTERNAL = 'an-ops-wire-replay-internal-secret-long-enough';
@@ -106,7 +73,6 @@ const ID = '22222222-2222-4222-8222-222222222222';
 const FIXED_IDS = new Set([USER, SESSION, ID]);
 const NOW = '2026-11-19T00:00:00.000Z';
 
-/** Blank owner settings: nothing set but what the schema refuses to start without, as on a test stack nobody configured. */
 const ENV_SOURCE: NodeJS.ProcessEnv = {
   APP_ENV: 'test',
   SERVICE_NAME: 'svc-ops',
@@ -114,7 +80,6 @@ const ENV_SOURCE: NodeJS.ProcessEnv = {
   INTERNAL_SERVICE_SECRET: INTERNAL,
 };
 
-/** `env.ts` parses `process.env` when it is imported: it is imported once, over the blank source alone. */
 async function loadBlankEnv(): Promise<OpsEnv> {
   const saved = process.env;
   process.env = { ...ENV_SOURCE };
@@ -126,7 +91,6 @@ async function loadBlankEnv(): Promise<OpsEnv> {
 }
 const blankEnv = await loadBlankEnv();
 
-/** The answers identity gives in the `stored` set-up: the operator entitlement is enabled; anything else is unavailable. */
 async function identityStub(input: string | URL | Request, init?: RequestInit): Promise<Response> {
   const url = String(input instanceof Request ? input.url : input);
   if (url === `${IDENTITY}/trpc/accountControls.operatorEntitlement`) {
@@ -140,10 +104,6 @@ async function identityStub(input: string | URL | Request, init?: RequestInit): 
   });
 }
 
-/**
- * The router and context exactly as `index.ts` builds them before it listens, from `env` and `crmSql`. The timers and the
- * event bus `index.ts` starts after listening are left out; the bus reads detached, as before its first attach.
- */
 async function composeAsIndex(env: OpsEnv, sqlUrl: string | null) {
   const ops = new OpsService({
     warehouseEnv: process.env,
@@ -332,7 +292,6 @@ interface Caller {
   readonly region: string;
 }
 
-/** Nobody; a signed-in person holding no scope; every scope with and without a second factor; every scope in an unserved region. */
 const CALLERS: ReadonlyArray<[string, Caller]> = [
   ['anon', { scopes: null, tier: 'none', mfa: false, region: 'DE' }],
   ['no-scope', { scopes: [], tier: 'basic', mfa: false, region: 'DE' }],
@@ -362,7 +321,6 @@ function headers(caller: Caller): Record<string, string> {
 
 type Json = { [k: string]: unknown };
 
-/** Strings tried against a schema's pattern, in order: the first that matches is the sample. */
 const PATTERN_TRIES = [
   '1.50',
   '1',
@@ -381,7 +339,6 @@ const PATTERN_TRIES = [
   '0x' + 'a'.repeat(40),
 ];
 
-/** A plain sample of what an input's own JSON schema asks for. Not always accepted (custom checks are not in the schema): that answer is recorded too. */
 function sample(schema: unknown, depth = 0): unknown {
   if (acceptsAnyJson(schema)) return null;
   if (typeof schema !== 'object' || schema === null || depth > 8) return null;
@@ -420,7 +377,6 @@ function sample(schema: unknown, depth = 0): unknown {
         const re = new RegExp(s.pattern as string, 'u');
         return PATTERN_TRIES.find((t) => re.test(t)) ?? 'x';
       }
-      // A sample says it is a placeholder, so the secret scan never reads a sample `key` as a committed credential.
       const min = typeof s.minLength === 'number' ? s.minLength : 1;
       const max = typeof s.maxLength === 'number' ? s.maxLength : Infinity;
       return 'placeholder'.length <= max ? 'placeholder'.padEnd(min, 'x') : 'x'.repeat(Math.max(1, min));
@@ -442,10 +398,6 @@ function sampleInput(proc: Proc): unknown {
   }
 }
 
-/**
- * The two inputs made from a call's own schema, recorded in the golden file so a changed schema cannot change its own
- * requests. Kept as the JSON text that is sent, byte for byte.
- */
 type Samples = { readonly sample: string; readonly 'sample-nulls': string };
 
 function nulls(valid: unknown): unknown {
@@ -458,7 +410,6 @@ function samplesOf(valid: unknown): Samples {
   return { sample: JSON.stringify(valid ?? null), 'sample-nulls': JSON.stringify(nulls(valid)) };
 }
 
-/** Each call gets: nothing; null; a wrong type; an object missing every field; a sample; the sample with every field null. */
 function inputs(samples: Samples): Array<[string, unknown]> {
   return [
     ['absent', undefined],
@@ -474,19 +425,15 @@ type Answer = { status: number; body: string };
 
 interface Golden {
   readonly callers: unknown;
-  /** The requests made from each call's schema when the recording was written: replayed as they are. */
   readonly inputs: Record<string, Samples>;
-  /** Per `<set-up> <call>`, per `<input> <caller>`: the answer. */
   readonly answers: Record<string, Record<string, Answer>>;
 }
 
-/** The shard a call is kept in: its set-up and namespace (`stored-alertRules`); `depth` adds one more part when a shard would pass SHARD_BYTES. */
 function shardOf(call: string, depth: number): string {
   const [setup, path] = call.split(' ') as [string, string];
   return `${setup}-${path.split('.').slice(0, depth).join('.')}`;
 }
 
-/** One shard file: each distinct body once, every answer a status and that body's index. One line per body and per call. */
 function shardText(calls: string[], g: Golden): string {
   const bodies: string[] = [];
   const index = new Map<string, number>();
@@ -509,7 +456,6 @@ function shardText(calls: string[], g: Golden): string {
   ].join('\n');
 }
 
-/** Writes the recording in the repo's own format (the format check reads JSON), each shard under SHARD_BYTES. */
 async function writeGolden(g: Golden) {
   const prettier = await import('prettier');
   const format = async (name: string, text: string) => {
@@ -538,7 +484,6 @@ async function writeGolden(g: Golden) {
 function readGolden(): Golden {
   const index = JSON.parse(readFileSync(INDEX, 'utf8').replaceAll(RECORDED_STACK, '')) as { callers: unknown; shards: string[] };
   const g: Golden = { callers: index.callers, inputs: {}, answers: {} };
-  // A shard the index does not name is a leftover, and fails like a missing one.
   expect(readdirSync(GOLDEN).sort()).toEqual(index.shards.map((s) => `${s}.json`).sort());
   for (const shardName of index.shards) {
     const shard = JSON.parse(readFileSync(goldenJson(shardName), 'utf8').replaceAll(RECORDED_STACK, '')) as {
@@ -556,7 +501,6 @@ function readGolden(): Golden {
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 const ISO_TIME = /\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}(?::?\d{2})?)?/g;
 
-/** Ids and times made during the run, recorded by their place; the same id keeps its number for the whole run. */
 function normaliser() {
   const seen = new Map<string, string>();
   return (body: string) =>
@@ -589,7 +533,6 @@ async function replay(recorded: Golden['inputs'] | null, db: TestDatabase): Prom
       for (const path of Object.keys(procedures).sort()) {
         const proc = procedures[path]!;
         if (proc._def.type === 'subscription') continue;
-        // A call missing from the recording gets samples from its schema; its answers then match no recorded key and fail.
         samples[path] = recorded?.[path] ?? samples[path] ?? samplesOf(sampleInput(proc));
         const query = proc._def.type === 'query';
         for (const [inputName, input] of inputs(samples[path]))
@@ -614,8 +557,6 @@ async function replay(recorded: Golden['inputs'] | null, db: TestDatabase): Prom
 }
 
 describe('the wire replay: svc-ops answers every ops call as recorded', () => {
-  // Some answers carry the time: one fixed clock keeps them the same on every run. Shared packages read APP_ENV and a few
-  // settings per request: they read the same blank source, whatever runs the test.
   let saved: NodeJS.ProcessEnv;
   let db: TestDatabase;
   beforeEach(async () => {
@@ -651,10 +592,6 @@ describe('the wire replay: svc-ops answers every ops call as recorded', () => {
   }, 300_000);
 });
 
-/**
- * `jsonValueSchema` (z.json()) as JSON Schema: a choice of every JSON kind. Main had `z.unknown()` there (`{}`), which
- * the sampler read as null; this reads the same, so the replay sends main's request (tooling/codemod/call-records/portable.mjs).
- */
 function acceptsAnyJson(schema: unknown): boolean {
   if (typeof schema !== 'object' || schema === null) return false;
   const options = (schema as { anyOf?: unknown }).anyOf;

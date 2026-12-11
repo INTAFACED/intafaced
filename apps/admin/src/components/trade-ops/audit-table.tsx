@@ -24,11 +24,6 @@ import {
   type TimeWindow,
 } from '@/lib/trade-ops/audit-rows';
 
-/**
- * One audit table with its filter bar (actor, module, time window) and sortable columns:
- * time, actor, action, target, reason, outcome, request id. Rows arrive already read; a filter that hides
- * everything says so, instead of showing the same words as "no entries".
- */
 export function AuditTable({ rows, label, emptyText }: { rows: readonly AuditRow[]; label: string; emptyText: string }) {
   const [filter, setFilter] = useState<AuditFilter>(NO_FILTER);
   const [sort, setSort] = useState<SortState | null>({ columnId: 'at', direction: 'desc' });

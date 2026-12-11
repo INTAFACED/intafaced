@@ -1,9 +1,3 @@
-/**
- * The Execution room's reads. All polled through the tab's one scheduler (rooms/read.ts), private ones keyed by user.
- * The parents shown are the service's list of the person's schedules (`algo.list`), plus any id this device remembers or
- * opened by hand that the list does not hold yet; each one is re-read from the service every time and never trusted from
- * storage.
- */
 import { useMemo } from 'react';
 import { z } from 'zod';
 import { EXECUTION_SPINE } from '@intafaced/contracts/execution-procedures';
@@ -18,10 +12,8 @@ import type { AlgoListPage, AlgoParent, AlgoPolicy, AlgoProgress, AlgoResult } f
 import { compareDecimals } from '../rooms/math';
 import { useStoredIds } from './parts';
 
-/** What `execution.spine` answers, from its record. */
 export type Spine = ProcedureOutput<typeof EXECUTION_SPINE>;
 
-/** A real spot market with its rules and the published fee rates (decimal fractions: 0.001 = 10 bps); null: none published. */
 export interface ExecMarket extends DeskMarket {
   taker: Decimal | null;
   maker: Decimal | null;
@@ -56,7 +48,6 @@ export function useSpine(): Loadable<Spine> {
   return usePrivateRead('exec-spine', (signal) => api.call(EXECUTION_SPINE, undefined, { signal }), SPINE_INTERVAL_MS);
 }
 
-/** What one stored id turned out to be when the service was asked. */
 export type ParentRead =
   | { id: string; ok: true; parent: AlgoParent; progress: AlgoProgress | null; result: AlgoResult | null }
   | { id: string; ok: false; code: string | null };
@@ -64,17 +55,11 @@ export type ParentRead =
 async function readParent(room: ReturnType<typeof useRoomApi>, id: string, signal: AbortSignal): Promise<ParentRead> {
   const [parent, progress] = await Promise.all([room.algoGet(id, signal), room.algoProgress(id, signal)]);
   if (!parent.ok) return { id, ok: false, code: parent.code ?? null };
-  // The average fill price is read only once something has filled: with zero fills it is "Not set" without asking.
   const filled = progress.ok && compareDecimals(progress.data.filledQty, '0') === 1;
   const result = filled ? await room.algoResult(id, signal) : null;
   return { id, ok: true, parent: parent.data, progress: progress.ok ? progress.data : null, result: result?.ok ? result.data : null };
 }
 
-/**
- * The schedule ids the room shows: the service's list, newest first, then ids remembered here that the list does not
- * hold (a schedule made a moment ago, or one older than the list's window). `list` is the list read itself, so the room
- * can tell "none" from "not read yet" or "refused"; while it cannot be read, only the remembered ids show.
- */
 export function useAlgoIds(userId: string | null): { ids: string[]; list: Loadable<AlgoListPage> } {
   const room = useRoomApi();
   const stored = useStoredIds('algo', userId);
@@ -86,7 +71,6 @@ export function useAlgoIds(userId: string | null): { ids: string[]; list: Loadab
   return { ids, list: listed };
 }
 
-/** Re-reads every known parent, one `get` and one `progress` each (and `result` once it has fills), every 10 s. One failure never hides the others. */
 export function useParents(ids: readonly string[]): Loadable<ParentRead[]> {
   const room = useRoomApi();
   const key = ids.join(',');
@@ -98,7 +82,6 @@ export function useParents(ids: readonly string[]): Loadable<ParentRead[]> {
   );
 }
 
-/** Re-reads the known parents now, so a pause, resume or cancel shows without waiting for the next 10 s poll. */
 export function useRefreshParents(ids: readonly string[]): () => void {
   const env = useDataEnv();
   return () => {
@@ -111,7 +94,6 @@ export function useLast(symbol: string): Decimal | null {
   return ticker.status === 'ready' ? ticker.data.last : null;
 }
 
-/** The trade client bound to the session, for the order lists and per-order cancel and read-back. */
 export function useTradeApi() {
   const { api } = useSession();
   return useMemo(() => createTradeApi(api), [api]);

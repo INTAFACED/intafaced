@@ -1,11 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { RiskSetBody } from './risk-limits-model';
 
-/**
- * The approval a limit change needs is bound to a hash of exactly what will be written. svc-trade recomputes it from
- * the request when the change is applied (`admin.risk.set`) and refuses an approval bound to anything else, so this
- * has to be byte for byte the same canonical form: keys sorted, no spaces, null for an unset limit.
- */
 export const RISK_SET_ACTION_TYPE = 'trade.risk_set';
 export const RISK_SET_TARGET_SERVICE = 'svc-trade';
 export const RISK_SET_POLICY_VERSION = 'trade-risk-set-v1';

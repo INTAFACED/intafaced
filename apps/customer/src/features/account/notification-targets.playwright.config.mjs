@@ -11,7 +11,6 @@ export default defineConfig({
     : '/tmp/intafaced-targets-results',
   use: { baseURL: 'http://127.0.0.1:3224', headless: true },
   webServer: {
-    // Build this actual App snapshot with vite build --outDir before running.
     command:
       'pnpm --filter @intafaced/customer exec vite preview --outDir ' + JSON.stringify(dist) + ' --host 127.0.0.1 --port 3224 --strictPort',
     url: 'http://127.0.0.1:3224',

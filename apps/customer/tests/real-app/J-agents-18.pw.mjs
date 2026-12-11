@@ -421,7 +421,7 @@ test(`${J} #4 asks Copy-Intel for a returns ranking: a typed refusal and no boar
   await expect(log).toHaveCount(2);
   const refusal = log.filter({ hasText: CODE });
   await expect(refusal).toHaveCount(1);
-  await expect(refusal.locator('span[lang="zxx"]')).toHaveText(CODE);
+  await expect(refusal.getByTestId('refusal-reference')).toHaveText(`Reference · ${CODE}`);
   await expect(refusal.locator('strong')).toContainText('Refused');
   await expect(
     refusal

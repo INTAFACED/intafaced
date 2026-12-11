@@ -2,7 +2,6 @@ import { expect, test } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 const dir = process.env.KEYBOARD_FOCUS_EVIDENCE || '/tmp/intafaced-keyboard-focus';
 mkdirSync(dir, { recursive: true });
-// Native login and owned commerce responses use the existing Market purchase fixture.
 const owner = '11111111-1111-4111-8111-111111111111',
   listing = '33333333-3333-4333-8333-333333333333',
   original = '44444444-4444-4444-8444-444444444444',
@@ -155,7 +154,6 @@ test('native exact price keeps its horizontal inspection and focus across resize
   const originalPrice = await price.elementHandle();
   await price.press('ArrowRight');
   await expect.poll(() => price.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
-  // Native ArrowRight scrolling animates; compare the settled position.
   await price.evaluate(async (el) => {
     let last = el.scrollLeft,
       stable = 0;
@@ -238,7 +236,7 @@ test('native search dialog retains focus and selection without shell scroll call
   expect(await originalInput.evaluate((el) => el === document.activeElement)).toBe(true);
   expect(await input.evaluate((el) => ({ start: el.selectionStart, end: el.selectionEnd }))).toEqual(before);
   expect(await page.evaluate(() => window.__focusScrollCalls)).toEqual([]);
-  // Chromium may scroll its modal background on resize even without the hook.
+  // External: Chromium may scroll its modal background on resize even without the hook.
   writeFileSync(
     dir + '/native-dialog-resize.json',
     JSON.stringify(

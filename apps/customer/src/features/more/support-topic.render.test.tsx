@@ -13,7 +13,6 @@ vi.mock('../session', async (original) => {
     query: async () => ({ ok: false, reason: 'unavailable', message: 'TEST off' }),
     mutate: async () => ({ ok: false }),
     canWrite: () => true,
-    // A call by its record reaches this double's query or mutate under the record's module and path.
     call(record: { kind: string; module: string; path: string }, input?: unknown): Promise<unknown> {
       const send = (record.kind === 'query' ? api.query : api.mutate) as (
         module: string,

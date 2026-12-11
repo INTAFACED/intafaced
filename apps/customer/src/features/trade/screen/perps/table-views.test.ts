@@ -1,5 +1,3 @@
-// How a panel keeps its tables' views: read back as written, a cleared sort kept cleared, nothing this desk can't
-// read, and a panel's settings never past the cap the account's record refuses (the tables arranged longest ago go first).
 import { DESK_PANEL_SETTINGS_MAX_CHARS, deskPanelSchema } from '@intafaced/contracts/desk-layouts-preferences';
 import { describe, expect, it } from 'vitest';
 import { readTableView, withTableView } from './table-views';
@@ -12,7 +10,6 @@ describe('a panel’s tables', () => {
     const tables = withTableView({}, 'positions', { order: ['mark'], hide: [], sort: [], filter: {}, w: { mark: 96.4 } });
     expect(readTableView(tables, 'positions')).toEqual({ order: ['mark'], sort: [], w: { mark: 96 } });
     expect(readTableView(tables, 'orders')).toBeNull();
-    // What it writes passes the layouts contract.
     expect(() => panel({ tables })).not.toThrow();
   });
 
@@ -44,7 +41,6 @@ describe('a panel’s tables', () => {
     expect(kept).not.toContain('t0');
     expect(JSON.stringify(settings).length).toBeLessThanOrEqual(DESK_PANEL_SETTINGS_MAX_CHARS);
     expect(() => panel(settings)).not.toThrow();
-    // One table alone too wide: its widths go first.
     const widths = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`column-with-a-long-name-${i}`, 120]));
     const alone = withTableView({}, 'big', { w: widths, order: Array.from({ length: 64 }, (_, i) => `column-with-a-long-name-${i}`) });
     expect(readTableView(alone, 'big')?.w).toBeUndefined();

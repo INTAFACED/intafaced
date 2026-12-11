@@ -121,8 +121,6 @@ describe('matching package unimported', () => {
       Record<'dependencies' | 'devDependencies' | 'peerDependencies', Record<string, string>>
     >;
     const deps = [pkg.dependencies, pkg.devDependencies, pkg.peerDependencies].flatMap((d) => Object.keys(d ?? {}));
-    // A workspace package resolves only when it is declared here, and a path into services/svc-matching is a B-hops
-    // finding of tooling/ci/boundary-scan.mjs, so no matching import can land without failing one of the two.
     expect(deps.some((d) => /matching/i.test(d))).toBe(false);
   });
 });

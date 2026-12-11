@@ -1,19 +1,3 @@
-/**
- * ONE PERSON'S VENUE FILLS OF ORDERS PLACED THROUGH INTAFACED, FOR svc-campaigns (J-campaigns-11 #3 #4):
- * `GET /internal/venue/our-fills?userId=<id>&since=<iso>`.
- *
- * A trading competition counts volume from the venue's own fills, never from a copy we keep. This read takes the venue
- * accounts whose owner wallet signed an action this person prepared through the door (`ownerSignedAccounts`), reads each
- * account's fills from the venue since `since`, and keeps only a fill of an order our door stored and signed for that
- * account with our builder fee (`sentBuilderFeeOrders`, the builder-fee poster's own test), whose builder fee is above
- * zero: a fill placed through another front end, and a zero- or negative-fee fill, is left out. Each kept fill carries
- * the venue's own id and account, so a reader keeps it once however often it is read. Read only: it prepares, sends and
- * posts nothing.
- *
- * Only svc-campaigns may call it (service credentials). The door off answers 503 `trade.venue.door_off`; the venue down
- * or refusing answers 503 with its typed code, never an empty list, so a read that failed is never "no volume". Amounts
- * are decimal strings.
- */
 import type { FastifyInstance } from 'fastify';
 import { formatAmount, mul, type Amount } from '@intafaced/ledger-client/money';
 import type { ServiceAuthMode, ServiceVerifier } from '@intafaced/contracts';
@@ -22,17 +6,14 @@ import { VenueRefusalError, type UserVenueAccount, type UserVenueFill } from '@i
 import { builderFeeVenueAccount } from '../builder-fee/builder-fee-store.js';
 import type { PreparedActionStore } from './prepared-action-store.js';
 
-export const INTERNAL_OUR_FILLS_CALLERS: ReadonlySet<string> = new Set(['svc-campaigns']);
+const INTERNAL_OUR_FILLS_CALLERS: ReadonlySet<string> = new Set(['svc-campaigns']);
 const USER_ID = /^[A-Za-z0-9_:.@-]{1,128}$/;
 
 export interface OurFill {
   readonly fillId: string;
-  /** The account part of the venue's key: the owner, or `<owner>/<subAccount>`. */
   readonly venueAccount: string;
   readonly symbol: string;
-  /** The quote asset of the fill's market: what its notional is counted in. */
   readonly quoteAsset: string;
-  /** Price times amount, in the quote asset. */
   readonly notional: string;
   readonly builderFee: string;
   readonly feeAsset: string;
@@ -45,7 +26,6 @@ export interface OurFillsRead {
   readonly value: readonly OurFill[];
 }
 
-/** The venue reads this needs: its id, its markets' quote assets and an account's fills. A `UserVenue` is one. */
 export interface OurFillsVenue {
   readonly venue: { readonly id: string };
   markets(scope: null): Promise<{ readonly value: readonly { readonly symbol: string; readonly quoteAsset: string }[] }>;
@@ -58,7 +38,6 @@ export interface OurFillsDeps {
   readonly now: () => Date;
 }
 
-/** The fills a competition may count for one person, oldest first. */
 export async function readOurFills(deps: OurFillsDeps, userId: string, since: Date): Promise<OurFillsRead> {
   const venue = await deps.venue();
   const venueId = venue.venue.id;
@@ -74,7 +53,6 @@ export async function readOurFills(deps: OurFillsDeps, userId: string, since: Da
     for (const f of fills) {
       if (f.venueClientOrderId === null || !ours.has(f.venueClientOrderId)) continue;
       const quoteAsset = quoteOf.get(f.symbol);
-      // A market the venue no longer lists names no quote asset, so its notional cannot be counted in one.
       if (!quoteAsset) continue;
       const notional: Amount = mul(f.price, f.amount);
       if (notional <= 0n) continue;

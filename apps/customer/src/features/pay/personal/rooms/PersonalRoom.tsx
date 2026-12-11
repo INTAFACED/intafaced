@@ -20,7 +20,6 @@ import { ServerRequestRoom } from '../../screen/ServerRequests';
 import { PersonalRecordRoom } from '../../screen/PersonalRecordRooms';
 import '../../pay-rooms.css';
 
-/** The room on the flow template: its title and line, the body in the flow's main slot, and the way back to Pay under it. */
 function Frame({ title, line, children }: { title: string; line: string; children: ReactNode }) {
   const { t } = roomsCopy.useCopy();
   return (
@@ -42,7 +41,6 @@ function Frame({ title, line, children }: { title: string; line: string; childre
   );
 }
 
-/** Why a room has nothing behind it yet, always on screen. `slice` is the work that connects it. */
 function Blocked({ slice, children }: { slice: string; children: ReactNode }) {
   const { t } = roomsCopy.useCopy();
   return (
@@ -52,7 +50,6 @@ function Blocked({ slice, children }: { slice: string; children: ReactNode }) {
   );
 }
 
-/** Rows of a fact and its value. A value that is not known says so; it is never filled in. */
 function Rows({ rows }: { rows: ReadonlyArray<readonly [string, ReactNode]> }) {
   return <KeyValue rows={rows.map(([label, value]) => ({ label, value }))} />;
 }
@@ -64,11 +61,9 @@ function RequestRoom({ id, slice }: { id: string | null; slice: string }) {
   const [gone, setGone] = useState(false);
   const [notAtBank, setNotAtBank] = useState(false);
   const entry = useMemo(() => (userId && id ? (readRequests(userId).find((row) => row.id === id) ?? null) : null), [userId, id, gone]);
-  // A request the bank keeps (PP-send-request-12): one this device did not make as a link, with a request id.
   if (id && !entry && !gone && !notAtBank && isServerRequestId(id))
     return (
       <Frame title={t('serverRequestTitle')} line={t('serverRequestLine')}>
-        {/* A payment link made on another device has an id like a request's: the bank does not know it, so this falls back. */}
         <ServerRequestRoom id={id} onMissing={() => setNotAtBank(true)} />
       </Frame>
     );
@@ -139,7 +134,6 @@ function ClaimRoom({ slice }: { slice: string }) {
   );
 }
 
-/** How often a camera frame is read for a code. */
 const FRAME_MS = 250;
 
 function ScanRoom({ slice }: { slice: string }) {
@@ -162,7 +156,6 @@ function ScanRoom({ slice }: { slice: string }) {
       setRefusal(err instanceof ScanError ? err.code : 'scan.unreadable');
     } finally {
       setReading(false);
-      // The same image chosen again after a refusal is read again.
       if (input) input.value = '';
     }
   };
@@ -183,7 +176,6 @@ function ScanRoom({ slice }: { slice: string }) {
         navigate(payTarget(text, window.location.origin));
         return true;
       } catch {
-        // Another code in view: say so and keep looking for a pay code.
         setRefusal('scan.not_pay_code');
         return false;
       }
@@ -263,11 +255,9 @@ function LinkRoom({ id, slice }: { id: string | null; slice: string }) {
   );
 }
 
-/** One personal Pay room, picked by the matched address. A signed-out visitor is sent to sign in and nothing is read. */
 export function PersonalRoom({ match }: { match: PersonalRoomMatch }) {
   const { t } = roomsCopy.useCopy();
   const { session } = useSession();
-  // The settings rooms are on their template, and say sign in there themselves.
   if (SETTINGS_ROOM_IDS.has(match.room.id))
     return (
       <div className="pay-personal">

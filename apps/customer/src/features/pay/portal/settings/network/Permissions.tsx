@@ -17,7 +17,6 @@ import { Empty, EntityList, ReadGate, Section, SelectField, Timeline } from '../
 import { Review } from '../../volt/Review';
 import { Field } from '@intafaced/ui/lit';
 
-/** `/pay/permissions`: which areas of a sub-merchant other businesses on the platform may act in. Every change is reviewed and recorded. */
 function Permissions({ portal, merchantId, mode }: { portal: PortalApi; merchantId: string; mode: string | null }) {
   const [child, setChild] = useUrlParam('child');
   const { canOwnerWrite } = useMerchantAccess();
@@ -287,7 +286,6 @@ function Body(props: Omit<Parameters<typeof PermissionsView>[0], 'subs'> & { sub
   );
 }
 
-/** `/pay/permissions` on the settings template. `mode` is the account's own mode: the page belongs to platform accounts only. */
 export function PermissionsRoom({ portal, mode }: { portal: PortalApi; mode: string | null }) {
   const { t } = accountCopy.useCopy();
   return (

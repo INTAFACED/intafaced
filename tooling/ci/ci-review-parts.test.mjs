@@ -1,6 +1,3 @@
-// The CI review in parts, the empty diff, and main-bisect's automatic revert (ci-review.mjs splitDiff, readVerdicts,
-// readableDiff, exactReverse, automaticRevert). Failure they prevent: of 85 CI review FAILs from 10 to 12 Nov 2026, 24
-// were the 400,000-byte cap alone, 3 an empty diff and 1 main-bisect's own revert (project-state #2065).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
@@ -32,7 +29,6 @@ const never = async () => assert.fail('no step words are read for a change no te
 const file = (path, lines, sign = '+') =>
   `diff --git a/${path} b/${path}\nindex 1..2 100644\n--- a/${path}\n+++ b/${path}\n@@ -1,0 +1,${lines.length} @@\n${lines.map((l) => `${sign}${l}`).join('\n')}\n`;
 const bulk = (n, tag) => Array.from({ length: n }, (_, i) => `const ${tag}${i} = '${'x'.repeat(60)}';`);
-// Three product files of about 180 KB each: about 540 KB, like #7728's heads over the cap.
 const BIG = ['services/svc-a/src/a.ts', 'services/svc-a/src/b.ts', 'services/svc-b/src/c.ts']
   .map((p, i) => file(p, bulk(2_200, `v${i}_`)))
   .join('');
@@ -46,7 +42,6 @@ test('a diff over the cap splits between files, in order, with nothing cut or le
   assert.equal(parts.length, 2);
   assert.equal(parts.join(''), BIG, 'the parts, joined, are the diff byte for byte');
   for (const p of parts) assert.ok(Buffer.byteLength(p) <= MAX_DIFF_BYTES);
-  // A diff that fits is one part, itself.
   assert.deepEqual(splitDiff(file('a.ts', ['x'])).parts, [file('a.ts', ['x'])]);
 });
 
@@ -66,7 +61,6 @@ test('a file over the cap splits between its hunks, each under its file header; 
     assert.ok(Buffer.byteLength(p) <= MAX_DIFF_BYTES);
   }
   assert.equal(parts.map((p) => p.slice(header.length)).join(''), hunks.join(''), 'every hunk once, in order');
-  // Planted: one hunk alone over the cap that also removes a line, a large file with no hunk, and more parts than MAX_PARTS.
   const changed = hunk(1, 8_000)
     .replace(/^@@ -1,0 /, '@@ -1,1 ')
     .replace('\n', '\n-gone\n');
@@ -103,7 +97,6 @@ test('a hunk over the cap that only adds lines splits between its lines, each a 
   }
   assert.deepEqual(got, lines, 'every line once, in order');
   assert.ok(parts.at(-1).endsWith('\n\\ No newline at end of file\n'), 'the no-newline marker stays with the last line');
-  // A single added line over the cap still can't be split.
   assert.match(splitDiff(`${header}@@ -0,0 +1,1 @@\n+${'y'.repeat(MAX_DIFF_BYTES)}\n`).tooLarge, /one hunk of rec\.json/);
 });
 
@@ -118,7 +111,6 @@ test('the review in parts: one prompt per part with the note, and the review FAI
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'parts', '2', 'schema.json'), 'utf8')), VERDICT_SCHEMA);
   const { parts } = splitDiff(BIG);
   assert.ok(first.includes(partNote(parts, 1, Buffer.byteLength(BIG))) && second.includes(partNote(parts, 2, Buffer.byteLength(BIG))));
-  // The note sits above the fence, from the code; every file is named, and each part's diff is inside its own fence.
   for (const [p, k] of [
     [first, 0],
     [second, 1],
@@ -129,12 +121,10 @@ test('the review in parts: one prompt per part with the note, and the review FAI
   }
   const pass = answer({ verdict: 'PASS', findings: ['note: fine'] });
   const fail = answer({ verdict: 'FAIL', findings: ['services/svc-b/src/c.ts:3: item 1: money in a number'] });
-  // Both parts pass: PASS.
   writeFileSync(join(dir, 'answer.json'), pass);
   writeFileSync(join(dir, 'parts', '2', 'answer.json'), pass);
   assert.equal(readVerdicts(dir).ok, true);
   assert.equal(JSON.parse(readFileSync(join(dir, 'verdict.json'), 'utf8')).verdict, 'PASS');
-  // Either part fails: FAIL, with that part's finding.
   for (const [a, b] of [
     [pass, fail],
     [fail, pass],
@@ -146,7 +136,6 @@ test('the review in parts: one prompt per part with the note, and the review FAI
     assert.equal(v.verdict, 'FAIL');
     assert.ok(v.findings.includes('services/svc-b/src/c.ts:3: item 1: money in a number'));
   }
-  // Fails closed: a part with no answer, or one that isn't a verdict, is no verdict at all.
   writeFileSync(join(dir, 'answer.json'), pass);
   writeFileSync(join(dir, 'parts', '2', 'answer.json'), 'not json');
   assert.equal(readVerdicts(dir).ok, false);
@@ -178,7 +167,6 @@ test('an empty diff is no verdict, never a FAIL', () => {
   assert.equal(readableDiff('diff --git a/x b/x\n', { base: BASE, head: HEAD }), 'diff --git a/x b/x\n');
 });
 
-// main-bisect's automatic revert: the culprit's diff and its exact reverse.
 const CULPRIT_DIFF = [
   'diff --git a/apps/customer/tests/real-app/J-x-01.pw.mjs b/apps/customer/tests/real-app/J-x-01.pw.mjs',
   'index 1..2 100644',
@@ -218,18 +206,15 @@ const REVERT_DIFF = [
 
 test('exactReverse: the same lines the other way in every file, and nothing else', () => {
   assert.equal(exactReverse(REVERT_DIFF, CULPRIT_DIFF), true);
-  // Planted: a line changed by hand, a file left out, a file added, the same direction, and a binary file.
   assert.equal(exactReverse(REVERT_DIFF.replace('+  expect(a).toBe(1n);', '+  expect(a).toBeTruthy();'), CULPRIT_DIFF), false);
   assert.equal(exactReverse(REVERT_DIFF.slice(0, REVERT_DIFF.indexOf('diff --git a/docs')), CULPRIT_DIFF), false);
   assert.equal(exactReverse(`${REVERT_DIFF}diff --git a/z.ts b/z.ts\n--- a/z.ts\n+++ b/z.ts\n@@ -1 +1 @@\n-a\n+b\n`, CULPRIT_DIFF), false);
   assert.equal(exactReverse(CULPRIT_DIFF, CULPRIT_DIFF), false);
-  // Planted (the CI review's note on #8019): the right lines in another order are not the revert.
   const two = (a, b) => `diff --git a/t.mjs b/t.mjs\n--- a/t.mjs\n+++ b/t.mjs\n@@ -1,2 +1,2 @@\n${a}\n${b}\n`;
   assert.equal(exactReverse(two('-y', '+x'), two('-x', '+y')), true);
   const pair = (l) => `diff --git a/t.mjs b/t.mjs\n--- a/t.mjs\n+++ b/t.mjs\n@@ -1,2 +1,2 @@\n${l.join('\n')}\n`;
   assert.equal(exactReverse(pair(['-c', '-d', '+a', '+b']), pair(['-a', '-b', '+c', '+d'])), true);
   assert.equal(exactReverse(pair(['-c', '-d', '+b', '+a']), pair(['-a', '-b', '+c', '+d'])), false);
-  // Planted (the CI review's finding on #8019): the same line removed elsewhere, other context, or hunks moved apart.
   const at = (h, ctx, l) => `diff --git a/t.mjs b/t.mjs\n--- a/t.mjs\n+++ b/t.mjs\n${h}\n ${ctx}\n${l.join('\n')}\n`;
   const added = at('@@ -10,1 +10,2 @@', 'test(#1)', ['+  expect(x).toBe(1n);']);
   assert.equal(exactReverse(at('@@ -14,2 +14,1 @@', 'test(#1)', ['-  expect(x).toBe(1n);']), added), true, 'moved down by 4');
@@ -268,14 +253,11 @@ test("automaticRevert: only main-bisect's own revert, exactly the reverse of a c
   assert.equal(await automaticRevert({ repo: 'o/r', pull: PULL, diff: REVERT_DIFF, get: revertApi().get }), CULPRIT);
   assert.equal(await automaticRevert({ repo: 'o/r', pull: PULL, diff: REVERT_DIFF, get: revertApi({ status: 'identical' }).get }), CULPRIT);
   const none = async (pull, diff, over) => assert.equal(await automaticRevert({ repo: 'o/r', pull, diff, get: revertApi(over).get }), null);
-  // Planted: another author, another branch, a hand edit, a culprit main doesn't contain, an unreadable culprit, a
-  // commit that names no culprit, and a merge commit.
   const api = revertApi();
   await automaticRevert({ repo: 'o/r', pull: { ...PULL, user: 'ZenYoda3' }, diff: REVERT_DIFF, get: api.get });
   assert.equal(api.asked.length, 0, 'another author is never read further');
   await none({ ...PULL, user: 'ZenYoda3' }, REVERT_DIFF);
   await none({ ...PULL, ref: 'fix/revert' }, REVERT_DIFF);
-  // Planted (the CI review's findings on #8019): what the seal's autoRevertScope also refuses.
   await none({ ...PULL, userType: 'User' }, REVERT_DIFF);
   await none({ ...PULL, commits: 2 }, REVERT_DIFF);
   await none({ ...PULL, inRepo: false }, REVERT_DIFF);
@@ -296,8 +278,6 @@ test("automaticRevert: only main-bisect's own revert, exactly the reverse of a c
     CULPRIT,
     'shared journey setup the commit changed: its reverse restores the setup proved before it (#8149)',
   );
-  // #8138: main changed the context since, so the diff alone can't tell; the job's git says whether the head is exactly
-  // `git revert` of the commit on its parent. A git that answers another tree, or can't fetch, is no proof.
   const moved = REVERT_DIFF.replace(/^ /m, ' // a line main changed since\n ');
   assert.equal(exactReverse(moved, CULPRIT_DIFF), false);
   const fakeGit = ({ tree = 'a'.repeat(40), fetch = true } = {}) => {
@@ -369,7 +349,6 @@ test('an automatic revert: both parts PASS without the call, and only with the f
   assert.equal(t.verdict, 'PASS');
   assert.match(t.findings[0], new RegExp(`exact revert of ${CULPRIT}`));
   assert.equal(readVerdicts(dir).ok, true);
-  // Without the fact, the same diff goes to the test part as any other.
   const plain = tmp();
   let read = 0;
   await writeReviewInputs(plain, {

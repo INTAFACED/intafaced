@@ -15,8 +15,6 @@ import { UserVenueDoor } from './user-venue-door.js';
 import { readOwnVenueActivity } from './own-activity.js';
 import { ownVenueActivityRouter } from './own-activity-router.js';
 
-// J-cex-spot-01 #11: svc-tax reads a person's own venue spot trading through `venue.ownActivity`. Against the TEST
-// simulator over loopback HTTP, through the real door: the person's own wallet signs, and every figure is the venue's.
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111c1';
 const OTHER_USER = '11111111-1111-4111-8111-1111111111c2';
@@ -34,7 +32,6 @@ const principal = (userId: string) =>
 const key = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade own activity')));
 const owner = key.address.toLowerCase();
 const signer = { role: 'owner' as const, address: owner };
-/** A wallet the person never signed with: its account is read by address alone. */
 const stranger = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade stranger'))).address.toLowerCase();
 
 async function sign(prepared: PreparedVenueAction) {
@@ -64,7 +61,6 @@ describe('venue.ownActivity against the TEST simulator', () => {
       store,
       stepUp: approve,
       builder: { address: '0x00000000000000000000000000000000000000b1', feeBps: a('1') },
-      // Blank: these orders are limits, which the owner's market price protection never bounds.
       slippageCapBps: null,
       closeSlippageBps: 1000,
       now: () => new Date(),
@@ -127,7 +123,6 @@ describe('venue.ownActivity against the TEST simulator', () => {
     const account = answer.accounts[0]!;
     expect(account).toMatchObject({ venueId: sim.venue.id, owner, subAccount: null });
 
-    // Every figure equals the venue's own, read straight from it.
     const venue = await door.venue();
     const own = { venueId: sim.venue.id, owner, subAccount: null };
     const fills = (await venue.fills(own, new Date(0))).value;
@@ -143,7 +138,6 @@ describe('venue.ownActivity against the TEST simulator', () => {
         side: f.side,
         price: formatAmount(f.price),
         amount: formatAmount(f.amount),
-        // The builder fee on a sale is charged by the venue too: the fee is everything it charged.
         fee: formatAmount(add(f.venueFee, f.builderFee)),
         feeAsset: f.feeAsset,
         filledAt: f.filledAt.toISOString(),
@@ -152,11 +146,9 @@ describe('venue.ownActivity against the TEST simulator', () => {
     expect(account.fills.some((f) => f.side === 'sell' && f.feeAsset === 'USDC')).toBe(true);
     expect(account.fills.some((f) => f.side === 'buy' && f.feeAsset === 'BTC')).toBe(true);
     expect(account.balances).toEqual(balances.map((b) => ({ asset: b.asset, total: formatAmount(b.total) })));
-    // Oldest first.
     const times = account.fills.map((f) => Date.parse(f.filledAt));
     expect([...times].sort((x, y) => x - y)).toEqual(times);
     expect(Number.isNaN(Date.parse(account.asOf))).toBe(false);
-    // J-portfolio-02 #6: the coins credited from outside, as the venue recorded them (here its one TEST deposit).
     const arrivals = (await venue.arrivals!(own)).value;
     expect(arrivals).toHaveLength(1);
     expect(account.arrivals).toEqual([
@@ -194,7 +186,6 @@ describe('venue.ownActivity against the TEST simulator', () => {
     await memory.insertOnce(USER, 'k:agent', prepared({}), new Date());
     await memory.signOnce(USER, 'k:agent', { digest: '0xabc', signature: '0x00', signedBy: owner }, new Date());
     await memory.insertOnce(USER, 'k:unsigned', prepared({ signer: { role: 'owner', address: stranger } }), new Date());
-    // An owner role naming another address than the account's owner is not that owner's signature either.
     await memory.insertOnce(USER, 'k:mismatch', prepared({ signer: { role: 'owner', address: owner } }), new Date());
     await memory.signOnce(USER, 'k:mismatch', { digest: '0xabc', signature: '0x00', signedBy: owner }, new Date());
     expect(await memory.ownerSignedAccounts(USER, sim.venue.id)).toEqual([]);
@@ -257,7 +248,6 @@ describe('venue.ownActivity against the TEST simulator', () => {
       });
     const signed = await move(1, '0.02');
     await door.submit(principal(USER), signed.actionKey, await sign(signed.prepared));
-    // Prepared and never signed: it moved nothing, so it is not listed.
     await move(2, '0.01');
 
     const answer = await read(USER);

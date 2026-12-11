@@ -15,7 +15,6 @@ import {
 } from './faucet-activate.js';
 
 const NOW = Date.UTC(2026, 10, 27, 7, 0, 0);
-/** TEST keys derived from labels. Never real keys. */
 const FUNDER: Hex = keccak256(toHex('intafaced TEST hl activate funder'));
 const FRESH: Hex = keccak256(toHex('intafaced TEST hl activate fresh'));
 const FUNDER_ADDR = privateKeyToAccount(FUNDER).address.toLowerCase();
@@ -36,19 +35,12 @@ afterAll(() => {
 
 interface NetOpts {
   mainFunder?: number;
-  /** What mainnet's /exchange answers. */
   mainAnswer?: unknown;
-  /** The venue's activation fee, charged to the sender. */
   fee?: number;
-  /** Claims answered "does not exist on mainnet" before the faucet pays. */
   claimsBeforePay?: number;
-  /** Extra balance polls after the drip is accepted before the balance shows up. */
   dripLagPolls?: number;
-  /** Drip lands in spot instead of perps. */
   dripToSpot?: boolean;
-  /** Override testnet spotMeta tokens list (e.g. [] to simulate missing USDC). */
   testSpotMetaTokens?: { name?: unknown; tokenId?: unknown; index?: unknown }[];
-  /** Sequence of HTTP statuses for testnet /exchange hand-back attempts before succeeding. */
   handbackFailures?: { status: number; debitAnyway?: boolean }[];
   drip?: number;
 }

@@ -1,16 +1,5 @@
 import { PositionService, TradeService, layeredTradeService, layeredPositionService } from '../controls/test-admission.js';
 import { toCcxtError } from '../ccxt-errors.js';
-/**
- * Owner pre-trade limits (#4725) — PG-hard money proof.
- *
- * TRADE_MAX_ORDER / TRADE_MAX_POSITION / TRADE_MAX_LOSS are compared at the
- * admission seam of every order door: spot placeOrder (limit, market buy,
- * market sell, copy mirror), convert accept, and futures open. Boundary values
- * (limit-1 tick, limit, limit+1 tick) at each door; the exact 1e-18 boundary is
- * in `pretrade-limits.test.ts`. Closes are never refused.
- *
- * Owner integers below are TEST FIXTURES only — never product law.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,7 +20,6 @@ import { tradeServiceSource } from '../spot/trade-service/source.testkit.js';
 import { withNativeQtyUpAmend } from '../spot/qty-up-amend.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 
-// The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
 const LayeredTradeService = layeredTradeService(withPreTradeCreditPlace, withNativeQtyUpAmend);
 const LayeredPositionService = layeredPositionService(withPreTradeCreditOpen);
 
@@ -76,7 +64,6 @@ function setLimits(dims: { order?: string; position?: string; loss?: string }): 
   if (dims.loss !== undefined) process.env.TRADE_MAX_LOSS = dims.loss;
 }
 
-/** Only the order limit under test is tight; the other two are far out of the way. */
 const onlyOrder = (n: string) => setLimits({ order: n, position: BIG, loss: BIG });
 const onlyPosition = (n: string) => setLimits({ order: BIG, position: n, loss: BIG });
 const onlyLoss = (n: string) => setLimits({ order: BIG, position: BIG, loss: n });
@@ -215,9 +202,9 @@ describe('owner pre-trade limits (#4725, PG-hard)', () => {
     });
 
     it('limit order: limit-1 tick and exactly the limit pass, limit+1 tick refuses before any hold', async () => {
-      onlyOrder('200'); // qty 2, tick 0.01 => notional moves in 0.02 steps
-      await limitBuy('99.99', '2', 'o-under'); // 199.98
-      await limitBuy('100', '2', 'o-exact'); // 200
+      onlyOrder('200');
+      await limitBuy('99.99', '2', 'o-under');
+      await limitBuy('100', '2', 'o-exact');
       const holdsBefore = holdPosts().length;
       const balanceBefore = await avail();
       await expect(limitBuy('100.01', '2', 'o-over')).rejects.toMatchObject({ name: 'TradeError', code: LIMIT_MAX_ORDER });
@@ -237,7 +224,6 @@ describe('owner pre-trade limits (#4725, PG-hard)', () => {
     });
 
     it('market buy is valued at its protection price (the most it can pay)', async () => {
-      // best ask 100, 150 bps cap => protection 101.5; qty 2 => 203
       onlyOrder('203');
       const input = { marketId: spot.id, side: 'buy' as const, type: 'market' as const, qty: amt('2') };
       await trade.placeOrder(principal, { ...input, clientOrderId: 'mb-exact' });
@@ -246,8 +232,6 @@ describe('owner pre-trade limits (#4725, PG-hard)', () => {
     });
 
     it('market sell is valued at the best bid; with no bid it refuses', async () => {
-      // bid 99 × qty 2 = 198. A sell IOC can fill at the bid, so 198 admits
-      // and 197 refuses. The slippage floor is not the limit reference.
       onlyOrder('198');
       const input = { marketId: spot.id, side: 'sell' as const, type: 'market' as const, qty: amt('2') };
       await trade.placeOrder(principal, { ...input, clientOrderId: 'ms-exact' });
@@ -293,9 +277,6 @@ describe('owner pre-trade limits (#4725, PG-hard)', () => {
     });
 
     it('algo children reach the same max-order door as a direct order', async () => {
-      // A TWAP child is an ordinary order: a slice over TRADE_MAX_ORDER is refused at the same door, before any
-      // hold or submit; a slice inside it is placed. Replacements and reduce-only are driven below.
-      // The same service, with the bot verification gate off: this test is about the order limit, not bot access.
       const algoTrade = new TradeService(sql, tradeLedgerOver(ledger), matching, new StubPerks(), bus, {
         marketLifecycle: READY_MARKET_LIFECYCLE,
         spotEnabled: true,
@@ -313,11 +294,10 @@ describe('owner pre-trade limits (#4725, PG-hard)', () => {
           limitPrice: amt('100'),
           clientAlgoId,
         });
-      onlyOrder('50'); // each 1 BTC slice at 100 is 100 USDT notional
+      onlyOrder('50');
       const over = await twap('algo-over');
       const holdsBefore = holdPosts().length;
       const refused = await algoTrade.tickAlgo(over.id);
-      // The engine records the child's refusal as a miss carrying the order door's own max-order answer.
       expect(refused).toMatchObject({
         kind: 'miss',
         miss: {
@@ -345,12 +325,10 @@ describe('owner pre-trade limits (#4725, PG-hard)', () => {
         qty: amt('2'),
         price: amt('100'),
       };
-      // The flag rides on the input the way reduce-only-place.ts binds it.
       const placed = await trade.placeOrder(principal, { ...input, reduceOnly: true, clientOrderId: 'ro-big' } as typeof input & {
         clientOrderId: string;
       });
       expect(placed.status).not.toBe('rejected');
-      // The same order without the flag is refused.
       await expect(trade.placeOrder(principal, { ...input, clientOrderId: 'ro-plain' })).rejects.toMatchObject({
         code: LIMIT_MAX_ORDER,
       });
@@ -373,7 +351,6 @@ describe('owner pre-trade limits (#4725, PG-hard)', () => {
       expect((await trade.findOrder(original.id))?.status).toBe('open');
       expect(holdPosts()).toHaveLength(holdsBefore);
       expect(matching.cancelledOrders).toHaveLength(0);
-      // A replacement inside the limit still goes through.
       const ok = await trade.replaceOrder(principal, original.id, {
         marketId: spot.id,
         side: 'buy',
@@ -432,7 +409,6 @@ describe('owner pre-trade limits (#4725, PG-hard)', () => {
   describe('open-interest limits on the at-mark open (D-margin-05)', () => {
     it('the share refuses with the room left and nothing locked; a blank limit refuses every open', async () => {
       setLimits({ order: BIG, position: BIG, loss: BIG });
-      // TEST fixture values: 10 BTC of open interest, 10% (1 BTC) per account.
       let oi: { limit: bigint; shareBps: number } | null = { limit: amt('10'), shareBps: 1_000 };
       positions = new LayeredPositionService(sql, tradeLedgerOver(ledger), {
         marks: marks.source(),
@@ -472,22 +448,20 @@ describe('owner pre-trade limits (#4725, PG-hard)', () => {
     });
 
     it('one_way: a crossing open is counted on the resulting net; a reducing open is never refused', async () => {
-      onlyPosition('100000'); // 2 BTC at 50,000
+      onlyPosition('100000');
       await open('2', 'long', 'fx-long');
-      // Short 4 => net -2 (|net| 2 == 2): not growth, allowed even though it is a 4 BTC order.
       await open('4', 'short', 'fx-short-cross');
       await sql`DELETE FROM trade.positions`;
       await open('2', 'long', 'fx-long-2');
-      // Short 5 => net -3 > 2 and over the cap: refused.
       await expect(open('5', 'short', 'fx-short-over')).rejects.toMatchObject({ code: LIMIT_MAX_POSITION });
     });
 
     it('a position already over a LOWERED limit can be reduced (a same-side row can never grow: one open row per side)', async () => {
       onlyPosition(BIG);
       await open('3', 'long', 'fl-big');
-      onlyPosition('50000'); // owner lowered it: 3 BTC is now over
-      await open('1', 'short', 'fl-reduce'); // net 3 -> 2: reduces
-      await expect(open('1', 'short', 'fl-same-side-again')).rejects.toBeInstanceOf(Error); // unique side row, never a growth
+      onlyPosition('50000');
+      await open('1', 'short', 'fl-reduce');
+      await expect(open('1', 'short', 'fl-same-side-again')).rejects.toBeInstanceOf(Error);
     });
 
     it('hedge: each side is its own position', async () => {
@@ -502,12 +476,11 @@ describe('owner pre-trade limits (#4725, PG-hard)', () => {
     });
 
     it('two concurrent opens cannot stack one side past the limit: one row, one margin lock', async () => {
-      onlyPosition('150000'); // 3 BTC
+      onlyPosition('150000');
       const results = await Promise.allSettled([open('3', 'long', 'fc-a'), open('3', 'long', 'fc-b')]);
       const rows = await sql`SELECT id, size FROM trade.positions WHERE status IN ('open', 'closing')`;
       expect(rows).toHaveLength(1);
       expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
-      // 3 BTC x 50,000 / 10x leverage = 15,000 locked once; the loser's margin came back.
       expect(await avail()).toBe(formatAmount(amt('1000000') - amt('15000')));
     });
   });
@@ -516,34 +489,34 @@ describe('owner pre-trade limits (#4725, PG-hard)', () => {
     it('same-market loss: exactly the limit passes, one cent worse refuses', async () => {
       onlyLoss('100');
       await open('1', 'long', 'fl-1');
-      feed(BTC_PERP, '49900'); // loss 100.00 == limit
+      feed(BTC_PERP, '49900');
       await open('0.0001', 'short', 'fl-2');
       await sql`DELETE FROM trade.positions WHERE side = 'short'`;
-      feed(BTC_PERP, '49899.99'); // loss 100.01
+      feed(BTC_PERP, '49899.99');
       await expect(open('0.0001', 'short', 'fl-3')).rejects.toMatchObject({ code: LIMIT_MAX_LOSS, status: 422 });
     });
 
     it("another market's loss is valued at that market's own mark", async () => {
       onlyLoss('100');
-      await open('10', 'long', 'fe-1', 'ETH/USDT-PERP'); // 10 ETH at 3,000
-      feed(ETH_PERP, '2990'); // loss 100 == limit
+      await open('10', 'long', 'fe-1', 'ETH/USDT-PERP');
+      feed(ETH_PERP, '2990');
       await open('0.0001', 'long', 'fe-2');
       await sql`DELETE FROM trade.positions WHERE market_id = ${BTC_PERP}`;
-      feed(ETH_PERP, '2989.99'); // loss 100.1
+      feed(ETH_PERP, '2989.99');
       await expect(open('0.0001', 'long', 'fe-3')).rejects.toMatchObject({ code: LIMIT_MAX_LOSS });
     });
 
     it('a position in profit has no loss, so even a published 0 does not refuse', async () => {
       onlyLoss('0');
-      await open('1', 'long', 'fw-1'); // opened at 50,000
-      feed(BTC_PERP, '51000'); // in profit
-      await open('0.0001', 'short', 'fw-2'); // loss 0 <= 0
+      await open('1', 'long', 'fw-1');
+      feed(BTC_PERP, '51000');
+      await open('0.0001', 'short', 'fw-2');
     });
 
     it('close is never refused: exempt even with every limit at 0 and a loss on the book', async () => {
       onlyLoss('1000000');
       const pos = await open('1', 'long', 'fz-1');
-      feed(BTC_PERP, '46000'); // loss 4,000 (inside the 5,000 margin)
+      feed(BTC_PERP, '46000');
       setLimits({ order: '0', position: '0', loss: '0' });
       const closed = await positions.close(ALICE, pos.id!);
       expect(closed.status).toBe('closed');
@@ -552,8 +525,6 @@ describe('owner pre-trade limits (#4725, PG-hard)', () => {
   });
 });
 
-// Kept source pins: index.ts boots at import, so what it wires cannot be called from a test yet.
-// Each pin below stays until an importable host assembly holds the same property by behaviour.
 describe('kept source pins', () => {
   it('algo children and replacements reach the same door (source pin) (kept source pin)', () => {
     const src = tradeServiceSource();

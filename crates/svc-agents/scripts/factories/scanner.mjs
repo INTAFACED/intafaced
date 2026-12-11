@@ -1,7 +1,3 @@
-// The scanner's parity cases (`record-factories.mjs`): every pure call under blank, partial and published laws, and
-// the metered run's refusals before any session. A case's `port` is svc-trade's tickers answer, served to the real HTTP
-// port by a fake fetch (`{ status, body }`, or `{ throws: true }`).
-
 const SCANNER = (matrix) => JSON.stringify({ scanner: { published: true, matrix } });
 const FULL = SCANNER({ basic: { maxSignals: 2, tools: ['trade.ticker', 'trade.markets.list', 'trade.book.top'] } });
 const DEEP = SCANNER({ basic: { maxSignals: 5, tools: ['trade.ticker'] } });

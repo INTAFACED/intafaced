@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-/** A space's goal and lock, changed by its owner (BK-pots-02, J-bank-07 #1 and #2). */
 const en = {
   setGoal: 'Set goal',
   goalTitle: 'Space goal',

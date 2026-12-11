@@ -1,12 +1,3 @@
-/**
- * Operator-published leader directory and the follower-visible events.
- *
- * Listings are written only through the operator door. Followers see listed
- * rows, their own follow's leader status, and events since the follow began.
- * Nothing in a customer payload is the leader's user id, another follower,
- * a position, a fill, a fee, or the operator's reason.
- */
-
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { Principal } from '@intafaced/auth';
 import type { Sql } from 'postgres';
@@ -68,9 +59,7 @@ export type SetLeaderStateInput = {
 export type ListLeadersQuery = {
   readonly limit?: number;
   readonly cursor?: string | null;
-  /** One market's leaders only. Omitted lists every mode. */
   readonly marketMode?: string;
-  /** Name search, case-insensitive, matched on the server. */
   readonly q?: string;
   readonly sort?: string;
   readonly order?: string;
@@ -79,12 +68,10 @@ export type ListLeadersQuery = {
   readonly profit?: string;
   readonly copiers?: string;
   readonly rank?: string;
-  /** A ranked category or the trending row. Always refused: rankings are not offered (CB-copy-23). */
   readonly category?: string;
   readonly trending?: boolean;
 };
 
-/** Server-side directory filter: one market mode and a name fragment, both optional. */
 export type ListedFilter = { readonly marketMode: CopyLeaderMarketMode | null; readonly nameLike: string | null };
 
 type AuditInsert = {
@@ -247,20 +234,17 @@ export class LeaderDirectory {
     return row.leaderUserId;
   }
 
-  /** One query. The listing ref and state for a leader user id, or null when no row exists. */
   async listingIdentity(leaderUserId: string): Promise<{ readonly leaderRef: string; readonly state: CopyLeaderListingState } | null> {
     const row = await this.backend.getByUser(leaderUserId, false);
     if (!row) return null;
     return { leaderRef: row.leaderRef, state: row.state };
   }
 
-  /** The public ref and display name a leader user id is listed under, or null when no row exists. */
   async listingName(leaderUserId: string): Promise<{ readonly leaderRef: string; readonly displayName: string } | null> {
     const row = await this.backend.getByUser(leaderUserId, false);
     return row ? { leaderRef: row.leaderRef, displayName: row.displayName } : null;
   }
 
-  /** The lead API's read (`copy/lead-api.ts`): a leader's listing state and the instruments it names, or null. */
   async leadListing(leaderUserId: string): Promise<{ readonly state: CopyLeaderListingState; readonly assets: readonly string[] } | null> {
     const row = await this.backend.getByUser(leaderUserId, false);
     return row ? { state: row.state, assets: [...row.assets] } : null;
@@ -274,11 +258,6 @@ export class LeaderDirectory {
     refuseNewMirrorForStatus(await this.leaderStatus(leaderUserId));
   }
 
-  /**
-   * Capacity is the published integer only. Unpublished capacity does not
-   * refuse. The listing row is locked so two new follows cannot both pass.
-   */
-  /** `beforeSave` runs inside the same transaction, on the store the follow is saved through (the reserve check). */
   async admitNewFollow(
     leaderUserId: string,
     followStore: CopyFollowStore,
@@ -295,7 +274,6 @@ export class LeaderDirectory {
         }
       }
       const store = tx.boundSql && followStore instanceof SqlCopyFollowStore ? new SqlCopyFollowStore(tx.boundSql) : followStore;
-      // Before anything is written: a second new follow of this leader waits here for the first to commit.
       await store.lockFollowerLeader(follow.followerId, follow.leaderId);
       await beforeSave?.(store, follow);
       await store.saveFollow(follow, 0n);
@@ -325,11 +303,6 @@ export class LeaderDirectory {
     return presentLeaderPage(leaders, nextCursor);
   }
 
-  /**
-   * One listed leader's public row by its ref, with the user id kept server-side for the trade read. Anything
-   * not listed (unknown, unlisted, suspended, delisted) is not found, so a page never shows a leader the
-   * directory does not.
-   */
   async listedLeader(leaderRef: string): Promise<{ readonly row: LeaderDirectoryRow; readonly leaderUserId: string }> {
     const ref = leaderRef.trim();
     const listing = ref ? await this.backend.getByRef(ref, false) : null;
@@ -732,7 +705,6 @@ class SqlLeaderBackend implements LeaderBackend {
 
   async listListed(afterListedAt: Date, afterRef: string, limit: number, filter?: ListedFilter): Promise<StoredLeaderListing[]> {
     const mode = filter?.marketMode ?? null;
-    // ILIKE wildcards in the person's text are matched literally.
     const like = filter?.nameLike ? `%${filter.nameLike.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
     const rows = await this.sql<ListingSqlRow[]>`
       SELECT leader_ref, leader_user_id, state, display_name, market_mode, record_kind,

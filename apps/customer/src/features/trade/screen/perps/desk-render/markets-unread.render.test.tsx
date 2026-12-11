@@ -1,12 +1,8 @@
 // @vitest-environment happy-dom
-// When the venue's list of markets can't be read at load, the desk degrades instead of vanishing: its frame, the
-// positions and open orders with their Close and Cancel keys stay, with a plain line and Try again, and no new order is
-// offered until the list reads.
 import { mockState, host, render, perps, press, key, blotter, tabTo } from '../testing/desk-render.test-util';
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
 
-/** The venue's public market list as `/venue/market-states` answers it, for the desk's listed perpetuals. */
 function publicList() {
   return {
     status: 'ready' as const,
@@ -32,7 +28,6 @@ function publicList() {
   };
 }
 
-/** The markets read failing at load with nothing kept, as a timeout says it; counts its Try again presses. */
 function marketsFail() {
   const presses = { count: 0 };
   mockState.read = (key) =>
@@ -64,7 +59,6 @@ describe('/trade/perps when the list of markets cannot be read at load', () => {
     expect(close, 'Close on the BTC-PERP row').toBeDefined();
     expect((close as HTMLButtonElement).disabled).toBe(false);
     expect(row.querySelector('[data-testid="venue-close-unlisted"]')).toBeNull();
-    // Close works from the public list's specs: it asks the venue for its preview of the reduce-only close.
     press(close);
     await act(async () => undefined);
     expect(mockState.venueCalls).toContain('preview');
@@ -76,7 +70,6 @@ describe('/trade/perps when the list of markets cannot be read at load', () => {
     expect(cancel, 'Cancel on the BTC-PERP order').toBeDefined();
     expect(cancel!.disabled).toBe(false);
 
-    // No new order is offered on the public list's bare specs: the ticket says it waits.
     expect(host.querySelector('[data-testid="venue-ticket"]')).toBeNull();
     expect(host.querySelector('[data-testid="venue-ticket-waits"]')?.textContent).toContain('New orders wait for the list of markets');
 
@@ -105,7 +98,6 @@ describe('/trade/perps when the list of markets cannot be read at load', () => {
     key({ key: 's', code: 'KeyS' });
     said('the S key');
     expect(host.querySelector('[data-testid="venue-ticket"], [data-testid="perps-ticket"] form')).toBeNull();
-    // Place again would put a past order in a ticket that takes none: it is not offered.
     expect(host.querySelector('button[aria-label^="Place again"]')).toBeNull();
   });
 });

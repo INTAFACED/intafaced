@@ -1,13 +1,9 @@
-// local-test-facts.mjs holds the stack's facts the journeys read: it imports node built-ins only, so a journey that
-// reads a fact takes in none of the stack's code, and every script that kept one of these names hands out the same
-// value from here (docs/runbooks/harness-rewrite-plan.md, piece 3). Run: node tooling/scripts/local-test-facts.test.mjs
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const FACTS = fileURLToPath(new URL('./local-test-facts.mjs', import.meta.url));
 
-/** Every module the file at `url` asks for while it loads, seen by a resolve hook: what it really takes in. */
 async function importsWhenLoaded(url) {
   const asked = [];
   const hooks = registerHooks({
@@ -28,7 +24,6 @@ const stray = (asked) => asked.filter((s) => !s.startsWith('node:'));
 const factsImports = await importsWhenLoaded(pathToFileURL(FACTS).href);
 assert.ok(factsImports.includes('node:fs'), 'the hook saw local-test-facts.mjs load its imports');
 assert.deepEqual(stray(factsImports), [], 'local-test-facts.mjs imports node built-ins only');
-// Planted faults the check must catch: a static import, a re-export and a top-level dynamic import of stack code.
 {
   const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
@@ -52,7 +47,6 @@ assert.deepEqual(stray(factsImports), [], 'local-test-facts.mjs imports node bui
   }
 }
 
-// Every script that kept a name hands out the facts' own value.
 const facts = await import('./local-test-facts.mjs');
 const kept = {
   './local-test-device.mjs': ['LOCAL_TEST_DEVICE_KEY', 'localTestDeviceState', 'localTestAdminDeviceCookie'],
@@ -80,9 +74,6 @@ assert.equal(facts.localStackState('/home/u', {}), '/home/u/.intafaced/local-tes
 assert.throws(() => facts.localStackState('/home/u', { LOCAL_STACK_STATE: 'relative' }), /must be an absolute folder path/);
 console.log('local-test-facts: node built-ins only, and every script hands out the same facts');
 
-// Slots (LOCAL_STACK_SLOT, local-test-stack.mjs takeSlot): two starts can never hold one slot. Failure it prevents: two
-// builders started cold on the fixed ports at 09:02 and 09:03 UTC, 15 Nov; neither was refused, since a stack still
-// building holds no port, and the first failed after six minutes on `pg_ctl start failed (port 15460 busy?)`.
 {
   const { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
@@ -92,7 +83,7 @@ console.log('local-test-facts: node built-ins only, and every script hands out t
     mkdirSync(join(home, '.intafaced', 'slots'), { recursive: true });
     writeFileSync(join(home, '.intafaced', 'slots', `${slot}.json`), JSON.stringify({ repo: '/elsewhere', pid, state }));
   };
-  const dead = 2 ** 22 + 12345; // above every macOS and Linux pid limit: never a running process
+  const dead = 2 ** 22 + 12345;
   assert.equal(facts.localStackSlot({}, home), 0, 'no claim: slot 0, the stack as it always was');
   other(0, process.pid);
   assert.match(

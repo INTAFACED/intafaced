@@ -1,9 +1,3 @@
-// The redesign's workspace picture (S01, issue 12921), in a production build on the demo world
-// (perps-fit.playwright.config.mjs): the Recent orders and Positions heads carry a sliders key before their ⋮. On the desk
-// that key is the table's own Customise view, drawn in the panel's head: its 16px mark in the ⋮'s grey, its middle 28
-// before the ⋮'s and level with it, as S01 measures (sliders 1647 to 1659, ⋮ at 1681). It arranges the table, and the
-// table draws no second key of its own. The watchlist's key is in its head too, before its "+" (S01 draws nothing before Market). Checked on the Trade
-// layout at 1710x985 and 1440x900. Recent orders' heading row sits as S01 draws it, its middle 43 under the title's words.
 import { expect, test } from '@playwright/test';
 import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
@@ -29,7 +23,6 @@ for (const { width, height } of [
         const mark = key.querySelector('svg').getBoundingClientRect();
         const k = key.getBoundingClientRect();
         const m = menu.getBoundingClientRect();
-        // The next key the head draws after the sliders is the ⋮.
         const keys = [...h.querySelectorAll('button')].filter((b) => b.getClientRects().length > 0);
         return {
           beforeMenu: keys[keys.indexOf(key) + 1] === menu,
@@ -40,12 +33,10 @@ for (const { width, height } of [
         };
       });
       expect({ type, ...drawn }).toEqual({ type, beforeMenu: true, gap: 28, level: true, mark: 16, grey: true });
-      // The table keeps no key of its own.
       await expect(panel.locator('.pd-panel-body .lt-table-key')).toHaveCount(0);
     }
 
     // Catches: Recent orders' heading row drifting down from its title (S01: the heads' middle 42.5 under the title's
-    // words' middle); no other check measures that gap, and the TEST mark must stay clear of it.
     const orders = page.locator('section.pd-panel[data-type="orders"]').first();
     const gap = await orders.evaluate((p) => {
       const title = p.querySelector(':scope > .widget-title');
@@ -58,7 +49,6 @@ for (const { width, height } of [
     });
     expect(gap).toEqual({ gap: 43, markClear: true });
 
-    // Pressed, it still arranges its table: Positions' Mark column hides and shows again.
     const positions = page.locator('section.pd-panel[data-type="positions"]').first();
     const heads = () => positions.locator('table[data-view] > thead > tr > th').evaluateAll((ths) => ths.map((th) => th.dataset.colKey));
     expect(await heads()).toContain('mark');
@@ -71,7 +61,6 @@ for (const { width, height } of [
     await expect.poll(heads).toContain('mark');
     await page.keyboard.press('Escape');
 
-    // The watchlist's key is in its head too, and its table draws none.
     const watchlist = page.locator('section.pd-panel[data-type="watchlist"]').first();
     await expect(watchlist.locator('.pd-panel-body .lt-table-key')).toHaveCount(0);
     await expect(watchlist.locator(':scope > .pd-panel-head .lt-table-key')).toHaveCount(1);

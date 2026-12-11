@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// The P&L layout's two panels, read through the desk's own reads from answers held to their contracts: the account's value
-// and P&L over a range, and the journal's closed trades, in every state a person can meet.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -186,7 +184,6 @@ describe("the account's value and P&L", () => {
     expect(byId('perps-pnl-value')?.textContent).toBe('1,769.417 USDC');
     expect(byId('perps-pnl-change')?.textContent).toBe('+69.417 USDC');
     expect(byId('perps-pnl-change')?.dataset.direction).toBe('up');
-    // The same amount as the P&L panel's, with the account panel's day % (69.417 / 1700) beside it.
     expect(byId('perps-account-today')?.textContent).toBe(`${byId('perps-pnl-change')?.textContent} (+4.08%) Today`);
     await press('One week');
     expect(byId('perps-pnl-change')?.textContent).toBe('-130.583 USDC');

@@ -4,14 +4,6 @@ import { InstrumentService, assertInstrumentListLimit } from './instrument-servi
 import { limitsOf, recordingSql } from './testing/sql-recorder-fixture.js';
 import { P2P_COPY, resolveP2pCopy } from './user-copy.js';
 
-/**
- * instruments.list page size is refuse-closed when unset.
- *
- * listInstruments used `LIMIT 200` with no caller page size, so omit dumped
- * every instrument up to 200. Blank must refuse. Owner/client may pass 50
- * explicitly. Never invent 50.
- */
-
 describe('instruments.list limit unset refuse', () => {
   it('assertInstrumentListLimit refuses blank / NaN / 0 — never invents 50', () => {
     expect(() => assertInstrumentListLimit(undefined)).toThrow(InstrumentError);

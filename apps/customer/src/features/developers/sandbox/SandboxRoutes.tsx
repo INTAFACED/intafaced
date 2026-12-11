@@ -10,6 +10,7 @@ import { NewSandboxKey } from './NewSandboxKey';
 import { BaseUrl, Refused, type Refusal, type T } from './sandbox-parts';
 import { createSandbox, readSandboxes, sandboxRoute } from './sandbox-api';
 import '../apps/apps.css';
+import { RefusalReference } from '../../../shared/refusal-reference';
 
 const day = (iso: string) => <time dateTime={iso}>{iso.slice(0, 10)}</time>;
 
@@ -69,7 +70,6 @@ function CreateForm({ listed, onMade, t }: { listed: SandboxList['sandboxes']; o
   );
 }
 
-/** /developers/sandbox: the account's named sandboxes, the owner's cap on how many, and the create form. */
 function SandboxList() {
   const { t } = sandboxCopy.useCopy();
   const { api, userId } = useSession();
@@ -137,10 +137,6 @@ const TEST_VALUE_RESULT = {
   unlisted_reason: 'resultUnlisted',
 } as const;
 
-/**
- * /developers/sandbox/test-values: the card tokens that steer a sandbox payment (J-developer-02 #8), from the contract
- * the sandbox card rail answers. Public reference, so it reads the same signed in or out.
- */
 function TestValues() {
   const { t } = sandboxCopy.useCopy();
   return (
@@ -162,7 +158,7 @@ function TestValues() {
                 {value.failureCode ? (
                   <>
                     {' '}
-                    <code lang="und">{value.failureCode}</code>
+                    <RefusalReference code={value.failureCode} />
                   </>
                 ) : null}
               </td>
@@ -179,13 +175,11 @@ function TestValues() {
   );
 }
 
-/** Every room under /developers/sandbox (DV-sandbox-01). Signed in: a sandbox belongs to an account. */
 export function SandboxRoutes({ path }: { path: string }) {
   const route = sandboxRoute(path);
   if (route.kind === 'list') return <SandboxList />;
   if (route.kind === 'test-values') return <TestValues />;
   if (route.kind === 'sandbox') return <SandboxPage id={route.id} />;
   if (route.kind === 'new-key') return <NewSandboxKey id={route.id} />;
-  // An address under the room's own path with no sandbox id it knows: the room's own not-found state.
   return <SandboxNotFound />;
 }

@@ -10,14 +10,11 @@ import { registerRoutes } from './routes.js';
 import { TradeHub } from './trade/hub.js';
 import { createWebSocketGateway, type WebSocketGateway } from './ws/gateway.js';
 
-/** DV-limits-03, J-developer-09 #6, over a real socket: the per-IP cap, the storm ban and GET /policy. */
-
 const MARKET = 'BTC-USDT';
 const snapshot: DepthSnapshot = { type: 'snapshot', marketId: MARKET, sequence: 1, bids: [['100', '1']], asks: [['101', '1']] };
 const source: DepthSource = { markets: async () => [MARKET], snapshot: async () => snapshot };
 const log = { info: vi.fn(), warn: vi.fn() };
 
-/** Opens a socket; resolves with it once open, or with the refusal's status and JSON body. */
 function attempt(url: string): Promise<{ ws: WebSocket } | { status: number; body: { code?: string } }> {
   return new Promise((resolve) => {
     const ws = new WebSocket(url);

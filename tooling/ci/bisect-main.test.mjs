@@ -1,7 +1,3 @@
-/**
- * bisect-main.mjs: the install retry, the binary search, the culprit's confirmation, the input parsing and the traced-red
- * writes against a stub GitHub. tooling-tests.mjs runs it with every other tooling test.
- */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -127,7 +123,6 @@ test('a traced red comments on the "Main is red" issue, adds regression, then re
   );
 });
 
-// intafaced#13596: a red Customer Money browser check on main is bisected by its Playwright configs and reverted.
 const MONEY_CFG = 'apps/customer/src/features/coin/screen/coin.playwright.config.mjs';
 
 test('a money check red: its Playwright configs are taken as the failing tests, and anything else stays refused', () => {

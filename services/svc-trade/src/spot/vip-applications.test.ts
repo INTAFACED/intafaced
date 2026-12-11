@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { parseFeeScheduleJson } from './fee-schedule.js';
 import { VIP_PROOF_MAX_BYTES_CEILING, VipError, checkProof, parseVipProofKey, type VipApplicationInput } from './vip-applications.js';
 
-/** VIP applications (SP-fees-vip-04, J-cex-spot-10 #7): TEST rules, never owner values. */
-
 const RULES = { proofTypes: ['application/pdf', 'image/png'], maxBytes: 64 };
 const KEY = Buffer.alloc(32, 7);
 const PDF = Buffer.from('%PDF-1.7 TEST proof of status');

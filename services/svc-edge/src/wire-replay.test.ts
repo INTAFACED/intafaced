@@ -10,27 +10,9 @@ import { issueAccessToken, SCOPES } from '@intafaced/auth';
 import { currentAuthorityTestReply } from './test-current-authority.js';
 import { UPSTREAMS } from './routes.js';
 
-/**
- * The wire replay for svc-edge: what the front door answers today, recorded before anyone moves its routes.
- *
- * `wire-replay.golden/` holds what the shipped entrypoint (`index.ts`, booted as a process, unchanged) answered on
- * main 2026-11-19, bugs included, to a matrix of requests: every route the process mounts (read from Fastify itself as
- * it boots), plus a set of `/api/*` paths across every upstream prefix, each with its inputs and five callers. Every
- * upstream, identity included, is one loopback stand-in: identity's `currentAuthority` vouches for the signed-in caller,
- * and every other path answers 200 with what reached it (method, path, query, the edge's headers by name). So the
- * recording pins the door: which routes exist, who is refused with which status and code, which paths are forwarded,
- * to what path, and with which headers. Owner settings are blank (no route costs, no sandbox hosts, no matching, no
- * adapters), as on a stack nobody configured.
- *
- * Values that change on every request (request ids, clock times, durations) are replaced by a fixed word before compare.
- *
- * `WIRE_REPLAY_WRITE=1` rewrites the recording. Only for a change that is meant to change the wire, named in its PR.
- */
-
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ENTRYPOINT = join(HERE, 'index.ts');
 const GOLDEN = new URL('./wire-replay.golden/', import.meta.url);
-/** One recorded JSON file in the recording folder. */
 const goldenJson = (name: string) => new URL(`./wire-replay.golden/${name}.json`, import.meta.url);
 const JWT_SECRET = 'an-edge-wire-replay-jwt-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -38,7 +20,6 @@ const SESSION = '33333333-3333-4333-8333-333333333333';
 const ID = '22222222-2222-4222-8222-222222222222';
 const ORIGIN = 'https://app.example.test';
 
-/** Subscribes to Fastify's own start-up channel inside the edge process and writes each route it mounts, one JSON line. */
 const ROUTE_TAP = `data:text/javascript,${encodeURIComponent(`
 import diagnostics from 'node:diagnostics_channel';
 import { appendFileSync } from 'node:fs';
@@ -60,7 +41,6 @@ async function freePort(): Promise<number> {
   });
 }
 
-/** Identity vouches for the signed-in caller; every other path answers with what reached it. */
 function standIn(): Server {
   return createServer((req, res) => {
     const chunks: Buffer[] = [];
@@ -98,7 +78,6 @@ function standIn(): Server {
   });
 }
 
-/** Resolves on the edge's own "listening" log line; rejects if the process exits first. */
 function waitForListening(proc: ChildProcess): Promise<void> {
   return new Promise((resolve, reject) => {
     let output = '';
@@ -157,7 +136,6 @@ const bearer = async (scopes: readonly string[], mfa: boolean) => {
   return { authorization: `Bearer ${token}` };
 };
 
-/** Nobody; a token nobody signed; an unknown API key; a live session holding no scope; a live session holding every scope, with MFA. */
 const CALLERS: readonly Caller[] = [
   { name: 'anon', headers: async () => ({}) },
   { name: 'bad-token', headers: async () => ({ authorization: 'Bearer not.a.token' }) },
@@ -166,7 +144,6 @@ const CALLERS: readonly Caller[] = [
   { name: 'all', headers: () => bearer(SCOPES, true) },
 ];
 
-/** What a body-taking request sends: nothing, an empty object, a wrong type, and JSON that does not parse. */
 const BODIES: ReadonlyArray<[string, string | undefined]> = [
   ['absent', undefined],
   ['empty', '{}'],
@@ -174,7 +151,6 @@ const BODIES: ReadonlyArray<[string, string | undefined]> = [
   ['malformed', '{'],
 ];
 
-/** The `/api/*` paths tried: each upstream's plain, internal and tRPC path, and the paths the door must judge itself. */
 function apiPaths(): string[] {
   const own = UPSTREAMS.flatMap((u) => [`${u.prefix}/health`, `${u.prefix}/internal/jobs`, `${u.prefix}/trpc/x.y?input=%7B%7D`]);
   return [
@@ -195,7 +171,6 @@ const COMMON = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'];
 
 type Answer = { status: number; headers: Record<string, string>; body: string };
 
-/** Reply headers that are part of the door's answer; the rest are transport or change with every request. */
 const KEPT_HEADERS =
   /^(content-type|location|retry-after|www-authenticate|allow|access-control-.*|x-intafaced-.*|x-ratelimit-limit|cache-control|vary|set-cookie|content-security-policy|x-frame-options|x-content-type-options|strict-transport-security|referrer-policy|cross-origin-.*|idempotency-.*)$/;
 
@@ -203,10 +178,8 @@ const ISO = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/g;
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 const FIXED_IDS = new Set([USER, SESSION, ID]);
 
-/** Request ids, clock times and metric samples change on every call; the fixed ids this test sends stay as they are. */
 function steady(text: string, path: string): string {
   let out = text.replace(ISO, '<time>').replace(UUID, (id) => (FIXED_IDS.has(id) ? id : '<uuid>'));
-  // The scrape's samples count every request before it, so only the metrics it names (`# HELP`, `# TYPE`) are kept.
   if (path.startsWith('/metrics'))
     out = out
       .split('\n')
@@ -215,11 +188,6 @@ function steady(text: string, path: string): string {
   return out.replace(/"(serverReceived|serverSent|receivedAt|sentAt|uptimeSeconds|durationMs)":\s*[0-9.]+/g, '"$1":"<n>"');
 }
 
-/**
- * Any method Fastify mounts, TRACE and WebDAV included, so `node:http` rather than `fetch`. Each request gets its own
- * socket (`agent: false`): the server closes some connections after answering (a TRACE with a body), and a pooled
- * socket reused in that window fails with ECONNRESET under load. `connection` is not a recorded header.
- */
 function raw(base: string, method: string, path: string, headers: Record<string, string>, body: string | undefined) {
   return new Promise<{ status: number; headers: Record<string, string | string[] | undefined>; body: string }>((resolve, reject) => {
     const req = request(`${base}${path}`, { method, headers, agent: false }, (res) => {
@@ -245,9 +213,7 @@ async function send(base: string, method: string, path: string, body: string | u
 }
 
 interface Golden {
-  /** Every route the process mounted, `METHOD url`, in the order it mounted them. */
   readonly routes: string[];
-  /** Per request `METHOD path`, per `<input> <caller>`: the answer. */
   readonly answers: Record<string, Record<string, Answer>>;
 }
 
@@ -268,7 +234,6 @@ async function replay(): Promise<Golden> {
     for (const r of mounted) {
       if (r.method === 'HEAD') continue;
       if (r.url === '/api/*') {
-        // The catch-all is mounted for every method: the common ones try every path, the rest one forwarded path.
         for (const path of COMMON.includes(r.method) ? apiPaths() : ['/api/bank/health']) requests.push({ method: r.method, path });
         continue;
       }
@@ -295,21 +260,14 @@ async function replay(): Promise<Golden> {
   }
 }
 
-/**
- * One recorded file: each distinct header set and body once, every answer a status and their indexes. A header set is
- * kept as `[name, value]` pairs, so a header named like a credential (`access-control-allow-credentials`) is not a
- * `name: value` line the secret scan reads as a committed credential.
- */
 interface Shard {
   readonly headers: Array<Array<[string, string]>>;
   readonly bodies: string[];
   readonly answers: Record<string, Record<string, [number, number, number]>>;
 }
 
-/** One review part holds 400 KB and a new file is one hunk, so each recorded file stays under this. */
 const SHARD_BYTES = 350_000;
 
-/** The file a request is kept in: its path's first part, and for `/api` the upstream's part too (`api-bank`). */
 function shardOf(call: string): string {
   const parts = call.split(' ')[1]!.split('?')[0]!.split('/').filter(Boolean);
   const name = (parts[0] === 'api' ? parts.slice(0, 2) : parts.slice(0, 1)).join('-').replace(/[^A-Za-z0-9-]/g, '_');
@@ -334,7 +292,6 @@ function shard(calls: Array<[string, Record<string, Answer>]>): Shard {
   return { headers, bodies, answers };
 }
 
-/** Written in the repo's own format (the format check reads JSON), each file under SHARD_BYTES. */
 async function writeGolden(g: Golden) {
   const prettier = await import('prettier');
   const format = async (name: string, value: unknown) => {

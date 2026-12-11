@@ -4,7 +4,6 @@ import { ApprovalsPanel } from './ApprovalsPanel';
 import { PermitForm } from './PermitForm';
 import { useWalletFrame } from './wallet-frame';
 
-/** Token approvals and permits (/wallet/approvals), on the record-list template inside the wallet's sections. */
 export function ApprovalsRoom() {
   const frame = useWalletFrame('approvals');
   return (

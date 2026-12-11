@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import { DESK_ROOMS } from '@/lib/trade-ops/rooms';
 
-/** The other rooms of the desk, each with the job it does, so the overview is also the way in. */
 export function HealthRooms() {
   return (
     <ul className="m-0 grid list-none grid-cols-1 gap-x-6 p-0 md:grid-cols-2">

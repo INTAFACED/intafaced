@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-/** What moves into a space on its own, and the space's own statement (BK-pots-02, J-bank-07 #3). */
 const en = {
   title: 'Money into this space',
   description: 'What moves into this space on its own. Each one is an instruction the bank keeps, and every run is in the statement below.',

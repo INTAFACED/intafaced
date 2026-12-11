@@ -8,10 +8,6 @@ import { AcademySectionTabs } from '../academy-sections';
 import { AcademyVisitor } from '../academy-catalogue/frame';
 import { EmptyNote, Section } from '../volt-parts';
 
-/**
- * `/academy/learning/course/:slug/assignment/:itemId` on the flow template: the assignment brief, hand-in form,
- * learner submissions, peer review and grade when signed in; a sign-in prompt when signed out.
- */
 export function AcademyAssignmentRoom({ slug, itemId, signedIn }: { slug: string; itemId: string; signedIn: boolean }) {
   const { t } = copy.useCopy();
   return (

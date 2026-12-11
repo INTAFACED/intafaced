@@ -4,19 +4,12 @@ import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
-// The Account panel's ranges used on the desk (intafaced issue 13327): the browser checks measured the panel and never
-// pressed a range. Each range that can be picked draws its own part of the venue's account value, read point by point
-// from the chart's readout; a range the venue publishes nothing for says so; a range the history can't show truly is not
-// offered. The venue's history is answered with TEST values that differ per range.
-
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
 const iso = (ms) => new Date(ms).toISOString();
 const today = Math.floor(DEMO_NOW / DAY_MS) * DAY_MS;
-/** The whole history starts 15 December 2025: after a year ago (25 November 2025), so One year can't be shown truly. */
 const FIRST_DAY = Date.UTC(2025, 11, 15);
 
-/** The venue's account value per range it publishes: a day of hours, no week, a month of days, and every day since FIRST_DAY. */
 const HISTORY = {
   day: Array.from({ length: 24 }, (_, i) => ({
     at: iso(Math.floor(DEMO_NOW / HOUR_MS) * HOUR_MS - (23 - i) * HOUR_MS),
@@ -36,14 +29,11 @@ async function routeAccountHistory(page) {
   });
 }
 
-/** A point as the readout says it: the value to two places in USDC, at its time in the desk's day-month-year form, UTC. */
 const time = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
 const said = (point) =>
   `${Number(point.value).toLocaleString('en-US', { minimumFractionDigits: 2 })} USDC at ${time.format(new Date(point.at))}`;
-/** The first point of the whole history on or after a day. */
 const from = (day) => HISTORY.all.find((p) => Date.parse(p.at) >= day);
 
-/** Each range offered, its name, and the first and last point it draws. */
 const OFFERED = [
   { key: '1D', name: 'One day', first: HISTORY.day[0], last: HISTORY.day.at(-1) },
   { key: '1W', name: 'One week', first: null, last: null },
@@ -61,7 +51,6 @@ test('desk at 1440x900: each Account range that can be picked draws its own valu
   const ranges = panel.getByRole('group', { name: 'Account value range' });
   await expect(panel.getByTestId('perps-account-equity')).toContainText('USDC');
 
-  // The ranges offered, in order; One year is not, as the history starts after a year ago.
   await expect(ranges.getByRole('button')).toHaveText(OFFERED.map((r) => r.key));
   await expect(ranges.getByRole('button', { name: 'One year', exact: true })).toHaveCount(0);
 
@@ -70,7 +59,6 @@ test('desk at 1440x900: each Account range that can be picked draws its own valu
     await ranges.getByRole('button', { name: range.name, exact: true }).click();
     await expect(ranges.getByRole('button', { name: range.name, exact: true })).toHaveAttribute('aria-pressed', 'true');
     if (!range.first) {
-      // The venue answered with no value for the week: the chart says so, and draws no line.
       await expect(panel.getByRole('figure', { name: `Account value over ${range.name}`, exact: true })).toContainText(
         'The venue publishes no account value for this range.',
       );

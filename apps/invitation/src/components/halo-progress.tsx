@@ -1,17 +1,11 @@
 'use client';
 
-/**
- * Progress bar for async flows and inline status (pairs with polished toast / notification).
- * Determinate fill uses `scaleX` (transform) — not animated `width`. Indeterminate uses a
- * sliding gradient strip. Styling aligns with {@link HaloSegmented} frosted + rim chrome.
- */
 import { useMemo, type ComponentProps, type ReactNode } from 'react';
 import { Progress as ProgressPrimitive } from '@base-ui/react/progress';
 import { motion, useReducedMotion } from 'motion/react';
 
 import { cn } from '../lib/utils';
 
-/** Matches `layoutSpring` in `halo-button.tsx` / `halo-segmented.tsx`. */
 const layoutSpring = {
   type: 'spring' as const,
   bounce: 0.12,
@@ -44,11 +38,8 @@ function IndeterminateBar({ className, reduceMotion }: { className?: string; red
 }
 
 export interface HaloProgressProps extends Omit<ProgressPrimitive.Root.Props, 'children'> {
-  /** Optional label wired to Base UI progress label + `aria-labelledby`. */
   label?: ReactNode;
-  /** Show formatted percentage from Base UI (`tabular-nums`). */
   showValue?: boolean;
-  /** Frosted track + gradient rim (matches segmented / button polish). */
   translucent?: boolean;
   trackClassName?: string;
   indicatorClassName?: string;

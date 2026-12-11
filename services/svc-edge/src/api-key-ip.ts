@@ -1,8 +1,3 @@
-/**
- * Identity IP allowlist at the edge session door.
- * Non-empty list refuses a foreign / missing IP. Empty list stays open.
- * Never invent a CIDR. Identity body only — no second store.
- */
 import { normalizeIp } from './request-client-ip.js';
 
 export class KeyIpError extends Error {
@@ -15,7 +10,6 @@ export class KeyIpError extends Error {
   }
 }
 
-/** Identity / exchange / ownership body only. Never invent a list. */
 export function optionalIpAllowlist(body: unknown): string[] | undefined {
   if (!body || typeof body !== 'object') return undefined;
   const rec = body as Record<string, unknown>;
@@ -31,7 +25,6 @@ export function optionalIpAllowlist(body: unknown): string[] | undefined {
   return list;
 }
 
-/** Walk a tRPC envelope or a bare body. Never invent a list. */
 export function optionalIpAllowlistFromExchange(body: unknown): string[] | undefined {
   if (!body || typeof body !== 'object') return undefined;
   const envelope = body as {
@@ -43,11 +36,6 @@ export function optionalIpAllowlistFromExchange(body: unknown): string[] | undef
   return optionalIpAllowlist(data);
 }
 
-/**
- * Empty list = unrestricted. Non-empty = request IP must exactly match an entry
- * after trim (IPv4 or IPv6). Missing IP with a non-empty list fails closed.
- * CIDR / hostname / junk list entries never match. No invented CIDR.
- */
 function apiKeyIpAllowed(allowlist: readonly string[], requestIp: string | null | undefined): boolean {
   if (allowlist.length === 0) return true;
   const ip = normalizeIp(requestIp);
@@ -60,10 +48,6 @@ function apiKeyIpAllowed(allowlist: readonly string[], requestIp: string | null 
   return false;
 }
 
-/**
- * Bound list refuses a foreign / missing IP. Empty / missing list stays open.
- * Never invent a CIDR.
- */
 export function assertApiKeyIp(allowlist: readonly string[] | null | undefined, requestIp: string | null | undefined): void {
   const list = allowlist ?? [];
   if (list.length === 0) return;

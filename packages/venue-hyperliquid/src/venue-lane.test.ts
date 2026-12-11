@@ -5,10 +5,6 @@ import type { FetchLike } from './core.js';
 import { HL_TESTNET_WALLET_CHAIN_ID, requestLane, userVenueHandler } from './http-server.js';
 import { HyperliquidTestnetUserVenue } from './venue.js';
 
-/**
- * Each read a request to the venue server makes runs in the lane the request names: `person` only when svc-trade says a
- * person's request waits on it, background otherwise, so a caller that names none never takes a person's room.
- */
 describe('the lane a venue request reads in', () => {
   it('is person only when the request names it; none, or anything else, is background', async () => {
     const lanes: string[] = [];

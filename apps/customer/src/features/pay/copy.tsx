@@ -2535,12 +2535,9 @@ const fr = {
   allCountries: 'Tous les pays',
 } satisfies Record<keyof typeof messages, string>;
 
-/** Authored UI only; original service/user values enter through explicit parameters. */
 export const payCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCopy('pay.surface', messages, { es, fr });
 export const PayCopy: typeof payCopy.Copy = payCopy.Copy;
 
-// Only locally authored refusals are retranslated. Provider results retain their
-// original message and wire shape; this metadata never enters the write journal.
 type PayRefusal = Extract<ApiResult<never>, { ok: false }>;
 const authoredRefusals = new WeakMap<PayRefusal, () => string>();
 type PayArguments<K extends keyof typeof messages> = Parameters<typeof payCopy.t<K>> extends [unknown, ...infer A] ? A : never;
@@ -2549,8 +2546,6 @@ export function payRefusal<K extends keyof typeof messages>(
   options: { reason?: PayRefusal['reason']; code?: string },
   ...args: PayArguments<K>
 ): PayRefusal {
-  // PayArguments is the existing translator tuple after its key argument.
-  // TypeScript cannot recombine a generic conditional tuple at this boundary.
   const translate = payCopy.t as unknown as (key: K, ...args: PayArguments<K>) => string;
   const message = () => translate(key, ...args);
   const result: PayRefusal = {

@@ -1,7 +1,6 @@
 import type { FounderMerchantDrilldown } from '@intafaced/contracts';
 import { formatAmount } from '@/lib/money';
 
-/** 250 -> "2.5%", 150 -> "1.5%", 100 -> "1%". Integer arithmetic; a fee is shown as a percent, never as basis points. */
 export function percentText(bps: number): string {
   const whole = Math.floor(bps / 100);
   const frac = String(bps % 100)
@@ -17,14 +16,11 @@ const LAYER_WORDS = { merchant: 'this merchant’s own rule', tier: 'its tier’
 
 export interface FeeLine {
   readonly assetCode: string;
-  /** One band: "2.5%" or "2.5% + 0.30 USDT flat". Several: "from 0.00: 2.5%, from 1,000.00: 2% + 0.10 USDT flat". */
   readonly percent: string;
-  /** True when the rule has more than one band (steps by the merchant's monthly volume). */
   readonly stepped: boolean;
   readonly layerWords: string;
 }
 
-/** The rule in force for each asset (most specific layer wins), as percent text. A flat fee sits on the band it belongs to. */
 export function feeLines(rules: PricingRules | null): FeeLine[] {
   if (!rules) return [];
   const assets = [...new Set(rules.map((r) => r.assetCode))].sort();

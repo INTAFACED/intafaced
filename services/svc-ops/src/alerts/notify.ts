@@ -1,7 +1,3 @@
-/**
- * OPS-alerts-02 routing, silences and contact points.
- * A blank contact, wait, secret or silence end refuses. Nothing here picks a number or a destination.
- */
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from 'node:crypto';
 import type { OpsAlertContact, OpsAlertMatcher, OpsAlertPolicyInput, OpsAlertSilence } from '@intafaced/contracts';
 import {
@@ -29,7 +25,7 @@ const LABEL = /^[a-z][a-z0-9_]{0,62}$/;
 const WILD = /^[a-zA-Z0-9_.*-]{1,80}$/;
 const KEY_ENV = 'OPS_ALERT_CHANNEL_KEY';
 
-export const CHANNEL_KINDS = ['email', 'sms', 'push', 'webhook', 'chat', 'paging'] as const;
+const CHANNEL_KINDS = ['email', 'sms', 'push', 'webhook', 'chat', 'paging'] as const;
 export type ChannelKind = (typeof CHANNEL_KINDS)[number];
 
 export interface Timing {
@@ -40,7 +36,6 @@ export interface Timing {
   readonly flapSeconds: number | null;
 }
 
-/** Mute timing or the active window. Blank parts are refused; nothing here fills a day, a clock or a zone. */
 export interface NoticeWindow {
   readonly days: number[];
   readonly months: number[];
@@ -95,7 +90,6 @@ export interface ResolveHit {
   readonly contacts: string[];
   readonly policyIds: string[];
   readonly timing: Timing;
-  /** Deepest match, or the default contact when nothing matches. */
   readonly primaryContact: string;
 }
 
@@ -165,7 +159,6 @@ export function timingOf(input: {
   };
 }
 
-/** A stored route may predate a field. Missing stays blank; it is not filled in. */
 export function timingStored(timing: Partial<Timing> | null | undefined): Timing {
   return {
     groupBy: timing?.groupBy ?? null,
@@ -176,7 +169,6 @@ export function timingStored(timing: Partial<Timing> | null | undefined): Timing
   };
 }
 
-/** Group by, wait, interval and repeat. A blank flap refuses on its own and is not filled in here. */
 export function timingReady(timing: Timing): boolean {
   return (
     timing.groupBy !== null &&
@@ -288,8 +280,7 @@ function numberList(value: unknown, min: number, max: number, code: WindowCode, 
   });
 }
 
-/** Omitted is blank. A present window must name every part; a zero-length range is blank. */
-export function parseNoticeWindow(value: unknown, code: WindowCode): NoticeWindow | null {
+function parseNoticeWindow(value: unknown, code: WindowCode): NoticeWindow | null {
   if (value === undefined || value === null) return null;
   if (typeof value !== 'object') throw new OpsError(code, 'The time window is blank. No window is invented, and nothing was saved.');
   const row = value as { days?: unknown; months?: unknown; years?: unknown; start?: unknown; end?: unknown; location?: unknown };
@@ -329,7 +320,6 @@ function zonedMinute(iso: string, timeZone: string): { year: number; month: numb
   return { year: Number(parts.year), month: Number(parts.month), day: Number(parts.day), minute: hour * 60 + Number(parts.minute) };
 }
 
-/** True when the owner's window contains `now` in the owner's zone. A broken zone refuses; it does not become UTC. */
 export function windowCovers(window: NoticeWindow, nowIso: string, code: WindowCode): boolean {
   let parts: { year: number; month: number; day: number; minute: number };
   try {
@@ -353,10 +343,6 @@ export type GroupDecision =
   | { readonly outcome: 'suppressed'; readonly suppressed: GroupSuppression }
   | { readonly outcome: 'send' };
 
-/**
- * Timing first, then an active silence, then flap and the two windows.
- * A matching silence stores a suppression and does not deliver. Evaluation is not this function's job.
- */
 export function groupDecision(input: {
   readonly timing: Timing;
   readonly mute: NoticeWindow | null;
@@ -422,14 +408,9 @@ interface Hit {
   readonly contactId: string;
   readonly policyId: string;
   readonly depth: number;
-  /** The node's own timing, or the nearest ancestor's, or the tree's. */
   readonly timing: Timing;
 }
 
-/**
- * One level of the tree. A match that does not continue stops its own siblings only: the parent's
- * own continue flag decides whether the parent's siblings are still read. Timing is inherited down the path.
- */
 function walk(
   nodes: readonly PolicyNode[],
   labels: Readonly<Record<string, string>>,
@@ -447,7 +428,6 @@ function walk(
   }
 }
 
-/** No matching policy uses the default contact. A continue flag keeps earlier matches as well as the deepest one. */
 export function resolveRoute(tree: RouteBody, labels: Readonly<Record<string, string>>): ResolveHit {
   const hits: Hit[] = [];
   walk(tree.policies, labels, tree.defaultContactId, tree.timing, 1, hits);
@@ -459,7 +439,7 @@ export function resolveRoute(tree: RouteBody, labels: Readonly<Record<string, st
   return { contacts, policyIds: hits.map((hit) => hit.policyId), timing: deepest.timing, primaryContact: deepest.contactId };
 }
 
-export function sealSecret(plain: string): string {
+function sealSecret(plain: string): string {
   const key = process.env[KEY_ENV]?.trim() ?? '';
   if (!key) {
     throw new OpsError(OPS_ALERT_CHANNEL_KEY_UNSET, 'OPS_ALERT_CHANNEL_KEY is blank. A channel secret was not stored.');
@@ -518,10 +498,8 @@ function textOrNull(value: unknown): string | null {
   return trimmed.length === 0 ? null : trimmed;
 }
 
-/** What a read shows in place of a stored secret. */
 const SECRET_MASK = '********';
 
-/** A secret field from a save. The mask a read returned means "keep the stored one", the same as a blank. */
 function secretOrNull(value: unknown): string | null {
   const text = textOrNull(value);
   return text === SECRET_MASK ? null : text;
@@ -553,8 +531,6 @@ export function parseIntegrations(raw: unknown, previous: readonly StoredIntegra
     const address = textOrNull(row.address);
     const url = textOrNull(row.url);
     const found = previous.find((integration) => integration.id === id && integration.kind === kind);
-    // A stored secret only goes back to the origin it was entered for. A new host must be given its secrets again,
-    // or a masked credential could be re-aimed at any server.
     const prior = found && sameOrigin(found.url, url) ? found : undefined;
     const basicUser = textOrNull(row.basicUser);
     const basicPasswordIn = secretOrNull(row.basicPassword);
@@ -564,7 +540,6 @@ export function parseIntegrations(raw: unknown, previous: readonly StoredIntegra
       throw new OpsError(OPS_CHANNEL_AUTH_CONFLICT, 'Basic auth and a bearer header are both set. Nothing was saved.');
     }
     const secret = secretIn ? sealSecret(secretIn) : (prior?.secret ?? null);
-    // Setting one auth drops the other. A blank field does not clear a stored secret.
     const basicPassword = bearerIn ? null : basicPasswordIn ? sealSecret(basicPasswordIn) : (prior?.basicPassword ?? null);
     const bearer = basicPasswordIn ? null : bearerIn ? sealSecret(bearerIn) : (prior?.bearer ?? null);
     const basicUserOut = bearerIn ? null : (basicUser ?? prior?.basicUser ?? null);

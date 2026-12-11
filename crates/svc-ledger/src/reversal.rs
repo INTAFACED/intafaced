@@ -34,7 +34,6 @@ fn invalid(message: &str) -> Failure {
     Failure::ledger(errors::INVALID_ENTRY, message)
 }
 
-/// A UUID in either case, as the recipe's pattern takes it.
 fn is_uuid(s: &str) -> bool {
     s.len() == 36
         && s.char_indices().all(|(i, c)| {
@@ -46,7 +45,6 @@ fn is_uuid(s: &str) -> bool {
         })
 }
 
-/// A whole number from one, at most 19 digits, as a decimal string.
 fn is_ordinal(s: &str) -> bool {
     let b = s.as_bytes();
     (1..=19).contains(&b.len())
@@ -130,9 +128,6 @@ pub fn operator_reverse(
     })
 }
 
-// ── The book ─────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// The transaction that reversed `original` (its id and key), if one is booked.
 pub fn reversed_by(
     c: &mut impl GenericClient,
     original: &str,
@@ -148,7 +143,6 @@ pub fn reversed_by(
     }
 }
 
-/// The original's legs as the book stored them, in entry order; none when no transaction has that id.
 pub fn original_legs(
     c: &mut impl GenericClient,
     original: &str,
@@ -197,8 +191,6 @@ pub fn original_legs(
     Ok(Some(legs))
 }
 
-// ── The door ─────────────────────────────────────────────────────────────────────────────────────────────────────
-
 fn body(message: &str, code: &str) -> Vec<(String, Json)> {
     vec![
         ("message".to_owned(), Json::str(message)),
@@ -206,7 +198,6 @@ fn body(message: &str, code: &str) -> Vec<(String, Json)> {
     ]
 }
 
-/// 409 `ledger.reversal_already_reversed`, naming the first reversing transaction.
 fn already_reversed(original: &str, first: &str) -> (u16, Json) {
     let mut o = body(
         &format!("Transaction {original} is already reversed by {first}; it is reversed once"),
@@ -254,7 +245,6 @@ pub fn answer(store: &Store, posting: &Posting, input: &Value) -> (u16, Json) {
         text(input, "caseRef"),
     ) {
         Ok(p) => p,
-        // The recipe's refusal is the request's to fix, nothing was booked: 400 with its own message.
         Err(Failure::Ledger { code, message }) if code == errors::INVALID_ENTRY => {
             return (400, Json::Object(body(&message, &code)));
         }
@@ -268,14 +258,12 @@ pub fn answer(store: &Store, posting: &Posting, input: &Value) -> (u16, Json) {
                 ("postedAt", Json::str(Instant(tx.posted_at_ms).iso())),
                 ("reverses", Json::str(original.clone())),
             ]);
-            // The ledger's own reply breaking its record is this service's fault, a 500.
             match crate::door::parse("operatorReverseReply", Value::from_json(&reply)) {
                 Ok(Parsed::Ok(checked)) => (200, checked.to_json().unwrap_or(reply)),
                 _ => errors::http_error(&Failure::Fault),
             }
         }
         Err(failure) => {
-            // A reversal that lost a race to another key fails on the one-reversal index: name the winner.
             let winner = store
                 .pool()
                 .and_then(|p| crate::db::with_client(p, |c| reversed_by(c, &original)));

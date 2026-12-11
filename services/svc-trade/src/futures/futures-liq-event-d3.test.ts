@@ -1,14 +1,3 @@
-/**
- * Unit card — liquidation positionUpdated does not invent D3 or next funding
- * 1. Promise: tick-stores liquidated event uses stored liq_price / null mark, no ladder bps
- * 2. Break: event fills maintenanceBps from DEFAULT_FUTURES_LADDER_POLICY
- * 3. Done bar: source has no DEFAULT ladder, no maintenanceBps, no nextFundingTimestamp
- * 4. Class N
- * 5. Paths: svc-trade/src/futures/tick-stores.ts
- * 6. RED: maintenanceBps: or DEFAULT_FUTURES_LADDER_POLICY
- * 7. Collision: none — new file only
- */
-
 import { describe, expect, it, vi } from 'vitest';
 
 describe('liquidation positionUpdated does not invent D3', () => {
@@ -21,7 +10,6 @@ describe('liquidation positionUpdated does not invent D3', () => {
     });
     try {
       const stores = await import('./tick-stores.js');
-      // Only the closer is handed a bus (every other export takes the pool alone), so its two doors are every publish.
       expect(Object.keys(stores).sort()).toEqual([
         'sqlFundingMarginApplier',
         'sqlFundingPeriodStore',

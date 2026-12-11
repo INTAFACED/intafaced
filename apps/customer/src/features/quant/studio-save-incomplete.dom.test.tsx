@@ -6,7 +6,6 @@ import type { StudioRules } from './studio-save';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-// J-algo-dev-05 #4: Save on a form whose sizing rule is blank refuses naming it and sends nothing to the service.
 const call = vi.fn(async (_record: { path: string }) => ({ ok: false as const, reason: 'unreachable', message: 'not called' }));
 vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();

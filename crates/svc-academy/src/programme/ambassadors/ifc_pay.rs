@@ -1,11 +1,3 @@
-//! Ambassador IFC pay and revenue share under rate authority (`ambassadors/ifc-pay.ts`, D26-P1-C2).
-//!
-//! 1. No rate is invented: the schedule comes only from [`super::rate_law`].
-//! 2. A published schedule opens a dry-run quote, nothing more.
-//! 3. Live settlement refuses closed until a Class M ledger recipe exists: ambassadors hold no balance, and nothing
-//!    here reaches the ledger.
-//! 4. A residency that is present must be accepted before a quote.
-
 use service_kit::json::Json;
 
 use super::rate_law::{
@@ -15,7 +7,6 @@ use super::rate_law::{
     resolve_revenue_share_law, revenue_share_law_is_published,
 };
 
-/// `AmbassadorPayKind`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PayKind {
     IfcPay,
@@ -31,7 +22,6 @@ impl PayKind {
     }
 }
 
-/// `PublicAmbassadorPayKind`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PublicKind {
     IfcPay,
@@ -49,7 +39,6 @@ impl PublicKind {
     }
 }
 
-/// `AmbassadorPayRefuseError`: named, with no amount on it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PayRefuse {
     pub message: String,
@@ -59,7 +48,6 @@ pub struct PayRefuse {
 }
 
 impl PayRefuse {
-    /// `JSON.stringify(err)`: an Error's own enumerable fields (`code`, `residual`, `kind`, `name`), never its message.
     pub fn to_json(&self) -> Json {
         Json::obj([
             ("code", Json::str(self.code)),
@@ -85,7 +73,6 @@ fn map_rate_refuse(e: RateAuthorityRefuse, kind: PayKind) -> PayRefuse {
     }
 }
 
-/// `refuseAmbassadorIfcPay`.
 pub fn refuse_ifc_pay() -> PayRefuse {
     PayRefuse {
         message: "Ambassador IFC pay is refuse-closed until owner-published pay schedule and a ledger recipe exist"
@@ -96,7 +83,6 @@ pub fn refuse_ifc_pay() -> PayRefuse {
     }
 }
 
-/// `refuseAmbassadorRevenueShare`.
 pub fn refuse_revenue_share() -> PayRefuse {
     PayRefuse {
         message:
@@ -108,7 +94,6 @@ pub fn refuse_revenue_share() -> PayRefuse {
     }
 }
 
-/// `refuseAmbassadorPayAttempt`: always refuses, dry run included.
 pub fn refuse_pay_attempt(kind: PayKind, _dry_run: bool) -> PayRefuse {
     match kind {
         PayKind::RevenueShare => refuse_revenue_share(),
@@ -116,7 +101,6 @@ pub fn refuse_pay_attempt(kind: PayKind, _dry_run: bool) -> PayRefuse {
     }
 }
 
-/// `ambassadorPayResidualIsHonest`.
 pub fn pay_residual_is_honest(residual: &str) -> bool {
     let names_class = residual.contains("Class M") || residual.contains("DIRECTION §8");
     let names_refuse = residual.contains("refuse-closed") || residual.contains("must be accepted");
@@ -126,7 +110,6 @@ pub fn pay_residual_is_honest(residual: &str) -> bool {
     names_class && names_refuse && names_no_invent
 }
 
-/// `AmbassadorPayPlaneStatus`. Settlement stays dark on this stage.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PayPlaneStatus {
     pub ifc_pay_enabled: bool,
@@ -141,7 +124,6 @@ pub struct PayPlaneStatus {
 }
 
 impl PayPlaneStatus {
-    /// The `ambassadorPayPlane` answer, in its output schema's key order.
     pub fn to_json(&self) -> Json {
         Json::obj([
             ("ifcPayEnabled", Json::Bool(self.ifc_pay_enabled)),
@@ -172,7 +154,6 @@ impl PayPlaneStatus {
     }
 }
 
-/// `ambassadorPayPlaneStatus`.
 pub fn pay_plane_status(
     ifc: Option<&IfcPayLaw>,
     share: Option<&RevenueShareLaw>,
@@ -205,7 +186,6 @@ fn bit(b: bool) -> &'static str {
     if b { "1" } else { "0" }
 }
 
-/// `ambassadorPayStatusLine`: no money fields.
 pub fn pay_status_line(s: &PayPlaneStatus) -> String {
     format!(
         "ifcPay={} revenueShare={} ifcAuth={} shareAuth={} classM={}",
@@ -217,12 +197,10 @@ pub fn pay_status_line(s: &PayPlaneStatus) -> String {
     )
 }
 
-/// `ambassadorPayPlaneIsDark`.
 pub fn pay_plane_is_dark(s: &PayPlaneStatus) -> bool {
     !s.ifc_pay_enabled && !s.revenue_share_enabled && s.class_m
 }
 
-/// `AmbassadorPayRefuseResult`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PayRefuseResult {
     pub kind: PayKind,
@@ -243,7 +221,6 @@ impl PayRefuseResult {
     }
 }
 
-/// `tryRefuseAmbassadorPay`.
 pub fn try_refuse_pay(kind: PayKind) -> PayRefuseResult {
     let e = refuse_pay_attempt(kind, false);
     PayRefuseResult {
@@ -254,12 +231,10 @@ pub fn try_refuse_pay(kind: PayKind) -> PayRefuseResult {
     }
 }
 
-/// `ambassadorPayRefuseExportLine`.
 pub fn pay_refuse_export_line(r: &PayRefuseResult) -> String {
     format!("{},{}", r.kind.name(), r.code)
 }
 
-/// `ambassadorPayRefuseExportHeader`.
 pub fn pay_refuse_export_header() -> &'static str {
     "kind,code"
 }
@@ -280,7 +255,6 @@ fn assert_residency_gate(residency_status: Option<&str>, kind: PayKind) -> Resul
     }
 }
 
-/// A dry-run quote under owner-published authority: `AmbassadorIfcPayQuote` or `AmbassadorRevenueShareQuote`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PayQuote {
     Ifc {
@@ -303,7 +277,6 @@ fn opt(s: Option<&String>) -> Json {
 }
 
 impl PayQuote {
-    /// The quote as the TypeScript returns it, keys in its literal's order.
     pub fn to_json(&self) -> Json {
         match self {
             PayQuote::Ifc {
@@ -344,20 +317,16 @@ impl PayQuote {
     }
 }
 
-/// `AmbassadorPayAttemptInput`.
 #[derive(Debug, Clone, Copy)]
 pub struct PayAttempt<'a> {
     pub kind: PayKind,
     pub law: Law<'a>,
     pub beneficiary_id: &'a str,
-    /// `dryRun`: absent is a live settle.
     pub dry_run: bool,
     pub residency_status: Option<&'a str>,
     pub request_law: Option<Law<'a>>,
 }
 
-/// `attemptAmbassadorPay`: unset rates refuse; an unaccepted residency refuses; a published law with `dryRun` quotes
-/// from the law alone; a published law without it refuses `recipe_unset`.
 pub fn attempt_pay(input: &PayAttempt<'_>) -> Result<PayQuote, PayRefuse> {
     let beneficiary_id = service_kit::schema::js_trim(input.beneficiary_id);
     if beneficiary_id.is_empty() {
@@ -378,7 +347,6 @@ pub fn attempt_pay(input: &PayAttempt<'_>) -> Result<PayQuote, PayRefuse> {
     let residency_status = input.residency_status.map(str::to_owned);
 
     if input.kind == PayKind::IfcPay {
-        // `input.law as AmbassadorIfcPayLaw`: a revenue-share law read as IFC has no session credit to publish.
         let unpublished = IfcPayLaw::Unpublished;
         let law = match input.law {
             Law::Ifc(l) => l,
@@ -435,8 +403,6 @@ pub fn attempt_pay(input: &PayAttempt<'_>) -> Result<PayQuote, PayRefuse> {
     })
 }
 
-/// `attemptResidencyIfcPay`: an accepted residency and published IFC rates give a dry-run quote (`dryRun` defaults
-/// to true).
 pub fn attempt_residency_ifc_pay(
     law: &IfcPayLaw,
     beneficiary_id: &str,
@@ -453,7 +419,6 @@ pub fn attempt_residency_ifc_pay(
     })
 }
 
-/// `PublicAmbassadorPayQuote`: always a refusal, never a payable quote.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PublicQuote {
     pub kind: PublicKind,
@@ -465,7 +430,6 @@ pub struct PublicQuote {
 }
 
 impl PublicQuote {
-    /// In `publicAmbassadorPayQuoteOut`'s key order.
     pub fn to_json(&self) -> Json {
         Json::obj([
             ("status", Json::str("refuse")),
@@ -485,7 +449,6 @@ impl PublicQuote {
     }
 }
 
-/// `decidePublicAmbassadorPayQuote`.
 pub fn decide_public_pay_quote(
     kind: PublicKind,
     law: Law<'_>,
@@ -553,8 +516,6 @@ pub fn decide_public_pay_quote(
     }
 }
 
-/// `decidePublicResidencyPayQuote`: a residency never looks payable while the IFC rate authority is unset; its
-/// status does not change the answer.
 pub fn decide_public_residency_pay_quote(
     law: &IfcPayLaw,
     _residency_status: Option<&str>,
@@ -567,12 +528,10 @@ pub fn decide_public_residency_pay_quote(
     )
 }
 
-/// `ambassadorIfcDefaultsCarryNoRates`.
 pub fn ifc_defaults_carry_no_rates(ifc: &IfcPayLaw, share: &RevenueShareLaw) -> bool {
     matches!(ifc, IfcPayLaw::Unpublished) && matches!(share, RevenueShareLaw::Unpublished)
 }
 
-/// `ambassadorPayLooksPayable`: anything shaped like a payable quote.
 pub fn pay_looks_payable(quote: &Json) -> bool {
     let has = |k: &str| quote.get(k).is_some();
     if quote.get("ok") == Some(&Json::Bool(true)) || quote.get("payable") == Some(&Json::Bool(true))
@@ -601,13 +560,11 @@ const NAMED_PAY_REFUSE: [&str; 10] = [
     "academy.ambassador_revenue_share.residency_not_accepted",
 ];
 
-/// `ambassadorPayRefuseCodeFromUnknown`: the named pay refusal a code (an error's, or its cause's) is, if any.
 pub fn pay_refuse_code(code: Option<&str>) -> Option<&'static str> {
     let code = code?;
     NAMED_PAY_REFUSE.iter().copied().find(|c| *c == code)
 }
 
-/// `unsetRatesPublicDoorHolds`: a public refusal names its code and does not look payable.
 pub fn unset_rates_public_door_holds(quote: &Json) -> bool {
     if pay_looks_payable(quote) {
         return false;
@@ -641,7 +598,6 @@ pub fn unset_rates_public_door_holds(quote: &Json) -> bool {
 
 #[cfg(test)]
 mod tests {
-    //! `ambassadors/ifc-pay.test.ts`.
     #![allow(clippy::unwrap_used, clippy::panic, reason = "a test")]
 
     use super::*;
@@ -664,7 +620,6 @@ mod tests {
     }
 
     fn has_decimal(s: &str) -> bool {
-        // /\d+\.\d+/
         let b = s.as_bytes();
         b.windows(3)
             .any(|w| w[0].is_ascii_digit() && w[1] == b'.' && w[2].is_ascii_digit())
@@ -844,7 +799,6 @@ mod tests {
 
     #[test]
     fn a_blank_beneficiary_refuses_class_m() {
-        // The refusal before the residency gate and the law (a crash point of its own).
         let law = published_ifc();
         let e = attempt_pay(&PayAttempt {
             kind: PayKind::IfcPay,
@@ -971,7 +925,6 @@ mod tests {
             ] {
                 assert!(!body.contains(forbidden), "{forbidden}");
             }
-            // shareOfFeeBps / sessionCredit never set to a literal number.
             for (i, _) in body.match_indices("share_of_fee_bps: ") {
                 let next = body.get(i + 18..i + 19).unwrap_or_default();
                 assert!(

@@ -1,11 +1,3 @@
-/**
- * The public @handle for a user id, from identity's `/internal/handle/:userId` (the door svc-bank's receipts use).
- * `reputation.get` names the other side of an order by it (J-p2p-02 #2, #5: "Release to" never shows an account id).
- *
- * Identity owns the handle; svc-p2p never stores it. 404 is "no such account" (null). Identity not answering, refusing
- * or answering out of shape refuses `p2p.public_profile_unavailable`, so a missing name is never read as "this person has
- * none". The door carries no member-since date, so none is claimed.
- */
 import { z } from 'zod';
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
@@ -34,7 +26,6 @@ export function createIdentityPublicProfile(
       try {
         response = await fetchFn(target, {
           method: 'GET',
-          // A redirect would carry the signed request somewhere else: refuse it, as the other identity reads do.
           redirect: 'error',
           headers: sign('', { method: 'GET', url: new URL(target), contentType: '' }),
           signal: AbortSignal.timeout(3_000),

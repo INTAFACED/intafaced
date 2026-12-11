@@ -6,17 +6,14 @@ import { moneyCopy } from './copy';
 import { dec, fmtPct, toFixedString } from './deps';
 import type { MoneyRow } from './portfolio-source';
 
-/** The five biggest coins get their own colour; everything else is "Other". */
 const OWN_COLOURS = 5;
 
 interface Slice {
   key: string;
   label: string;
-  /** Ratio string ("0.5912"). */
   share: string;
 }
 
-/** Slices of the counted total, biggest first, from decimal strings (no floats). */
 function slicesOf(rows: readonly MoneyRow[], otherLabel: string): Slice[] {
   const sized = rows.flatMap((row) => {
     const share = dec(row.share);
@@ -30,7 +27,6 @@ function slicesOf(rows: readonly MoneyRow[], otherLabel: string): Slice[] {
   return [...own, { key: '__other', label: otherLabel, share: toFixedString(sum, 18) }];
 }
 
-/** "32.85%", or "<0.01%" for a coin that is held but too small to round to anything. */
 function pctText(share: string): string {
   const parsed = dec(share) ?? 0n;
   const text = fmtPct(share, { signed: false });
@@ -40,12 +36,6 @@ function pctText(share: string): string {
 type Grouping = 'coin' | AllocationGrouping;
 const GROUPINGS: readonly Grouping[] = ['coin', 'class', 'type'];
 
-/**
- * Allocation (UI-SPEC 5.3): the kit's share bar, one part per group by share, the same shares as a list under it, and as a
- * table for screen readers. By coin comes from the rows on screen; by class and by type come from the bank's own grouping
- * (`bank.portfolio.allocation`), so they add up to the same total. Shares stay decimal strings; the kit turns them into
- * widths only to draw. When the bank cannot give a grouping the switch stays and the screen says why.
- */
 export function AllocationBar({ rows }: { rows: readonly MoneyRow[] }) {
   const { t } = moneyCopy.useCopy();
   const [grouping, setGrouping] = useState<Grouping>('coin');

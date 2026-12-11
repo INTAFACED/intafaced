@@ -1,11 +1,3 @@
-/**
- * POST /internal/merchant-team/claim-email-invites
- *
- * svc-identity calls this after the account's email is confirmed. A merchant session cannot:
- * the body would let them attach someone else's email invites to their account.
- * Only an svc-identity HMAC is accepted. Other signed services are refused
- * separately from a missing signature.
- */
 import type { FastifyInstance } from 'fastify';
 import type { ServiceAuthMode, ServiceVerifier } from '@intafaced/contracts';
 import { retainRawBody } from '@intafaced/contracts/raw-body';
@@ -15,10 +7,8 @@ import type { EmailInviteClaimResult } from './team-email-claim.js';
 
 export interface MerchantEmailInviteRouteDeps {
   readonly internalSecret: string;
-  /** Per-service keys (S2S v3). Unset: the shared secret alone, as before. */
   readonly s2s?: { readonly verifier: ServiceVerifier; readonly mode: ServiceAuthMode };
   readonly claim: (input: { userId: string; email: string }) => Promise<EmailInviteClaimResult>;
-  /** Isolated tests install retention. Production index already called retainRawBody. */
   readonly installRawBody?: boolean;
 }
 

@@ -50,7 +50,6 @@ test('finds a customer-balance recipe named on the postRecipe door, and only in 
 });
 
 test('finds a customer-balance recipe in a postRecipe call through any client type, with no door import', () => {
-  // svc-token holds its client as its own `TokenLedger`; its door calls are postings all the same.
   assert.deepEqual(
     customerRecipeCalls(
       `await this.ledger.postRecipe({\n  recipe: 'feeCharge',\n  input });\nawait l.postRecipe({ recipe: 'rewardPay', input });`,
@@ -61,7 +60,6 @@ test('finds a customer-balance recipe in a postRecipe call through any client ty
 });
 
 test('finds a customer-balance recipe named in a file that calls postRecipe, however the call reaches the door', () => {
-  // svc-trade's spot holds pass the call through `withCallAttribution` before the door: a posting all the same.
   assert.deepEqual(
     customerRecipeCalls(
       `await svc.ledger.postRecipe(\n  withCallAttribution(\n    { recipe: 'orderHold', input },\n    attribution,\n  ),\n);`,
@@ -88,7 +86,6 @@ test('the repo as it stands passes: the switch is off by default and every site 
   assert.deepEqual(runCustodyLayerCheck(ROOT).violations, []);
 });
 
-/** A copy of just the files check 4 reads (the switch's sources and every listed site), so a plant never touches the tree. */
 function sandbox() {
   const dir = mkdtempSync(join(tmpdir(), 'custody-layer-'));
   const inventory = JSON.parse(readFileSync(join(ROOT, 'tooling/ci/custody-layer-inventory.json'), 'utf8'));
@@ -120,7 +117,6 @@ test('planted: a customer-balance posting in a service outside the inventory fai
     assert.equal(v.length, 1);
     assert.equal(v[0].check, 'customer-balance-posting');
     assert.equal(v[0].file, 'services/svc-agents/src/planted.ts');
-    // The same plant in a test file is not a posting site.
     rmSync(join(dir, 'services/svc-agents/src/planted.ts'));
     writeFileSync(
       join(dir, 'services/svc-agents/src/planted.test.ts'),
@@ -144,18 +140,15 @@ test('planted: a Rust service posting a customer-balance recipe outside the inve
       v.map((x) => [x.check, x.file, x.reason.split(',')[0]]),
       [['customer-balance-posting', 'crates/svc-planted/src/pay.rs', 'posts deposit']],
     );
-    // A recipe named by its string, as svc-academy's client sends it.
     writeFileSync(file, 'pub fn pay(l: &dyn Ledger) {\n    l.post_recipe("deposit", body);\n}\n');
     v = runCustodyLayerCheck(dir).violations;
     assert.equal(v.length, 1);
     assert.equal(v[0].file, 'crates/svc-planted/src/pay.rs');
-    // Only in the test module: not a posting site.
     writeFileSync(
       file,
       'pub fn none() {}\n#[cfg(test)]\nmod tests {\n    fn t(l: &dyn Ledger) { l.post_recipe(&Recipe::Deposit { amount }); }\n}\n',
     );
     assert.deepEqual(runCustodyLayerCheck(dir).violations, []);
-    // The agents' real fee charge, with its inventory row removed, fails.
     const inv = JSON.parse(readFileSync(join(dir, 'tooling/ci/custody-layer-inventory.json'), 'utf8'));
     delete inv.sites['crates/svc-agents/src/metering/meter.rs'];
     writeFileSync(join(dir, 'tooling/ci/custody-layer-inventory.json'), JSON.stringify(inv));
@@ -170,7 +163,6 @@ test("planted: a Rust file posting a customer-balance recipe through its crate's
   const dir = sandbox();
   try {
     mkdirSync(join(dir, 'crates/svc-planted/src'), { recursive: true });
-    // The wrapper: one fn that posts whatever recipe it is handed (svc-bank's loans::service::post).
     writeFileSync(
       join(dir, 'crates/svc-planted/src/post.rs'),
       'pub fn post(l: &dyn Ledger, recipe: &str, input: &Json) {\n    l.post_recipe(recipe, input, key);\n}\n',
@@ -183,7 +175,6 @@ test("planted: a Rust file posting a customer-balance recipe through its crate's
       v.map((x) => [x.check, x.file, x.reason.split(',')[0]]),
       [['customer-balance-posting', 'crates/svc-planted/src/sweep.rs', 'posts loanLiquidate']],
     );
-    // A method of the same name on something else is not the wrapper.
     writeFileSync(file, 'pub fn sweep(c: &Client) {\n    c.post("loanLiquidate");\n}\n');
     assert.deepEqual(runCustodyLayerCheck(dir).violations, []);
   } finally {
