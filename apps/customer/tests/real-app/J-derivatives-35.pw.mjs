@@ -1075,8 +1075,8 @@ test(`${J} #10 moves TEST USDC between spot and perps, and withdraws some, while
 
   // The limit as the earlier steps left it: set, with today's loss counted from the venue's closed trades.
   await openRules(page);
-  // One session, signed in before #10 adds a second factor (a later sign-in would ask for a code), reads svc-trade and
-  // the ledger throughout.
+  // A session signed in before the second factor reads svc-trade and the ledger until #10 adds one; adding it ends that
+  // session, so the reads after sign in again with the authenticator's next code.
   const session = await api(s.account);
   const before = await limitStatus(page, session);
   expect(before.view.active, 'a daily loss limit is set').not.toBeNull();
@@ -1166,9 +1166,10 @@ test(`${J} #10 moves TEST USDC between spot and perps, and withdraws some, while
 
   // Today's counted loss and the limit's status, in svc-trade's record and on Risk rules: as they were.
   await goWithWallet(page, RULES);
-  const after = await limitStatus(page, session);
+  const signedIn = await api(s.account, { totpCode: (await nextCode(totp, secret, next.step)).code });
+  const after = await limitStatus(page, signedIn);
   expect(after).toEqual(before);
   expect(toUnits(after.view.today.loss)).toBe(await venueLoss(owner, after.view.today.since));
   await stepPicture();
-  expect(await session.balances()).toEqual(s.ledger);
+  expect(await signedIn.balances()).toEqual(s.ledger);
 });
