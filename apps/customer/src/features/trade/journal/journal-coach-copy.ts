@@ -30,6 +30,7 @@ export const journalCoachCopy = defineCopy('trade.journalCoach', {
   advice: 'The Coach does not make buy or sell calls.',
   journalUnavailable: 'Your journal couldn’t be read just now, so nothing was asked or billed.',
   journalNotOwn: 'The Coach reads only a venue account your own wallet has signed for here.',
+  journalForbidden: 'Your account may not read the trading journal here, so the Coach can’t read it either. Nothing was asked or billed.',
   engineUnavailable: 'The Coach engine is unavailable on this deployment.',
   priceUnset: 'The Coach has no published price, so it refuses every question.',
   spendLimit: 'This answer would pass the Coach spending limit.',

@@ -16,6 +16,7 @@ type CopyKey =
   | 'advice'
   | 'journalUnavailable'
   | 'journalNotOwn'
+  | 'journalForbidden'
   | 'engineUnavailable'
   | 'priceUnset'
   | 'spendLimit'
@@ -30,6 +31,7 @@ const REFUSALS: Readonly<Record<string, CopyKey>> = {
   'agents.advice_forbidden': 'advice',
   'agents.coach_journal_unavailable': 'journalUnavailable',
   'agents.coach_journal_not_own': 'journalNotOwn',
+  'agents.coach_journal_forbidden': 'journalForbidden',
   'agents.coach_engine_unavailable': 'engineUnavailable',
   'agents.price_unset': 'priceUnset',
   'agents.spend_limit': 'spendLimit',

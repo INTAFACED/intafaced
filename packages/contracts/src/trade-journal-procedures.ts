@@ -147,7 +147,8 @@ export const TRADE_JOURNAL_CLOSED_TRADES = defineProcedure({
 });
 
 /**
- * The trades of a person's own journal opened after a losing close (J-portfolio-19 #7), read by the Coach in svc-agents:
+ * The trades of a person's own journal opened after a losing close (J-portfolio-19 #7), read by the Coach in svc-agents
+ * as the person (their signed principal forwarded, so the journal's own region and tier check holds):
  * each trade whose last close before it opened lost money, with the minutes between that losing close and its opening.
  * Worked from the journal's own trades; nothing is guessed and no window of minutes is set by us.
  */
@@ -182,17 +183,17 @@ export const TRADE_JOURNAL_AFTER_LOSS = defineProcedure({
   name: 'trade.journal.afterLoss',
   kind: 'mutation',
   path: 'journal.afterLoss',
-  access: { caller: 'service', callers: ['svc-agents'] },
+  access: READ,
   refusals: refuse({
     'trade.journal_unavailable': 'SERVICE_UNAVAILABLE',
     'trade.journal_request_invalid': 'BAD_REQUEST',
     'trade.journal_wallet_not_own': 'FORBIDDEN',
   }),
-  input: z.object({ userId: z.string().min(1).max(128), owner: z.string().min(1).max(64) }),
+  input: z.object({ owner: z.string().min(1).max(64) }),
   output: journalAfterLossSchema,
   samples: [
-    { verdict: 'accept', input: { userId: 'user-1', owner: OWNER } },
-    { verdict: 'refuse', input: { userId: 'user-1' } },
+    { verdict: 'accept', input: { owner: OWNER } },
+    { verdict: 'refuse', input: {} },
   ],
 });
 

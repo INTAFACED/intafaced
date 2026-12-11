@@ -222,7 +222,7 @@
   { "path": "forex.settlementStatus", "type": "query", "caller": "scope" },
   { "path": "futures.policy", "type": "query", "caller": "public" },
   { "path": "health", "type": "query", "caller": "public" },
-  { "path": "journal.afterLoss", "type": "mutation", "caller": "service" },
+  { "path": "journal.afterLoss", "type": "mutation", "caller": "scope" },
   { "path": "journal.closedTrades", "type": "query", "caller": "scope" },
   { "path": "journal.replay", "type": "query", "caller": "scope" },
   { "path": "markets.get", "type": "query", "caller": "public" },

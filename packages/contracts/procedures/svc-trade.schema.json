@@ -20947,8 +20947,9 @@
       "kind": "mutation",
       "path": "journal.afterLoss",
       "access": {
-        "caller": "service",
-        "callers": ["svc-agents"]
+        "caller": "scope",
+        "scope": "trade:read",
+        "check": "venueTradeClear"
       },
       "refusals": {
         "trade.journal_unavailable": "SERVICE_UNAVAILABLE",
@@ -20959,18 +20960,13 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
-          "userId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128
-          },
           "owner": {
             "type": "string",
             "minLength": 1,
             "maxLength": 64
           }
         },
-        "required": ["userId", "owner"]
+        "required": ["owner"]
       },
       "output": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -21103,15 +21099,12 @@
         {
           "verdict": "accept",
           "input": {
-            "userId": "user-1",
             "owner": "0x1111111111111111111111111111111111111111"
           }
         },
         {
           "verdict": "refuse",
-          "input": {
-            "userId": "user-1"
-          }
+          "input": {}
         }
       ]
     },
