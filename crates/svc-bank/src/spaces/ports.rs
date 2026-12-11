@@ -1,13 +1,3 @@
-//! The calls slice `spaces` makes out of svc-bank, each as the TypeScript makes it:
-//!
-//! - [`Ledger`]: svc-ledger's reads (`packages/ledger-client` `createHttpLedgerClient` through `src/ledger-client.ts`): `/trpc/balance`,
-//!   `/trpc/balances`, `/trpc/historyPage` (`createLedgerHistoryPages`, 8 s an attempt, one retry, 12 s in all; `ops-desk`'s entries) and the asset registry `/trpc/assetsList` (`createLedgerAssetRegistry`), each a signed POST of its JSON body, 3 s an
-//!   attempt, one retry on a network failure, a 502/503/504 or an unreadable body, 5 s in all. svc-bank holds no balance:
-//!   every figure a space shows is one of these reads, made at request time.
-//! - [`Directory`]: svc-identity's business directory (`business/business-directory.ts`): handles for user ids and
-//!   one exact lookup of an active person, 3 s, signed. With no `IDENTITY_URL` every read refuses as unset.
-//! - [`Lookups`]: `BusinessLookupLimiter`, 30 directory lookups a minute per caller.
-
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
 use std::time::{Duration, Instant as Clock};
@@ -89,7 +79,6 @@ pub struct LedgerBalance {
     pub amount: Amount,
 }
 
-/// One page request to svc-ledger's `historyPage` (`LedgerPageRequest`); the kind is always `available`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HistoryRequest<'a> {
     pub owner_type: &'a str,
@@ -130,7 +119,6 @@ pub trait Ledger: Send + Sync {
     fn tx_by_key(&self, _key: &str) -> Result<Option<LedgerTx>, String> {
         Err(UNWIRED.to_owned())
     }
-    /// `historyPage` (`createLedgerHistoryPages`): one page of an owner's `available` entries, newest first.
     fn history_page(&self, _request: &HistoryRequest<'_>) -> Result<HistoryPage, String> {
         Err(UNWIRED.to_owned())
     }
@@ -313,8 +301,6 @@ pub enum PostFailure {
     Unknown(String),
 }
 
-/// `DEFINITE_POST_REFUSAL_CODES`: refusals the ledger makes before it commits anything under the key, and svc-bank's
-/// own refusal of a customer-balance post with the custodial layer off, made before svc-ledger is asked.
 pub const DEFINITE_POST_REFUSALS: [&str; 6] = [
     "bank.no_partner_bank",
     "ledger.insufficient_funds",
@@ -336,7 +322,6 @@ impl PostFailure {
         matches!(self, PostFailure::Coded { code, attempts: 1, .. } if DEFINITE_POST_REFUSALS.contains(&code.as_str()))
     }
 
-    /// `isInsufficientFunds`.
     pub fn insufficient(&self) -> bool {
         self.code() == Some("ledger.insufficient_funds")
     }
@@ -597,15 +582,10 @@ impl Ledger for LedgerHttp {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DirError {
-    /// No `IDENTITY_URL`.
     Unset,
-    /// svc-identity has not published the directory route (a 404).
     Missing,
-    /// svc-identity did not answer.
     Unavailable,
-    /// svc-identity answered this non-2xx status.
     Refused(u16),
-    /// svc-identity's answer was not a directory.
     Unreadable,
 }
 
@@ -631,7 +611,6 @@ pub enum Lookup {
     Email(String),
 }
 
-/// svc-identity's business directory (`BusinessDirectoryPort`).
 pub trait Directory: Send + Sync {
     fn handles_of(&self, ids: &[String]) -> Result<BTreeMap<String, String>, DirError>;
     fn find_active(&self, query: &Lookup) -> Result<Option<(String, String)>, DirError>;
@@ -640,7 +619,6 @@ pub trait Directory: Send + Sync {
     }
 }
 
-/// `unconfiguredBusinessDirectory`: no `IDENTITY_URL`, every read refuses as unset.
 pub struct NoDirectory;
 
 impl Directory for NoDirectory {
@@ -659,7 +637,6 @@ pub const HANDLES_PATH: &str = "/internal/business-directory/handles";
 pub const RECIPIENT_PATH: &str = "/internal/business-directory/recipient";
 const DIRECTORY_MS: u64 = 3_000;
 
-/// `createIdentityBusinessDirectory`: POSTs signed as svc-bank for audience svc-identity, 3 s, no retry.
 pub struct DirectoryHttp {
     base: String,
     signer: CallSigner,
@@ -766,7 +743,6 @@ impl Directory for DirectoryHttp {
     }
 }
 
-/// `BusinessLookupLimiter`: at most 30 lookups a minute per caller, in this process.
 pub struct Lookups {
     hits: Mutex<HashMap<String, Vec<i64>>>,
     max: usize,

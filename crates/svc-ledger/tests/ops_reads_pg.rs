@@ -469,7 +469,6 @@ fn own_funds_answers_each_place_in_the_same_read_with_what_the_book_shows_of_our
             "venue-builder-account:test-venue USDC 2.5",
         ]
     );
-    // The receivable the venue still owes and the rail boundaries are not places of ours.
     assert!(
         !read.places.iter().any(
             |p| p.owner_id.starts_with("venue-builder-fee:") || p.owner_id.starts_with("rail:")

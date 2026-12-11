@@ -55,7 +55,6 @@ pub struct Ports<'a> {
     pub terms: &'a Terms,
 }
 
-/// The log's actor for a change the bank's operator made.
 pub const BANK_ACTOR: &str = "bank";
 
 const INVITE_COLS: &str = "id::text, space_id::text, inviter_user_id, invitee_user_id, role, \
@@ -193,7 +192,6 @@ pub(crate) fn handle_query(raw: &str) -> Option<String> {
         .then(|| bare.to_owned())
 }
 
-/// `normaliseEmailQuery`: `^[^\s@]+@[^\s@]+\.[^\s@]+$`, at most 320 units.
 pub(crate) fn email_query(raw: &str) -> Option<String> {
     let t = service_kit::money::js_trim(raw);
     if t.encode_utf16().count() > 320 {

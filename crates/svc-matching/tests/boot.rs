@@ -1,10 +1,3 @@
-//! How svc-matching is started: the fleet's compose file runs this crate's binary in its own image, on the journal
-//! volume, with the owner's blanks left blank. It holds the pins the TypeScript service's tests held on how it was
-//! started: `engine-kill-switch-compose-pin.test.ts`, `journal-path-compose-pin.test.ts`,
-//! `snapshot-every-compose-pin.test.ts`, `hmac-body-bind-require-pin.test.ts`, the compose test of
-//! `operator-desk.router.test.ts`, and the config half of `observability-wiring.test.ts` (its live scrape is
-//! `serve.rs`'s). Their checks on `env.ts` are held here on `src/env.rs`'s source and, for what each field loads as, by
-//! `env_parity.rs` (every recorded environment answered as `env.ts` did).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -156,8 +149,6 @@ fn the_snapshot_cadence_passes_through_blank_and_is_never_invented() {
     assert!(live(ENV_RS).contains("o.f.blank(\"MATCHING_SNAPSHOT_EVERY\").unwrap_or(\"NaN\")"));
 }
 
-/// The compose test of `operator-desk.router.test.ts`: the founder door verifies the edge principal and holds no JWT
-/// secret.
 #[test]
 fn the_founder_door_takes_the_edge_secret_and_no_jwt_secret() {
     let b = block("svc-matching");

@@ -8,17 +8,6 @@ export type OwnerIdSpace = 'uuid' | 'platform';
 
 export const UUID_OWNER_TYPES: readonly OwnerType[] = ['user', 'subaccount'];
 
-/**
- * Lowercase only, on purpose.
- *
- * `550E8400-…` and `550e8400-…` are the same human and two different rows under
- * `accounts_identity_purpose_idx` — the same dual-book failure in different
- * clothing. Postgres renders `uuid` lowercase, `crypto.randomUUID()` emits
- * lowercase and Java's `UUID.toString()` emits lowercase, so the canonical form
- * is the only form anything legitimately produces. Version and variant nibbles
- * are not pinned: rows predating this constraint are not all v4, and refusing
- * them would strand real balances for no safety gain.
- */
 export const UUID_OWNER_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export const PLATFORM_OWNER_ID_PATTERN = /^[a-z][a-z0-9_-]*(:[A-Za-z0-9._-]+)*$/;

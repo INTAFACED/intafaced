@@ -940,10 +940,6 @@ export class TradeService {
     return orderChange.replaceOutcome(this.internal, original, replacement, code, reasonCode, reconciliationRequired, idempotent);
   }
 
-  /**
-   * Cancel every open/pending order for the principal (optional market filter).
-   * Sequential on purpose: each cancel is its own hold-release money path.
-   */
   async cancelAllOrders(principal: Principal, marketId?: string, kind?: MarketKind): Promise<OrderRecord[]> {
     return orderChange.cancelAllOrders(this.internal, principal, marketId, kind);
   }
@@ -1301,17 +1297,6 @@ export class TradeService {
     return row ? toMarket(row) : null;
   }
 
-  /**
-   * Public trade tape for a market (CCXT `fetchTrades`).
-   *
-   * One print per match — the taker leg only — so the tape is not doubled.
-   * User ids and order ids are intentionally omitted; this is the public print,
-   * not `myFills`. Empty market → empty array (honest 200, not an error).
-   * Optional `sinceMs` filters `fills.ts >= since` in SQL (timestamptz via Date).
-   *
-   * Limit is required — same inner door as HTTP trades. Missing / non-integer /
-   * out of 1..500 refuses (never invent 100). Owner/HTTP may pass 100 explicitly.
-   */
   async publicTape(marketId: string, limit: number, sinceMs?: number): Promise<PublicTapePrint[]> {
     return reads.publicTape(this.internal, marketId, limit, sinceMs);
   }
@@ -1521,15 +1506,6 @@ export class TradeService {
     protectionPrice: Amount | null,
     lifecycleProof: LifecycleAdmissionProof,
   ): EngineSubmitRequest {
-    // A market BUY goes to the engine as a marketable IOC LIMIT at its
-    // protection price. That is not a workaround — it is what makes "the engine
-    // only ever matches funded orders" true for an order type that has no price
-    // of its own. FOK is preserved because it is a different promise to the
-    // caller, and the engine keeps it either way.
-    //
-    // A market SELL with `minProtectionPrice` is the convert M-03 sell half:
-    // same shape (marketable IOC limit), floor rather than ceiling, so the
-    // engine cannot print below the avg the user already accepted.
     if (orderType === 'market' && protectionPrice != null) {
       return {
         orderId,

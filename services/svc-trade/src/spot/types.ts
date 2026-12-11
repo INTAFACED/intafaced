@@ -215,9 +215,6 @@ export interface Candle {
 export type TradeErrorCode =
   | 'trade.market_not_found'
   | 'trade.market_not_tradable'
-  // Distinct from `market_not_tradable` on purpose: that one means an operator
-  // halted the listing and the caller should stop asking, this one means the
-  // venue is between sessions and the same order will be fine on Monday.
   | 'trade.market_closed'
   | 'trade.mode_limit_only'
   | 'trade.opening_window'
@@ -417,15 +414,6 @@ export type TradeErrorCode =
   | 'trade.sub_account_revoked'
   | 'trade.email_proof_required'
   | 'trade.identity_unavailable'
-  /**
-   * Two DIFFERENT matches claimed one `(market, sequence, role)`.
-   *
-   * Not a redelivery — that case is absorbed silently and correctly. This is
-   * the engine's business key being REUSED, which means `fillIdFor(market,
-   * seq)` no longer identifies one match and the ledger's `trade.fill:<id>`
-   * key would fold two trades onto one transaction. Loud on purpose; see
-   * `settleFill`.
-   */
   | 'trade.fill_sequence_conflict'
   | 'trade.engine_sequence_regressed'
   | 'trade.missing_expire_at'

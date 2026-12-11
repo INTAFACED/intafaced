@@ -6,24 +6,6 @@ import { marginUseOf } from './desk-snapshot.js';
 import type { MarginUseAccount, MarginUseStore } from './margin-use-store.js';
 import type { OwnerSignedAccount } from './prepared-action-store.js';
 
-/**
- * THE MARGIN-USE WARNING, ON BY DEFAULT: for every venue account a person's own wallet signed for through our
- * door (`ownerSignedAccountsAll`), cross and isolated alike, with nothing for the person to turn on, the venue's margin use
- * (its used margin over the account's equity, in percent: the reading the Telegram desk warns on) is judged against the
- * owner's levels (TRADE_MARGIN_USE_WARN_LEVELS). Each crossing of a level sends one warning to the person's in-app inbox
- * (`venueMarginUseWarned`, filed by svc-notify), and Home's work list carries a `margin_use` item while the account was
- * last read at or past the lowest level. Blank levels: nothing is judged and Home's read refuses
- * `trade.margin_use_levels_unset`. A venue that reports no account value (or none above zero) is not judged: an unknown
- * margin use neither fires nor re-arms a level.
- *
- * Nothing moves: no venue action is prepared or signed, and the ledger posts nothing.
- *
- * Crash points: a crossing is published under its business key
- * `margin-use:<user>:<venue>:<owner>:<sub-account or ->:<level>:<crossing>` before its mark is disarmed; a watch that stops
- * between the two publishes the same key again on its next reading, and the consumer files it once. A level re-arms when
- * the margin use is read below it again, and its next crossing has the next number.
- */
-
 export const MARGIN_USE_LEVELS_UNSET = 'trade.margin_use_levels_unset' as const;
 
 export class MarginUseLevelsUnsetError extends Error {

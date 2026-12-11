@@ -1,23 +1,3 @@
-//! Slice `cards`' safety and disputes parts against the Rust door on a real Postgres: 3D Secure and fraud reports
-//! (J-bank-14 #5, #7; `cards.threeDS.*`, `cards.fraud.*`) and the cardholder's own disputes (J-bank-15;
-//! `cards.disputes.*`). Ports the checks of `cards/cards-procedures.test.ts` that fall on those calls and the cardholder
-//! describe of `cards/card-disputes.money.test.ts`, each test named after the TypeScript test's words. A call through
-//! the router is a door call here; a call on `CardDisputeService` or `CardSafety` is the Rust function it became, handed
-//! the dependencies the door gives it (`BankDoor::cards_deps`), as when the TypeScript test moves the clock.
-//!
-//! What the TypeScript drives through `ops.cardAuthorize` and `ops.cardCapture` before a dispute or a fraud report is
-//! written here as the rows those calls write: a `card_authorizations` row and its settled `card_settlements` capture
-//! (the disputes and fraud reports read them, and move no money of their own); `ops.cardThreeDSChallenge` is
-//! `safety::open`, the function it reaches; support's `submitRepresentment` is the case's state, and
-//! `grantProvisionalCredit` the TEST partner's credit and the case's columns it writes. The right 3D Secure code drives
-//! the real authorisation (`card-ops`' `authorize`, on a door with slice `card-ops`' stand-in ledger, `paying_bank`):
-//! the hold is made once and every later answer returns that one authorisation.
-//!
-//! Not ported, with the reason: the rest of `card-disputes.money.test.ts` (the queue, representment, arbitration, the
-//! provisional credit, the loss bearer, the cap, the partner mismatch, the step keys, two opens at once from support,
-//! the cap parser) is support's `ops.cardDispute*`, slice `card-ops`' desk. Without `TEST_DATABASE_URL` each test
-//! skips; with `REQUIRE_POSTGRES=1` it fails.
-
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -579,7 +559,6 @@ fn finishes_an_approved_3d_secure_challenge_whose_authorisation_was_never_writte
         ("open".to_owned(), "null".to_owned())
     );
 
-    // card-sim without the TEST secrets switch has no partner to send a code: the issuer's request refuses by name.
     let plain = bank(&db, PartnerTerms::nothing_reported(), Some(3));
     let card3 = issue(&plain, HOLDER, "100");
     assert_eq!(

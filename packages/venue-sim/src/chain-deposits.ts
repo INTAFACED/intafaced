@@ -292,7 +292,6 @@ export async function startChainDeposits(opts: ChainDepositsOptions): Promise<()
       );
       if (settled.done.length || settled.failed.length) log({ msg: 'test-venue.withdrawals_settled', label: 'TEST', ...settled });
     } catch (err) {
-      // The chain is unreachable for now: nothing is credited or paid until it answers again.
       log({ msg: 'test-venue.chain_unreachable', label: 'TEST', detail: (err as Error).message });
     } finally {
       running = false;

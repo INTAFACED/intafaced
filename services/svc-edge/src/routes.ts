@@ -1,23 +1,5 @@
 import type { ModuleId } from '@intafaced/config';
 
-/**
- * The route table — which path prefix reaches which service.
- *
- * Kept as data, and kept exhaustive on purpose. An edge that forwards anything
- * it does not recognise is a proxy for the whole internal network: one
- * unlisted service, one debug endpoint, one Actuator, and the perimeter is
- * decoration. **Unknown prefix → 404, never a pass-through.**
- *
- * `svc-ledger` and `svc-matching` are deliberately ABSENT from `/api/*`. They
- * serve service-to-service HTTP authenticated by a shared secret (#50, #55),
- * and no browser has business reaching either — `ledger.post` moves value on a
- * module's own authority, which is exactly why there is no `ledger:write`
- * scope for a user token to carry. The ledger's OPERATOR surface (the durable
- * posting freeze) is reached instead through the explicit, non-proxied
- * `/admin/ledger/*` routes in `admin-api.ts`, which forward one named
- * procedure each rather than opening a path to the money plane.
- */
-
 export interface Upstream {
   readonly prefix: string;
   readonly module: ModuleId;

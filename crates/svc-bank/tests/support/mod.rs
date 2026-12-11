@@ -1,6 +1,3 @@
-//! The Postgres harness the database suites share: a throwaway database per test on the server `TEST_DATABASE_URL`
-//! names (its admin database's name ends in `_test`; not `TEST_DATABASE_URL_BANK`, the service's own role, which may
-//! not create a database). Without a URL a suite skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     dead_code,
     clippy::unwrap_used,

@@ -30,15 +30,6 @@ export type RefusalCode =
   | 'channel.not_configured'
   | 'channel.no_target'
   | 'channel.target_unverified'
-  /**
-   * An address is registered and confirmed, but this channel cannot route it —
-   * a phone number that is not E.164, a mailbox with no domain, a device token
-   * of an impossible length.
-   *
-   * Terminal, and separate from `no_target` on purpose: "we have nowhere to send
-   * this" and "what we hold is unusable" are different facts about the same user,
-   * and only the second one is something the user can fix.
-   */
   | 'channel.target_unroutable'
   | 'channel.disabled'
   | 'channel.muted'

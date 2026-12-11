@@ -1,12 +1,3 @@
-//! What the `card_ops_*_db` suites share: a door with slice `card-ops` wired on a real Postgres, a stand-in svc-ledger
-//! that books the five recipes the card moves post (`withdrawHold`, `withdrawSettle`, `withdrawReverse`, `rewardPay`,
-//! `sweepFeesToRewards`) once per business key with a balance per account (the TypeScript tests' `MemoryLedger`), the
-//! founders' approval desk, a recording bus, a switchable posting freeze and a TEST rate source.
-//!
-//! The stand-in's accounts: a person's `available` and each authorisation's hold (`hold`, purpose
-//! `withdraw:<authorisation id>`); the rail boundary a capture lands in (`rail/<issuer>`); the rewards pot
-//! (`house/rewards-engine`) and the bank's fees it is swept from (`house/fees:bank`). A post whose source would go below
-//! zero refuses `ledger.insufficient_funds`, as svc-ledger's does.
 #![allow(
     dead_code,
     clippy::unwrap_used,
@@ -142,7 +133,6 @@ impl Book {
     pub fn fund(&self, who: &str, asset: &str, amount: &str) {
         self.credit(user(who, asset, "available", None), amount);
     }
-    /// Real bank revenue the cashback pot is swept from.
     pub fn fees(&self, asset: &str, amount: &str) {
         self.credit(house("fees:bank", asset), amount);
     }
@@ -530,7 +520,6 @@ impl PriceSource for Rates {
     }
 }
 
-/// identity's rank door: one tier for everyone, or `bank.rank_unavailable`; switchable while the door runs.
 #[derive(Clone, Default)]
 pub struct Rank(pub Arc<Mutex<Option<&'static str>>>);
 

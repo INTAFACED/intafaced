@@ -20,137 +20,28 @@ import { PayGuardRefusal } from './seams/guards.js';
 import { fingerprintRequest, MemoryRestIdempotencyStore, type RestIdempotencyStore } from './rest-idempotency.js';
 import { assertSandboxKeyDoesNotLookLive, paymentModeFromRail, refuseSandboxKey, resolveMerchantRail } from './sandbox-key-routing.js';
 
-/**
- * `pay.public-api` — the merchant REST surface.
- *
- * Law: docs/adr/2026-08-07-pay-public-api-law.md. Every decision below is that
- * ADR's, not this file's; where the two disagree the ADR wins.
- *
- * STEP 1 — reads:
- *   GET /api/pay/v1/payments/:id          scope pay:read
- *   GET /api/pay/v1/payments              scope pay:read   ?merchantId= &status= &limit=
- *   GET /api/pay/v1/balances              scope pay:read   ?merchantId= &assetId=
- *   GET /api/pay/v1/openapi.json          public — the spec
- *
- * STEP 2 — mutations, every POST requires `Idempotency-Key` (ADR §2.2):
- *   POST /api/pay/v1/payments                    scope pay:write
- *   POST /api/pay/v1/payments/:id/authorize      scope pay:write
- *   POST /api/pay/v1/payments/:id/capture        scope pay:write
- *   POST /api/pay/v1/payments/:id/refund         scope pay:refund
- *
- * Payment links (built tRPC rooms — translation only):
- *   POST   /api/pay/v1/payment-links             scope pay:write  + Idempotency-Key
- *   GET    /api/pay/v1/payment-links             scope pay:read   ?merchantId= &limit=
- *   GET    /api/pay/v1/payment-links/:id         scope pay:read   ?merchantId=
- *   DELETE /api/pay/v1/payment-links/:id         scope pay:write  ?merchantId=
- *
- * ── A TRANSLATION, NOT A SECOND IMPLEMENTATION
- *
- * The ADR's rule: "any behaviour that differs between REST and tRPC is a defect
- * in the REST layer". So these routes call the same `PayService` methods the
- * tRPC router calls, gate on the same `assertMerchantAreaAccess`, and render
- * amounts through the same `formatAmount`. Nothing here recomputes anything.
- *
- * ── AUTH IS THE MOUNT BOUNDARY, UNCHANGED
- *
- * ADR §2.1: merchants authenticate with `ifc_…` API keys, svc-edge exchanges
- * them at identity, and this service receives a SIGNED PRINCIPAL. It never sees
- * a raw key and there is no second auth path here.
- *
- * ── MONEY ON THE WIRE
- *
- * ADR §2.3: decimal strings with an explicit asset. Never minor units, never a
- * number.
- *
- * ── WHAT THIS IS NOT
- *
- * STEP 3 — outbound merchant webhooks (this PR residual after tip #994):
- *   POST   /api/pay/v1/webhook-endpoints              pay:write
- *   GET    /api/pay/v1/webhook-endpoints              pay:read   ?merchantId= &limit=
- *   DELETE /api/pay/v1/webhook-endpoints/:id          pay:write
- *   GET    /api/pay/v1/webhook-deliveries             pay:read   (failure dashboard)
- *
- * STEP 4 — sandbox keys: principal `key_env` from the API-key exchange routes
- * createPayment onto the sandbox rail (`card-sandbox`). A live key may not name
- * a sandbox rail. `assertRailMayMoveValue` remains the second gate for
- * value-leaving caps — REST acquires no exception. No parallel stack.
- *
- * STEP 5 — public docs + merchant quickstart (this residual):
- *   docs/pay/MERCHANT-PUBLIC-API-QUICKSTART.md — callable without monorepo.
- *   OpenAPI description below stays the machine contract (must match behaviour).
- *
- * D26-P1-P2 — PayFac permissions (when `trees` is SubMerchantService):
- *   GET    /api/pay/v1/submerchant-permissions/areas
- *   GET    /api/pay/v1/submerchant-permissions              ?subjectMerchantId=
- *   GET    /api/pay/v1/submerchant-permissions/history      ?subjectMerchantId=
- *   POST   /api/pay/v1/submerchant-permissions/grant
- *   POST   /api/pay/v1/submerchant-permissions/revoke
- *   Same journal + actor-from-principal rules as tRPC `submerchantPermission.*`.
- *
- * Not Class X go-live. Not a live acquirer. Outbound webhooks do not move value.
- */
-
-/**
- * Service-side mount. svc-edge strips `/api/pay` before forwarding
- * (`services/svc-edge/src/routes.ts` — no `preservePath`), so a browser call to
- * `/api/pay/v1/payments` arrives here as `/v1/payments`.
- *
- * Mounting at `/api/pay/v1` 404s every external call (edge already ate the
- * prefix). Do **not** "fix" that by setting `preservePath: true` on the pay
- * upstream — that would break `/api/pay/trpc` and `/api/pay/webhooks`, which
- * correctly rely on stripping.
- *
- * External path (quickstart, OpenAPI `servers`) stays `/api/pay/v1` — that is
- * what merchants call. `BASE` is only what this process listens on.
- */
 const BASE = '/v1';
-/** Public edge path advertised in OpenAPI. Not a mount. */
 const EXTERNAL_BASE = '/api/pay/v1';
 
 const PAYMENT_STATUSES: readonly PaymentStatus[] = ['created', 'authorized', 'captured', 'settled', 'refunded', 'disputed', 'failed'];
 
 const MAX_LIMIT = 200;
 
-/** Same decimal-string rule as the tRPC `amountSchema`. */
 const AMOUNT_PATTERN = '^\\d+(\\.\\d{1,18})?$';
 
 export interface PublicRestDeps {
-  /** Shared EDGE_PRINCIPAL_SECRET — the same value the tRPC mount verifies. */
   edgeSecret: string;
-  /** Optional edge public key and limits (`edgeTrustFromEnv`): verify the edge's public-key signature as well. */
   edgeTrust?: Pick<EdgeContextOptions, 'edgePublicKey' | 'principalLimits'>;
   serviceName: string;
   pay: PayService;
-  /** Version string for the OpenAPI document. */
   version?: string;
-  /**
-   * Idempotency journal for mutating POSTs. Defaults to in-memory (tests /
-   * single-process). Production wires `PostgresRestIdempotencyStore`.
-   */
   idempotency?: RestIdempotencyStore;
-  /** Outbound merchant webhooks (step 3). Optional so read/mutate tests stay light. */
   webhooks?: MerchantWebhookService;
-  /**
-   * PayFac area fence — same as tRPC `createPayRouter` fourth arg.
-   * When the concrete `SubMerchantService` is passed (boot already does), REST
-   * also mounts `/v1/submerchant-permissions/*` (D26-P1-P2) via duck-typing —
-   * no `index.ts` change required while #1720 is open.
-   */
   trees?: MerchantAreaFence | PayfacPermissionPort | null;
-  /** Active team members may read payments. Absent keeps owner-or-area only. */
   teamReads?: MerchantTeamRead | null;
-  /**
-   * Recheck an owner's pay:read / pay:write against the live grant.
-   * Absent in unit stubs and the isolation fixture.
-   */
   recheckOwnerPayScope?: (principal: Principal, scope: 'pay:read' | 'pay:write') => Promise<void>;
 }
 
-/**
- * The error envelope, and it is the internal vocabulary (ADR §2.6).
- *
- * `pay.*` codes are the public codes. No competitor taxonomy.
- */
 interface ErrorBody {
   error: { code: string; message: string; requestId: string };
 }
@@ -280,8 +171,6 @@ const refundBodySchema = {
 
 const idempotencyHeaderSchema = {
   type: 'object',
-  // Not `required` here: Fastify's header-validation error envelope is not our
-  // `pay.*` shape and serialization then 500s. Enforcement is `requireIdempotencyKey`.
   properties: {
     'idempotency-key': {
       type: 'string',
@@ -292,37 +181,11 @@ const idempotencyHeaderSchema = {
   },
 } as const;
 
-/**
- * THE BUSINESS IDENTITY OF A REFUND THE CALLER DID NOT NAME.
- *
- * `PayService.refund` defaults `refundId` to `${paymentId}:${sequence + 1}` — an
- * ATTEMPT ORDINAL, which is the right default for an internal caller who counts
- * its own refunds and the wrong one for a public retry. `refundId` becomes the
- * ledger key `payment.refund:<refundId>`, so two attempts at ONE business event
- * that produce `…:1` and `…:2` are two real movements out of the merchant's
- * clearing balance. `withIdempotency` hides that in the common case and is not
- * the guard: it ABANDONS its claim on 5xx so a retry may execute, and a journal
- * row can expire. A partial refund is the reachable case — a full one is caught
- * by `pay.refund_exceeds_captured` once refundable hits zero, which is luck
- * rather than design.
- *
- * So when the caller does not supply a business key, the caller's
- * `Idempotency-Key` IS the business key, bound to the payment it refunds.
- * Derived from the key and the payment id, never from a clock or a random value.
- *
- * DIGESTED, not concatenated, for one reason: the ledger caps an idempotency key
- * at 200 characters (`packages/ledger-client` `types.ts`) and this header is
- * allowed 255, so pasting it in would build a key the ledger rejects — turning a
- * long-but-legal merchant key into a refused refund. A digest is fixed-width and
- * still a pure function of the key, which is all idempotency needs. The raw key
- * stays readable in the REST journal, so an operator can still join the two.
- */
 function restRefundId(paymentId: string, idempotencyKey: string): string {
-  const digest = createHash('sha256').update(`${paymentId} ${idempotencyKey}`).digest('hex').slice(0, 24);
+  const digest = createHash('sha256').update(`${paymentId}\u0000${idempotencyKey}`).digest('hex').slice(0, 24);
   return `rest:${paymentId}:${digest}`;
 }
 
-/** Reject JSON numbers / anything that is not already a decimal string (ADR §2.3). */
 function requireDecimalString(value: unknown, field: string): string {
   if (typeof value !== 'string' || !new RegExp(AMOUNT_PATTERN).test(value)) {
     throw new PayError(`${field} must be an unsigned decimal string (never a JSON number). NOTHING WAS ATTEMPTED.`, 'pay.invalid_amount');
@@ -385,8 +248,6 @@ function statusFor(code: string): number {
 
 function send(reply: FastifyReply, err: unknown): FastifyReply {
   if (err instanceof PayGuardRefusal) {
-    // A guard seam refused (seams/guards.ts). Code only: composeGuards already
-    // stripped internals, and the message is the code by construction.
     return reply.code(err.kind === 'unavailable' ? 503 : 403).send(errorBody(reply, err.code, err.code));
   }
   if (err instanceof SandboxRailRefusal) {
@@ -404,7 +265,6 @@ function send(reply: FastifyReply, err: unknown): FastifyReply {
 export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRestDeps): Promise<void> {
   const assertAccess = (userId: string | undefined, merchantId: string, area: PermissionArea) =>
     assertMerchantAreaAccess(deps.pay, userId, merchantId, area, deps.trees ?? null);
-  /** A payment id the caller may not touch is refused exactly like one that does not exist. */
   const assertPaymentAccess = (userId: string | undefined, paymentId: string, merchantId: string, area: PermissionArea) =>
     refuseAsMissing(assertAccess(userId, merchantId, area), () => new PayError(`Payment ${paymentId} not found`, 'pay.payment_not_found'));
   const assertPaymentRead = (userId: string | undefined, paymentId: string, merchantId: string) =>
@@ -421,8 +281,6 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
   const edge = createEdgeContext({ secret: deps.edgeSecret, ...deps.edgeTrust, serviceName: deps.serviceName });
   const idempotency = deps.idempotency ?? new MemoryRestIdempotencyStore();
 
-  // Validation errors are Fastify's shape. The public error schema requires
-  // error.code. Without this, an empty JSON body becomes a 500 from the serializer.
   app.setErrorHandler((err: { statusCode?: number; code?: string; message?: string }, _req, reply) => {
     const status = typeof err.statusCode === 'number' && err.statusCode >= 400 ? err.statusCode : 500;
     const rawCode = typeof err.code === 'string' ? err.code : '';
@@ -472,9 +330,6 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
           'This surface does **not** imply a live card acquirer (Class X / `socket.psp-partners`).',
         ].join('\n'),
       },
-      // External edge path. Service mount is BASE (`/v1`); edge strips `/api/pay`.
-      // Paths below are rewritten relative to this server so composition is
-      // `/api/pay/v1` + `/payments` = `/api/pay/v1/payments`, never a doubled `/v1`.
       servers: [{ url: EXTERNAL_BASE }],
       components: {
         securitySchemes: {
@@ -493,32 +348,14 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
       security: [{ apiKey: [] }],
       tags: [{ name: 'payments' }, { name: 'payment-links' }, { name: 'balances' }, { name: 'webhooks' }],
     },
-    /**
-     * Routes mount at BASE (`/v1/…`) because that is what arrives after the edge
-     * strips `/api/pay`. OpenAPI must advertise paths relative to EXTERNAL_BASE
-     * so a generated client does not call `/api/pay/v1/v1/payments`.
-     */
     transform: ({ schema, url }) => {
       const path = url.startsWith(BASE) ? url.slice(BASE.length) || '/' : url;
       return { schema, url: path };
     },
   });
 
-  /**
-   * THE SPEC, NOT A UI.
-   *
-   * `@fastify/swagger-ui` was refused: `@fastify/static` carried advisories, and
-   * rendering docs is not a reason to run a static file server inside the
-   * payments service. The spec is the artefact.
-   */
   app.get(`${BASE}/openapi.json`, { schema: { hide: true } }, async () => app.swagger());
 
-  /**
-   * Resolve the caller, or refuse.
-   *
-   * An unsigned or absent principal is anonymous. Missing scope and missing
-   * auth both land as 401 — from the caller's side the next action is the same.
-   */
   async function modeScopedPrincipalOf(req: FastifyRequest, reply: FastifyReply, scope: Scope): Promise<Principal | null> {
     const ctx = edge({ headers: req.headers } as EdgeRequest);
     try {
@@ -575,10 +412,6 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
     return `${principal.key_env === 'sandbox' ? 'sandbox' : 'live'}:${principal.userId.toLowerCase()}`;
   }
 
-  /**
-   * Run a mutating handler behind the Idempotency-Key claim→put journal.
-   * 5xx abandons the claim so a retry may execute; 2xx/4xx are stored and replayed.
-   */
   async function withIdempotency(
     req: FastifyRequest,
     reply: FastifyReply,
@@ -605,7 +438,6 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
       return reply.code(claim.record.statusCode).send(claim.record.body);
     }
 
-    // Capture whatever Fastify sends so we can journal it.
     let captured: { statusCode: number; body: unknown } | undefined;
     const originalSend = reply.send.bind(reply);
     Reflect.set(reply, 'send', (payload: unknown) => {
@@ -649,7 +481,6 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
         const body = toPaymentBody(payment);
         return reply.send({
           ...body,
-          // A role that cannot unmask reads the rail reference masked, as on the portal's own reads.
           railRef: seesClearRailRef(audience) ? body.railRef : maskRailRef(body.railRef),
           pricingSnapshot: projectPricingSnapshot(facts.pricingSnapshot, audience),
           failure: facts.failure,
@@ -828,7 +659,6 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
         try {
           await assertAccess(principal.userId, req.body.merchantId, areaForSurface('rest.payments.create'));
           const amount = requireDecimalString(req.body.amount, 'amount');
-          // ADR §2.5 step 4 — sandbox key → sandbox rail; live key may not.
           const railAdapter = resolveMerchantRail({
             keyEnv: principal.key_env,
             requestedRail: req.body.railAdapter,
@@ -976,12 +806,6 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
           await assertPaymentAccess(principal.userId, req.params.id, existing.merchantId, areaForSurface('rest.payments.refund'));
           assertSandboxKeyDoesNotLookLive(principal.key_env, existing.railAdapter);
           const amount = requireDecimalString(req.body.amount, 'amount');
-          // The caller's own business key wins; otherwise their Idempotency-Key
-          // IS the business key (see `restRefundId`). Never an attempt ordinal.
-          // Empty / whitespace body refundId is NOT a business key — fall through
-          // to the Idempotency-Key-derived identity. `??` alone would accept ""
-          // and build ledger key `payment.refund:` (or spaces), colliding all
-          // such "keys" and bypassing restRefundId.
           const bodyRefundId = typeof req.body.refundId === 'string' ? req.body.refundId.trim() : '';
           const payment = await deps.pay.refund(req.params.id, parseAmount(amount), {
             refundId: bodyRefundId.length > 0 ? bodyRefundId : restRefundId(req.params.id, key),
@@ -995,14 +819,6 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
       });
     },
   );
-
-  // ── PAYMENT LINKS (tRPC merchant.createLink / listLinks / getLink / deactivateLink)
-  //
-  // A TRANSLATION. The token is the checkout credential. Create returns it, and
-  // list and get return it again when it was stored. Revocation is one-way.
-  // Creating a link does not move value; it mints a capability URL, so a retry
-  // without a journal would issue a second live token — Idempotency-Key is
-  // required on POST and is also the service create key.
 
   const paymentLinkCreatedSchema = {
     type: 'object',
@@ -1080,8 +896,6 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
             merchantId: { type: 'string', format: 'uuid' },
             label: { type: 'string', minLength: 1, maxLength: 120 },
             profileId: { type: 'string', format: 'uuid', nullable: true },
-            // No `type: string` — Ajv coerceTypes would turn a JSON number into
-            // `"10"` and ADR §2.3 would be decorative. Same as createPayment.
             amount: {
               description: 'Optional decimal string. Never a JSON number (ADR §2.3). Omit for an open-amount link.',
             },
@@ -1137,9 +951,6 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
             profileId: req.body.profileId,
             amount,
             currency: req.body.currency,
-            // `undefined`, NOT `null`. Same contract as tRPC createLink: omitted
-            // expiry means the default TTL; explicit null is "never expires" and
-            // is refused above.
             expiresAt,
             maxUses: req.body.maxUses,
             idempotencyKey: key,
@@ -1173,10 +984,6 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
           required: ['merchantId'],
           properties: {
             merchantId: { type: 'string', format: 'uuid' },
-            /**
-             * Page size. Optional so omit reaches `pay.payment_link_list_limit_unset`.
-             * Blank is not 50; pass 50 explicitly.
-             */
             limit: { type: 'integer', minimum: 1, maximum: MAX_LIMIT },
             cursor: { type: 'string', minLength: 1, maxLength: 300 },
             search: { type: 'string', minLength: 1, maxLength: 200 },
@@ -1304,9 +1111,6 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
     },
   );
 
-  // Always mount. A missing MerchantWebhookService is `pay.webhook_not_configured`,
-  // not a Fastify 404 that looks like the product surface does not exist.
-
   const requireWebhooks = (): MerchantWebhookService => {
     if (!deps.webhooks) {
       throw new PayError(
@@ -1417,10 +1221,6 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
             required: ['merchantId'],
             properties: {
               merchantId: { type: 'string', format: 'uuid' },
-              /**
-               * Page size. Optional so omit reaches `pay.webhook_endpoint_list_limit_unset`.
-               * Blank is not 50; pass 50 explicitly.
-               */
               limit: { type: 'integer', minimum: 1, maximum: MAX_LIMIT },
             },
           },
@@ -1580,8 +1380,6 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
     );
   }
 
-  // ── D26-P1-P2 — PayFac permission product path (REST translation of tRPC) ──
-  // Mounted only when `trees` is a full SubMerchantService (boot already passes it).
   const permissions = isPayfacPermissionPort(deps.trees) ? deps.trees : null;
   if (permissions) {
     const areaEnum = [...PERMISSION_AREAS];
@@ -1666,10 +1464,6 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
             required: ['subjectMerchantId'],
             properties: {
               subjectMerchantId: { type: 'string', format: 'uuid' },
-              /**
-               * Page size. Optional so omit reaches `pay.submerchant_permission_list_limit_unset`.
-               * Blank is not 50; pass 50 explicitly.
-               */
               limit: { type: 'integer', minimum: 1, maximum: MAX_LIMIT },
             },
           },
@@ -1797,10 +1591,6 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
   }
 }
 
-/**
- * REST payment body. Same money fields as tRPC `toPaymentOut`, plus `mode`
- * (sandbox honesty — ADR §2.5) derived from the rail id, never invented.
- */
 function toPaymentBody(view: {
   id: string;
   merchantId: string;

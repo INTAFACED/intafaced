@@ -1,21 +1,3 @@
-//! Slice `earn` against the Rust door on a real Postgres. Ports the checks of the TypeScript's earn suites
-//! (`earn/accrual-state.db`, `auto-renew.db`, `deposit-lost-ack-keeps-claim`, `deposit-retry-id`,
-//! `earn-principal-of-ledger.money`, `earn-product`, `earn-receipt-loss`, `interest-history.db`, `rate-history.db`,
-//! `resume-definite-refusal-closes-claim`, `staking-pool.db`; the pool totals of `ops/bank-ops.db` and the earn deposit
-//! of `ops/asset-pause.db`), each test named after the TypeScript test's words. A TypeScript call through the router is
-//! a door call here; a call on `EarnService` is the Rust function it became, given the dependencies the door gives it
-//! (`BankDoor::earn_deps`).
-//!
-//! Not ported, with the reason: the source pins (`earn-unset-rate-pin`, the source halves of `deposit-retry-id` and
-//! `earn-product`) read TypeScript files; `pool-floor-blank`, `position-default-pending` and `interest-paid-has-tx`
-//! run one migration up and down and touch no code of the slice (the migrations are the crate's own, run by
-//! `store_pg`); `accrue-principal` is `stake_principal`'s unit test in `src/earn/mod.rs`.
-//!
-//! The ledger is a stand-in that books the four earn recipes as svc-ledger does (strict inputs, one key once, no
-//! account below zero, `ledger.insufficient_funds` otherwise), and can lose one answer after booking, be unreachable,
-//! or fail its balance reads. Identity is a stand-in for the account state and for the operator's approvals, each
-//! bound to one action and its fields and consumed once. Without `TEST_DATABASE_URL` each test skips; with
-//! `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -105,9 +87,6 @@ fn day(t: Instant) -> String {
     t.iso()[..10].to_owned()
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Stand-ins: svc-ledger's book, svc-identity's account state and approvals, the directory, the freeze.
-
 type Acct = (String, String, String, String, String);
 
 fn available(user: &str) -> Acct {
@@ -167,7 +146,6 @@ fn acct_id(a: &Acct) -> String {
 #[derive(Clone, Copy)]
 enum Loss {
     Unknown,
-    /// A typed transport error after the commit (`ledger.unavailable`).
     Coded,
 }
 
@@ -621,8 +599,6 @@ struct Owner {
     custody: &'static str,
 }
 
-/// The TypeScript suites' `createBankServices(sql, ledger, ...)`: the earn service posts straight to the memory ledger,
-/// so the custodial layer stands on here; one suite runs the launch decision (off).
 fn owner() -> Owner {
     Owner {
         wording: Some(TEST_WORDING),
@@ -1018,8 +994,6 @@ fn auto_renew(b: &Bank, user: &str, position: &str, on: bool) -> Answer {
     )
 }
 
-// ---- The operator's four-eyes calls ---------------------------------------------------------------------------
-
 #[derive(Clone)]
 struct PoolTerms {
     pool_id: String,
@@ -1157,12 +1131,8 @@ fn close(b: &Bank, pool: &str, revision: i64) -> Answer {
     status_door(b, pool, "closed", "TEST closed to new savings", revision)
 }
 
-// ===============================================================================================================
-// earn-principal-of-ledger.money.test.ts: principalOf/poolSize gate on the ledger pot
-
 const LEDGER_POSITION: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
-/// The book holds one funded stake pot of 1000; the active row says `principal`, or there is none.
 fn funded(principal: Option<&str>) -> Option<(Bank, String)> {
     let b = bank()?;
     let pool = b.create("flexible", "TEST", 100, None, "0");
@@ -1334,7 +1304,6 @@ fn pending_claim(b: &Bank, funded: &str, claimed: &str) -> String {
 #[test]
 fn resume_pending_closes_the_claim_when_the_ledger_definitely_refuses_and_never_books_it_later() {
     let Some(b) = bank() else { return };
-    // Only 100 available: the 1000 deposit is a definite insufficient-funds refusal.
     let id = pending_claim(&b, "100", "1000");
     let first = b.resume();
     assert_eq!(first.len(), 1);
@@ -2895,9 +2864,6 @@ fn a_frozen_account_or_an_identity_that_does_not_answer_leaves_the_saving_as_it_
         identity: false,
         ..owner()
     });
-    // The TypeScript suite builds its service with no port at all, and the job throws. The running service never has
-    // none: `index.ts` wires `unconfiguredRecipientState()` without `IDENTITY_URL`, as the binary wires `NoIdentity`, and
-    // then every saving is skipped with that code, so nobody is relocked.
     let unset = unwired.earn_deps(now(), |d| {
         service::renew_due(d, Some(when), None, Some(10.0))
     });

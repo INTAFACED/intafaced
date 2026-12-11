@@ -296,7 +296,6 @@ export function createSupportRouter(
         z
           .object({
             limit: z.number().int().positive().max(500).optional(),
-            /** Loose on purpose: a bad field is `support.filter_invalid`, not a schema error. */
             filter: z.unknown().optional(),
             sort: z.unknown().nullable().optional(),
             q: z.string().max(200).optional(),

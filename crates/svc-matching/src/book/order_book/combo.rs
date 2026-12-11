@@ -125,7 +125,6 @@ fn trimmed(v: Option<&String>) -> String {
     v.map_or_else(String::new, |s| service_kit::schema::js_trim(s).to_owned())
 }
 
-/// Ratio: null or zero is missing, never invented; a negative ratio is a short leg.
 fn read_ratio(leg: &ComboLeg) -> Option<Amount> {
     leg.ratio.filter(|r| *r != Amount::ZERO)
 }

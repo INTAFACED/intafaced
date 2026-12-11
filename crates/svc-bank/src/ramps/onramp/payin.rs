@@ -22,8 +22,6 @@ pub struct Catalogue {
     pub bank_transfer: Option<(String, String)>,
 }
 
-/// `parsePayinSim`: the typed catalogue, or `None` when it is blank, not JSON, not labelled TEST, out of shape or lists
-/// a way to pay twice.
 pub fn parse(raw: Option<&str>) -> Option<Catalogue> {
     let raw = raw.filter(|r| !js_trim(r).is_empty())?;
     let j = json::parse(raw).ok()?;

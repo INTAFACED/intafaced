@@ -1,11 +1,3 @@
-//! Ported from the TypeScript service's `user-copy.test.ts`: every message a door's refusal carries goes through
-//! `errors::user_copy` (`userCopy`), which reads the copy recorded from `@intafaced/i18n` (`src/errors_table.rs`) and
-//! answers the code itself where the catalogue has none, never invented English. Each test is named after the `it` it
-//! ports.
-//!
-//! Not ported: the first test's `error.notFound` and `error.generic` lines. No svc-matching door answers either key
-//! (the table holds every `matching.*` code the TypeScript names and the catalogue codes its doors answer with), so
-//! no Rust call reads them; the matching codes that alias `error.notFound` are asserted below.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

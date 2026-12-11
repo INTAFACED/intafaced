@@ -1,6 +1,3 @@
-//! A store that cannot take a write refuses with a typed write-block code the service door answers 503, so a caller
-//! retries with the same key: `services/svc-ledger/src/ledger/write-block.test.ts`, case for case. `toWriteBlockError`'s
-//! pass-through is `posting::tests`'s (it is private).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -25,8 +22,6 @@ fn pg(code: &str) -> StoreError {
     StoreError::new(format!("pg {code}"), Some(code))
 }
 
-/// The TypeScript driver's socket codes (`ECONNREFUSED`, `CONNECTION_CLOSED`, `CONNECT_TIMEOUT`): no SQLSTATE, the
-/// server never answered.
 fn socket(message: &str) -> StoreError {
     StoreError {
         socket: true,

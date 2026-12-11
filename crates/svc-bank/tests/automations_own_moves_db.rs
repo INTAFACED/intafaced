@@ -1,14 +1,3 @@
-//! Part `own_moves` of slice `automations` against the Rust door on a real Postgres. Ports every check of the
-//! TypeScript's `own-moves/own-moves.db.test.ts` (15 tests), each named after the TypeScript test's words, on the TEST
-//! partner bank holding ADA's money.
-//!
-//! The TypeScript calls `bank.ownMoves.*` straight for its first 13 tests and the router for the last two ("the door");
-//! here every move goes through the door, with svc-identity's consume standing in for the step-up the router always asks
-//! (a stand-in that consumes any approval of the person's own, and records what it was asked), and the slice's own
-//! function is called only where the TypeScript reads a refusal's own words (the door shows a customer the table's copy,
-//! not the service's message). The partner's send to a wallet counts every send per key, as the TypeScript's does; the
-//! ledger is a stand-in that counts every post and read it is asked for (the invariant: none). Left: nothing.
-//! Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -104,9 +93,6 @@ fn ask(amount: &str) -> Ask {
     ask_with(amount, &uuid(), KEY)
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Stand-ins: the partner's send to a wallet, the chain's deposit read, svc-identity's lock and consume, svc-ledger.
-
 #[derive(Default)]
 struct SendState {
     sends: Vec<(String, String, String)>,
@@ -161,7 +147,6 @@ impl DepositReader for Chain {
     }
 }
 
-/// The security lock as svc-identity reports it, or unset (no `IDENTITY_URL`).
 #[derive(Clone, Copy)]
 enum Hold {
     Open,
@@ -188,7 +173,6 @@ impl SecurityLock for Hold {
     }
 }
 
-/// svc-identity's consume: any approval of the person's own, consumed once; `refuse` answers none. Records each ask.
 #[derive(Clone, Default)]
 struct Identity {
     refuse: bool,

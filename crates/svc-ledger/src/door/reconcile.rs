@@ -1,11 +1,3 @@
-//! The `reconcile` slice's operator door (`operator-http.ts`): `POST /operator/reconcile`, past `guarded`'s token and
-//! `admin:treasury` check and `reconcileSchema`. It spends an identity approval bound to the freeze row's version, then
-//! runs the same snapshot proof as the hourly job. `guarded`'s catch:
-//! - a refused approval: 400 with its message and code;
-//! - `ledger.reconcile_in_progress` (another run holds the lock): 409, nothing ran;
-//! - `ledger.reconcile_incomplete` (no verdict): 503, the book neither frozen nor verified;
-//! - anything else: 400 `ledger.operator_request_failed` with the thrown message.
-
 use service_kit::edge::Principal;
 use service_kit::json::Json;
 use service_kit::schema::Value;
@@ -44,7 +36,6 @@ fn store_failed(e: &StoreError) -> Response {
 }
 
 impl LedgerDoor {
-    /// The ledger's reconciliation, on the door's book, bus and settings: the operator door's and the timer's.
     pub fn reconciler(&self) -> Reconciler<'_> {
         Reconciler {
             store: &self.cfg.store,
@@ -56,7 +47,6 @@ impl LedgerDoor {
         }
     }
 
-    /// `POST /operator/reconcile`, past its guard and its first input check.
     pub(super) fn reconcile_door(&self, operator: &Principal, input: &Value) -> Response {
         let prior = match self
             .cfg

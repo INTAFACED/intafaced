@@ -1,4 +1,3 @@
-/** CLI re-export — parser lives under src/ so tests stay inside rootDir. */
 export {
   assertNotDevKey,
   BANNED_LIVE_CHAIN_IDS,

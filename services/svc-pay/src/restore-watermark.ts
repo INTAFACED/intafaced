@@ -5,13 +5,6 @@ import type { RestoreWatermarkRead, ServiceAuthMode, ServiceVerifier } from '@in
 import { retainRawBody } from '@intafaced/contracts/raw-body';
 import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
 
-/**
- * Pay's `restore.watermark.read` (OPS-ledger-desk-05). This service keeps no single write sequence, so the
- * position is the exact row count over every table in the `pay` schema, and `integrity` is a digest of the
- * per-table counts. A restored area holds the same rows or it does not; the read changes nothing and takes no lock.
- * `lastWriteAt` is the newest `created_at` / `updated_at` in any of those tables, so a write after the operator's
- * cut-off shows. A hard delete lowers the count, which also differs from the stamp.
- */
 const PAY_SCHEMA = 'pay';
 
 function digestCounts(counts: ReadonlyArray<{ table: string; rows: bigint }>): string {
@@ -45,13 +38,11 @@ export async function readPayWatermark(sql: Sql, now: Date = new Date(), schema:
 
 export interface RestoreWatermarkRouteDeps {
   readonly internalSecret: string;
-  /** Per-service keys (S2S v3). Unset: the shared secret alone, as before. */
   readonly s2s?: { readonly verifier: ServiceVerifier; readonly mode: ServiceAuthMode };
   readonly installRawBody?: boolean;
   readonly read: () => Promise<RestoreWatermarkRead>;
 }
 
-/** The joint-restore position, for svc-ops alone: no credentials is 401, any other signed service 403. A read. */
 export function registerRestoreWatermarkRoute(app: FastifyInstance, deps: RestoreWatermarkRouteDeps): void {
   if (deps.installRawBody !== false) retainRawBody(app);
 

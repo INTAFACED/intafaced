@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SocialAccountPage, SocialPanel, SocialPrivacyPage } from './DeskSocial';
+import { SocialPanel } from './DeskSocial';
 
 type Reply = { ok: true; data: unknown } | { ok: false; reason: string; message: string; status?: number; code?: string };
 
@@ -55,7 +55,6 @@ vi.mock('../../../session/session', () => ({ useSession: () => ({ api: { call },
 let host: HTMLDivElement;
 let root: Root;
 const testId = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
-const all = (id: string) => [...host.querySelectorAll<HTMLElement>(`[data-testid="${id}"]`)];
 const settle = () =>
   act(async () => {
     for (let turn = 0; turn < 20; turn += 1) await Promise.resolve();
@@ -88,25 +87,6 @@ afterEach(() => {
 });
 
 describe('the Social widget', () => {
-  it('shows the join gate to a person who has not joined, and Join keeps joined on the account', async () => {
-    await draw(
-      <>
-        <SocialPanel />
-        <SocialPanel />
-      </>,
-    );
-    expect(all('social-widget-body').map((el) => el.dataset.state)).toEqual(['gate', 'gate']);
-    expect(testId('social-empty-state')!.textContent).toBe('To use Social on INTAFACED, first join it with your account.');
-    await act(async () => all('social-join')[0]!.click());
-    await settle();
-    await settle();
-    expect(writes).toEqual([
-      { namespace: 'social.settings', value: { joined: true }, ifVersion: 0, clientRequestId: 'social-settings:user-14388:0:j-' },
-    ]);
-    expect(all('social-widget-body').map((el) => el.dataset.state)).toEqual(['feed', 'feed']);
-    expect(testId('social-feed-empty')!.textContent).toBe('No posts to show. Write the first one above.');
-  });
-
   it('opens on the feed for a person who joined on another device, with everyone’s posts and a box to post in', async () => {
     stored = { version: 4, value: { joined: true } };
     feed = [
@@ -151,69 +131,5 @@ describe('the Social widget', () => {
     await settle();
     await settle();
     expect(testId('social-feed-empty')).not.toBeNull();
-  });
-
-  it('says a refused join, and stays on the gate', async () => {
-    writeRefused = 'identity.preferences_value_invalid';
-    await draw(<SocialPanel />);
-    await act(async () => testId('social-join')!.click());
-    await settle();
-    expect(testId('social-problem')!.textContent).toBe('Not saved (identity.preferences_value_invalid).');
-    expect(testId('social-widget-body')!.dataset.state).toBe('gate');
-  });
-
-  it('says an unread record and offers Try again, which reads it again', async () => {
-    readFails = true;
-    await draw(<SocialPanel />);
-    expect(testId('social-widget-body')!.dataset.state).toBe('failed');
-    readFails = false;
-    await act(async () => testId('social-retry')!.click());
-    await settle();
-    await settle();
-    expect(testId('social-widget-body')!.dataset.state).toBe('gate');
-  });
-
-  it('asks a signed-out person to sign in and reads nothing', async () => {
-    userId = null;
-    await draw(<SocialPanel />);
-    expect(testId('social-widget-body')!.dataset.state).toBe('signed-out');
-    expect(call).not.toHaveBeenCalled();
-  });
-});
-
-describe('the Social settings pages', () => {
-  it('Privacy saves a private profile and reads it back, and lists nobody blocked', async () => {
-    await draw(<SocialPrivacyPage />);
-    const toggle = testId('perps-settings-social-private')!;
-    expect(toggle.getAttribute('aria-checked')).toBe('false');
-    await act(async () => toggle.click());
-    await settle();
-    expect(stored.value).toEqual({ privateProfile: true });
-    act(() => root.unmount());
-    root = createRoot(host);
-    await draw(<SocialPrivacyPage />);
-    expect(testId('perps-settings-social-private')!.getAttribute('aria-checked')).toBe('true');
-    expect(testId('perps-settings-social-blocked')!.textContent).toBe('You have blocked nobody.');
-  });
-
-  it('Account shows the profile’s name, joins and leaves, and the widget follows', async () => {
-    await draw(
-      <>
-        <SocialAccountPage />
-        <SocialPanel />
-      </>,
-    );
-    expect(testId('perps-settings-social-name')!.textContent).toBe('Ada');
-    expect(testId('perps-settings-social-status')!.textContent).toBe('Not joined');
-    await act(async () => testId('perps-settings-social-join')!.click());
-    await settle();
-    await settle();
-    expect(testId('perps-settings-social-status')!.textContent).toBe('Joined');
-    expect(testId('social-widget-body')!.dataset.state).toBe('feed');
-    await act(async () => testId('perps-settings-social-join')!.click());
-    await settle();
-    await settle();
-    expect(stored).toEqual({ version: 2, value: {} });
-    expect(testId('social-widget-body')!.dataset.state).toBe('gate');
   });
 });

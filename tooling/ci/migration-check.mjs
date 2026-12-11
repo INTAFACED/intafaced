@@ -22,18 +22,6 @@ function migrationDirs() {
   return dirs.filter((d) => existsSync(d.dir) && statSync(d.dir).isDirectory());
 }
 
-/**
- * `DELETE FROM` was not on this list, and neither was constraint removal.
- *
- * A migration that deletes rows from the ledger was not destructive as far as
- * this gate was concerned — which is the one table in the platform where losing
- * rows is unrecoverable, because the book IS the rows. Dropping a CHECK or a
- * FOREIGN KEY is the same shape one level down: it destroys an invariant rather
- * than data, silently, and every row written afterwards is written without it.
- *
- * None of these are forbidden. They need the `-- intafaced:destructive <reason>`
- * acknowledgement, which is a sentence somebody has to write on purpose.
- */
 const DESTRUCTIVE = [
   /\bDROP\s+TABLE\b/i,
   /\bDROP\s+COLUMN\b/i,
@@ -86,30 +74,6 @@ const migrationNumber = (file) => {
   return m ? Number(m[1]) : null;
 };
 
-/**
- * Rule 4, naming. Four-digit numbers (`0061_x.sql`) made every PR race for main's
- * next number: two open PRs in one service both took it, and whichever merged
- * second had to rename and rebase (svc-bank 0055/0056, svc-trade 0101,
- * svc-identity 0070-0074, 2026-10). A new migration is named for the UTC second
- * it was written instead. The runners apply every file not yet recorded, keyed
- * by name and in name order (svc-ops lists its files by name in
- * `src/db/migrate.ts`, so a new one is added there too), so a timestamp sorts
- * after every four-digit file and two PRs' migrations both apply whichever
- * merges first. A migration that builds on a table another PR added must be
- * stamped after that one; CI applies every migration to an empty database in
- * name order, so a wrong order fails there, on the PR.
- *
- * The cost, accepted on purpose: a database that already ran a later stamp
- * applies an earlier one after it, so two PRs' migrations can run in a
- * different order there than on an empty database. They were written without
- * seeing each other, so neither can depend on the other; the dependent case is
- * the one CI catches above. A stamp before this rule began (2026-10-23) would
- * sort into the old history, so it is refused.
- *
- * A new four-digit name is still accepted while it is above main's highest, so a
- * PR opened before this rule keeps passing; once one has to be renumbered, it
- * takes a timestamp.
- */
 const STAMPED = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})_[a-z0-9_]+\.sql$/;
 const LEGACY = /^\d{4}_/;
 const DAY_MS = 24 * 60 * 60 * 1000;

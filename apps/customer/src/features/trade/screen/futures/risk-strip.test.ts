@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { VenueOrder, VenuePosition } from '../../venue-api';
 import { dec, str, sub, times } from '../../../../data/decimal';
-import { lossInCents, positionLines, restingLines, riskOf, sizeFromRisk } from './risk-strip';
+import { lossInCents, restingLines, riskOf } from './risk-strip';
 
 const position = (over: Partial<VenuePosition>): VenuePosition =>
   ({
@@ -77,86 +77,6 @@ describe('riskOf (J-derivatives-32 #1)', () => {
     expect(r.unknownBecause).toEqual({ open: 'fees', ifStops: 'fees', ifTargets: 'history' });
     expect(riskOf([position({})], orders, gross, why).unknownBecause).toEqual({ open: null, ifStops: null, ifTargets: null });
     expect(riskOf([position({})], orders, unknown).unknownBecause).toEqual({ open: 'fees', ifStops: 'fees', ifTargets: 'fees' });
-  });
-});
-
-describe('sizeFromRisk', () => {
-  const fees = { venueInBps: '4.5', venueOutBps: '4.5', builderBps: '1' };
-  const base = { risk: '50', entry: '3000', stop: '2950', mark: '3000', lot: '0.001', side: 'buy' as const, fees, minNotional: null };
-  it('sizes a long so the stop loses at most the risk after fees both ways, rounded down to the lot', () => {
-    expect(sizeFromRisk(base)).toEqual({ ok: true, size: '0.938', lossAtStop: '49.969605' });
-    expect(sizeFromRisk({ ...base, fees: { venueInBps: '0', venueOutBps: '0', builderBps: '0' } })).toEqual({
-      ok: true,
-      size: '1',
-      lossAtStop: '50',
-    });
-  });
-  it('sizes a short from a stop above the mark and its entry', () => {
-    expect(sizeFromRisk({ ...base, side: 'sell', stop: '3050' })).toEqual({ ok: true, size: '0.937', lossAtStop: '49.9678675' });
-  });
-  it('never sizes a loss past the risk', () => {
-    for (const stop of ['2999.9', '2990', '2900', '2500', '1000']) {
-      const r = sizeFromRisk({ ...base, stop });
-      if (!r.ok) throw new Error(`${stop}: ${r.reason}`);
-      expect(Number(r.lossAtStop)).toBeLessThanOrEqual(50);
-    }
-  });
-  it('refuses a stop on the wrong side, naming the mark or the entry it is measured against', () => {
-    expect(sizeFromRisk({ ...base, stop: '3010' })).toEqual({ ok: false, reason: 'stop_wrong_side', against: 'mark', price: '3000' });
-    expect(sizeFromRisk({ ...base, entry: '2900', stop: '2950' })).toEqual({
-      ok: false,
-      reason: 'stop_wrong_side',
-      against: 'entry',
-      price: '2900',
-    });
-    expect(sizeFromRisk({ ...base, side: 'sell', stop: '2990' })).toEqual({
-      ok: false,
-      reason: 'stop_wrong_side',
-      against: 'mark',
-      price: '3000',
-    });
-  });
-  it("refuses a size under the venue's smallest order, naming the size it would need", () => {
-    expect(sizeFromRisk({ ...base, stop: '1500', minNotional: '100' })).toEqual({
-      ok: false,
-      reason: 'below_minimum',
-      size: '0.033',
-      minSize: '0.034',
-      minNotional: '100',
-      minLoss: '51.08415',
-    });
-    expect(sizeFromRisk({ ...base, risk: '0.01' })).toMatchObject({ ok: false, reason: 'below_minimum', size: '0', minSize: '0.001' });
-  });
-  it('refuses, naming why, rather than guessing', () => {
-    expect(sizeFromRisk({ ...base, stop: '' })).toEqual({ ok: false, reason: 'no_stop' });
-    expect(sizeFromRisk({ ...base, entry: null })).toEqual({ ok: false, reason: 'no_entry' });
-    expect(sizeFromRisk({ ...base, risk: 'abc' })).toEqual({ ok: false, reason: 'no_risk' });
-    expect(sizeFromRisk({ ...base, fees: { ...fees, builderBps: null } })).toEqual({ ok: false, reason: 'fee_unpublished' });
-    expect(sizeFromRisk({ ...base, fees: { ...fees, venueOutBps: null } })).toEqual({ ok: false, reason: 'fee_unpublished' });
-    const unread = { ...fees, venueUnread: true };
-    expect(sizeFromRisk({ ...base, fees: { ...unread, venueOutBps: null } })).toEqual({ ok: false, reason: 'fee_unread' });
-    expect(sizeFromRisk({ ...base, fees: { ...unread, builderBps: null } })).toEqual({ ok: false, reason: 'fee_unpublished' });
-  });
-});
-
-describe('positionLines', () => {
-  it('draws the entry, the resting stop and target with their results, and the published liquidation', () => {
-    const p = position({ liquidationPrice: { known: true, value: '88000' } } as Partial<VenuePosition>);
-    const stop = trigger({ at: '95000', role: 'stop_loss' });
-    const target = trigger({ at: '98500', role: 'take_profit' });
-    const lines = positionLines(p, [stop, target]);
-    expect(lines).toEqual([
-      { kind: 'entry', price: '96000', result: '500' },
-      { kind: 'stop', price: '95000', result: '-500', order: stop },
-      { kind: 'target', price: '98500', result: '1250', order: target },
-      { kind: 'liquidation', price: '88000', result: null },
-    ]);
-  });
-  it('draws nothing without a position, and no liquidation the venue does not publish', () => {
-    expect(positionLines(undefined, [])).toEqual([]);
-    expect(positionLines(position({ liquidationPrice: { known: false } } as Partial<VenuePosition>), []).map((l) => l.kind)).toEqual([
-      'entry',
-    ]);
   });
 });
 

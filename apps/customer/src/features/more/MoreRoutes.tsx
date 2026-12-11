@@ -324,7 +324,7 @@ function MoreRooms({ path }: { path: string }) {
 }
 
 const section = (path: string) => (path.split(/[?#]/)[0] ?? '').split('/')[2] ?? '';
-export const SECTION_TABS: { launch: Record<string, LaunchTab>; token: Record<string, TokenTab>; mining: Record<string, MiningTab> } = {
+const SECTION_TABS: { launch: Record<string, LaunchTab>; token: Record<string, TokenTab>; mining: Record<string, MiningTab> } = {
   launch: { new: 'Journey', check: 'Check', requirements: 'Requirements', mine: 'Participation' },
   token: { governance: 'Governance', economy: 'Economy', burn: 'Burn' },
   mining: { workers: 'Workers', shares: 'Shares', rewards: 'Rewards', status: 'Status' },

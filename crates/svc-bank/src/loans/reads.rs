@@ -1,9 +1,3 @@
-//! BK-loan-06 (`loans/loan-reads.ts`, and the service's `projection`, `payoffQuote` and `statement`). Reads only.
-//!
-//! A crypto-backed loan has no instalment schedule: a projection replays the accrual job's `dailyLoanInterest` and is
-//! never an obligation. A payoff quote adds only a fee the owner published, and only a published zero for now (repay
-//! has no fee entry). A blank fee or validity window refuses; nothing here stores a quote or posts.
-
 use base64::Engine as _;
 use hmac::{Hmac, Mac};
 use postgres::{GenericClient, IsolationLevel};

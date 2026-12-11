@@ -27,7 +27,7 @@ const COMPANY_REQUIRED = ['legal_name', 'registered_address'] as const;
 
 const text = (value: Answers[string] | undefined) => (typeof value === 'string' ? value : '');
 
-export function peopleFrom(data: Answers): Person[] {
+function peopleFrom(data: Answers): Person[] {
   const indexes = new Set<number>();
   for (const key of Object.keys(data)) {
     const m = /^person_(\d+)_/.exec(key);
@@ -37,7 +37,7 @@ export function peopleFrom(data: Answers): Person[] {
     .sort((a, b) => a - b)
     .map((n) => Object.fromEntries(PERSON_FIELDS.map((f) => [f, text(data[`person_${n}_${f}`])])) as Person);
 }
-export function peopleAnswers(people: Person[]): Answers {
+function peopleAnswers(people: Person[]): Answers {
   const out: Answers = {};
   people.forEach((person, i) => {
     for (const f of PERSON_FIELDS) if (person[f].trim()) out[`person_${i + 1}_${f}`] = person[f].trim();
@@ -47,16 +47,16 @@ export function peopleAnswers(people: Person[]): Answers {
 const personDone = (p: Person) =>
   Boolean(p.role && p.name.trim() && p.birth_date && /^[A-Za-z]{2}$/.test(p.nationality.trim())) &&
   (p.ownership.trim() === '' || /^(100|[0-9]{1,2})(\.[0-9]{1,2})?$/.test(p.ownership.trim()));
-export function rolesWithoutPerson(roles: readonly string[], people: Person[]): string[] {
+function rolesWithoutPerson(roles: readonly string[], people: Person[]): string[] {
   return roles.filter((role) => !people.some((p) => p.role === role && personDone(p)));
 }
-export const peopleComplete = (roles: readonly string[], people: Person[]) =>
+const peopleComplete = (roles: readonly string[], people: Person[]) =>
   people.length > 0 && people.every(personDone) && rolesWithoutPerson(roles, people).length === 0;
 
-export { base64Of, fileProblem } from './files';
+export { base64Of } from './files';
 import { base64Of, fileProblem, kindsOf } from './files';
 
-export function stillNeeded(application: Application, checklist: Checklist | null, t: T): string[] {
+function stillNeeded(application: Application, checklist: Checklist | null, t: T): string[] {
   const docs = checklist?.rows.filter((r) => r.state === 'missing' || r.state === 'rejected').map((r) => keyWords(r.key)) ?? [];
   return application.missing.map((section) =>
     section === 'documents' && docs.length > 0
@@ -142,7 +142,7 @@ export function BusinessApplication({
 
 type Inner = Omit<ApplicationViewProps, 'types' | 'application'> & { types: EntityType[]; application: Application };
 
-export function ApplicationView(props: ApplicationViewProps) {
+function ApplicationView(props: ApplicationViewProps) {
   const { t } = applicationCopy.useCopy();
   return (
     <Section title={t('appTitle')} description={t('appBody')}>

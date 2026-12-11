@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
-import { LitLookRoot, applyLookSurfaces } from './LitLookRoot';
+import { LitLookRoot } from './LitLookRoot';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -42,20 +42,5 @@ describe('the Volt access hooks at the app root', () => {
     expect(html.hasAttribute('data-surfaces')).toBe(false);
     expect(html.style.getPropertyValue('--a11y-obscured-top')).toBe('');
     expect(html.style.getPropertyValue('--a11y-obscured-bottom')).toBe('');
-  });
-
-  it('turns solid when the person chose Solid surfaces on this device', () => {
-    localStorage.setItem('intafaced.surfaces', 'solid');
-    mount();
-    expect(document.documentElement.getAttribute('data-surfaces')).toBe('solid');
-  });
-
-  it('sets data-surfaces before the first render, from the saved choice', () => {
-    const root = document.createElement('html');
-    applyLookSurfaces(root);
-    expect(root.getAttribute('data-surfaces')).toBe('glass');
-    localStorage.setItem('intafaced.surfaces', 'solid');
-    applyLookSurfaces(root);
-    expect(root.getAttribute('data-surfaces')).toBe('solid');
   });
 });

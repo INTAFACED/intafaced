@@ -1,15 +1,3 @@
-//! `svc-ledger migrate [--down]` (`services/svc-ledger/scripts/migrate.ts`): applies every `*.sql` in
-//! `crates/svc-ledger/migrations` (the TypeScript service's `drizzle` files, byte for byte, by the same names) in name
-//! order, tracked in `ledger.__migrations`, each file once; `--down` reverses every applied one. The `ledger` schema
-//! comes from the database bootstrap. The files are built into the binary.
-//!
-//! The ledger's runner is its own, not the kit's, because it guards the book:
-//! - each file and its record commit together under one advisory lock (`ledger.migrate`), so a crash or a second
-//!   runner cannot replay a half-applied file;
-//! - `0007_purposed_lock_kinds.sql` refuses to invent a purpose for an unnamed lock account;
-//! - `--down` runs in one transaction, refuses before reversing anything when an applied file has no `.down.sql`, and
-//!   refuses while `ledger.ledger_tx` holds any row.
-
 use std::io::Write;
 
 use postgres::{Client, NoTls, Transaction};
@@ -291,7 +279,6 @@ pub const FILES: [(&str, &str); 68] = [
     ),
 ];
 
-/// The runner's default target when `DATABASE_URL` is unset, as the TypeScript runner's.
 pub const DEFAULT_URL: &str = "postgres://svc_ledger:svc_ledger@localhost:5433/intafaced";
 
 fn db(e: &postgres::Error) -> String {

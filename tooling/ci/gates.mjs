@@ -307,6 +307,8 @@ export const NOT_GATES = {
     "the ceilings on the numbers runs have won (project-state#4696): CI's Rules from main job runs main's copy on the pull request's merge with main's ceilings.json, so a change cannot lift its own ceiling. Not a doctrine gate: it judges a change against main's ceilings, which `pnpm verify` has none of. Proven by planted faults in its pull request, no kept test (docs/agents/testing.md).",
   'wire-bytes.mjs':
     "the wire bytes ceiling (project-state#4696): CI's Wire bytes job runs main's copy on the Customer app the build job built, in a job that runs none of the pull request's code. Not a doctrine gate: it needs a build and main's ceilings.json, which `pnpm verify` has neither of. Proven by planted faults in its pull request, no kept test.",
+  'rust-p99.mjs':
+    "the Rust p99 ceiling (project-state#4696): CI's Rust p99 job runs main's copy, with main's bench and ceilings.json, on the svc-dex the pull request builds. Not a doctrine gate: it needs a release build and a quiet runner, which `pnpm verify` has neither of. Proven by planted faults in its pull request, no kept test.",
   'test-delta.mjs':
     "the keep bar (docs/agents/testing.md): CI's Rules from main job runs main's copy on the pull request's merge, the Test keep bar step, and `read` is project-state#4595's scorer. Not a doctrine gate: it judges a diff against main, which `pnpm verify` has none of.",
   'journey-run-times.mjs':
@@ -525,14 +527,6 @@ export function gateAnnotation(gate) {
   return `::error title=${esc(gate.id).replaceAll(':', '%3A').replaceAll(',', '%2C')}::Doctrine gate ${esc(gate.id)} failed: ${esc(gate.doctrine)}`;
 }
 
-/**
- * Gates that run with nothing beside them. `tooling-tests` runs first: it keeps the runner's cores busy itself, four
- * files at once, and gates beside it only slowed it (#14751: 220 → 244 and 267 s). `money-property-mutation` runs last:
- * it rewrites packages/ledger-client/src/money.ts in the checkout while it runs, and a gate reading the tree beside it
- * (brand, secrets, fabricated-money, dead-code…) could read a mutant. Every other gate only reads the checkout (a gate
- * writes into it only behind `--write`, which `pnpm gates` never passes; the rest write in their own temporary folders),
- * so they run GATES_AT_ONCE at a time between the two: one at a time they took 44 s on main's run 48112037674.
- */
 export const GATES_FIRST = new Set(['tooling-tests']);
 export const GATES_LAST = new Set(['money-property-mutation']);
 /** External: How many of the other gates run at once: the runner's cores, at most 4 (GitHub's ubuntu-24.04 runner has 4). */

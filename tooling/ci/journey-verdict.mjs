@@ -625,9 +625,6 @@ export const runIsOnMain = ({ target, fetch, ref, priorFile = false }) => !targe
 
 export const excusedSetAside = ({ setAside, onMain, incomplete }) => (onMain && !incomplete ? setAside : {});
 
-/** The pass history after the named run: for each step, the newest run number that passed it. `reports` is
- *  [[runNumber, readReport() result]]. A pass only on the retry counts here on purpose: a pass means the step was built,
- *  so an `unbuilt` step that passed even once is red when it fails, which is the stricter reading for money steps too. */
 export function passesSince(reports) {
   const out = {};
   for (const [n, r] of reports)

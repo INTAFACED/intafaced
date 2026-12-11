@@ -19,12 +19,6 @@ import { createPayNamespaces } from '../namespaces/index.js';
 import { createRegistryReader } from './read-api.js';
 import { KNOWN_VENUE_KEYS } from './service.js';
 
-/**
- * The registries against a real Postgres: every forward migration, including
- * 0069 and 0070, the real router and service, the real reader. Same arrangement
- * as the other svc-pay db suites: `TEST_DATABASE_URL`, or a Testcontainer when
- * it is unset.
- */
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)
@@ -63,7 +57,6 @@ describe('venue, network and wallet-route registries', () => {
   let db!: TestDatabase;
   let approver: string | null = SECOND;
   let consumed: ActionApprovalConsumeInput[] = [];
-  /** When set, identity accepts only this hash. A different reason or state is a payload mismatch. */
   let bindHash: string | null = null;
 
   const approvals: ActionApprovalConsumer = {
@@ -267,11 +260,11 @@ describe('venue, network and wallet-route registries', () => {
       expect(none).toMatchObject({ code: 'PRECONDITION_FAILED' });
       expect(none.cause?.code).toBe('action_approval.missing');
 
-      approver = null; // identity not wired: nobody can approve
+      approver = null;
       const unwired = await refused(reg().venues.save({ ...enable, ...approval }));
       expect(unwired.cause?.code).toBe('action_approval.identity_unwired');
 
-      approver = FOUNDER; // the approver is the requester
+      approver = FOUNDER;
       const same = await refused(reg().venues.save({ ...enable, ...approval }));
       expect(same).toMatchObject({ code: 'PRECONDITION_FAILED' });
       expect(same.cause?.code).toBe('missing_operator');
@@ -322,7 +315,6 @@ describe('venue, network and wallet-route registries', () => {
       await reg().venues.save({ ...venue({ enabled: true, expectedVersion: v.version }), ...approval });
       consumed = [];
 
-      // tightening, renaming, re-ordering: single founder
       const tightened = await reg().venues.save(
         venue({
           enabled: true,
@@ -337,7 +329,6 @@ describe('venue, network and wallet-route registries', () => {
       expect(tightened.version).toBe(3);
       expect(consumed).toEqual([]);
 
-      // loosening while enabled: refused alone
       const loosen = venue({
         enabled: true,
         expectedVersion: 3,
@@ -350,7 +341,6 @@ describe('venue, network and wallet-route registries', () => {
       expect((await refused(reg().venues.save(loosen))).cause?.code).toBe('action_approval.missing');
       expect((await reg().venues.save({ ...loosen, ...approval })).maxOrder).toBe('5000');
 
-      // disabling: refused alone, allowed with a second founder
       const disable = venue({
         enabled: false,
         expectedVersion: 4,
@@ -445,7 +435,7 @@ describe('venue, network and wallet-route registries', () => {
       const a = await reg().venues.save(venue({ priority: 2 }));
       const b = await reg().venues.save(venue({ venueId: 'bybit-spot', priority: 1, supportedPairs: ['USDT/USD', 'BTC/USDT'] }));
       const c = await reg().venues.save(venue({ venueId: 'okx-spot', priority: 3, minOrder: null }));
-      expect(await reader.listRoutableVenues()).toEqual([]); // all still switched off
+      expect(await reader.listRoutableVenues()).toEqual([]);
       for (const [id, v] of [
         ['binance-spot', a],
         ['bybit-spot', b],
@@ -464,7 +454,7 @@ describe('venue, network and wallet-route registries', () => {
         });
       }
       const routable = await reader.listRoutableVenues();
-      expect(routable.map((v) => v.venueId)).toEqual(['bybit-spot', 'binance-spot']); // okx has a blank minimum
+      expect(routable.map((v) => v.venueId)).toEqual(['bybit-spot', 'binance-spot']);
       expect(routable[0]).not.toHaveProperty('version');
 
       expect((await reader.venuesFor({ pair: 'BTC/USDT', amount: '50' })).map((v) => v.venueId)).toEqual(['bybit-spot']);
@@ -495,7 +485,6 @@ describe('venue, network and wallet-route registries', () => {
       expect(await reader.evaluatePayout({ ...ask, amount: '500.1' })).toMatchObject({ code: 'registries.payout_over_limit' });
       expect((await reader.listRoutableWalletRoutes()).map((r) => r.assetCode)).toEqual(['USDT']);
 
-      // Removing the asset from the network (tightening is single-founder) makes the route unusable at once.
       await reg().networks.save(network({ enabled: true, expectedVersion: 2, assetCodes: ['USDC'] }));
       expect(await reader.evaluatePayout(ask)).toMatchObject({ allowed: false, code: 'registries.payout_asset_not_on_network' });
       expect(await reader.listRoutableWalletRoutes()).toEqual([]);

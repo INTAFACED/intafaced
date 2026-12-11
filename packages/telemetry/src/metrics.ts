@@ -8,16 +8,6 @@ export const DURATION_BUCKETS: readonly number[] = [0.005, 0.01, 0.025, 0.05, 0.
 
 const KNOWN_METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']);
 
-/**
- * The label set, and every field is bounded on purpose.
- *
- * CARDINALITY IS THE FAILURE MODE OF A METRICS ENDPOINT ON A PUBLIC DOOR. A
- * label whose values come from a URL turns a thousand requests to
- * `/api/trade/aaa…` into a thousand permanent series in Prometheus — a
- * write-amplification attack that survives the attacker leaving. Every field
- * here draws from a finite set known at build time, and `Metrics.observe`
- * enforces a hard cap on top of that as a second line.
- */
 export interface HttpRequestLabels {
   readonly service: string;
   readonly module: string;

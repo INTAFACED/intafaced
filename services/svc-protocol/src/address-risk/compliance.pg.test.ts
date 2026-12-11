@@ -10,14 +10,11 @@ import { PostgresComplianceStore } from './compliance.pg.js';
 import { approveLabel, askLabel, readQueue } from './compliance.js';
 import { readAddressRisk, submitReport } from './risk.js';
 
-/** The compliance queue (20261112090000) on a real test database. Deletes only this file's rows. */
-// CI provides the database; this test runs unconditionally and fails where none answers.
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced:intafaced@127.0.0.1:5432/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = [
   '20261107073648_protocol_address_risk.sql',
   '20261112090000_protocol_compliance_queue.sql',
-  // The address read also says whether the token is blocked or permissioned.
   '20261113040000_protocol_trust_desk.sql',
   '20261122090000_protocol_token_blocklist.sql',
 ].map((f) => join(here, '..', '..', 'drizzle', f));
@@ -77,7 +74,6 @@ describe('compliance queue (Postgres)', () => {
     await expect(approveLabel(store, { chainId: CHAIN_ID, reviewId: review.id, approverId: FIRST })).rejects.toMatchObject({
       code: 'protocol.compliance.same_reviewer',
     });
-    // Two approvals at once publish it once.
     const [a, b] = await Promise.all([
       approveLabel(store, { chainId: CHAIN_ID, reviewId: review.id, approverId: SECOND }),
       approveLabel(store, { chainId: CHAIN_ID, reviewId: review.id, approverId: SECOND }),

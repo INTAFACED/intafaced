@@ -1,10 +1,3 @@
-//! The ledger's own checks inside its input schemas, by the names `tooling/codemod/call-records/door-refines.mjs` gives them in
-//! `door/schemas.json`: the account owner's identifier space (`accountRefSchema`'s `superRefine`, from
-//! `@intafaced/ledger-client`'s `isValidOwnerId`), the operator desk's list query (`operator-desk.ts`), an account
-//! metadata delete's revision (`operator-account-metadata.ts`), the asset registry's body (`checkBody` in
-//! `packages/contracts/src/asset-registry.ts`), and a reconciliation control's threshold, account set and lifecycle
-//! move (`packages/contracts/src/ledger-reconciliation.ts`) with svc-pay's signed decimals it reads.
-
 use service_kit::json::Json;
 use service_kit::schema::{Added, Refiner, Value};
 
@@ -131,9 +124,6 @@ fn is_negative_zero(s: &str) -> bool {
 const POLICY_UNSET: &str = "ops.control_policy_unset";
 const STATE_ILLEGAL: &str = "ops.control_state_illegal";
 
-/// `queryAccountSetSchema`'s `superRefine`: a rail, or a venue's and partner's reports, name their accounts themselves (no
-/// owner type, no owner id prefix, no kind but `available` beside them; reports name at least one place), and a query
-/// names at least one predicate.
 fn rail_boundary(v: &Value) -> Vec<Added> {
     let set = |k: &str| !matches!(v.get(k), Value::Undefined);
     let mut issues = Vec::new();
@@ -246,7 +236,6 @@ impl Refiner for LedgerRefines {
             "threshold_has_assets" => {
                 Ok(matches!(v.get("byAsset"), Value::Object(o) if !o.is_empty()))
             }
-            // `!/^-0(\.0+)?$/.test(v)` on svc-pay's signed decimals: a zero is never negative.
             "not_negative_zero" => Ok(!is_negative_zero(&v.js_string())),
             "unique_balance_assets" => {
                 let Some(items) = v.as_array() else {

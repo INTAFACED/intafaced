@@ -20,7 +20,6 @@ use svc_matching::engine::{EngineParts, MatchingEngine, MemoryEventBus};
 use svc_matching::journal::FileJournal;
 use svc_matching::journal::replay::MemorySnapshotSink;
 
-/// A stand-in NATS: `INFO`, a `PONG` for every `PING`, and a JetStream answer for every request with a reply subject.
 fn fake_nats() -> u16 {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();

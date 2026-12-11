@@ -32,15 +32,6 @@ const NEVER_READONLY_USER_FRAGMENTS = ['postgres', 'migrator', 'owner', 'admin',
 
 const SERVICE_OWNED_USER_FRAGMENTS = ['svc_ledger', 'svc_trade', 'svc_identity', 'intafaced_ops'] as const;
 
-/**
- * Read-only username markers, matched as a SUFFIX or the whole username.
- *
- * Anchored on purpose. Matched with `includes`, `_ro` is a substring of `_role`
- * and `_root`, and `analytics_ro` is a substring of `analytics_root` — so
- * `postgres_root`, `writer_role`, `admin_role` and `svc_ledger_rw_rotator` all
- * presented as read-only. A suffix is what a read-only role actually looks
- * like, and anything that misses now fails closed rather than open.
- */
 export const ALLOWED_ANALYTICS_READONLY_USER_MARKERS = ['_ro', 'readonly', 'analytics_ro', 'replica_ro'] as const;
 
 export const analyticsReplicaEndpointSchema = z.object({

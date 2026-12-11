@@ -24,13 +24,6 @@ export interface TargetRateLimiterOptions {
   readonly now?: () => number;
 }
 
-/**
- * Async on purpose: the production implementation hits Postgres. Callers must
- * await so a refuse happens BEFORE upsert/send, never after.
- *
- * Named `…Port` so the memory class can keep the historical export name
- * `TargetRateLimiter` without clashing.
- */
 export interface TargetRateLimiterPort {
   tryTake(userId: string, channel: ChannelId, op: TargetRateOp): Promise<boolean>;
   reset?(): void | Promise<void>;

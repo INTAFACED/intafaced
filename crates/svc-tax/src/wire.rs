@@ -88,7 +88,6 @@ impl From<Failure> for Error {
 }
 
 pub struct WireConfig {
-    /// `EDGE_PRINCIPAL_SECRET`: at least 32 characters.
     pub edge_secret: String,
     pub env: BTreeMap<String, String>,
     pub tax: TaxService,
@@ -100,7 +99,6 @@ pub struct Wire {
     dev: bool,
     tax: TaxService,
     requests: RequestIds,
-    /// `EDGE_PRINCIPAL_PUBLIC_KEY` with its limits: the edge's Ed25519 principals are believed too.
     edge_key: Option<EdgeKey>,
 }
 
@@ -122,8 +120,6 @@ impl Wire {
         })
     }
 
-    /// Also believes principals the edge signed with its key (`edgeTrustFromEnv`).
-    /// Whether a principal signed by the edge's key is believed here (`EDGE_PRINCIPAL_PUBLIC_KEY` set at boot).
     pub fn trusts_edge_key(&self) -> bool {
         self.edge_key.is_some()
     }

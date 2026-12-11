@@ -17,7 +17,6 @@ import {
   type EmbeddedWalletProviderAdapter,
 } from './provider.js';
 
-/** Every signature prepared for a wallet at the owner's paid provider spends one of the month's (UTC) ceiling. */
 const WALKER = '22222222-2222-4222-8222-222222222222';
 const TESTER = '44444444-4444-4444-8444-444444444444';
 const OWNER_ADDRESS = getAddress('0x4444444444444444444444444444444444444444');
@@ -59,7 +58,6 @@ async function refusal(work: () => Promise<unknown>) {
 describe('the monthly ceiling on paid signatures', () => {
   it('the 401st prepare in a month is refused with the typed error in plain words, and the 1st of the next month passes', async () => {
     const { deps, paid, lines } = await setup(400);
-    // 10 distinct testers spend their 40-signature monthly shares to reach the 400 shared ceiling.
     const testerId = (i: number) => `44444444-4444-4444-8444-${String(i).padStart(12, '0')}`;
     const testerAddress = (i: number) => getAddress(`0x444444444444444444444444444444444444${String(i).padStart(4, '0')}`);
     const store = deps.store as MemoryEmbeddedWalletStore;

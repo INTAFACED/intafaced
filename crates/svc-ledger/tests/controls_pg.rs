@@ -1,14 +1,3 @@
-//! The `controls` slice against a real Postgres (`ledger/reconciliation-controls.pg.test.ts`, case for case), each test in
-//! its own throwaway database (`support`). Without a URL it skips; with `REQUIRE_POSTGRES=1` it fails.
-//!
-//! Two of the TypeScript file's cases live in `tests/ops_reads_pg.rs`, the slice that owns their reads: "feeds settled
-//! evaluations oldest first to svc-ops" and "answers which asked transaction ids are booked". The tRPC router's case
-//! ("lists controls for compliance and refuses a treasury define without a second factor") is asked of the operator door,
-//! the Rust port's one way in.
-//!
-//! The TypeScript cases share one database, so a later case sees what earlier ones left. Each Rust case starts empty and
-//! plants what its TypeScript case relied on, saying so where it does. Outside sources are a real HTTP server on a local
-//! port read through the real client, as the TypeScript's Fastify server and `fetch` are.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -76,7 +65,6 @@ fn j(s: &str) -> Json {
     json::parse(s).unwrap_or_else(|e| panic!("{s}: {e:?}"))
 }
 
-/// A body with `$R` the reason and each named placeholder filled.
 fn body(template: &str, fill: &[(&str, &str)]) -> Json {
     let mut s = template.replace("$R", REASON);
     for (k, v) in fill {
@@ -275,7 +263,6 @@ impl Kit {
         posting::post(&self.store, &p, None, "dual", &request, None).unwrap();
     }
 
-    /// A user's available account of one asset.
     fn user_account(&self, user_id: &str, asset_id: &str) -> String {
         self.sql()
             .query_one(
@@ -1918,9 +1905,6 @@ fn fails_a_past_replay_when_two_accounts_balance_after_errors_cancel_in_the_asse
     );
 }
 
-/// #12413: drifts under tolerance on individual accounts are summed per asset before comparing against tolerance,
-/// both for cached balances at the current instant and for `balance_after` at a past instant; a single account drifting
-/// above tolerance still fails as today.
 #[test]
 fn fails_a_replay_when_many_account_drifts_under_tolerance_sum_past_tolerance_12413() {
     let Some(k) = Kit::new() else { return };
@@ -1953,7 +1937,6 @@ fn fails_a_replay_when_many_account_drifts_under_tolerance_sum_past_tolerance_12
         .unwrap();
     let control_id = st(&defined, "id");
 
-    // Two accounts drifting by 0.004 each (sum 0.008 <= 0.01) stay within tolerance.
     let mut c = k.sql();
     c.execute(
         "UPDATE accounts SET balance = balance + 0.004 WHERE id = $1::text::uuid",
@@ -2034,7 +2017,6 @@ fn fails_a_replay_when_many_account_drifts_under_tolerance_sum_past_tolerance_12
         r#"[{"assetId":"USDT","observed":"0.108","expected":"0","difference":"0.108","tolerance":"0.01"}]"#,
     );
 
-    // Single account drift above tolerance at the current instant still fails as today.
     let single_user = "abcdeaaa-5555-4555-8555-000000000299";
     k.fund(single_user, "USDT", "100", "test", "recon-single-drift");
     let single_id = k.user_account(single_user, "USDT");
@@ -2179,7 +2161,6 @@ fn reconciles_one_rails_boundary_against_that_rails_own_statement_equal_is_pass_
     );
     assert_eq!(asked.lock().unwrap().len(), 2);
 
-    // A rail names its boundary itself: an owner type, an owner id prefix or a kind other than available beside it is refused.
     for clash in [
         r#""ownerType":"user""#,
         r#""ownerIdPrefix":"rail:""#,
@@ -2390,8 +2371,6 @@ fn reconciles_our_own_records_at_a_venue_and_a_partner_against_each_ones_report_
     }
     assert_eq!(st(&run(&both), "status"), "ERROR");
 
-    // Reports name their accounts themselves: an empty pair, a rail, an owner type, an owner id prefix or a kind other than
-    // available beside them is refused.
     for clash in [
         r#""reports":{}"#,
         r#""reports":{"venue":"recon-v"},"rail":"recon-rail""#,
@@ -2767,7 +2746,6 @@ fn takes_a_rails_named_open_items_out_of_its_difference_pass_names_every_item_a_
         canon(at(&pass, "reconcilingItems"))
     );
 
-    // One hundredth over the items: FAIL naming the residual, though the tolerance is 1.
     set_statement("-10.01");
     let cent = run();
     assert_eq!(st(&cent, "status"), "FAIL");
@@ -2776,7 +2754,6 @@ fn takes_a_rails_named_open_items_out_of_its_difference_pass_names_every_item_a_
         r#"{"difference":"3.01","reconcilingItems":"3","residual":"0.01"}"#,
     );
 
-    // A transfer custody received that no item lists (2 more on the rail): FAIL, the residual is that transfer.
     set_statement("-12");
     let unlisted = run();
     assert_eq!(st(&unlisted, "status"), "FAIL");
@@ -2813,8 +2790,6 @@ fn judges_a_rail_asset_only_the_items_explain_fails_ahead_of_an_unset_asset_leav
     let Some(k) = Kit::new() else { return };
     let user = "abcdeaaa-8888-4888-8888-000000000004";
     k.fund(user, "USDT", "7", "recon-items-b", "recon-items-b-1");
-    // The ledger also holds BTC on the rail. Giving BTC a matching statement figure keeps the USDT residual and
-    // no-tolerance cases driven solely by USDT's residual, while a separate run below omits BTC to test `missing: outside`.
     k.fund(user, "BTC", "1", "recon-items-b", "recon-items-b-2");
     let defined = k
         .define(&body(
@@ -2856,8 +2831,6 @@ fn judges_a_rail_asset_only_the_items_explain_fails_ahead_of_an_unset_asset_leav
     let set_listed = |l: Vec<Listed>| state.lock().unwrap().listed = l;
     let listed = || state.lock().unwrap().listed.clone();
 
-    // USDT is one unit over its items (a residual of 1 within a tolerance of 1 still FAILs); BTC and USDC have residual 0;
-    // ETH is named only by an open item (so it stays unset). FAIL: a known residual is never hidden behind an unset asset.
     set_listed(vec![
         held("dep-b-usdt", "USDT", "2"),
         held("dep-b-usdc", "USDC", "4"),
@@ -2964,7 +2937,6 @@ fn judges_a_rail_asset_only_the_items_explain_fails_ahead_of_an_unset_asset_leav
     assert_eq!((scheduled.0.as_str(), scheduled.1.as_str()), ("PASS", ""));
     assert!(scheduled.2 >= scheduled.3);
 
-    // A residual still FAILs when an asset only the items name has no tolerance: the tolerance plays no part with items.
     k.sql()
         .execute(
             "UPDATE reconciliation_controls SET tolerance = '{\"byAsset\":{\"USDT\":\"0\",\"BTC\":\"0\"}}'::jsonb WHERE id = $1::text::uuid",
@@ -2979,7 +2951,6 @@ fn judges_a_rail_asset_only_the_items_explain_fails_ahead_of_an_unset_asset_leav
     );
     let no_tolerance = run("");
     assert_eq!(st(&no_tolerance, "status"), "FAIL");
-    // USDC has no tolerance, so its evidence keeps no difference (as on every path), and the USDT break still FAILs.
     assert_match(
         asset(&no_tolerance, "USDC"),
         r#"{"tolerance":"unset","difference":"unset"}"#,

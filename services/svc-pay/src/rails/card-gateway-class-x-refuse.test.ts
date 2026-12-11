@@ -13,14 +13,6 @@ import {
   shouldRegisterCardSandbox,
 } from './posture.js';
 
-/**
- * pay.gateway card / issuer residual — Class X refuse pin.
- *
- * Phase A IN: existing `card-sandbox` + live-only posture refuse.
- * Does NOT invent an issuer, live acquirer, or card-live adapter.
- * Crypto invoice-and-watch is a different pin. Tracker stays not-done.
- */
-
 const SECRET = 'card-class-x-refuse-secret-at-least-32-chars';
 const RAILS_DIR = dirname(fileURLToPath(import.meta.url));
 
@@ -58,7 +50,6 @@ describe('card gateway stays Class X refuse — no invented issuer', () => {
     expect(names).not.toContain('issuer.ts');
     expect(names.filter((n) => /issuer|card-live|live-acquirer/i.test(n))).toEqual([]);
 
-    // The rails entry hands out the sandbox card rail and no live card, issuer or acquirer adapter.
     const rails = await import('./index.js');
     expect(rails.CardSandboxAdapter).toBe(CardSandboxAdapter);
     expect(Object.keys(rails).filter((name) => /card-?live|issuer|live-?acquirer/i.test(name))).toEqual([]);
