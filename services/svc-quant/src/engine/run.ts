@@ -546,10 +546,17 @@ function chanceRunsOf({
     feeBps: prepared.feeBps * 2,
     slippageBps: prepared.slippageBps * 2n,
   });
+  // An exit at a stop or target is assumed inside a bar unless it filled at the open of a bar after its entry's: at its
+  // level inside the bar, or in the very bar it entered, at the same open as the entry.
   const opens = new Map(bars.map((bar) => [new Date(bar.openTimeMs).toISOString(), bar.open]));
-  const insideBarFills = ran.trades.filter(
-    (trade) => (trade.reason === 'stop_loss' || trade.reason === 'take_profit') && opens.get(trade.ts) !== parseAmount(trade.barPrice),
-  ).length;
+  let enteredAt = '';
+  let insideBarFills = 0;
+  for (const trade of ran.trades) {
+    if (trade.side === 'buy') enteredAt = trade.ts;
+    else if (trade.reason === 'stop_loss' || trade.reason === 'take_profit') {
+      if (trade.ts === enteredAt || opens.get(trade.ts) !== parseAmount(trade.barPrice)) insideBarFills += 1;
+    }
+  }
   return {
     controls: { runs: QUANT_CONTROL_RUNS, seed: String(seed), returnPercents, medianReturnPercent: median(returnPercents) },
     stressRun: {

@@ -1,7 +1,8 @@
 // World: restart
 // Market: live
 import { test, expect } from './journey.mjs';
-import { EDGE, ORIGIN, journeyState, restartWithSetting, toUnits } from './stack.mjs';
+import { EDGE, ORIGIN, api, journeyState, restartWithSetting, toUnits } from './stack.mjs';
+import { criteriaDoor } from './quant-criteria.mjs';
 import { quantCall, quantCallOk, quantDataOf, quantRefusalOf } from './quant-door.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { closedBarsSince, tapeWindow, utcMinute } from './tape.mjs';
@@ -856,9 +857,20 @@ test(`${J} #8 runs a search of 20 variants and opens the checks panel: the Sharp
   const search = room.getByTestId('quant-search');
   await search.getByLabel('Fast averages to try (bars, comma-separated)', { exact: true }).fill(SEARCH.fast.join(', '));
   await search.getByLabel('Slow averages to try (bars, comma-separated)', { exact: true }).fill(SEARCH.slow.join(', '));
-  await search.getByTestId('quant-search-run').click();
+  // The owner's maximum shortfall is blank on the stack (#2 reads it so); for this search it is set wide (TEST) and put back
+  // as it was right after, so a variant is judged, and one that fails a chance test reads failed, not inconclusive. Each
+  // run keeps the criteria it was judged by.
+  const criteria = await criteriaDoor(J);
+  const before = await criteria.read();
   const found = search.getByTestId('quant-search-result');
-  await expect(found).toHaveAttribute('data-count', '20', { timeout: 120_000 });
+  try {
+    await criteria.set('oos.maxShortfallPercent', '1000');
+    await search.getByTestId('quant-search-run').click();
+    await expect(found).toHaveAttribute('data-count', '20', { timeout: 120_000 });
+  } finally {
+    const was = before.find((row) => row.name === 'oos.maxShortfallPercent');
+    await criteria.set('oos.maxShortfallPercent', was?.value ?? null, was?.source !== 'operator');
+  }
   const rows = found.getByTestId('quant-search-variant');
   await expect(rows).toHaveCount(20);
   // Every variant counts all 20 trials of the search, not only the ones before it.
@@ -868,7 +880,14 @@ test(`${J} #8 runs a search of 20 variants and opens the checks panel: the Sharp
   // failed or inconclusive, never passed, with the reason named; one that fails none carries no such reason.
   const saved = await strategyNamed(strategy);
   const ids = await rows.evaluateAll((all) => all.map((row) => row.dataset.runId));
-  const results = await Promise.all(ids.map((runId) => doorOk('backtest.result', { runId })));
+  // One session reads all 20, so the reads do not sign in 20 times.
+  const session = await api(developer());
+  const results = [];
+  for (const runId of ids) {
+    const res = await session.get(`/api/quant/trpc/backtest.result?input=${encodeURIComponent(JSON.stringify({ runId }))}`);
+    expect(res.status, JSON.stringify(res.body).slice(0, 400)).toBe(200);
+    results.push(quantDataOf(res.body));
+  }
   let failing = null;
   for (const result of results) {
     expect(result.strategyId).toBe(saved.id);
@@ -878,12 +897,11 @@ test(`${J} #8 runs a search of 20 variants and opens the checks panel: the Sharp
     expect(chance.map((c) => c.threshold)).toEqual(['0.05', '0.05', '0.05']);
     const fails = chance.some((c) => c.status === 'warning');
     expect(result.verdict.reasons.includes('not_distinguishable_from_chance')).toBe(fails);
-    if (fails) {
-      expect(result.verdict.status).not.toBe('passed');
-      failing ??= result;
-    }
+    if (fails) expect(result.verdict.status).not.toBe('passed');
+    expect(result.verdict.criteria.maxShortfallPercent).toBe('1000');
+    if (fails && result.verdict.status === 'failed') failing ??= result;
   }
-  expect(failing, 'no variant of 20 on the TEST tape failed a chance test, so the reading cannot be shown').toBeTruthy();
+  expect(failing, 'no judged variant of 20 on the TEST tape failed a chance test, so the reading cannot be shown').toBeTruthy();
 
   // The failing variant opens in the room: its verdict reads not distinguishable from chance.
   await found
@@ -893,7 +911,7 @@ test(`${J} #8 runs a search of 20 variants and opens the checks panel: the Sharp
   const result = room.getByTestId('quant-bar-result');
   await expect(result).toHaveAttribute('data-run-id', failing.runId);
   await expect(room.getByTestId('quant-verdict-status')).toHaveText('Not distinguishable from chance');
-  await expect(room.getByTestId('quant-verdict')).not.toHaveAttribute('data-status', 'passed');
+  await expect(room.getByTestId('quant-verdict')).toHaveAttribute('data-status', 'failed');
   await expect(room.getByTestId('quant-verdict-reasons').locator('[data-reason="not_distinguishable_from_chance"]')).toHaveCount(1);
 
   await result.getByRole('button', { name: 'Checks', exact: true }).click();

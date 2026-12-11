@@ -467,7 +467,8 @@ function VerdictCard({ result }: { result: QuantBacktestResult }) {
   const why = (reason: string) => ((WHY as readonly string[]).includes(reason) ? t(`why_${reason as (typeof WHY)[number]}`) : reason);
   const percent = (metric: QuantMetric) => metric.value ?? t('notSet');
   // A result that fails any chance test reads not distinguishable from chance, never passed (J-algo-dev-02 #8).
-  const luck = verdict.reasons.includes('not_distinguishable_from_chance');
+  // An inconclusive verdict stays inconclusive; its reasons still name the chance tests it failed.
+  const luck = verdict.status === 'failed' && verdict.reasons.includes('not_distinguishable_from_chance');
   return (
     <section aria-label={t('verdictTitle')} data-testid="quant-verdict" data-status={verdict.status} data-chance={String(!luck)}>
       <h4>{t('verdictTitle')}</h4>
