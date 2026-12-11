@@ -103,13 +103,14 @@ describe('deposit travel rule (real Postgres)', () => {
     };
   };
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let api: any;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let alice: any;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let bob: any;
-  const tr = () => api.founderAdmin.depositTravelRule;
+  let api: ReturnType<ReturnType<typeof createPayNamespaces>['createCaller']>;
+  let alice: ReturnType<ReturnType<typeof createDepositTravelRuleCustomerRouter>['createCaller']>;
+  let bob: ReturnType<ReturnType<typeof createDepositTravelRuleCustomerRouter>['createCaller']>;
+  const tr = () => {
+    const mounted = api.founderAdmin?.depositTravelRule;
+    if (!mounted) throw new Error('depositTravelRule is not mounted');
+    return mounted;
+  };
   const seen = (over: Partial<Parameters<CustodyDepositBook['receive']>[0]> = {}) => ({
     address: ADDRESS,
     txHash: TX,
@@ -135,7 +136,7 @@ describe('deposit travel rule (real Postgres)', () => {
     });
   const declaration = (over: Record<string, unknown> = {}) => ({
     depositId: '',
-    walletType: 'exchange',
+    walletType: 'exchange' as const,
     fields: { originator_name: NAME, originator_address: '0x00000000000000000000000000000000000000b2' },
     ...over,
   });

@@ -64,6 +64,7 @@ describe('a deleted address opens its target in place (beta blueprint, issue 150
     ['/status/confirm', 'Platform status · INTAFACED'],
     ['/status/manage', 'Platform status · INTAFACED'],
     ['/status/unsubscribe', 'Platform status · INTAFACED'],
+    ['/uc/safe/staff-access', 'Security · INTAFACED'],
   ] as const) {
     // Catches: App redirecting a deleted address or drawing its old room instead of its target in place; App's routing is not typed against the room table and no other test renders these addresses.
     it(`${path} draws ${title} and keeps ${path} in the bar`, async () => {
@@ -85,4 +86,11 @@ describe('a deleted address opens its target in place (beta blueprint, issue 150
       expect(document.activeElement?.closest('[data-room="status"]')).not.toBeNull();
     }, 90_000);
   }
+  // Catches: Security opened from the staff-access address without its part, or with focus left at the top, so the customer never sees who looked at their account.
+  it('/uc/safe/staff-access opens Security at Staff access, focus on its heading', async () => {
+    await open('/uc/safe/staff-access');
+    await vi.waitFor(() => expect(document.activeElement?.textContent).toBe('Staff access'), { timeout: 60_000 });
+    expect(document.activeElement?.closest('[data-testid="staff-access"]')).not.toBeNull();
+    expect(location.pathname).toBe('/uc/safe/staff-access');
+  }, 90_000);
 });
