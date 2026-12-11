@@ -405,6 +405,28 @@ export async function expectVenuePrice(cell, exact, tick, options = {}) {
   expect(sameDecimal(shown, onTick(exact, tick)), `${shown} is ${exact} at the market's digits`).toBe(true);
 }
 
+/**
+ * The positions room on the desk (J-derivatives-01 #9): the P&L layout, where Positions spans the desk beside the
+ * ticket. Trade's Positions keeps the redesign's quarter column and scrolls sideways, cutting the step's figures
+ * (#15086). Answers once each named cell of `row` lies whole inside the panel's table, none scrolled out of view.
+ */
+export async function openPositionsRoom(page, row, cells) {
+  const pnl = page.getByRole('navigation', { name: 'Layouts' }).getByRole('button', { name: 'P&L', exact: true });
+  await pnl.click();
+  await expect(pnl).toHaveAttribute('aria-current', 'true');
+  await expect(row).toBeVisible({ timeout: 15_000 });
+  await row.scrollIntoViewIfNeeded();
+  const outside = () =>
+    row.evaluate((tr, names) => {
+      const box = tr.closest('.lt-table-scroll').getBoundingClientRect();
+      return names.filter((name) => {
+        const cell = tr.querySelector(`[data-cell="${name}"]`)?.getBoundingClientRect();
+        return !cell || cell.left < box.left - 0.5 || cell.right > box.right + 0.5;
+      });
+    }, cells);
+  await expect.poll(outside, { message: "the step's figures whole inside the positions room" }).toEqual([]);
+}
+
 export function sameDecimal(a, b) {
   const units = (x) => toUnits(String(x).replace(/,/g, '').replace('−', '-').trim());
   return units(a) === units(b);

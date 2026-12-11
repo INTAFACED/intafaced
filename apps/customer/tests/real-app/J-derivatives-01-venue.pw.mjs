@@ -8,6 +8,7 @@ import {
   continueInWallet,
   expectVenuePrice,
   marketTick,
+  openPositionsRoom,
   openVenueDesk,
   sameDecimal,
   shownBalance,
@@ -541,8 +542,8 @@ test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, 
     /^As of (\d{1,2} [A-Z][a-z]{2,3} \d{4}, \d{2}:\d{2}:\d{2}|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z)$/,
   );
   await expect(room.getByTestId('venue-test').first()).toHaveText('TEST');
-  // The step's picture is of the positions panel, not the ticket the desk's right column opens on.
-  await row.scrollIntoViewIfNeeded();
+  // The step's picture is of the positions room, every figure the step names whole in it (#15086).
+  await openPositionsRoom(page, row, ['size', 'entry', 'mark', 'unrealised', 'margin', 'leverage', 'liquidation']);
 });
 
 /** The person's fills on SYMBOL, as the venue records them. */
