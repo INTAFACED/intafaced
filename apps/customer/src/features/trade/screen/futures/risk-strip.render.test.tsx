@@ -55,6 +55,7 @@ describe('RiskStrip', () => {
     expect(host.querySelector('[data-testid="venue-risk-open"]')?.previousElementSibling?.textContent).toBe('Open P&L after fees');
   });
 
+  // Catches: the risk strip going back to a non-rounding formatter, printing -193.04160512 USDC (#14972); the other tests use whole-cent values, so they pass either way.
   it('prints each USDC figure to the cent, never the raw fraction a fee leaves (#14972)', () => {
     act(() =>
       root.render(

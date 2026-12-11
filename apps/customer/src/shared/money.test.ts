@@ -57,6 +57,7 @@ describe('the wire amount schemas are parseAmount', () => {
 });
 
 describe('displayCents (#14972)', () => {
+  // Catches: a cent formatter that truncates, drops the grouping or leaves the raw fraction (as displayAmount(v, 2) does); a string in, string out, so types and lint pass it.
   it('rounds a USDC amount to the cent, half away from zero, grouped', () => {
     expect(displayCents('-193.04160512')).toBe('-193.04');
     expect(displayCents('19.70984113')).toBe('19.71');

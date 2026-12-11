@@ -351,6 +351,7 @@ describe('a corrected stop clears the refusal for the old one', () => {
     expect(preview).not.toHaveBeenCalled();
   });
 
+  // Catches: the min-loss refusal printing the raw fee fraction (#14972); no other test reaches below_minimum through the ticket, and a string slot type-checks either way.
   it('a risk too small for one step names the loss that step takes in cents, never the raw fraction (#14972)', async () => {
     render({ ...STATUS, builder: { address: '0x7e57000000000000000000000000000000000b1d', feeBps: '0.5' } });
     await chooseType('Market');
