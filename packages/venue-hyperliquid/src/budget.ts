@@ -1,25 +1,5 @@
 /**
- * External: THE BOX'S VENUE WEIGHT, SHARED FAIRLY: Hyperliquid limits each IP by the weight of its requests a minute (1,200), and
- * every tester's reads that leave from the box, and every background job's, share that one address. A reader that paces
- * itself on its own count leaves the sum to grow with every new reader and every new tester: one trading tester spent
- * 1,479 in a minute, and one background watch alone took 480 of the box's idle minute.
- *
- * The budget holds the sum, whoever reads, by two lanes:
- * - `person`: a read a person is waiting for (a request to the door). It goes first, up to `limit` a minute for the
- *   whole box and an account's share for any one account, so one tester can never spend the others' share. An account's
- *   share is the persons' room split evenly between the accounts reading (in the last 60 s, or waiting now), and never
- *   less than `perAccount`: one person alone on the box has all of the persons' room, since one trading desk with its
- *   review, close and stops spends more than 300 a minute on its own, and once a second account reads or waits,
- *   each is held to its half. A read past either waits for room (at most `waitMs`), then is refused without a send.
- * - `background`: a job's read nobody waits for (a watch, a poster, a recon). Background reads together spend at most
- *   `background` a minute, and are refused without a send past it or past `limit`; the job reads that account on its
- *   next round. A read that does not say which lane it is in is background, so a new job never takes a person's share.
- *   Persons and background each leave the other `backgroundFloor`: background never has less of the box than that, so
- *   the balance and margin warnings still run with every desk open, and above it goes only while persons have that much
- *   spare, so a box full of background work never makes a desk wait.
- *
- * Weight is counted as the venue counts it, over the last 60 s: each read's base weight when it is let through, and
- * what its answer added (`settle`) once it came.
+ * External: Hyperliquid limits each IP to 1,200 request weight a minute.
  */
 export type VenueLane = 'person' | 'background';
 

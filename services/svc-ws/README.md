@@ -4,27 +4,23 @@ The public market-data websocket gateway (§5.2 `ws.gateway`), its own public or
 
 ## Why it is its own service
 
-- Not in svc-matching (holds `INTERNAL_SERVICE_SECRET`) nor svc-trade (ledger credentials); svc-edge's proxy cannot carry a socket.
-- It must never hold `INTERNAL_SERVICE_SECRET`, `EDGE_PRINCIPAL_SECRET`, `DATABASE_URL` or a ledger client (`src/env.isolation.test.ts`). `IDENTITY_OWNERSHIP_SECRET` must match identity's `IDENTITY_WS_AUTHORITY_SECRET` and be distinct from other keys.
+- Not in svc-matching (holds `INTERNAL_SERVICE_SECRET`) nor svc-trade (ledger credentials); svc-edge's proxy cannot carry a socket. It must never hold `INTERNAL_SERVICE_SECRET`, `EDGE_PRINCIPAL_SECRET`, `DATABASE_URL` or a ledger client (`src/env.isolation.test.ts`). `IDENTITY_OWNERSHIP_SECRET` must match identity's `IDENTITY_WS_AUTHORITY_SECRET` and be distinct from other keys.
 
 ## API
 
 - Amounts are decimal strings. Frames are `DepthSnapshot | DepthDelta`/`TradePrint` from `@intafaced/market-data`, unextended; no order ids or aggressor side.
 - `applyDelta` refuses a mismatched `fromSequence`; never renumber. A delta is emitted whenever the sequence advances, even with no level change.
 - Absence is never a live zero: `404 NoBook`/`NoTape`/`NoBlotter`/`NoPositions`, never an empty list or fabricated snapshot; upstream down is `502`.
-- The single-market door never parses inbound frames. No Origin check by design.
+- The single-market door never parses inbound frames; no Origin check, by design.
 - Candles come from svc-trade's `/api/v1/ohlcv`, not a second aggregator; empty buckets are absent.
 - A market id is checked against svc-trade's public listing; an unlisted id never reaches a depth call.
 - Over `WS_HIGH_WATER_BYTES` a delta is dropped and the client resnapshots once drained; over `WS_MAX_LAG_TICKS` it closes `1013`.
-- Close codes: `1001`, `1008`, `1009`, `1013`.
 
 ## Events
 
 Publishes nothing. Consumes `intafaced.matching.order.filled`, stripped to `TradePrint`; private channels consume order, fill and position events.
 
-## Ledger
-
-None; `@intafaced/ledger-client` only for its `/money` subpath. A write-recipe import is deleted, not the boundary.
+Ledger: none; `@intafaced/ledger-client` only for its `/money` subpath. A write-recipe import is deleted, not the boundary.
 
 ## Kill-switch
 
@@ -45,6 +41,4 @@ Every ceiling is owner-published, blank refused: `WS_DEPTH_LIMIT` 50, `WS_HIGH_W
 
 Aggressor side, per-address rate limits, horizontal scale (N replicas are N times upstream load), push candles/tickers, compression (`perMessageDeflate` off deliberately).
 
-## Running it
-
-Hub tests rebuild the book with `applyDelta`, not `fromSequence` equality; keep that style.
+Hub tests rebuild the book with `applyDelta`, not `fromSequence` equality.

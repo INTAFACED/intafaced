@@ -18,7 +18,7 @@ const instrument: TestInstrument = {
     status: 'trading',
     maxOrderQty: parseAmount('1000'),
     maxOrderNotional: parseAmount('100000000'),
-    // External: TEST: the venue's own cap on a builder fee, 1% on spot (the figure Hyperliquid publishes for its builder codes).
+    // External: Hyperliquid publishes a 1% builder fee cap on spot.
     builderFeeCapBps: { known: true, value: parseAmount('100') },
     ...TEST_SPOT_RULES,
   },

@@ -747,10 +747,14 @@ test("check 8: provenByProperty reads the replay on main after the close, its gr
         { id: 1, display_title: 'Bug test on the found code: #7 by #9', created_at: '2026-12-10T00:00:00Z' },
         { id: 2, display_title: 'Bug test on the found code: #8 by #9', created_at: '2026-12-01T00:00:00Z' },
         { id: 3, display_title: 'Bug test on the found code: #70 by #9', created_at: '2026-12-10T00:00:00Z' },
+        { id: 4, display_title: 'Bug test on the found code: #71 by #9', created_at: '2026-12-10T00:00:00Z' },
+        { id: 5, display_title: 'Bug test on the found code: #72 by #9', created_at: '2026-12-10T00:00:00Z' },
       ],
     },
     '/repos/R/issues/7/timeline?per_page=100': [{ event: 'closed', commit_id: 'c7', created_at: '2026-12-05T00:00:00Z' }],
     '/repos/R/issues/8/timeline?per_page=100': [{ event: 'closed', commit_id: 'c8', created_at: '2026-12-05T00:00:00Z' }],
+    '/repos/R/issues/71/timeline?per_page=100': [{ event: 'closed', commit_id: null, created_at: '2026-12-05T00:00:00Z' }],
+    '/repos/R/issues/72/timeline?per_page=100': [{ event: 'closed', commit_id: null, created_at: '2026-12-05T00:00:00Z' }],
     '/repos/R/commits/c7': { parents: [{ sha: pre }] },
     '/repos/R/commits/c8': { parents: [{ sha: pre }] },
     '/repos/R/actions/runs/1/jobs?per_page=30&page=1': {
@@ -758,12 +762,32 @@ test("check 8: provenByProperty reads the replay on main after the close, its gr
       jobs: [{ id: 11, name: 'Bug test on the found code', conclusion: 'success' }],
     },
     '/repos/R/check-runs/11/annotations?per_page=100': [note(7)],
+    '/repos/R/actions/runs/4/jobs?per_page=30&page=1': {
+      total_count: 1,
+      jobs: [{ id: 14, name: 'Bug test on the found code', conclusion: 'success' }],
+    },
+    '/repos/R/check-runs/14/annotations?per_page=100': [note(71)],
+    '/repos/R/actions/runs/5/jobs?per_page=30&page=1': {
+      total_count: 1,
+      jobs: [{ id: 15, name: 'Bug test on the found code', conclusion: 'success' }],
+    },
+    '/repos/R/check-runs/15/annotations?per_page=100': [note(72)],
   };
-  const api = async (p) => {
+  const closers = {
+    71: { merged: true, mergeCommit: { parents: { nodes: [{ oid: pre }] } } },
+    72: null,
+  };
+  const api = async (p, body) => {
+    if (p === '/graphql' && body?.variables?.o === 'R')
+      return { data: { repository: { issue: { timelineItems: { nodes: [{ closer: closers[body.variables.i] ?? null }] } } } } };
     if (!(p in pages)) throw new Error(`GitHub 404 on ${p}`);
     return pages[p];
   };
-  const got = await provenByProperty([7, 8, 70, 99], 'R', api, () => true);
-  assert.deepEqual([...got], [7], 'a replay before the close (8), an unread close (70) and no replay (99) prove nothing');
+  const got = await provenByProperty([7, 8, 70, 71, 72, 99], 'R', api, () => true);
+  assert.deepEqual(
+    [...got],
+    [7, 71],
+    'a close by a commit (7) or by a merged pull request (71) proves; a replay before the close (8), an unread close (70), a close by hand (72) and no replay (99) prove nothing',
+  );
   assert.deepEqual([...(await provenByProperty([], 'R', api))], []);
 });

@@ -327,6 +327,8 @@ export interface AccountSwitches {
   holdAccountReads: boolean;
   refuseTriggerMoves: string | null;
   refuseClose: { symbol: string; reason: string } | null;
+  /** The most fills one `/fills` answer holds for this account, as a venue that pages them (null: all in one). */
+  fillsPage: number | null;
 }
 
 const ACCOUNT_SWITCHES = new WeakMap<TestVenueSimulator, Map<string, AccountSwitches>>();
@@ -462,6 +464,7 @@ function setAccountSwitches(
     holdAccountReads: false,
     refuseTriggerMoves: null,
     refuseClose: null,
+    fillsPage: null,
   };
   if (body.figures !== undefined) {
     if (body.figures !== 'live' && body.figures !== 'stale' && body.figures !== 'unknown') {
@@ -496,6 +499,12 @@ function setAccountSwitches(
     s.refuseTriggerMoves = why;
   }
   if (body.refuseClose !== undefined) s.refuseClose = refuseCloseOf(body.refuseClose);
+  if (body.fillsPage !== undefined) {
+    const n = body.fillsPage;
+    if (n !== null && !(typeof n === 'number' && Number.isInteger(n) && n >= 2 && n <= 2000))
+      throw new VenueWireError('fillsPage is a whole number 2 to 2000, or null');
+    s.fillsPage = n;
+  }
   all.set(owner, s);
   return { owner, ...s, heldReads: heldReadCounts(sim, owner) };
 }
@@ -742,7 +751,12 @@ async function route(
     case '/fills': {
       const since = body.since;
       if (!(since instanceof Date)) throw new VenueWireError('since is required (an ISO time)');
-      return sim.fills(account(body), since);
+      const read = await sim.fills(account(body), since);
+      // A paging venue (TEST switch fillsPage) answers oldest first from since, inclusive, a page at a time.
+      const size = switchesOf(sim, account(body).owner)?.fillsPage ?? null;
+      if (size === null || read.value.length <= size) return read;
+      const value = [...read.value].sort((a, b) => a.filledAt.getTime() - b.filledAt.getTime()).slice(0, size);
+      return { ...read, value, more: true };
     }
     case '/withdrawal':
       return sim.withdrawal(account(body), str(body, 'nonce'));
@@ -1610,8 +1624,7 @@ export async function startTestVenueServer(
   const sweep = setInterval(() => {
     try {
       sim.runScheduledCancels();
-    } catch {
-    }
+    } catch {}
     if (books.open > 0) void books.check();
     if (trades.open > 0) void trades.check();
   }, SCHEDULED_CANCEL_SWEEP_MS);

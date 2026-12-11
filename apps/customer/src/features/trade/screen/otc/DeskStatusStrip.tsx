@@ -45,34 +45,16 @@ export function DeskStatusStrip({ desk }: { desk: Loadable<DeskStatus> }) {
       className="lt-panel"
       style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 'var(--lit-gap-section)' }}
     >
-      <Item
-        label={t('Desk')}
-        on={published}
-        onWord={t('Open')}
-        offWord={t('Closed')}
-        why={published ? t('Desk open reason') : t('Desk closed reason')}
-      />
-      <Item
-        label={t('Maker routing')}
-        on={makerRouting?.published === true}
-        onWord={t('Routed')}
-        offWord={t('Platform only')}
-        why={makerRouting?.published ? t('Routing on') : t('Routing off')}
-      />
-      <Item
-        label={t('Mid feed')}
-        on={midFeed?.published === true}
-        onWord={t('Wired')}
-        offWord={t('Not wired')}
-        why={midFeed?.published ? t('Mid feed on') : t('Mid feed off')}
-      />
-      <Item
-        label={t('Verification level')}
-        on={level != null}
-        onWord={level ? t(`Level ${level}`) : ''}
-        offWord={t('Not set')}
-        why={level ? t('Level on reason') : t('Level off reason')}
-      />
+      {(
+        [
+          ['Desk', published, t('Open'), t('Closed'), 'Desk open reason', 'Desk closed reason'],
+          ['Maker routing', makerRouting?.published === true, t('Routed'), t('Platform only'), 'Routing on', 'Routing off'],
+          ['Mid feed', midFeed?.published === true, t('Wired'), t('Not wired'), 'Mid feed on', 'Mid feed off'],
+          ['Verification level', level != null, level ? t(`Level ${level}`) : '', t('Not set'), 'Level on reason', 'Level off reason'],
+        ] as const
+      ).map(([label, on, onWord, offWord, onWhy, offWhy]) => (
+        <Item key={label} label={t(label)} on={on} onWord={onWord} offWord={offWord} why={t(on ? onWhy : offWhy)} />
+      ))}
       <section aria-label={t('Assets on the desk')} className="flex min-w-0 flex-col gap-0.5">
         <div className="lt-hint">{t('Assets on the desk')}</div>
         {assets?.length ? (

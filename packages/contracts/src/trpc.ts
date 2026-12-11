@@ -362,9 +362,7 @@ const t = initTRPC
       const deviceAuthorisation = deviceAuthorisationOf(cause);
       const secondStep = secondStepOf(cause);
       const p2pLimit = p2pLimitOf(cause);
-      // External: tRPC adds the server's stack (with file paths) whenever NODE_ENV is not
-      // 'production', which a test stack or the beta may run. An error reply
-      // carries only its code and message; the trace stays in the server log.
+      // External: tRPC adds the server's stack to error data whenever NODE_ENV is not 'production'.
       const { stack: _serverStack, ...publicData } = shape.data;
       return {
         ...shape,
@@ -373,9 +371,7 @@ const t = initTRPC
           ...(requestId ? { requestId } : {}),
           intafacedCode: cause instanceof AuthError || cause instanceof JurisdictionError ? cause.code : undefined,
           requiredTier: cause instanceof JurisdictionError ? cause.requiredTier : undefined,
-          // External: tRPC strips `cause` in production. Copy the named code so a public
-          // door can assert `token.buyback_tokens_unmoved` instead of prose.
-          // `blocker` is only `no_chain_service` on `token.delegation_unavailable`.
+          // External: tRPC strips `cause` in production.
           ...(code ? { cause: delegationBlocker ? { code, blocker: delegationBlocker } : { code } } : {}),
           ...(conflictProfile(cause) ? { profile: conflictProfile(cause) } : {}),
           ...(retryAfterSecondsOf(cause) !== undefined ? { retryAfterSeconds: retryAfterSecondsOf(cause) } : {}),

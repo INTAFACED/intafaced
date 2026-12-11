@@ -1,40 +1,5 @@
 /**
- * External: Browser refresh cookie.
- *
- * The access token stays in page memory. The refresh token is also this
- * httpOnly cookie, which script cannot read. Name is `ifc_rt` (not `__Host-`
- * or `__Secure-`):
- * those prefixes require `Secure` on every host, and localhost dev omits
- * `Secure`. Each line has an exact Path, so the cookie is not attached to
- * trade, pay, or the WebSocket upgrade. The edge rewrites that path to the
- * public `/api/identity` prefix when it forwards `Set-Cookie`.
- *
- * Client contract (sovereign-70):
- * - Cookie: `ifc_rt`. HttpOnly; SameSite=Strict; Secure except localhost,
- *   127.0.0.1, and ::1; no Domain attribute.
- * - Two Set-Cookie lines, same value. Identity paths: `/trpc/auth.refresh`
- *   and `/trpc/auth.logout`. Browser paths after the edge:
- *   `/api/identity/trpc/auth.refresh` and `/api/identity/trpc/auth.logout`.
- *   A prefix such as `/trpc/auth.` does not match those URLs.
- * - Set on `auth.login`, `auth.register`, `auth.registerFounder`,
- *   `webauthn.authVerify`, `auth.refresh`, and `auth.logout`.
- *   Passkey verify is not under those paths; the edge still forwards
- *   its Set-Cookie. The browser sends the cookie back only on refresh
- *   and logout.
- * - `auth.refresh` and `auth.logout` read this cookie when the body omits
- *   `refreshToken`. A body `refreshToken` still wins (API and mobile).
- * - A browser session (`Origin` present, `bag.browser`) omits `refreshToken`
- *   from the JSON on every path that returns a session: register, founder
- *   register, login (password and TOTP), passkey verify, and refresh. The
- *   token is only in this cookie. A request with no Origin still includes
- *   `refreshToken` in the JSON. The cookie is set either way.
- * - Cookie-bearing refresh and logout at the edge need an Origin on the
- *   allowlist or the header `x-session-request: 1`. Missing both is HTTP 403
- *   `auth.csrf_origin_required` and does not rotate or revoke. An Origin
- *   outside the allowlist is HTTP 403 `edge.origin_not_allowed`. An empty
- *   allowlist matches no Origin.
- * - Refuse codes: `auth.session_invalid`, `auth.session_reused` (HTTP 401,
- *   `error.data.intafacedCode`).
+ * External: `__Host-` and `__Secure-` cookie prefixes require `Secure`, which localhost dev omits, so the cookie is named `ifc_rt`.
  */
 import { Readable } from 'node:stream';
 import type { FastifyInstance } from 'fastify';
@@ -100,11 +65,7 @@ function refreshCookieLines(token: string, options: { maxAgeSeconds: number; sec
   return REFRESH_COOKIE_PATHS.map((path) => serializeRefreshCookie(token, { ...options, path }));
 }
 
-/**
- * External: RFC 6265 path-match. The cookie is sent only when the paths are identical,
- * or the cookie path is a directory prefix (it ends in `/`, or the next
- * request character is `/`).
- */
+/** External: RFC 6265 path-match: the cookie is sent only on an identical path or a directory-prefix path. */
 export function cookiePathMatches(cookiePath: string, requestPath: string): boolean {
   const req = requestPath.split('?')[0] ?? '';
   if (cookiePath === req) return true;
@@ -175,15 +136,6 @@ function isRefreshCookieCandidate(url: string): boolean {
   return url.startsWith('/trpc/') && (url.includes('auth.') || url.includes('webauthn.'));
 }
 
-/**
- * External: Registers the cookie hooks and returns the per-request lookup.
- *
- * The bag lives on the request, then on the tRPC context. An ambient store
- * does not survive Fastify's POST body parsing the same way on Node 22
- * (the production image) and Node 26 (this machine). index.ts and the
- * acceptance test both call this, so the test does not keep a second copy
- * of the hooks.
- */
 export function installRefreshCookieHooks(app: FastifyInstance): (req: object) => RefreshCookieBag | undefined {
   const bags = new WeakMap<object, RefreshCookieBag>();
   app.addHook('onRequest', (req, _reply, done) => {
