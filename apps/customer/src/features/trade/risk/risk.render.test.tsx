@@ -8,7 +8,6 @@ vi.mock('../../../shared/preferences', async (original) => {
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
 
-// Each test chooses who is signed in and what the reads and the one write answer.
 const world = vi.hoisted(() => ({
   userId: 'u1' as string | null,
   rest: undefined as unknown as (path: string, options: { method?: string; query?: Record<string, unknown> }) => Promise<unknown>,
@@ -22,7 +21,6 @@ vi.mock('../../session/session', () => ({
     api: { rest: (path: string, _schema: unknown, options: never) => world.rest(path, options) },
   }),
 }));
-// The user-venue door is off unless a test says otherwise: the room reads our own book (the venue room is J-home-ia-12's, in the running app).
 vi.mock('../use-venue-mode', () => ({ useVenueMode: () => world.mode }));
 vi.mock('../../../data/hooks', () => ({ useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }) }));
 vi.mock('../screen/futures/data', async (original) => {
@@ -70,7 +68,6 @@ async function show() {
 const wait = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
 const button = (text: string) => [...document.body.querySelectorAll('button')].find((candidate) => candidate.textContent?.includes(text));
 
-// TEST orders in two markets.
 const order = (id: string, symbol: string, status = 'open') => ({ id, symbol, status, recoveryRequired: false });
 const open = [order('o1', 'TEST-A/USDT'), order('o2', 'TEST-A/USDT'), order('o3', 'TEST-B/USDT')];
 const position = (id: string, symbol: string, side: 'long' | 'short', contracts: string) => ({
@@ -109,7 +106,6 @@ describe('risk control room', () => {
     await act(async () => button('Cancel all orders')!.click());
     expect(document.body.textContent).toContain('This cancels 3 open orders across all markets');
     await act(async () => button('Cancel all orders')!.click());
-    // The dialog has its own confirm button with the same words.
     const confirm = [...document.body.querySelectorAll('button')]
       .filter((candidate) => candidate.textContent === 'Cancel all orders')
       .at(-1)!;
@@ -146,7 +142,6 @@ describe('risk control room', () => {
     await wait();
     expect(calls.filter((call) => call.startsWith('DELETE'))).toHaveLength(1);
     expect(document.body.textContent).toContain('We could not confirm the result. Nothing was sent again.');
-    // The open orders were read again afterwards: the list is the record.
     expect(calls.filter((call) => call.startsWith('GET')).length).toBeGreaterThanOrEqual(2);
   });
 
@@ -167,7 +162,6 @@ describe('risk control room', () => {
     await act(async () => first!.click());
     expect(host.textContent).toContain('1 selected');
     await act(async () => button('Close selected positions')!.click());
-    // Only the chosen position is in the close: one position, one close button.
     expect(document.body.textContent).toContain('1 position will be closed');
     expect(document.body.textContent).toContain('TEST-PERP-A Long');
     expect(button('Close 1 position')).toBeDefined();

@@ -1,12 +1,3 @@
-/**
- * Chart templates kept by the account (C-embed-feed-ops-03 / charts-desk-embed-feed-ops-017, J-charts-desk-07 #6): the study
- * set on a chart (each indicator with its inputs, colour and pane), the chart's style and its drawings, saved under a name and
- * applied to any other symbol or workbench. Drawings are anchored to one market's prices and times, so a template keeps
- * them with that market: applied on that market it places them, applied on another it says where they are kept.
- *
- * Applying a template replaces the workbench's study set and style and adds its drawings; the interval, the symbol and the
- * parts of the chart the workbench shows stay as they are.
- */
 import { z } from 'zod';
 import {
   CHART_TEMPLATES_NAMESPACE,
@@ -38,7 +29,6 @@ function templateId(name: string, now: Date): string {
   return `${slug || 'template'}-${now.getTime().toString(36)}`;
 }
 
-/** Save the chart's studies and style as `name`: a new template, or the one with that name replaced (keeping its id). */
 export function saveTemplate(
   value: ChartTemplatesValue,
   input: { name: string; studies: StudyStore; style: ChartStyle; scheme: ColourScheme; drawings?: { symbol: string; doc: DrawingDoc } },
@@ -58,7 +48,6 @@ export function saveTemplate(
       ? {
           drawings: {
             symbol: input.drawings.symbol,
-            // A group is the chart's own arrangement; the drawings themselves go in the template.
             items: input.drawings.doc.drawings.map(({ groupId: _group, ...drawing }) => ({
               ...drawing,
               points: drawing.points.map((p) => ({ ...p })),
@@ -72,10 +61,6 @@ export function saveTemplate(
   return { templates };
 }
 
-/**
- * The study set a template gives a workbench, keeping what the workbench remembers of removed studies. Null when the
- * template holds a study this chart cannot draw: nothing is applied rather than part of it.
- */
 export function studiesFrom(template: ChartTemplate, current: StudyStore): StudyStore | null {
   const next: StudyStore = {
     studies: template.studies.map((study) => ({ ...study, inputs: { ...study.inputs }, hiddenOn: [...study.hiddenOn] })),
@@ -86,11 +71,6 @@ export function studiesFrom(template: ChartTemplate, current: StudyStore): Study
   return isStudyStore(next) ? next : null;
 }
 
-/**
- * What a template's drawings do on a chart of `symbol`: on the market they were drawn on, the chart's drawings with the
- * template's added (one already there, by id, is not doubled); on any other market, nothing placed and where they are kept.
- * Null when a drawing is not one this chart can draw: nothing is placed rather than part of it.
- */
 export function drawingsFrom(
   template: ChartTemplate,
   symbol: string,
@@ -109,7 +89,6 @@ export function drawingsFrom(
 export const styleFrom = (template: ChartTemplate): { mode: ChartStyle; scheme: ColourScheme } | null =>
   isChartStyle(template.style) && isColourScheme(template.scheme) ? { mode: template.style, scheme: template.scheme } : null;
 
-/** A chart's studies as kept on this device under `key` (the studies bar writes them on every change), else a new workbench's. */
 export function readStudies(key: string): StudyStore {
   try {
     const stored: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
@@ -119,15 +98,8 @@ export function readStudies(key: string): StudyStore {
   }
 }
 
-/** Why a template is not applied: a part this chart cannot draw, or drawings the owner's drawing cap does not allow. */
 export type TemplateRefusal = 'Not drawable' | 'Drawings over cap' | 'Drawing cap unset';
 
-/**
- * What applying a template gives one chart, decided once for the workbench and the perp desk: the study set, the style,
- * the drawings placed on this market (null when none are) or the market they are kept for, and how many studies it set.
- * Only the parts the desk turns on are given; the owner's drawing cap holds for a template's drawings as for drawn ones,
- * and a blank cap places none. The caller writes what it keeps where it keeps it.
- */
 export function planTemplate(
   template: ChartTemplate,
   chart: { features: ChartFeatureset; studies: StudyStore; symbol: string; drawings: DrawingDoc; drawingCap: number | null },
@@ -160,7 +132,6 @@ export function planTemplate(
 
 const storedSchema = chartTemplatesPreferenceSchema.extend({ outcome: z.literal('stored') });
 
-/** The signed-in account's chart templates, and the writes on them. */
 export function useChartTemplates() {
   return useAccountRecord<ChartTemplatesValue>({
     namespace: CHART_TEMPLATES_NAMESPACE,

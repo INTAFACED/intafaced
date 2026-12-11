@@ -6,10 +6,6 @@ import { walletCopy } from './copy';
 
 const SECTIONS = walletSections();
 
-/**
- * What a wallet section on the record-list template passes its template: the wallet's name and line, its sections (the
- * same pressed buttons the wallet room shows) and the wallet's parked line.
- */
 export function useWalletFrame(section: WalletSection) {
   const { language } = usePreferences();
   const { t, renderedLocale } = walletCopy.forLocale(language);

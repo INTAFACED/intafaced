@@ -28,10 +28,6 @@ import { TOKEN_VOTING_TYPES, type TokenVotingType } from '@intafaced/contracts/t
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 
-/**
- * The room's one way to send a write: in the simulated view (`?simulated=true`) it answers the paper refusal and sends
- * nothing, as `useAction` does for the other More rooms.
- */
 function useWrite() {
   const paper = usePaperMode();
   return <R,>(send: () => Promise<R>): Promise<R | Refusal> => (paper ? Promise.resolve(paperRefusal()) : send());
@@ -40,37 +36,29 @@ type T = ReturnType<typeof governanceRoomCopy.forLocale>['t'];
 
 const KINDS = ['listing', 'fee_param', 'curriculum', 'grant'] as const;
 const STATUSES = ['draft', 'open', 'passed', 'rejected', 'executed', 'cancelled', 'closed_ranked'] as const;
-/** The first page of the newest proposals, and the most a reader may widen it to. The service refuses a blank page size. */
 const PAGE = 50;
 const PAGE_CAP = 200;
 
 const iso = z.string().datetime({ offset: true });
 type Proposal = ProcedureOutput<typeof TOKEN_LIST_PROPOSALS>[number];
 type Home = ProcedureOutput<typeof TOKEN_GOVERNANCE_HOME>;
-/** This room's own check over a proposal: every instant it shows is a real ISO timestamp. */
 const instantsRead = (p: Proposal) =>
   [p.opensAt, p.closesAt, p.createdAt, ...(p.cancel ? [p.cancel.at] : [])].every((at) => iso.safeParse(at).success);
-/** The stake a proposal needs is an exact decimal, as this room displays it. */
 const homeReads = (h: Home) => h.proposal.minStake === null || decimalSchema.safeParse(h.proposal.minStake).success;
-/** A UTC minute for a service timestamp; the `datetime` attribute keeps the exact value. */
 function When({ at }: { at: string }) {
   return <time dateTime={at}>{`${new Date(at).toISOString().slice(0, 16).replace('T', ' ')} UTC`}</time>;
 }
-/** A `datetime-local` value as the instant it names in this browser, or undefined when blank. */
 const instant = (local: string) => (local ? new Date(local).toISOString() : undefined);
-/** An ISO instant as a `datetime-local` value in this browser. */
 function localValue(at: string) {
   const d = new Date(at);
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-/** Plain words for a refused proposal or delegation. The service's typed code picks the sentence; prose is a fallback. */
 function refusalWords(failure: Refusal, t: T, editing = false): string {
   if (failure.reason === 'uncertain') return t('uncertain');
   switch (failure.code) {
     case 'token.proposal_not_allowed':
-      // On an edit the same code means the account is not the proposal's author.
       return editing ? t('refusedNotAuthor') : t('refusedBelowRule');
     case 'token.proposer_rule_unset':
       return t('refusedRuleUnset');
@@ -103,7 +91,6 @@ function refusalWords(failure: Refusal, t: T, editing = false): string {
   }
 }
 
-/** What the proposer rule says about this account, before anything is submitted. */
 function accessNote(access: Home['proposal'], t: T): string {
   switch (access.code) {
     case null:
@@ -119,18 +106,11 @@ function accessNote(access: Home['proposal'], t: T): string {
   }
 }
 
-/** This room's words in the reader's language. */
 function useWords(): T {
   const { language } = usePreferences();
   return governanceRoomCopy.forLocale(language).t;
 }
 
-/**
- * Token governance (MC-token-01, MC-token-04), drawn inside the Token room's Governance tab: the IFC space with follow,
- * the proposal list with status, kind and text search, the proposer rule before submit, drafts with a future opening
- * time and their edit, delegation with its Protocol blocker, and the treasury figures exactly as svc-token reports them.
- * Nothing here moves value. Reading and voting on one proposal stays with the tab's selected-proposal pane.
- */
 export function GovernanceSpace() {
   const t = useWords();
   const api = useApi();
@@ -145,7 +125,6 @@ export function GovernanceSpace() {
   );
 }
 
-/** The proposal list. `onInspect` opens a row in the tab's selected-proposal pane, under `inspectLabel`'s name. */
 export function GovernanceProposals({
   selectedId,
   onInspect,
@@ -165,8 +144,6 @@ export function GovernanceProposals({
   const [editing, setEditing] = useState<Proposal | null>(null);
   const [cancelling, setCancelling] = useState<Proposal | null>(null);
   const [limit, setLimit] = useState(PAGE);
-  // The create request's retry handle lives here, not in the form, so closing and reopening the form after no answer
-  // still resends under the same handle. Changed content is a new request with a new handle.
   const attempt = useRef<{ request: string; handle: string } | null>(null);
   const home = useResource((signal) => api.call(TOKEN_GOVERNANCE_HOME, undefined, { signal, accept: homeReads }), `gov-home:${userId}`);
   const listStatus = STATUSES.find((s) => s === status);
@@ -310,7 +287,6 @@ function SpaceCard({ home, t, onChanged }: { home: Home; t: T; onChanged: () => 
   const write = useWrite();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Refusal | null>(null);
-  // A follow press always asks to follow: pressing it again (or from a page that was out of date) changes nothing.
   async function follow() {
     setBusy(true);
     setFailure(null);
@@ -370,7 +346,6 @@ function ProposalForm({
     setBusy(true);
     setOutcome(null);
     if (editing) {
-      // Only a window field the author changed is sent: the fields show the minute, the stored window may hold seconds.
       const window = {
         opensAt: opens !== localValue(editing.opensAt) ? instant(opens) : undefined,
         closesAt: closes !== localValue(editing.closesAt) ? instant(closes) : undefined,
@@ -384,7 +359,6 @@ function ProposalForm({
       return;
     }
     const window = { opensAt: instant(opens), closesAt: instant(closes) };
-    // One retry handle per request: a resend after no answer returns the stored proposal instead of a second one.
     const choiceList = votingType === 'basic' ? undefined : choices.split('\n').filter((line) => line.trim() !== '');
     const request = JSON.stringify([
       kind,
@@ -398,7 +372,6 @@ function ProposalForm({
     ]);
     if (attempt && attempt.current?.request !== request) attempt.current = { request, handle: `proposal-form:${userId}:${Date.now()}` };
     const handle = attempt?.current?.handle ?? `proposal-form:${userId}:${Date.now()}`;
-    // The kind select is required, so the browser sends no form without one.
     if (kind === '') {
       setBusy(false);
       return;
@@ -474,10 +447,6 @@ function ProposalForm({
   );
 }
 
-/**
- * Cancel one draft or open proposal with a reason (MC-token-02). Every signed-in member sees it; svc-token decides who may
- * (a governance moderator, admin or controller) and refuses anyone else with a typed code. Its votes stay.
- */
 function CancelForm({ t, proposal, onDone, onClose }: { t: T; proposal: Proposal; onDone: () => void; onClose: () => void }) {
   const api = useApi();
   const write = useWrite();
@@ -568,7 +537,6 @@ export function GovernanceTreasury() {
             {(
               [
                 ['treasury-minted', t('minted'), figure(view.minted)],
-                // A burn total of zero means no burn is recorded: it is never shown as a measured 0.
                 ['treasury-burns', t('burned'), parseAmount(view.burned) === 0n ? t('noneRecorded') : view.burned],
                 ['treasury-bought', t('bought'), figure(view.bought)],
                 ['treasury-to-rewards', t('toRewards'), figure(view.toRewards)],

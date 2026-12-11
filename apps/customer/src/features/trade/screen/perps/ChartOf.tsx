@@ -3,10 +3,6 @@ import { perpsChartCopy } from './chart-copy';
 import { RdIcon } from './redesign/icons';
 import { drawsContract, type DeskOptions } from './options-state';
 
-/**
- * The redesign's Option ⇕ picker on the Options layout's chart foot (S02, before Auto-scale): what the chart panel draws,
- * the contract picked in the chain or its underlying market. Option is refused, with why, until a contract is picked.
- */
 export function ChartOf({ options, container }: { options: DeskOptions; container?: React.RefObject<HTMLElement | null> }) {
   const { t } = perpsChartCopy.useCopy();
   const shown = drawsContract(options) ? 'option' : 'underlying';

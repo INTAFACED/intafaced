@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-/** Copy for the address risk card and the report form (D-developer-compliance-01). A label is a record, not a verdict. */
 const en = {
   title: 'Address risk',
   reputation: 'Risk: {level}',

@@ -24,12 +24,10 @@ const TOPIC = {
 export default function NotificationsPage() {
   const copy = notifyCopy.useCopy();
   const [tab, setTab] = useState<Tab>('all');
-  // The owner's page size (notify.inboxPolicy). Unset, the list is never asked for: the page says why instead.
   const policy = useInboxPolicy();
   const pageSize = policy.status === 'ready' ? policy.data.pageSize : null;
   const view = useInboxView({ limit: pageSize ?? 1, unreadOnly: tab === 'unread', enabled: pageSize !== null });
   const { inbox, markets } = view;
-  // The settings read itself failing shows as the list failing, in the same plain words.
   const state: InboxState =
     policy.status === 'ready'
       ? view.state

@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-// English source only (UI-SPEC §4.4). Money words: say what is true and name the real reason a control is off.
 export const deskCopy = defineCopy('trade.futures.desk', {
   'Futures desk': 'Futures desk',
   'Margin account': 'Margin account',
@@ -14,7 +13,6 @@ export const deskCopy = defineCopy('trade.futures.desk', {
   Execution: 'Execution',
   'Quote desk': 'Quote desk',
 
-  // Contract strip
   'Choose a contract': 'Choose a contract',
   Mark: 'Mark',
   'Mark price': 'Mark price',
@@ -33,7 +31,6 @@ export const deskCopy = defineCopy('trade.futures.desk', {
   'Mark source': 'Source: {source}',
   'Not published': 'Not published',
 
-  // States
   'Sign in title': 'Sign in to trade futures',
   'Sign in body': 'Positions, margin and orders belong to your account.',
   'Sign in': 'Sign in',
@@ -62,7 +59,6 @@ export const deskCopy = defineCopy('trade.futures.desk', {
   'Contract not found title': 'That contract is not listed',
   'Contract not found body': 'Choose a contract from the list.',
 
-  // Signed out, with the venue on: the order panel's reason (DeskContracts.tsx)
   'Sign in ticket reason': 'Sign in to open a position on {contract}.',
 
   Chart: 'Chart',
@@ -87,7 +83,6 @@ export const deskCopy = defineCopy('trade.futures.desk', {
   Change: 'Change',
   Vol: 'Vol',
 
-  // Risk summary
   'Risk summary': 'Risk',
   'Free balance': 'Free balance',
   'Margin posted': 'Margin posted',
@@ -103,7 +98,6 @@ export const deskCopy = defineCopy('trade.futures.desk', {
   'Band liquidation': 'Liquidatable',
   'Band unknown': 'Unknown',
 
-  // Tabs
   Positions: 'Positions',
   Orders: 'Orders',
   'Position history': 'History',

@@ -3,7 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// TEST data only. Each test chooses who is signed in, what the three identity reads answer and which profiles exist.
 const USER = '12345678-1234-4234-8234-123456789abc';
 const world = vi.hoisted(() => ({
   reads: {} as Record<string, () => Promise<unknown>>,

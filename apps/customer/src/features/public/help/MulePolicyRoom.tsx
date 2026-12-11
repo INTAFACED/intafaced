@@ -21,11 +21,6 @@ const copy = defineCopy('public.mule-policy', {
   contactSupport: 'Contact support',
 });
 
-/**
- * `/help/mule-policy` (BK-safe-02, J-bank-18 #3), on the reading template: the owner's money-mule policy from
- * `support.safety.mulePolicy`, or, with none published, a notice that says so rather than words of ours. The ways to report
- * stay either way.
- */
 export function MulePolicyRoom() {
   const scamReport = !betaDropsLink(SCAM_REPORT);
   const { t, languageFor } = copy.useCopy();
@@ -54,7 +49,6 @@ export function MulePolicyRoom() {
         related={
           <section aria-labelledby="mule-report" className="lt-stack">
             <h2 id="mule-report">{t('reportTitle')}</h2>
-            {/* The beta leaves the scam report out (app/beta-links.ts): its sentence and its bullet go with the link. */}
             <p>{scamReport ? `${t('reportBody')} ${t('reportScamBody')}` : t('reportBody')}</p>
             <ul>
               {scamReport && (

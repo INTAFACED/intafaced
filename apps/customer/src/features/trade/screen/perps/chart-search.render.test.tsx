@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// The chart's market search: Enter opens the first result listed, a press opens the list again after Escape or a pick with
-// the field still focused, and leaving the field puts the open market's name back.
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it } from 'vitest';

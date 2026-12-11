@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// Reverse shows both orders' worst price and fees, and the new position's margin and liquidation price, before its key
-// can be pressed. The venue previews an order against the position held now, so the open alone needs no margin
-// and leaves no position: the new position's figures are those of the close and the open as one order.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
@@ -43,7 +40,6 @@ const ETH: VenueMarket = {
 };
 const usdc = (amount: string) => ({ known: true, value: { asset: 'USDC', amount } });
 
-/** The venue's answer to a sell against a 0.03 ETH long at 10x. */
 function answer(intent: OrderIntent) {
   const both = intent.amount === '0.06';
   return {

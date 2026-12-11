@@ -1,12 +1,3 @@
-/**
- * One way to print a time on a founder desk. Always UTC and never locale-dependent, so the server render and the browser
- * agree (no hydration mismatch) and two founders in two time zones read the same words.
- *
- *   formatAsOf("2026-10-18T01:09:59.123Z") → "01:09:59 UTC"            when a read was made (Trade ops' "as of 01:09:59", plus the zone)
- *   formatWhen("2026-10-15T10:02:03.000Z") → "15 Oct 2026, 10:02:03 UTC"  when something happened, which may be days ago
- *
- * A value that is not a valid time prints as "unknown time", never as the raw text.
- */
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
 const UNKNOWN = 'unknown time';
 

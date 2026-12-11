@@ -4,10 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// The redesign ladder's head Flatten (issue 13829; ref-app d0060e00, `ladder-header-flatten-button`): in the head with the
-// position and order lines, a 32px square key, a 16px icon in 8px of padding, 4px corners, filled, no fade. It holds the
-// flatten as the foot's Flatten does, and that one stays. With nothing to flatten it is off and says so in the redesign's
-// words (perps-chart.render.test.tsx: the demo world's account holds two open orders, so here it is on).
 const look = (key) =>
   key.evaluate((el) => {
     const css = getComputedStyle(el);
@@ -38,7 +34,6 @@ test('desk at 1710x985: the book and the ladder panel each have the redesign’s
   await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 
-  // The chart's book column, the first workspace's ladder.
   const column = page.getByTestId('perps-chart').getByTestId('venue-book-tape');
   const key = column.getByTestId('perps-book-head-flatten');
   await expect(key).toBeVisible();
@@ -49,14 +44,12 @@ test('desk at 1710x985: the book and the ladder panel each have the redesign’s
   await page.mouse.move(1, 1);
   const rest = await look(key);
   expect(rest).toEqual(SQUARE);
-  // Its fill stays under the pointer, as the redesign's (its stylesheets have no rule for it: issue 14433's parity reading).
   await key.hover();
   const over = await key.evaluate((el) => `${getComputedStyle(el).backgroundColor} ${getComputedStyle(el).backgroundImage}`);
   await page.mouse.move(1, 1);
   const before = await key.evaluate((el) => `${getComputedStyle(el).backgroundColor} ${getComputedStyle(el).backgroundImage}`);
   expect(over, 'its fill stays under the pointer').toBe(before);
 
-  // The ladder panel: the same square between the figures and the position and order lines; its foot Flatten stays.
   await page.getByTestId('perps-panel-add').click();
   await page.getByTestId('perps-gallery-depth').click();
   await page.keyboard.press('Escape');
@@ -79,7 +72,6 @@ test('desk at 1710x985: the book and the ladder panel each have the redesign’s
 
 test('desk at 390x844: the book head’s Flatten is whole and big enough for a finger', async ({ page }) => {
   await openDesk(page, 390, 844);
-  // A phone's chart starts with its book closed; its key opens it.
   await page.getByTestId('venue-book-tape-toggle').click();
   const key = page.getByTestId('perps-chart').getByTestId('perps-book-head-flatten');
   await key.scrollIntoViewIfNeeded();

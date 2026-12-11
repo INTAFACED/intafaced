@@ -4,17 +4,6 @@ import { adminSessionErrorResponse } from '@/lib/founder-session';
 import { moduleDisabledResponse } from '@/lib/modules';
 import { changeLinks, isLinksOp, loadLinks } from '@/lib/academy/links-server';
 
-/**
- * A course's private links (AC-catalogue-03).
- *
- *   GET ?courseId=<uuid>                       the course's links, newest first, without their keys
- *   POST { op: 'create', courseId, reason }    a link to the unlisted page; its customer app path (with the key) comes back once
- *   POST { op: 'revoke', linkId, reason }      the link stops opening the page
- *
- * Preview as new learner is its own page (/academy-ops/catalogue/courses/<id>/preview). Founder-only; svc-academy
- * records the founder from their own token.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;

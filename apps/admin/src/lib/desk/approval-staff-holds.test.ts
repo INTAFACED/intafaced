@@ -4,7 +4,6 @@ import { approvalPayloadHash } from '../../../../../services/svc-ops/src/operato
 import { confirmPhrase, decodePacket, describeRequest, encodePacket, readDeskRequest, type DeskRequest } from './approval-packet';
 import { payloadHashFor, proposeInputFor } from './approval-hash';
 
-/** A staff hold's release and confirm (J-ops-console-04 #3-#5). The hash is pinned to svc-ops' own function over the contract's fields. */
 const USER = '0b6f7a3e-1c2d-4e5f-8a9b-0c1d2e3f4a5b';
 const release: DeskRequest = {
   kind: 'ops.hold.release',

@@ -2,8 +2,6 @@ import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { mkdir } from 'node:fs/promises';
 
-// Network examples are confined to these isolated tests. Every journey uses the
-// actual App and its native sign-in form; no fixture app or sample route exists.
 const owner = '11111111-1111-4111-8111-111111111111';
 const other = '22222222-2222-4222-8222-222222222222';
 const first = '33333333-3333-4333-8333-333333333333';

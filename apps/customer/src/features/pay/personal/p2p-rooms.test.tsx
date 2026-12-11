@@ -181,7 +181,6 @@ it('names a trader by handle, never by account id, and says what the record retu
       merchant: null,
       handle: 'test_friend',
       memberSince: null,
-      // Identity not connected: nothing is known about the member.
       profile: { status: 'unwired' as const, code: 'p2p.public_profile_unwired' as const },
       trades30d: 0,
       completionRate30d: null,
@@ -198,7 +197,6 @@ it('names a trader by handle, never by account id, and says what the record retu
   expect(summary).toContain('120 orders');
   expect(summary).toContain('98.5%');
   expect(summary).toContain('releases in about 3 min');
-  // Identity not connected (profile unwired): nothing is known about the member, so it stays "Member".
   const unnamed = renderToString(<TraderName record={{ ok: true, data: { ...record.data, handle: null } }} />);
   expect(unnamed).toContain('Member');
   const absent = renderToString(
@@ -209,7 +207,6 @@ it('names a trader by handle, never by account id, and says what the record retu
   expect(absent).toContain('—');
   expect(absent).toContain('No public handle');
   expect(absent).not.toContain('Member');
-  // A maker beyond the board's cap has no record asked for: Member, no spinner, no summary.
   expect(renderToString(<TraderName record={null} />)).toContain('Member');
   expect(renderToString(<TraderName record={null} />)).not.toContain('aria-busy');
   expect(renderToString(<TraderSummary record={null} />)).toBe('');
@@ -230,7 +227,6 @@ const stubPay = {
 } as unknown as PersonalPayApi;
 
 it('loads the live offer before showing the edit form', () => {
-  // P-ads-merchant-06: editing a published ad saves now, so no "editing is off" notice; the form waits for the live ad.
   const out = renderToString(<OfferForm pay={stubPay} userId={SELLER} mode="edit" offerId="a0000000-0000-4000-8000-000000000009" />);
   expect(out).toContain('data-kind="loading"');
   expect(out).not.toContain('Editing a published offer is off');

@@ -23,7 +23,6 @@ function useHandlerCurrent(current: () => boolean) {
   return () => rendered.current === rendering && current();
 }
 
-/** A titled block of the room, with its note and its actions beside the title (the money rooms' Section, drawn with the kit). */
 function Section({
   title,
   description,
@@ -308,7 +307,6 @@ function Detail({ id, current }: { id: string; current: () => boolean }) {
   );
 }
 
-/** `/uc/withdraw/approvals`: the caller's own approval requests, and one request when `?requestId=` names it. */
 export function WithdrawalApprovals({ context, search }: { context: ApprovalReadContext; search: string }) {
   const { t } = approvalCopy.useCopy();
   const mounted = useMounted(true);

@@ -1,8 +1,3 @@
-/**
- * The last price's label while the library draws none for it: the library labels the last bar in view, so once the chart is
- * dragged back its label would show an old price as the market's. This one shows the newest bar's, at its own place on
- * the price scale, or at the scale's edge when that price is above or below it.
- */
 import { useRef, useState } from 'react';
 import { boxColours } from '../../../shared/box-colours';
 import { useSeriesPrimitive } from '../../../shared/chart-drawing';
@@ -10,12 +5,10 @@ import { chartValue } from '../../../shared/chart-value';
 import type { ChartHost } from './chart-host';
 import { pricePane, type PricePaneHost } from './trading/ChartTrading';
 
-/** The library's price label at the chart's 12px type. */
 export const LABEL_PX = 17;
 
 type LabelHost = PricePaneHost & { main: { priceToCoordinate(price: number): number | null } };
 
-/** Where the last price is labelled in the price pane: its own place, kept whole inside the pane; null with no scale. */
 export function latestPlace(host: LabelHost, price: string): { y: number; off: boolean } | null {
   const at = host.main.priceToCoordinate(chartValue(price));
   const { height } = pricePane(host);

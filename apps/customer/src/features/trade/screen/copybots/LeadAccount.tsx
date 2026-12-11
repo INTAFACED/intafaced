@@ -14,12 +14,6 @@ const MISSION_TITLE = {
   listed: 'Be approved by two founders',
 } as const;
 
-/**
- * The lead's own account (J-copy-bots-otc-04 #3, #4 and #8; CB-copy-12, CB-copy-15, CB-copy-18): the new-trader missions
- * and their progress, the lead account once approved with its leading instrument list and the way to the lead trading
- * screen, the lead trades with their counts, and each copier's state. Every figure is the service's; nothing is counted
- * here.
- */
 export function LeadAccount({ api }: { api: RoomApi }) {
   const { t } = roomCopy.useCopy();
   const missions = useLive((signal) => api.leadMissions(signal), 'copy-lead-missions', 15_000);

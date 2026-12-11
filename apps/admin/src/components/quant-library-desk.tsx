@@ -8,20 +8,11 @@ import { formatAsOf, formatWhen } from '@/lib/as-of';
 import { fetchLibraryDesk, postLibraryAction } from '@/lib/quant-library-ops/browser';
 import { ACTION_WORDS, STATE_WORDS, type LibraryDeskReply, type LibraryDeskView } from '@/lib/quant-library-ops/model';
 
-/**
- * STRATEGY LIBRARY DESK (AL-library-03, J-algo-dev-10), on the market desk.
- *
- * Every published strategy listing, oldest first, with the facts its publish check relied on and never its source. An
- * operator hides one with a reason (it leaves the library, the record stays), unhides it, or removes it for good; each
- * action is an audit row naming who and why. A dispute is opened with its support ticket reference and resolved with a
- * reason. svc-quant decides every action and refuses a blank reason by name.
- */
 export function QuantLibraryDesk({ initial }: { initial: LibraryDeskView | null }) {
   const [view, setView] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [reply, setReply] = useState<LibraryDeskReply | null>(null);
   const [fields, setFields] = useState<Record<string, string>>({});
-  // The page being read: null is the first; each later page starts after the last listing of the one before.
   const [cursor, setCursor] = useState<string | null>(null);
   const field = (key: string) => fields[key] ?? '';
   const setField = (key: string, value: string) => setFields((f) => ({ ...f, [key]: value }));
@@ -41,7 +32,6 @@ export function QuantLibraryDesk({ initial }: { initial: LibraryDeskView | null 
     setBusy(true);
     setReply(await postLibraryAction(body));
     setBusy(false);
-    // Whatever the answer, the desk shows what svc-quant holds now.
     await reload();
   };
 

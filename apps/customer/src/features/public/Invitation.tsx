@@ -61,7 +61,6 @@ const REFUSAL_COPY = {
   'referral.attach_window_closed': 'refusalWindowClosed',
   'referral.attach_window_unset': 'refusalWindowNotSet',
 } as const satisfies Record<ReferralRefusal, string>;
-/** A share tag's named refusals (RC-campaigns-06); anything else reads as a plain refusal with its code. */
 const SHARE_REFUSAL_TITLE: Record<string, 'tagInvalid' | 'tagRevoked' | 'tagUnknown' | 'tagOff' | 'tagBusy'> = {
   'share.tag_invalid': 'tagInvalid',
   'share.revoked': 'tagRevoked',
@@ -71,7 +70,6 @@ const SHARE_REFUSAL_TITLE: Record<string, 'tagInvalid' | 'tagRevoked' | 'tagUnkn
   'share.rate_unset': 'tagOff',
   'share.rate_limited': 'tagBusy',
 };
-/** A link that could not attach for these reasons can still be asked for through a reviewed change (J-campaigns-05 #5). */
 const REVIEWABLE = new Set<string>(['referral.attach_window_closed', 'referral.attach_window_unset', 'referral.already_set']);
 
 export function Invitation() {
@@ -80,7 +78,6 @@ export function Invitation() {
   const { t, languageFor } = copy.useCopy();
   const search = new URLSearchParams(location.search);
   const tag = search.get('token') ? null : search.get('tag');
-  // A signed share tag counts its visit first; its link then works as a `?token=` link does (J-campaigns-05 #2).
   const visit = useShareVisit(api, tag);
   const capability = search.get('token') ?? (visit.status === 'ready' ? visit.data.token : null);
   const parsed = z.string().guid().safeParse(capability);
@@ -178,7 +175,6 @@ export function Invitation() {
   function departed() {
     const previous = version.current;
     if (previous.url === location.href) return;
-    // Observe each departure before React can batch an A→B→A URL into A.
     const next = { ...previous, url: location.href, generation: previous.generation + 1 };
     version.current = next;
     current.current = next;
@@ -621,7 +617,6 @@ export function Invitation() {
   );
 }
 
-/** How long this account may still attach a referrer through a link, as the service measures it (J-campaigns-05 #4-#5). */
 function AttachWindowNote() {
   const { api } = useSession();
   const { t, requestedLocale } = copy.useCopy();

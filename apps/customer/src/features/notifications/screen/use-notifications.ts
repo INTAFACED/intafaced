@@ -1,10 +1,3 @@
-/**
- * The reads and writes behind the bell and the Notifications page.
- *
- * The unread count and the market names go through the tab's one scheduler (`data/poll.ts`), so a hidden tab stops polling
- * and the whole tab stays inside its request budget. The inbox list is read on demand (when the popover or the page opens)
- * and is never polled.
- */
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { z } from 'zod';
 import { useSession } from '../../session';
@@ -28,15 +21,10 @@ import {
 import type { NotifyMarket } from './notify-view';
 import { marketRow } from '@intafaced/contracts/customer-screens-notifications-use-notifications';
 
-/**
- * The poller adds up to 20% to a source's first wait, so a 50 s interval means the count is read again every 50 to 60 s: a fill shows on the
- * bell within a minute (UI-SPEC 5.12 acceptance).
- */
 const UNREAD_INTERVAL_MS = 50_000;
 const MARKETS_INTERVAL_MS = 300_000;
 const POLICY_INTERVAL_MS = 300_000;
 
-/** The signed-in person's unread count, polled every 60 s; `null` until the first answer (and if the service can't be reached). */
 export function useUnreadCount(): number | null {
   const env = useDataEnv();
   const key = `notify-unread:${env.userId ?? 'none'}`;
@@ -55,15 +43,10 @@ export function useUnreadCount(): number | null {
     [env, key],
   );
   const load: Loadable<number> = useSource(source);
-  // Something was read in the popover or on the page: ask again now rather than at the next 60 s tick.
   useEventListener(window, NOTIFICATIONS_CHANGED, () => env.poller.refresh(key));
   return load.status === 'ready' ? load.data : null;
 }
 
-/**
- * The owner's inbox settings (svc-notify `notify.inboxPolicy`): the page size the Notifications page lists by and the
- * bell's unread cap. Each is null until the owner sets it; nothing here invents one.
- */
 export function useInboxPolicy(): Loadable<InboxPolicy> {
   const env = useDataEnv();
   const source = useMemo(
@@ -83,16 +66,10 @@ export function useInboxPolicy(): Loadable<InboxPolicy> {
   return useSource(source);
 }
 
-/** The badge's text: the exact count, or "<cap>+" above the owner's cap. With no cap set, always the exact count. */
 export function badgeText(unread: number, cap: number | null): string {
   return cap !== null && unread > cap ? `${cap}+` : String(unread);
 }
 
-/**
- * Market id -> names, so "bought 0.00015 on <id>" can say "BTC". `settled` turns true once the list has answered, ready or not, and stays
- * true (a later retry does not take a drawn list away); before that the map is empty, and a fill drawn from it would read "Your buy order
- * was filled." and open Trades unfiltered. `useInboxView` holds such rows until then.
- */
 function useMarketNames(): { settled: boolean; markets: ReadonlyMap<string, NotifyMarket> } {
   const env = useDataEnv();
   const source = useMemo(
@@ -110,7 +87,6 @@ function useMarketNames(): { settled: boolean; markets: ReadonlyMap<string, Noti
     [env],
   );
   const load = useSource(source);
-  // Only ever goes from false to true, so setting it while rendering is safe.
   const settled = useRef(false);
   if (load.status !== 'loading') settled.current = true;
   const markets = useMemo(() => new Map(load.status === 'ready' ? load.data.map((market) => [market.id, market]) : []), [load]);
@@ -123,7 +99,6 @@ export type InboxState =
 
 export interface Inbox {
   state: InboxState;
-  /** A change (mark read, load more) went wrong; the list stays as it was. */
   actionFailed: boolean;
   loadingMore: boolean;
   reload: () => void;
@@ -132,10 +107,6 @@ export interface Inbox {
   readAll: () => Promise<void>;
 }
 
-/**
- * The newest `limit` notifications (all, or only unread), "Load more" by cursor. Reading one marks it in the list at once and tells
- * the service; if the service says no, the list is reloaded so it never shows a state the service doesn't have.
- */
 export function useInbox({ limit, unreadOnly, enabled = true }: { limit: number; unreadOnly: boolean; enabled?: boolean }): Inbox {
   const { api, userId } = useSession();
   const [state, setState] = useState<InboxState>({ status: 'loading' });
@@ -151,7 +122,6 @@ export function useInbox({ limit, unreadOnly, enabled = true }: { limit: number;
       ? async (signal) => {
           const result = await listNotifications(api, { limit, unreadOnly }, signal);
           if (!result.ok) return result;
-          // Never show another account's inbox, or the same notification twice.
           const mine = result.data.items.filter(
             (item, index, all) => item.userId === userId && all.findIndex((other) => other.id === item.id) === index,
           );
@@ -160,8 +130,6 @@ export function useInbox({ limit, unreadOnly, enabled = true }: { limit: number;
       : held,
     key,
   );
-  // A read that starts shows loading and clears a failed change; its answer is shown once it lands, and reading one, reading
-  // all or loading more changes it in place until the next read. While the inbox is off nothing is read and nothing changes.
   const answer = resource.status === 'loading' ? null : resource;
   const [adopted, setAdopted] = useState({ key, answer });
   if (adopted.key !== key || adopted.answer !== answer) {
@@ -236,11 +204,6 @@ export function useInbox({ limit, unreadOnly, enabled = true }: { limit: number;
 
 const LOADING: InboxState = { status: 'loading' };
 
-/**
- * The inbox as its rows are drawn. A list holding a notice tied to a market (a fill) stays loading until the market names have settled
- * too, so that row is never shown, or opened, without its coin. A failed market read settles it; the row then names no coin and opens
- * Trades unfiltered. Any other list, and a failed inbox read, is shown at once.
- */
 export function useInboxView(options: Parameters<typeof useInbox>[0]): {
   inbox: Inbox;
   state: InboxState;

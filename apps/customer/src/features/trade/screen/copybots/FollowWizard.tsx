@@ -15,14 +15,12 @@ import { localeDateTime } from '@intafaced/i18n/display';
 
 type Step = 1 | 2 | 3 | 4;
 
-/** The sizing modes shown. Multiplier is shown so the person sees it exists, and refused by name. */
 export type SizingChoice = 'smart_sync' | 'fixed_amount' | 'multiplier';
 
 export function sizingWord(mode: string, t: (key: 'Smart sync' | 'Fixed amount' | 'Multiplier') => string): string {
   return mode === 'smart_sync' ? t('Smart sync') : mode === 'multiplier' ? t('Multiplier') : t('Fixed amount');
 }
 
-/** The three sizing modes as one radio group (the wizard and Edit limits share it). */
 export function SizingChoices({ value, onChange, name }: { value: SizingChoice; onChange: (next: SizingChoice) => void; name: string }) {
   const { t } = roomCopy.useCopy();
   const options: { mode: SizingChoice; label: string }[] = [
@@ -44,7 +42,6 @@ export function SizingChoices({ value, onChange, name }: { value: SizingChoice; 
   );
 }
 
-/** The datetime-local box gives "2026-10-20T12:00" in the person's own zone; the service wants an instant. */
 function instantOf(local: string): string | null {
   if (!local) return null;
   const when = new Date(local);
@@ -69,7 +66,6 @@ export function FollowWizard({
   desk: CopyDesk | null;
   markets: Listing[];
   initialLeader: string;
-  /** A listed leader picked in the directory or on their page: followed by its public ref, not a typed ID. */
   listed?: LeaderRow | null;
   onFollowed: () => void;
 }) {
@@ -85,12 +81,9 @@ export function FollowWizard({
   const useFixed = sizing === 'fixed_amount';
   const [fixed, setFixed] = useState('');
   const [expiry, setExpiry] = useState('');
-  // One key per opening of the wizard: a second press of Start copying, or a retry after a lost answer, is the same
-  // request and returns the same follow.
   const [requestKey, setRequestKey] = useState('');
   const state = deskState(desk);
   const balances = useBalances();
-  // Each opening (or a new leader while open) starts from that leader with a new key.
   const [openedFor, setOpenedFor] = useState<{ open: boolean; initialLeader: string } | null>(null);
   if (!openedFor || openedFor.open !== open || openedFor.initialLeader !== initialLeader) {
     setOpenedFor({ open, initialLeader });
@@ -177,7 +170,6 @@ export function FollowWizard({
           clientRequestId: requestKey,
         });
         if (!followed.ok) return followed;
-        // Starting to copy is the grant to place each copy as you; it can be turned off on the follow.
         return api.grantCopying(followed.data.followId);
       },
       () => {

@@ -3,10 +3,6 @@ import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
-// Issue 12921: the settings window's words and spacing measure as the redesign's settings pages (S05-S07; px at its
-// 1710x985, the same at 1440): section titles bold, tick and radio words in the main text, ticks 26 apart with 9 to
-// their words, the page 24 under the head's rule, and at the foot the rule 24 under the last control and a semibold Reset
-// (30 tall, 600: the desk-parity reading of issue 14334).
 for (const [width, height] of [
   [1710, 985],
   [1440, 900],
@@ -27,14 +23,12 @@ for (const [width, height] of [
     expect(await sized(title, 'font-size', 'font-weight')).toEqual({ 'font-size': '13px', 'font-weight': '700' });
     expect((await boxOf(title)).top - rule).toBeCloseTo(24, 0);
 
-    // S05: the sounds ticks, 26 apart, 9 from box to words, the words in the main text.
     const ticks = display.locator('.lo-check-row');
     expect(await ticks.count()).toBeGreaterThan(1);
     const [first, second] = [await boxOf(ticks.nth(0)), await boxOf(ticks.nth(1))];
     expect(second.top - first.top).toBeCloseTo(26, 0);
     expect(await sized(ticks.first(), 'color', 'column-gap')).toEqual({ color: main, 'column-gap': '9px' });
 
-    // The foot: the rule 24 under the last control, 24 to Reset (30 tall, 600), about 24 to the window's bottom.
     const foot = display.locator('.lo-reset-block');
     const footRule = await boxOf(foot.locator('.lo-divider'));
     const lastControl = await foot.evaluate((el) => el.previousElementSibling.getBoundingClientRect().bottom);
@@ -46,7 +40,6 @@ for (const [width, height] of [
     expect((await sized(reset, 'font-weight'))['font-weight']).toBe('700');
     expect(Math.abs((await boxOf(dialog)).bottom - resetBox.bottom - 24)).toBeLessThanOrEqual(1.5);
 
-    // S07a: the radios' words in the main text, 24 apart; every section title on the chart pages bold.
     await page.getByTestId('perps-settings-tab-chart-display').click();
     const chart = page.getByTestId('perps-settings-chart-display');
     await expect(chart).toBeVisible();

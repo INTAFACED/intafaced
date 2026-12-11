@@ -11,11 +11,6 @@ import { mintPayStepUp, payStepUp, type FactorProof } from './step-up-store';
 import { stepUpCopy } from './step-up-copy';
 import { stepUpRefusalText } from './step-up-words';
 
-/**
- * Where the "Confirm it's you" question is asked. The portal mounts one host; it tells the store who is signed in to
- * which business (a different person or business drops any confirmation held) and draws the question when a refund
- * or a payout action asks for one (`payStepUp.ensure`). See `step-up-store.ts` for what is held and for how long.
- */
 export function StepUpHost({ userId, merchantId }: { userId: string | null; merchantId: string | null }) {
   const listen = useCallback(
     (listener: () => void) => {
@@ -40,7 +35,6 @@ function ConfirmItsYou({ kind, expired, merchantId }: { kind: MoneyKind; expired
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState<'code' | 'passkey' | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  // One controller per mount (a development double-mount makes a fresh one), aborted when the question goes away.
   const alive = useRef<AbortController | null>(null);
   const onScreen = useLifetime(() => alive.current?.abort());
   const signal = () => {
@@ -59,7 +53,6 @@ function ConfirmItsYou({ kind, expired, merchantId }: { kind: MoneyKind; expired
       setProblem(stepUpRefusalText(result));
       return;
     }
-    // Held in memory by the store; the reply is not kept anywhere else.
     if (!payStepUp.remember(kind, result.data)) {
       setProblem(t('suFailed'));
       return;
@@ -136,7 +129,6 @@ function ConfirmItsYou({ kind, expired, merchantId }: { kind: MoneyKind; expired
   );
 }
 
-/** "Confirmed for the next N minutes." while a confirmation for this kind is held, and nothing otherwise. */
 export function StepUpNote({ kind }: { kind: MoneyKind }) {
   const { t } = stepUpCopy.useCopy();
   useSyncExternalStore(payStepUp.subscribe, payStepUp.getSnapshot, payStepUp.getSnapshot);

@@ -2,11 +2,6 @@ import { OPS_HOME_CONFIG } from '@intafaced/contracts/ops-public-procedures';
 import { useSession } from '../../session';
 import { useResource } from '../../../shared/resource';
 
-/**
- * How many of the newest movements Home's Recent activity lists: the owner's value from svc-ops' `home.config`
- * (`recentActivityLimit`, HM-dashboard-04). Blank is `unset` and the list says "not set" with
- * `home.recent_activity_limit_unset`; Home never falls back to a count of its own.
- */
 export type ActivityLimit =
   { state: 'loading' } | { state: 'ready'; count: number } | { state: 'unset' } | { state: 'failed'; retry: () => void };
 

@@ -7,7 +7,6 @@ import { STALE_AFTER_MS, type MarginCalls } from './data';
 import { deskCopy } from './desk-copy';
 import { totalsOf, worstHealth } from './model';
 
-/** Free balance of one asset, or null when balances are not known. */
 export function freeOf(balances: Loadable<Record<string, BalanceEntry>>, asset: string): string | null {
   return balances.status === 'ready' ? (balances.data[asset]?.free ?? '0') : null;
 }
@@ -20,10 +19,6 @@ interface Props {
   now: number;
 }
 
-/**
- * Account risk under the ticket (Binance margin-ratio panel). Every figure is a sum of published position fields; one unknown
- * input makes the whole figure "—" (never a partial sum). Health band is the worst across live positions.
- */
 export function RiskSummary({ asset, positions, balances, calls, now }: Props) {
   const { t } = deskCopy.useCopy();
   const list = positions.status === 'ready' ? positions.data : null;

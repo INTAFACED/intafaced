@@ -8,16 +8,9 @@ import { IDENTITY_SERVER_TIME } from '@intafaced/contracts/identity-server-time-
 
 type Check = { kind: 'checking' } | { kind: 'failed' } | { kind: 'done'; verdict: ClockVerdict };
 
-/**
- * "My codes do not work" on the authenticator card (slice I-signin-sessions-13): compares this device's clock with the
- * service's and says by how many seconds it is off, or that codes should work and offers Replace; warns about apps that
- * sync codes; and walks a move to a new phone, which is the card's own Replace. A failed time read makes no drift claim.
- */
 export function CodesHelp({ onReplace, onClose }: { onReplace: () => void; onClose: () => void }) {
   const { t, languageFor } = copy.useCopy();
   const { api } = useSession();
-  // The check runs when the panel opens and on "Check again", not when the session's client changes (a token refresh);
-  // only the newest run may show its answer.
   const { resource, reload: run } = useResource(async (): Promise<ApiResult<Check>> => {
     const sentAt = Date.now();
     const answer = await api.call(IDENTITY_SERVER_TIME, undefined);

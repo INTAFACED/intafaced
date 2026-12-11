@@ -36,13 +36,6 @@ const LABEL = {
   other: 'Activity other',
 } as const satisfies Record<ActivityItem['kind'], string>;
 
-/**
- * The newest money movements, as many as the owner's `recentActivityLimit` (J-home-ia-01 #5; blank says "not set"),
- * newest first, grouped as the Activity room groups them (one trade is one row), each
- * opening its own record. Amounts are the service's decimal strings
- * to their last digit, never rounded for the list. An account with none gets one honest line, not a blank box: nothing is invented to
- * fill it. The full history is the Activity screen under Money.
- */
 export function RecentActivity({
   activity,
   limit,
@@ -50,7 +43,6 @@ export function RecentActivity({
   testId,
 }: {
   activity: Loadable<ActivityFeed>;
-  /** The owner's count of rows (`useRecentActivityLimit`). */
   limit: ActivityLimit;
   hidden: boolean;
   testId?: string;
@@ -121,10 +113,6 @@ export function RecentActivity({
   );
 }
 
-/**
- * The service said no: its reason, never a bare failure. The one exception is "verify first": Home's summary already
- * asks for that with its own Verify now, so this card says only what it will hold, without a second copy of the ask.
- */
 function Refused({ code }: { code: string }) {
   const { t } = homeCopy.useCopy();
   if (classifyRefusal(code) === 'verify')

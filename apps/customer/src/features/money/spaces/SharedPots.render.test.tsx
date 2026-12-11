@@ -14,12 +14,6 @@ import {
   BANK_SHARED_POTS_UNLINK_CARD,
 } from '@intafaced/contracts/bank-shared-pots-procedures';
 
-/**
- * Shared pots on the Spaces page (BK-acct-09, J-bank-07 #6): blank bank values said in words, an invite to the person
- * with its lifetime or that it ended, a pot shared with them with its owner, role, balance and people, a pot they share
- * with its open invites, the card linked to a pot that its holders can freeze, and the log naming who did what.
- */
-
 vi.mock('../../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
@@ -30,7 +24,6 @@ const INVITE = '33333333-3333-4333-8333-333333333333';
 let reads: Record<string, { status: 'ready'; data: unknown }>;
 vi.mock('../components', async (original) => {
   const real = await original<typeof import('../components')>();
-  // The room reads by its records now: each record's read is served from the same answers, by its path.
   const useBankRead = (procedure: string) => ({ resource: reads[procedure] ?? { status: 'loading' }, reload: () => undefined });
   return { ...real, useBankRead, useBankRecord: (record: { path: string }) => useBankRead(record.path) };
 });
@@ -201,7 +194,6 @@ describe('SharedPots', () => {
     act(() => button(open, 'Cancel invite').click());
     expect(opened[0]).toMatchObject({ record: BANK_SHARED_POTS_CANCEL_INVITE });
     expect(opened[0]!.input({}, 'req')).toEqual({ inviteId: 'i-old' });
-    // The log is read only once it is opened.
     expect(mine.querySelector('[data-testid="shared-pot-log-entry"]')).toBeNull();
     const details = mine.querySelector('details')!;
     await act(async () => {

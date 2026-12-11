@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// Data downloads (RC-cex-spot-05; J-cex-spot-15 #10). English source; other languages fall back to English.
 const en = {
   title: 'Data downloads',
   description: 'Downloadable historical trades, candles and order book snapshots with SHA-256 checksums and completeness metrics.',

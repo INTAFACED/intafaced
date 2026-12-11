@@ -13,12 +13,6 @@ import { RefusalReference } from '../../shared/refusal-reference';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 
-/**
- * /confirm-email?token=… : the page the confirmation email links to (I-kyc-compliance-18, I-signin-sessions-32). Nothing
- * is spent on opening the page, so a mail scanner that fetches the link does not use it up; the person presses
- * Confirm. A wrong, expired or used link is one refusal from the service, shown as a page with the next step and never
- * the token itself.
- */
 export function ConfirmEmail() {
   const { t } = confirmEmailCopy.useCopy();
   const { api } = useSession();
@@ -39,7 +33,6 @@ export function ConfirmEmail() {
     else setRefusal(answer);
   }
 
-  // A link that ran out and one already used are named apart; a missing or unknown token is the general dead link.
   const dead: 'expired' | 'used' | 'dead' | null =
     refusal?.code === 'auth.email_confirm_expired'
       ? 'expired'

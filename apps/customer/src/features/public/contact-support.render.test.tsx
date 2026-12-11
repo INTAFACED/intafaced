@@ -2,7 +2,6 @@ import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SupportContact } from '../more';
 
-// Server rendering has no browser store to subscribe to, so the preferences hook answers with the stored defaults.
 vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
@@ -70,7 +69,6 @@ describe('the contact card reads the owner-set details', () => {
   });
 });
 
-// The beta takes a support request from a signed-out person at /support/new, so the card never says it cannot.
 describe('signed out, the contact card offers the guest request form', () => {
   const cards = [
     ['ContactSupport', <ContactSupport />],

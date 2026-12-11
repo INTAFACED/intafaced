@@ -6,9 +6,6 @@ import { Storage } from 'happy-dom';
 import { SessionProvider, useSession, type Session } from '../session';
 import { AuthForm } from './AuthForm';
 
-// What is typed while the boot refresh is answering stays when it answers. A restored session used to count as a change
-// of person and wipe the fields, so Sign in then submitted an empty form (J-more-catalogue-09 #7 in Real-app journeys
-// run 1138, #7113). A real change of person afterwards still drops everything typed.
 let host: HTMLDivElement, root: Root;
 let commit: (session: Session) => void;
 const fetcher = vi.fn();
@@ -22,7 +19,6 @@ const typed = () => [field('identifier').value, field('password').value];
 
 async function type(input: HTMLInputElement, value: string) {
   await act(async () => {
-    // The native setter, so React sees a real input event rather than its value tracker.
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
@@ -33,7 +29,6 @@ function Commit() {
   return null;
 }
 
-/** Renders the sign-in form with the boot refresh held open; the returned function answers it. */
 async function renderWithHeldRefresh() {
   let answer!: (response: Response) => void;
   const refresh = new Promise<Response>((resolve) => (answer = resolve));
@@ -64,7 +59,7 @@ const noSession = () =>
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  // Node 25's built-in localStorage shadows the DOM environment's default.
+  // External: Node 25's built-in localStorage shadows the DOM environment's default.
   vi.stubGlobal('localStorage', new Storage());
   vi.stubGlobal('fetch', fetcher);
   fetcher.mockReset();

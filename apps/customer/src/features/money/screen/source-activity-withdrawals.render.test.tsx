@@ -3,8 +3,6 @@ import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { NO_FILTERS } from './activity-filter';
 
-// INTAFACED/intafaced#13167: Activity's venue part lists the venue's withdrawals with their status, hash and fees, and a
-// venue with no deposit list (or a withdrawals read that failed) says so beside the list instead of reading as "none".
 const state = vi.hoisted(() => ({ venue: null as unknown }));
 
 vi.mock('../../../shared/preferences', async (original) => {
@@ -114,7 +112,6 @@ describe('Activity: venue withdrawals (#13167)', () => {
     );
     expect(done!.querySelector('[data-testid="money-act__status"]')?.textContent).toBe('Completed');
     expect(done!.querySelector('[data-testid="money-act__time"] time')?.getAttribute('datetime')).toBe('2026-12-01T00:00:00.000Z');
-    // The venue reports no time and no hash yet: the time the person asked, its nonce as the reference, "not known".
     expect(pending!.getAttribute('data-ref')).toBe('1764550800000');
     expect(pending!.querySelector('[data-testid="money-act__sub"]')?.textContent).toBe(
       `To ${DEST} · Hash not reported by the venue · Venue fee not known · Network fee 0.2 USDC`,

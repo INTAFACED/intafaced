@@ -1,19 +1,3 @@
-/**
- * Price alerts on the chart (J-charts-desk-09 #5, C-alerts-scan-02).
- *
- * - Each open price alert the person holds on this market (active or stopped) is drawn as a dotted level on the chart's
- *   own canvas, with a handle on the overlay naming its condition and exact price. The same alerts are listed under the
- *   chart, so one whose level is outside the visible range is still read.
- * - Dragging a handle to a new price sends ONE edit of that alert (`notify.updateAlert`) at the price where it is dropped,
- *   snapped to the market's tick. The edit sets a value, so a retry after a lost answer changes nothing more. The line then
- *   shows what the service answered, never the pointer's guess. A click, a drop on the same price, a drop while another
- *   edit is on its way and a drop during a bar replay send nothing.
- * - Alerts are created and managed on the alerts page; the chart shows their levels and moves them, nothing else.
- * - The person's chart setting can take the levels off the chart (Chart settings, Alerts); the list under it stays.
- *
- * `ChartAlerts` is the full chart's, on our own markets; the perp desk draws `AlertLevels` with the venue market's alerts
- * (`DeskChartAlerts`), which its alerts panel lists.
- */
 import { useMemo, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { chartValue } from '../../../../shared/chart-value';
 import { createPortal } from 'react-dom';
@@ -33,10 +17,8 @@ import { ChartMark, ChartOverlay } from '@intafaced/ui/lit';
 
 type Note = { tone: 'good' | 'bad'; text: string };
 
-/** Answers that do not say whether the edit was stored: the person is told to look, never that nothing changed. */
 const UNSURE: ReadonlySet<string> = new Set(['uncertain', 'unreachable', 'invalid_response', 'aborted']);
 
-/** A pointer that moves less than this many pixels between down and up is a click on the line, not a drag. */
 const DRAG_MIN_PX = 4;
 
 const CONDITION_KEY = {
@@ -47,18 +29,12 @@ const CONDITION_KEY = {
   less_than: 'Chart alert below',
 } as const satisfies Record<AlertCondition, string>;
 
-/** Where the first alert handle on a line starts and the gap between two labels on one row: the desk's own (label-rows). */
 const HANDLE_FIRST_PX = 8;
 const HANDLE_GAP_PX = 8;
-/** Every label drawn over a chart: the kit's marks (exit lines, Breakeven, orders) and the workbench's order handles. */
 const LABELS = '.lt-chart-mark, .ct-line, .ct-plus';
 
 type Starts = Readonly<Record<string, number>>;
 
-/**
- * Where each alert handle in `overlay` starts so none covers another label on the chart: at the line's inline
- * start, or just past every other label at its height (the position's entry, Breakeven, an order, another alert).
- */
 function handleStarts(overlay: HTMLElement): Starts {
   const handles = [...overlay.querySelectorAll<HTMLElement>('[data-mark="alert"]')];
   const stage = overlay.parentElement;
@@ -94,7 +70,6 @@ export function ChartAlerts({
   host: ChartHost | null;
   market: DeskMarket;
   replaying?: boolean;
-  /** The person's chart setting: the alert levels drawn on the chart. Off, the alerts stay listed under it. */
   levels?: boolean;
 }) {
   const { userId } = useSession();
@@ -110,7 +85,6 @@ export function ChartAlerts({
   return <AlertLevels host={host} market={market} shown={shown} reload={alerts.reload} replaying={replaying} levels={levels} listed />;
 }
 
-/** The alerts in `shown` as levels on the chart, each dragged to move it; `listed` also names them under the chart. */
 export function AlertLevels({
   host,
   market,
@@ -123,7 +97,6 @@ export function AlertLevels({
   host: ChartHost | null;
   market: Pick<DeskMarket, 'quote' | 'tickSize'>;
   shown: readonly PriceAlert[];
-  /** Reads the alerts again, after one was moved. */
   reload: () => void;
   replaying?: boolean;
   levels: boolean;
@@ -161,12 +134,9 @@ export function AlertLevels({
       quote: market.quote,
     });
 
-  // The handles follow the chart: redrawn on a pan, a zoom, a resize and when the price scale has moved with new bars.
   useChartOverlay(signedIn ? host : null, {});
 
-  // The levels on the library's own canvas, dotted, so they read apart from orders (solid) and the order preview (dashed).
   const lineKey = shown.map((alert) => `${alert.id}:${alert.targetPrice}:${alert.status}`).join(',');
-  // The key carries every value the lines draw.
   const scene = useMemo(() => ({ lineKey, levels }), [lineKey, levels]);
   useChartPart<ChartHost, { host: ChartHost; lines: unknown[] }>(host, scene, {
     draw: (now, before) => {
@@ -190,7 +160,6 @@ export function AlertLevels({
     },
   });
 
-  /** A dropped handle: one edit at the snapped price. Nothing is sent for the same price or while another edit is out. */
   const dropped = async (alert: PriceAlert, y: number) => {
     if (!host || !userId || busy || replaying) return;
     const at = host.main.coordinateToPrice(y - pricePane(host).top);
@@ -204,7 +173,6 @@ export function AlertLevels({
       else setNote({ tone: 'bad', text: UNSURE.has(result.reason) ? t('Chart alert move unsure') : t('Chart alert not moved') });
     } finally {
       setBusy(false);
-      // Read again either way: the line shows what the service holds, never the pointer's guess.
       reload();
     }
   };
@@ -225,12 +193,11 @@ export function AlertLevels({
     const y = event.clientY - host.element.getBoundingClientRect().top;
     const from = drag.from;
     setDrag(null);
-    if (Math.abs(y - from) < DRAG_MIN_PX) return; // a click on the line moves nothing
+    if (Math.abs(y - from) < DRAG_MIN_PX) return;
     void dropped(alert, y);
   };
   const onCancel = () => setDrag(null);
 
-  // Nothing at all without an alert here: the chart reads exactly as it did before alerts were drawn on it.
   if (!signedIn || shown.length === 0) return null;
   const stage = host?.element.parentElement ?? null;
   const paneTop = host ? pricePane(host).top : 0;

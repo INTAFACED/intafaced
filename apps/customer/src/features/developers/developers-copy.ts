@@ -1,7 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// The portal says what is published and what is not; no host, price or access tier is written here. The keys added for
-// the access statements, the docs search and the sections that wait for a slice are also written in Spanish and French.
 export const developersCopy = defineCopy(
   'developers',
   {

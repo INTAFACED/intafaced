@@ -21,7 +21,6 @@ import { dropTrip, freshTradingKey, keepLiveKey, keepTrip, liveTradingKey, pqOrd
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 type T = ReturnType<typeof postQuantumCopy.useCopy>['t'];
 
-/** How long a trading key is approved for: a working day; starting trading again approves a new one. */
 const KEY_HOURS = 8;
 
 interface Placed {
@@ -36,10 +35,8 @@ const signAs = async (key: PqLiveKey, prepared: TradingPrepared['prepared']): Pr
   return { digest: prepared.digest, signature, signedBy: key.address };
 };
 
-/** How long the room waits for the venue to list a key the account approved: a venue reads its chain every few seconds. */
 const LISTED_WITHIN_MS = 20_000;
 
-/** Reads the venue's list of the account's keys until it holds `key`, or the wait is over. */
 async function listedBy(read: () => Promise<ApiResult<{ value: readonly { address: string }[] }>>, key: string): Promise<boolean> {
   const until = Date.now() + LISTED_WITHIN_MS;
   for (;;) {
@@ -52,12 +49,6 @@ async function listedBy(read: () => Promise<ApiResult<{ value: readonly { addres
 
 const statusOf = (raw: string): Placed['status'] => (raw === 'open' || raw === 'resting' || raw === 'accepted' ? 'resting' : raw);
 
-/**
- * J-wallet-27 #4 in the post-quantum room: trading from the account. Start trading makes a trading key on this device,
- * and one of the person's passkeys approves it on the signing page: one prompt. The account tells the venue, and the room
- * shows the key as the venue lists it, with its expiry. The key then signs orders and cancels here with no prompt, on the
- * account's own venue account; it can't move money out. A new key replaces the old one, which the venue then refuses.
- */
 export function PqTrading(props: { api: ApiClient; userId: string; account: ProtocolPqAccount; onRefusal: (r: Refusal | null) => void }) {
   const { api, userId, account, onRefusal } = props;
   const { t } = postQuantumCopy.useCopy();
@@ -103,7 +94,6 @@ export function PqTrading(props: { api: ApiClient; userId: string; account: Prot
     setBusy(null);
   }
 
-  /** Start trading: a new key here, then the signing page, where one passkey approves it. */
   const start = () =>
     once('starting', async () => {
       const key = freshTradingKey();
@@ -115,15 +105,12 @@ export function PqTrading(props: { api: ApiClient; userId: string; account: Prot
       leaveTo(approvalLink(window.location.origin, visit, approvalFrom(prepared.data, account)));
     });
 
-  /** Back from the signing page: the account checks the signature and tells the venue. */
   useWhenSet(back, ({ trip, signed }) => {
     navigate(POST_QUANTUM_PATH, true);
     void once('approving', async () => {
       const approved = await pq.tradingKeyApprove({ key: trip.address, name: trip.name, deadline: trip.deadline, ...signed });
       dropTrip();
       if (!approved.ok) return refused(t('tradingTitleRefused'), approved);
-      // The chain has the account's approval; the venue takes it from there on its own. It is shown once the venue
-      // lists the key, read back from the venue, never taken as done from the chain's receipt.
       await listedBy(() => reads.agents(owner), trip.address);
       const key = keepLiveKey(userId, {
         account: owner,
@@ -147,7 +134,6 @@ export function PqTrading(props: { api: ApiClient; userId: string; account: Prot
       (m) => m.kind === 'spot' && m.orderTypes.includes('limit'),
     )?.symbol ?? null;
 
-  /** One TEST limit buy from the account, signed by the trading key: no prompt. */
   const place = () =>
     once('placing', async () => {
       if (!live || !ours || !symbol) return;
@@ -244,7 +230,6 @@ export function PqTrading(props: { api: ApiClient; userId: string; account: Prot
   );
 }
 
-/** The trading key as the venue lists it: its address and when it stops working; the key it replaced, refused. */
 function TradingKey(props: {
   live: PqLiveKey;
   listed: { address: string; validUntil: string | null } | null;

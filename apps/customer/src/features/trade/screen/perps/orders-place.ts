@@ -7,11 +7,6 @@ import {
 import { VENUE_ORDER_ID } from '../../orders/venue-orders-address';
 import { activeLayout, createLayout, switchTo, withDesk, type Markets, type PerpLayouts } from './layouts';
 
-/**
- * The desk's Orders place, from the address alone (so it opens again after a reload): `/trade/orders` (any of its views
- * and filters) is the Orders panel; `/trade/orders/<venue client order id>` is the panel with that order's side sheet.
- * Every other address, and an order id that isn't a venue order's, is no place of the desk's.
- */
 export type OrdersPlace = { order: string | null } | null;
 
 export function ordersPlaceOf(path: string): OrdersPlace {
@@ -28,7 +23,6 @@ export function ordersPlaceOf(path: string): OrdersPlace {
   return VENUE_ORDER_ID.test(id) ? { order: id } : null;
 }
 
-/** The Orders layout: the Orders panel across the desk, the order ticket (and its wallet) in the column at its end. */
 function ordersDesk(markets: Markets): DeskWorkspaceV2 {
   return {
     v: 2,
@@ -41,14 +35,9 @@ function ordersDesk(markets: Markets): DeskWorkspaceV2 {
   };
 }
 
-/** A layout that holds the Orders panel alone: no positions beside it, whose tabs would hold the open orders a second time. */
 export const holdsOrders = (desk: DeskWorkspaceV2) =>
   desk.panels.some((panel) => panel.type === 'orders') && !desk.panels.some((panel) => panel.type === 'positions');
 
-/**
- * The layouts with one holding the Orders panel shown, as pressing its tab does: the one shown when it holds it, else the
- * first that does, else a new Orders layout. With no room for another layout, the first that holds the panel at all.
- */
 export function showingOrders(held: PerpLayouts, name: string, markets: Markets): PerpLayouts {
   if (holdsOrders(activeLayout(held).desk)) return held;
   const there = held.layouts.find((one) => holdsOrders(one.desk));
@@ -61,17 +50,11 @@ export function showingOrders(held: PerpLayouts, name: string, markets: Markets)
   return typeof made === 'string' ? held : withDesk(made, ordersDesk(markets));
 }
 
-/** The layout the Orders place made (`ordersDesk`), known by its two panels; a layout a person built is never it. */
 const isOrdersDesk = (desk: DeskWorkspaceV2) =>
   desk.panels.length === 2 &&
   desk.panels.some((panel) => panel.id === 'orders' && panel.type === 'orders') &&
   desk.panels.some((panel) => panel.id === 'order' && panel.type === 'order-entry');
 
-/**
- * The desk's own address after the Orders place: the layout shown before it, else the first that doesn't hold the Orders
- * panel alone. The Orders layout is the orders address's place, so the desk's address never opens on it; a layout the
- * person built themselves stays shown.
- */
 export function leavingOrders(held: PerpLayouts, before: string | null): PerpLayouts {
   if (!isOrdersDesk(activeLayout(held).desk)) return held;
   const back =

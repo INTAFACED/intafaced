@@ -1,15 +1,8 @@
-/** The singleton posting record is a standing read, never an operation receipt. */
 export interface FreezeState {
   readonly frozen: boolean;
   readonly reason: string | null;
   readonly actor: string | null;
-  /** Last record change, not read time, operation version or original outcome. */
   readonly changedAt: string;
-  /**
-   * The ledger's own version token for this record (`changedAtPrecise`), when its read returns one. Two-founder
-   * freeze and unfreeze approvals are bound to it, so the desk cannot request either without it. svc-ledger's
-   * `GET /operator/freeze` does not return it today (admin-BACKEND-NEEDS.md); absent means absent, never guessed.
-   */
   readonly version?: string;
 }
 const VERSION = /^[\x20-\x7e]{1,128}$/;
@@ -34,14 +27,12 @@ export interface FreezeCommandResult {
   readonly detail: string;
   readonly code: string;
   readonly uncertain: boolean;
-  /** Original input only. No original actor/operation binding is published. */
   readonly intent: FreezeIntent;
   readonly returnedState?: FreezeState;
 }
 function record(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value));
 }
-/** Validate local calendar/time before Date.parse can normalize an impossible day. */
 function instant(value: unknown): value is string {
   if (typeof value !== 'string') return false;
   const p = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|[+-](\d{2}):(\d{2}))$/.exec(value);
@@ -72,7 +63,6 @@ export function decodeFreezeState(value: unknown): FreezeState | null {
     !instant(value.changedAt)
   )
     return null;
-  // actor/reason are opaque published fields, not a human authority or financial schema.
   return {
     frozen: value.frozen,
     reason: value.reason,
@@ -137,7 +127,6 @@ export function freezeUnresolved(
 ): FreezeCommandResult {
   return { ok: false, status, state: null, detail: message, code: errorCode, uncertain: true, intent };
 }
-/** Exact pre-effect boundaries in the mounted BFF/Edge/Ledger path. No status-wide inference. */
 const PRE_EFFECT_STATUS: Readonly<Record<string, number>> = {
   'admin.ledger_unconfigured': 503,
   'admin.bff_gate_unconfigured': 503,
@@ -169,8 +158,6 @@ export function decodeFreezeCommand(body: unknown, status: number, intent: Freez
       intent,
     };
   }
-  // Approval consumption, storage writes or event publication may precede a 4xx/5xx.
-  // Even a valid standing record lacks an original operation and human binding.
   const result = freezeUnresolved(
     intent,
     detail(body, 'The original ledger command outcome is unresolved. A standing record is not a receipt.'),

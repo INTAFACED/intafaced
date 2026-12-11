@@ -5,10 +5,6 @@ import { useSession } from '../session';
 import { helpCopy as copy } from './help-copy';
 import { helpCategoryHref, helpSectionHref } from './help-library';
 
-/**
- * The topics on the help front door: the categories support staff made, each with its sections and how many published
- * answers each holds. None made is said plainly; there is no built-in topic list.
- */
 export function HelpLibraryNav() {
   const { t, languageFor } = copy.useCopy();
   const { api, userId } = useSession();
@@ -16,7 +12,6 @@ export function HelpLibraryNav() {
   const read = library.resource;
   return (
     <nav className="lt-stack" aria-label={t('libraryTitle')} data-testid="help-library">
-      {/* With no topic made, a "Browse by topic" heading would head nothing: the one line below says so. */}
       {read.status === 'ready' && read.data.categories.length === 0 ? null : (
         <h2 lang={languageFor('libraryTitle')}>{t('libraryTitle')}</h2>
       )}

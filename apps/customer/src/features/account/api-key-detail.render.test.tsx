@@ -4,9 +4,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type ApiKeyDetail as Detail, type ApiKeyRecord } from '@intafaced/contracts/api-keys';
 
-// TEST data only. The developer room's key list and key detail (DV-keys-03, J-developer-03 #1 and #9): every column, a
-// revoked key's reason, the revoke sheet with its optional reason and one Revoke, the detail's end date, idle expiry
-// (`not set` while blank) and IP policy, and the end-date form that only sends a passkey when asked.
 const USER = '12345678-1234-4234-8234-123456789abc';
 const KEY = '0b6f2c1e-3d4a-4f5b-8c6d-7e8f9a0b1c2d';
 const GONE = '1c7f3d2e-4e5b-4a6c-9d7e-8f9a0b1c2d3e';
@@ -15,13 +12,11 @@ const world = vi.hoisted(() => ({
   mutate: [] as unknown[],
   asked: [] as Array<{ kind: string; procedure: string; input: unknown }>,
   assertions: 0,
-  // The usage panel's answer, when a test holds it back (otherwise: no calls counted yet).
   usage: null as Promise<unknown> | null,
 }));
 const api = {
   query: (_service: string, procedure: string, input: unknown) => {
     world.asked.push({ kind: 'query', procedure, input });
-    // The call log's read (J-developer-08): no calls yet, unless a test queued its own answer.
     if (procedure === 'developerKeys.calls' && !world.queries[procedure]) {
       return Promise.resolve({
         ok: true,
@@ -35,15 +30,12 @@ const api = {
     world.asked.push({ kind: 'mutate', procedure, input });
     return Promise.resolve(world.mutate.shift());
   },
-  // An identity record: answered as the query or mutation it is, by its path; the API version panel's read has its own answer.
   call: (record: { name: string; path: string; kind: 'query' | 'mutation' }, input: unknown) => {
     if (!record.path.startsWith('developer.apiVersion.'))
       return record.kind === 'query' ? api.query('identity', record.path, input) : api.mutate('identity', record.path, input);
-    // The API version panel's read (J-developer-16 #5): no account default yet.
     world.asked.push({ kind: 'call', procedure: record.name, input: undefined });
     return Promise.resolve({ ok: true, data: { version: null, setAt: null } });
   },
-  // The usage panel's read of the edge (J-developer-06 #3): no calls counted yet for this key.
   plain: (_module: string, path: string) => {
     if (world.usage) return world.usage;
     const keyId = /keys\/([^/]+)\/usage/.exec(path)?.[1] ?? '';
@@ -64,7 +56,6 @@ import { ApiKeyDetail, keyIdFromPath } from './ApiKeyDetail';
 import { idlePeriod } from './developer-keys-api';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-// The page's dialog opens modally; the test DOM has no modal layer, so opening only marks it open.
 if (!HTMLDialogElement.prototype.showModal) {
   HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
     this.setAttribute('open', '');
@@ -122,10 +113,8 @@ const buttons = (pattern: RegExp, within: ParentNode = host) =>
 beforeEach(() => {
   host = document.createElement('div');
   document.body.append(host);
-  // No key has asked for its own rotation unless a test says so.
   world.queries = {
     'developerKeys.rotationRequest': [{ ok: true, data: { request: null } }],
-    // The account holds a passkey unless a test says otherwise (only such an account may hold a key).
     'webauthn.list': [{ ok: true, data: [{ credentialId: 'AAAAAAAAAAAAAAAAAAAAAA', createdAt: '2026-10-01T00:00:00.000Z' }] }],
   };
   world.mutate = [];
@@ -177,7 +166,6 @@ describe('the key list', () => {
       'State',
       'Actions',
     ]);
-    // J-developer-15 #1: a key bound to a sub-account names it on the list; the account's own keys say so.
     const accounts = [...host.querySelectorAll('[data-testid="api-keys__account"]')].map((td) => td.textContent);
     expect(accounts).toEqual(['This account', 'This account', 'Sub-account: Sub B']);
     const rows = [...host.querySelectorAll('tbody tr')];
@@ -205,7 +193,6 @@ describe('the key list', () => {
     await act(async () => buttons(/^Revoke$/)[0]!.click());
     const dialog = host.querySelector('dialog')!;
     expect(dialog.querySelector('h2')!.textContent).toBe('Revoke this key');
-    // One button in the sheet matches /Revoke/, so a loose match finds exactly it.
     expect(buttons(/Revoke/i, dialog).map((b) => b.textContent)).toEqual(['Revoke']);
     dialog.querySelector<HTMLInputElement>('input[name="reason"]')!.value = '  TEST: rotated ';
     await act(async () => dialog.querySelector('form')!.requestSubmit());
@@ -320,7 +307,6 @@ describe('an account with no passkey (#13336)', () => {
     expect(said?.textContent).toContain(notice);
     expect(said?.querySelector('a')?.getAttribute('href')).toBe('/uc/safe');
     expect(said?.querySelector('a')?.textContent).toBe('Add a passkey on Security');
-    // The notice comes before the first field a trader fills.
     const name = host.querySelector('input[name="name"]')!;
     expect(said!.compareDocumentPosition(name) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
@@ -355,8 +341,6 @@ describe('the key detail', () => {
   });
 
   describe('on a fixed clock', () => {
-    // Only Date is faked: the settle loop's setTimeout stays real, and no test here waits with settleUntil, whose
-    // five-second limit reads Date.now() and would never pass on a frozen clock.
     beforeEach(() => {
       vi.useFakeTimers({ toFake: ['Date'] });
       vi.setSystemTime(new Date('2026-11-30T12:00:00.000Z'));
@@ -469,7 +453,6 @@ describe('the key detail', () => {
     await render(<ApiKeyDetail keyId={KEY} />);
     const rotate = buttons(/^Rotate$/)[0]!;
     expect(rotate).toBeDefined();
-    // Everything drawn before the button in the page, as it stands while the other reads are still out.
     const above = () =>
       [...host.querySelectorAll('*')]
         .filter((el) => !el.contains(rotate) && el.compareDocumentPosition(rotate) & Node.DOCUMENT_POSITION_FOLLOWING)

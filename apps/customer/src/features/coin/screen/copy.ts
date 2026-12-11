@@ -1,14 +1,11 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// English source only (UI-SPEC 4.4); other languages fall back to English. Plain money words: no internal terms.
 const messages = {
-  // Coin bar
   'Coin sections': 'Coin sections',
   Overview: 'Overview',
   About: 'About',
   'Add {asset} to watchlist': 'Add {asset} to watchlist',
   'Remove {asset} from watchlist': 'Remove {asset} from watchlist',
-  // Price card
   '{name} price': '{name} price',
   'Last trade price': 'Last trade price',
   'Mark price': 'Mark price',
@@ -41,7 +38,6 @@ const messages = {
   'No pair market title': 'No {pair} market',
   'No market body': 'There is no market, so there is no price or chart to show.',
   'Go to Markets': 'Go to Markets',
-  // Key stats
   'Key stats': 'Key stats',
   '24h high': '24h high',
   '24h low': '24h low',
@@ -64,7 +60,6 @@ const messages = {
   'About {label}': 'About {label}',
   'Younger than a day': 'This market is less than a day old, so these figures start at {time}.',
   'Trade {pair}': 'Trade {pair}',
-  // Your coin
   'Your {asset}': 'Your {asset}',
   Available: 'Available',
   'In orders': 'In orders',
@@ -82,23 +77,19 @@ const messages = {
   'Position note': 'From your lot book, with your saved cost-basis method, at the live price. An indicator only, not tax advice.',
   Send: 'Send',
   Convert: 'Convert',
-  // About
   'About {name}': 'About {name}',
-  // Recent activity
   'Recent {asset} activity': 'Recent {asset} activity',
   'View all': 'View all',
   'No activity yet': 'No {asset} activity yet',
   'No activity body': 'Your {asset} trades will show here.',
   'No latest activity': 'No {asset} trades in your latest {count}',
   'No latest activity body': 'Older {asset} activity may be under View all.',
-  // Names we can say without guessing
   Bitcoin: 'Bitcoin',
   Ethereum: 'Ethereum',
   Tether: 'Tether',
   'USD Coin': 'USD Coin',
 } as const;
 
-// Spanish and French exist for the sentences below; every other sentence on this page still reads in English.
 const es = {
   'Loading the chart': 'Cargando el gráfico…',
   'No market title': 'No hay mercado de {asset} en este exchange',
@@ -119,7 +110,6 @@ const nameKey = { BTC: 'Bitcoin', ETH: 'Ethereum', USDT: 'Tether', USDC: 'USD Co
   keyof typeof messages
 >;
 
-/** The plain name for an asset we can name, else null (the ticker then stands alone). */
 export function coinName(asset: string, copy: Pick<ReturnType<typeof coinCopy.useCopy>, 't'>): string | null {
   return asset in nameKey ? copy.t(nameKey[asset as keyof typeof nameKey]) : null;
 }

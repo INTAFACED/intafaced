@@ -3,9 +3,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-// The package index of @intafaced/contracts carries the server's tRPC and principal code. A browser room that imports
-// it fails to open (J-identity-13 #2 on run 42194387369: "This room could not open" on /support/new). Rooms read
-// contracts by subpath only.
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

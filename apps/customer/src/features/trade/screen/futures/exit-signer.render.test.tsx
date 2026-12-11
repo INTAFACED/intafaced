@@ -7,8 +7,7 @@ import { DeskSigningContext } from '../../venue/VenueKit';
 import type { SessionSigning } from '../../venue/session-signer';
 import { useExitSigner, useSignPrepared } from './VenueProtect';
 
-// On a venue whose trades only a session key signs (Hyperliquid: its orders name chain 1337, which a wallet
-// refuses), a position's exit order is prepared for the desk's live session key and signed by it, never by the wallet.
+// External: On a venue whose trades only a session key signs (Hyperliquid: its orders name chain 1337, which a wallet
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

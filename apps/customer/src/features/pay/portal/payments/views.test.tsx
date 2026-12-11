@@ -1,11 +1,9 @@
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-// Server rendering has no external store snapshot for the language preference; read it directly.
 vi.mock('../../../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
-// `null` is "no business frame" (the service's own canRespond decides); otherwise the role's answer to `disputes.respond`.
 let respondRole: boolean | null = null;
 vi.mock('../access/MerchantAccess', async (original) => {
   const real = await original<typeof import('../access/MerchantAccess')>();
@@ -26,13 +24,11 @@ import { seriesTotals } from './model';
 import { countdown, fileProblem, fromBase64, toBase64 } from './dispute-model';
 import type { ListState } from '../hooks';
 import * as p from '../schemas';
-// Everything below is TEST DATA written for these tests. None of it is a real merchant, customer or amount.
 const portal = {} as PortalApi;
 const html = (node: ReactElement) => renderToString(node);
 const ready = <T,>(data: T): Resource<T> => ({ status: 'ready', data });
 const list = <T,>(items: T[], hasMore = false): ListState<T> => ({ status: 'ready', items, hasMore, more: 'idle' });
 const noop = () => undefined;
-/** Every page: no service code may reach the reader (B8). */
 const expectPlain = (out: string) => expect(out).not.toMatch(/pay\.[a-z_]+/);
 const fresh = { asOf: '2026-10-15T10:00:00.000Z', lagSeconds: 4 };
 const snapshot = (patch: Partial<p.Snapshot> = {}): p.Snapshot => ({
@@ -280,7 +276,6 @@ describe('customers', () => {
     expect(out).toContain('Daily volume and payment count');
     expect(out).toContain('60.25');
     expect(out).toContain('67.75');
-    // The daily table counts whole days, so it shows a date and never a made-up hour.
     expect(out).toMatch(/<time dateTime="2026-10-17T00:00:00.000Z"[^>]*lang="en"[^>]*>Oct 17, 2026<\/time>/);
     expect(out).not.toMatch(/12:00\s?AM/);
     expect(out).toContain('href="/pay/payments/99999999-aaaa-bbbb-cccc-dddddddddddd"');

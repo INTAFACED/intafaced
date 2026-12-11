@@ -4,12 +4,9 @@ import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { VenueOrder, VenuePosition } from '../../../venue-api';
 
-// ---- The trading keys act on the market of the chart, ladder or asset panel last pointed at or focused, else the desk's
-
 const panelMarket = (testId: string) => host.querySelector<HTMLInputElement>(`[data-testid="${testId}"] .pd-panel-search input`)?.value;
 
 describe('the trading keys act on the market of the chart, ladder or asset panel in use', () => {
-  // An ETH long and a resting ETH buy, each the BTC row every test here starts with on another market; keyed by its own client id.
   const ethLong = (): VenuePosition => ({ ...mockState.positions[0]!, symbol: 'ETH-PERP', size: '2' });
   const ethOrder = (): VenueOrder => ({
     ...mockState.orders[0]!,
@@ -18,7 +15,6 @@ describe('the trading keys act on the market of the chart, ladder or asset panel
     amount: '1',
     remaining: '1',
   });
-  /** The Two charts layout, its second chart (its own link group) moved to ETH, and that chart pointed at. */
   function ethChartInUse() {
     mockState.positions = [mockState.positions[0]!, ethLong()];
     mockState.orders = [mockState.orders[0]!, ethOrder()];
@@ -59,7 +55,6 @@ describe('the trading keys act on the market of the chart, ladder or asset panel
     ethChartInUse();
     await holdF();
     expect(legs()).toEqual(['cancel ETH-PERP', 'close ETH-PERP']);
-    // The ETH order's cancel is offered no venue door on this TEST status (no cancels per action): only the close signs.
     expect(signed.mock.calls.map(([intent]) => intent)).toEqual([
       expect.objectContaining({ kind: 'place_order', symbol: 'ETH-PERP', side: 'sell', amount: '2', reduceOnly: true }),
     ]);
@@ -95,7 +90,6 @@ describe('the trading keys act on the market of the chart, ladder or asset panel
     expect(flatten().getAttribute('aria-label')).toBe('Hold to close and cancel open on ETH-PERP');
     vi.useFakeTimers();
     try {
-      // Let go before the hold is done: nothing is sent.
       await act(async () => {
         flatten().dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
         await vi.advanceTimersByTimeAsync(300);
@@ -137,7 +131,6 @@ describe('the trading keys act on the market of the chart, ladder or asset panel
     key({ key: 'b', code: 'KeyB' });
     expect(panelMarket('perps-ticket')).toBe('ETH-PERP');
     expect(new URLSearchParams(location.search).get('symbol')).toBe('ETH-PERP');
-    // The key reached the ETH ticket: a market buy, whose review asks first for the size none was typed for.
     expect(ticketText()).toContain('Size (ETH)');
     expect(ticketText()).toContain('Enter an amount.');
   });

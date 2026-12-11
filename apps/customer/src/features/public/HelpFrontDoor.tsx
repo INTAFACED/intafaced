@@ -6,11 +6,6 @@ import { useApi, useSession } from '../session';
 import { helpCopy as copy } from './help-copy';
 import { supportNewHref, supportRequestHref } from '../more';
 
-/**
- * For a signed-in visitor: the "Action required" banner when a request of theirs waits on their reply. It is one read of
- * the caller's own requests (a count and the one that has waited longest), not a second record. Nothing waiting draws
- * nothing; a read that failed says so instead of reading as "nothing waiting".
- */
 export function ActionRequired() {
   const { userId } = useSession();
   return userId ? <WaitingBanner userId={userId} /> : null;
@@ -52,31 +47,20 @@ function WaitingBanner({ userId }: { userId: string }) {
   );
 }
 
-/** The support desk, opened on its help search with the visitor's words when there are any. */
 function supportDeskHref(query: string): string {
   const q = query.trim();
   return q ? `/support?${new URLSearchParams({ q })}` : '/support';
 }
 
-/**
- * Where a request started from the help centre goes. After a search that found nothing it is the request form with the
- * search words as its subject draft (SP-kb-03); otherwise the support desk, on its help search with the words.
- */
 function requestDestination(query: string, found: boolean): string {
   return query.trim() && !found ? supportNewHref(query) : supportDeskHref(query);
 }
 
-/**
- * The request button. Signed in it opens its destination. Signed out it shows the sign-in prompt in place, so the search
- * text on this page is kept, and the sign-in comes back to that destination; there is no mailto draft standing in for a
- * form. Guest submission is a separate slice. `contact` is the "Contact support" control under a search with no answer.
- */
 export function RequestEntry({ query = '', found = true, contact = false }: { query?: string; found?: boolean; contact?: boolean }) {
   const { t } = copy.useCopy();
   const { session } = useSession();
   const [asking, setAsking] = useState(false);
   const prompt = useId();
-  // The words typed in the help search go along, through sign-in too, so nobody types them twice.
   const destination = requestDestination(query, found);
   const toForm = Boolean(query.trim()) && !found;
   const label = t(contact || (session && toForm) ? 'contactSupport' : session ? 'requestOpenDesk' : 'requestStart');

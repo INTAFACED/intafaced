@@ -1,22 +1,13 @@
-// Issue 13341: the app's frame (top bar, menus, phone dock) is drawn by one sheet on the kit's roles. app/shell.css held
-// today's names and pixel sizes while app/volt.css restyled the same parts on the roles, so each part was styled twice.
-// Here both sheets read only --lit-* roles (and the --if-* names that are no colour, text size, line height, font or
-// radius: spacing steps, motion, a shadow and layout offsets), no raw colour, no pixel size but a 1px or 2px line, no
-// font but the kit's, and only shell.css styles the frame's parts.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const read = (name: string) =>
   readFileSync(new URL(name, import.meta.url), 'utf8')
-    // Comments say what a rule is for; they are not styles.
     .replace(/\/\*[\s\S]*?\*\//g, '');
 const SHEETS = { 'shell.css': read('./shell.css'), 'volt.css': read('./volt.css') };
 
-/** Each custom property a sheet reads or declares. */
 const namesIn = (css: string) => [...css.matchAll(/--[a-z0-9-]+/g)].map(([name]) => name);
-/** The --if-* names that are no colour, text size, line height, font or radius: the kit and the desk read them too. */
 const KEPT = /^--if-(?:space-[\d-]+|dur-[a-z-]+|ease[a-z-]*|banner-offset|gutter|container-max|shadow-[a-z-]+)$/;
-/** The declarations outside an @media or @container query (a query cannot read a custom property). */
 const declarations = (css: string) =>
   css
     .split('\n')

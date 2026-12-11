@@ -1,14 +1,8 @@
 import type { ProtectionView, VenueFill, VenuePosition } from '../../venue-api';
 import { parseAmount } from '../../../../shared/money';
 
-/** Why the venue cancelled a stop with the position it closed, so the stop was not lost from an open position. */
 const ENDED_WITH_POSITION = new Set(['position_closed', 'linked']);
 
-/**
- * When the open `position` began, from the account's fills, newest first: the fill that took it from flat (or flipped
- * it) is its start. `start` is that fill's time and `orders` every order that filled into it since. When the fills read
- * does not reach back that far, `start` is the oldest fill read and `complete` is false: nothing older is claimed.
- */
 export function positionStart(
   position: Pick<VenuePosition, 'symbol' | 'side' | 'size'>,
   fills: readonly Pick<VenueFill, 'symbol' | 'side' | 'amount' | 'filledAt' | 'venueClientOrderId'>[],
@@ -26,12 +20,6 @@ export function positionStart(
   return { start: Date.parse(own[own.length - 1]!.filledAt), orders, complete: false };
 }
 
-/**
- * The stop an open position had and has lost: with no stop armed or firing on its closing side now, the
- * newest stop placed for this position (after it opened, or attached to an order that filled into it) that was then
- * cancelled while it stayed open: by hand, or at the venue. A stop the venue ended with an earlier position, or one the
- * other leg of its pair filled first, is not counted; with no fills read, or no time on a stop, nothing is claimed.
- */
 export function lostStop(
   position: Pick<VenuePosition, 'symbol' | 'side' | 'size'>,
   protections: readonly ProtectionView[],

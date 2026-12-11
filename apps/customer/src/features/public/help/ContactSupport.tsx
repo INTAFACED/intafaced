@@ -2,12 +2,6 @@ import { useSession } from '../../session';
 import { chatCopy, supportMailto, useSupportContact } from '../../more';
 import { contactCopy } from '../contact-copy';
 
-/**
- * How to reach a person without signing in: a signed-out visitor gets the guest request form (`/support/new`, verified by an
- * emailed link) and, where one is published, a plain email address and a prepared draft. Signed in, the same card
- * points at the real desk. It never sits behind a sign-in wall itself.
- * Drawn from the kit: it sits in a reading room's contact slot, or on its own in an older room.
- */
 export function ContactSupport({ context = 'general' }: { context?: 'general' | 'recovery' }) {
   const copy = contactCopy.useCopy();
   const { session } = useSession();

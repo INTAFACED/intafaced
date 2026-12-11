@@ -52,19 +52,12 @@ type Known = {
   local: VerificationOriginal;
   row?: VerificationRecord;
   refused: boolean;
-  /** Set when the refusal was the attempt limit: the seconds the service said were left. */
   retryAfterSeconds?: number;
-  /** Set when the level grants a capability compliance switched off (`kyc.capability_inactive`). */
   capabilityOff?: boolean;
   retained: boolean;
   finalized?: boolean;
 };
 type Problem = 'storage' | 'locks' | 'another' | 'changed' | 'invalidCountry';
-/**
- * Whether the ID and selfie steps show before the person asks for the bank's verification. They do not: trading asks for
- * no ID document or selfie (J-cex-spot-01 #3, OWNER 258 (4)), so /verification leads with the trading checks and the
- * bank's steps open on "Start verification for the bank".
- */
 const BANK_ROUTE_OPEN = false;
 const emptyJournal: VerificationJournal = { records: [], failed: false };
 
@@ -79,10 +72,8 @@ export function Verification() {
   const [review, setReview] = useState<Original | null>(null),
     [active, setActive] = useState<Original | null>(null),
     [known, setKnown] = useState<Known[]>([]);
-  // The ID and selfie steps are for the bank, never for trading (OWNER 258 (4)).
   const [bankRoute, setBankRoute] = useState(BANK_ROUTE_OPEN);
   const trading = verificationTradingCopy.useCopy();
-  // A guided draft the person left (J-identity-08 #2): its steps open on their own when they return.
   const guidedDraft = useResource(
     (signal) => (userId ? api.call(IDENTITY_KYC_PROFILE_READ, undefined, { signal }) : Promise.resolve({ ok: true as const, data: null })),
     `verification-bank-draft:${userId}`,
@@ -91,7 +82,6 @@ export function Verification() {
   const bankOpen = bankStepsOpen(bankRoute, openedSearch, guidedDraft.resource.status === 'ready' ? guidedDraft.resource.data : null);
   const [problem, setProblem] = useState<Problem | null>(null),
     [selected, setSelected] = useState<VerificationRecord | null>(null);
-  // At the owner's limit on rejected requests the form holds until the lockout ends (I-kyc-compliance-10).
   const [lockRefusals, setLockRefusals] = useState(0);
   const [stored, setStored] = useState<{ owner: string | null; value: VerificationJournal }>(() => ({
     owner: userId,
@@ -116,15 +106,11 @@ export function Verification() {
         : Promise.resolve({ ok: true as const, data: { tier: 'none' as const, records: [] } }),
     `verification:${userId}:${clientVersion.current.value}:${limit}`,
   );
-  // Only levels above the current one are worth asking for; the first of them is the default.
   const heldLevel = resource.status === 'ready' ? resource.data.tier : 'none';
   const offeredTiers = KYC_LADDER_LEVELS.slice(KYC_LADDER_LEVELS.indexOf(heldLevel) + 1) as RequestedTier[];
   const chosenTier = offeredTiers.includes(tier) ? tier : (offeredTiers[0] ?? tier);
-  // Case history reads again when a request is sent or decided. It waits for the first status read, and the key holds
-  // while the status re-reads, so the history neither reads twice nor blinks back to loading.
   const lastCasesKey = useRef<string | null>(null);
   if (resource.status === 'ready') lastCasesKey.current = resource.data.records.map((row) => `${row.id}.${row.status}`).join(',');
-  // A status read that failed still lets the history read on its own.
   const casesKey = lastCasesKey.current ?? (resource.status === 'failed' ? 'status-unread' : null);
   const attempts = useVerificationLock(userId && casesKey !== null ? `${casesKey}:${lockRefusals}` : null);
   const locked = attempts.locked;
@@ -228,8 +214,6 @@ export function Verification() {
           if (latest.failed) setProblem('storage');
           return;
         }
-        // Current-status reads are independent. The API accepts static reviewed terms;
-        // lock acquisition is the awaited boundary before this fresh actor check.
         if (!same(intent)) return;
         const local: VerificationOriginal = {
           owner: intent.owner,
@@ -267,12 +251,9 @@ export function Verification() {
               retained,
             },
           ]);
-          // The attempt limit refused it: read the standing again, so the countdown and the held form show.
           if (lockout) setLockRefusals((n) => n + 1);
-          // Read the records again, so "Your requests" and the case history list the request just sent.
           reload();
         }
-        // Every unqualified failure remains unknown. No current list match releases it.
         sync(intent.owner);
       });
     } catch {
@@ -323,7 +304,6 @@ export function Verification() {
         <h3>
           <Copy k={row.tier} /> · <span lang="zxx">{row.jurisdiction}</span>
         </h3>
-        {/* The record's id stays for screen readers and support, not on screen. */}
         <p className="lt-sr" lang="zxx">
           {row.id}
         </p>
@@ -489,7 +469,6 @@ export function Verification() {
           <header className="lt-stack">
             <h1 className="lt-title">{t('title')}</h1>
             <p className="lt-description">{t('description')}</p>
-            {/* Raw reference codes stay for screen readers and support, not on screen. */}
             <p className="lt-sr">
               <Copy k="owner" /> · <span lang="zxx">{userId}</span>
             </p>
@@ -693,7 +672,6 @@ export function Verification() {
             ) : bankOpen ? (
               <>
                 {offeredTiers.length > 0 && <VerificationGuided tier={chosenTier} disabled={blocked} onSent={reload} />}
-                {/* Not the request form's hold either: a selfie is part of the request, so a lockout does not stop it. */}
                 <VerificationSelfie recordsKey={casesKey} disabled={!userId || !api.canWrite()} />
               </>
             ) : (
@@ -713,7 +691,6 @@ export function Verification() {
           <Surface className="lt-stack">
             {casesKey !== null && (
               <>
-                {/* Not the request form's hold: an attempts lockout or a pending request does not stop proof of address. */}
                 <VerificationProofOfAddress recordsKey={casesKey} disabled={!userId || !api.canWrite()} />
                 <VerificationCapabilities recordsKey={casesKey} />
                 <VerificationRestrictions recordsKey={casesKey} />

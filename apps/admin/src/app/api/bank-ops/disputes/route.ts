@@ -12,20 +12,12 @@ import {
   BANK_OPS_CARD_DISPUTE_DECIDE,
 } from '@intafaced/contracts/bank-ops-2-procedures';
 
-/**
- * Card dispute steps as the signed-in founder (svc-bank `ops.cardDispute*`, J-bank-27): add evidence, submit a
- * representment, escalate to arbitration, ask the partner's provisional credit, decide and close. The service decides the
- * permission (`support:ops`), the state rules and the owner's dispute cap; this route only carries the call and says what
- * came back. A reply that never arrived is reported as unknown, never as failed, and is never sent again on its own.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;
 const answer = (payload: Record<string, unknown>, status: number): Response => Response.json(payload, { status, headers: NO_STORE });
 const accepted = (raw: unknown): { ok: true } | null => (raw && typeof raw === 'object' ? { ok: true } : null);
 
-/** One dispute step, each to its own svc-bank call with only the fields that step takes. */
 function sendStep(session: FounderCallContext, input: DisputeAction) {
   switch (input.action) {
     case 'evidence':

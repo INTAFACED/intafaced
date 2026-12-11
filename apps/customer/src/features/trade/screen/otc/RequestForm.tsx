@@ -39,23 +39,18 @@ interface Props {
   writer: RoomWriter;
   desk: Loadable<DeskStatus>;
   pairs: Loadable<PairOption[]>;
-  /** The owner's provider list (CB-otc-01): each request asks the providers picked here. */
   makers: Loadable<OtcMakers>;
-  /** The providers picked; the room keeps the pick so a re-price asks the same ones. */
   picked: string[];
   onPick: (picked: string[]) => void;
-  /** A quote that matches what was asked for. */
   onQuote: (quote: RfqQuote, providers: string[]) => void;
 }
 
-/** Ask for a firm price. There is no price field: the desk names the price (and the form says so). */
 export function RequestForm({ api, writer, desk, pairs, makers, picked, onPick, onQuote }: Props) {
   const { t } = otcCopy.useCopy();
   const [pair, setPair] = useState('');
   const [side, setSide] = useState<Side>('buy');
   const [qty, setQty] = useState('');
   const [mismatch, setMismatch] = useState(false);
-  // One nonce per intent: sending the same request again reuses it, changing anything starts a new one.
   const nonce = useRef(newNonce());
   const intent = `${pair}|${side}|${qty}|${picked.join(',')}`;
   const lastIntent = useRef(intent);
@@ -66,7 +61,6 @@ export function RequestForm({ api, writer, desk, pairs, makers, picked, onPick, 
 
   const options = pairs.status === 'ready' ? pairs.data : [];
   const chosen = options.find((p) => p.symbol === pair);
-  // The first pair is chosen until the person chooses one.
   if (!pair && options[0]) setPair(options[0].symbol);
   const items = useMemo(() => options.map((p) => ({ value: p.symbol, label: p.symbol })), [options]);
   const pairLabel = useId();
@@ -90,7 +84,6 @@ export function RequestForm({ api, writer, desk, pairs, makers, picked, onPick, 
       kind: 'rfq',
       id: nonce.current,
       symbol: noteSymbol('request', chosen.symbol),
-      // The pick goes as chosen, even empty or over the cap: the desk refuses it by name, and the form never guesses one.
       call: () => api.rfqQuote({ side, baseAsset: chosen.base, quoteAsset: chosen.quote, qty, makerIds: asked }),
     });
     if (result.kind !== 'done') return;

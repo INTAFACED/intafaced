@@ -1,7 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// A live strategy run (J-algo-dev-07): stop it, liquidate it, send it a manual order, and read its safeguards and log.
-// Figures enter through parameters; every figure is the venue's own, read with its time.
 const en = {
   roomTitle: 'Live run',
   listTitle: 'Live runs',

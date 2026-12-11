@@ -5,10 +5,6 @@ import { ReadProblem } from '@/components/trade-ops/blocker-panel';
 import { readAlertEngineHealth } from '@/lib/trade-ops/alert-engine-calls';
 import { DELIVERY_STATUSES, utcSecond } from '@/lib/trade-ops/alert-engine-model';
 
-/**
- * Alert engine and delivery health (C-ops-01 (c), J-charts-desk-18 #4): the evaluation sweep's lag and last pass, firings
- * today, and alert deliveries today per channel with their failures, all counted by svc-notify from its own rows.
- */
 export const dynamic = 'force-dynamic';
 
 export default async function AlertEnginePage() {

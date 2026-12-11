@@ -23,7 +23,6 @@ function Item({ label, on, onWord, offWord, why }: { label: string; on: boolean;
   );
 }
 
-/** Before anything is typed: is the desk open to me, who prices, and is the mid price feed wired. */
 export function DeskStatusStrip({ desk }: { desk: Loadable<DeskStatus> }) {
   const { t } = otcCopy.useCopy();
   if (desk.status === 'loading') return <Skeleton shape="text" count={2} />;

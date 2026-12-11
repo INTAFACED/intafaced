@@ -5,7 +5,6 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
-  // Balances hidden: the payroll review must still show exact figures.
   return {
     ...real,
     usePreferences: () => real.currentPreferences(),
@@ -167,7 +166,6 @@ describe('payroll', () => {
       ['Total', '300.5 USDT'],
       ['Approval limit', '1,000 USDT'],
     ]);
-    // Balances are hidden in this test's preferences, yet the review still reads in exact figures.
     expect(spec.facts!.flat().join(' ')).not.toContain('••••');
   });
   it('uses the request id as the payroll id and builds the same request each time', () => {

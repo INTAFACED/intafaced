@@ -4,8 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// On a 390x844 phone (issue 12911): the shown layout's tab lies whole inside the layout strip: after a switch to the
-// last layout, and when the desk opens again on it, with nothing scrolled by hand.
 test('desk at 390x844: the shown layout’s tab is whole in the strip after a switch and when the desk opens on it', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await prepareDemoPage(page, {
@@ -30,7 +28,6 @@ test('desk at 390x844: the shown layout’s tab is whole in the strip after a sw
   const tabs = await layouts.locator('.tab-main').allTextContents();
   const last = tabs.at(-1);
   expect(tabs.length).toBeGreaterThan(2);
-  // The last layout, by its key (Alt and its number), so nothing scrolls the strip but the desk.
   await page.mouse.click(5, 400);
   await page.keyboard.press(`Alt+Digit${tabs.length}`);
   await expect.poll(shown, { timeout: 10_000 }).toEqual({ name: last, whole: true });

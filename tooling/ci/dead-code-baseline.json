@@ -1,12 +1,4 @@
 [
-  "services/svc-dex/src/auth/order-session.ts#ORDER_CHALLENGE_TTL_MS",
-  "services/svc-dex/src/auth/order-session.ts#ORDER_SESSION_DOMAIN_NAME",
-  "services/svc-dex/src/auth/order-session.ts#ORDER_SESSION_SCOPE",
-  "services/svc-dex/src/auth/order-session.ts#ORDER_SESSION_SECRET_MIN",
-  "services/svc-dex/src/auth/order-session.ts#capWords",
-  "services/svc-dex/src/auth/order-session.ts#orderSessionTypedData",
-  "services/svc-dex/src/auth/router.ts#orderSessionTrpcError",
-  "services/svc-dex/src/router-quote.ts#parseAmount",
   "services/svc-identity/src/auth/auth-service-product.ts#ApiKeyProductError",
   "services/svc-identity/src/tracing.ts",
   "services/svc-market/src/commerce/held-purchase.ts#MARKET_HELD_POT_SHORT",

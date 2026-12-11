@@ -1,8 +1,3 @@
-/**
- * The person's agent accounts and their assistant's connection (J-agents-21, AG-outside-01, AG-outside-02), through
- * svc-trade's user-venue door. The venue is the record for every balance; amounts are decimal strings, never numbers.
- * INTAFACED holds and moves nothing here: each move is the person's own wallet-signed venue transfer.
- */
 import { apiKeyCreateOutputSchema, apiKeyCreateRequestId, type ApiKeyCreateOutput, type ApiKeyList } from '@intafaced/contracts/api-keys';
 import { IDENTITY_DEVELOPER_KEYS_LIST, IDENTITY_DEVELOPER_KEYS_REVOKE } from '@intafaced/contracts/identity-developer-keys-procedures';
 import {
@@ -43,7 +38,6 @@ export type AgentConnection = z.infer<typeof agentConnectionSchema>;
 export type AgentActivityRow = VenueAgentActivityRow;
 export type AgentRevoke = VenueAgentRevoke;
 
-/** The venue's payload with its domain types declared, as the wallet signs it; null when its domain is not one. */
 export function walletTypedData(typed: AgentNext['prepared']['typedData']): TypedDataDocument | null {
   const withTypes = withDomainTypes(typed);
   const domain = walletDomain.safeParse(withTypes.domain);
@@ -73,13 +67,11 @@ export function readKeys(api: ApiClient, signal?: AbortSignal): Promise<ApiResul
   return api.call(IDENTITY_DEVELOPER_KEYS_LIST, { limit: 200 }, { signal });
 }
 
-/** The asset's total in the account as the venue reports it; null before the sub-account exists. */
 export function venueTotal(account: AgentAccount): string | null {
   if (!account.balances) return null;
   return account.balances.value.find((b) => b.asset === account.asset)?.total ?? '0';
 }
 
-/** A typed amount in the canonical decimal form svc-trade hashes for the step-up (`010.50` → `10.5`); null when not one. */
 export function canonical(amount: string): string | null {
   const match = /^([0-9]+)(?:\.([0-9]+))?$/.exec(amount.trim());
   if (!match) return null;
@@ -88,7 +80,6 @@ export function canonical(amount: string): string | null {
   return frac === '' ? whole : `${whole}.${frac}`;
 }
 
-/** What the create's step-up names, exactly as svc-trade re-hashes it (agent-account.ts `create`). */
 export function createStepUp(ask: { accountId: string; owner: string; asset: string; cap: string; fund: string }): StepUpBegin {
   return {
     scope: 'trade.step_up.venue.agentAccount',
@@ -127,11 +118,6 @@ type Signature = { digest: string; signature: string; signedBy: string };
 const accountPost = (api: ApiClient, accountId: string, action: string, body: Record<string, unknown>) =>
   api.rest(`${BASE}/${encodeURIComponent(accountId)}/${action}`, agentAccountSchema, { method: 'POST', body });
 
-/**
- * A move in from the person's main venue account (`fund`) or back to it (`withdraw`), under the id made once for this
- * ask. svc-trade refuses a move in past the cap before anything is prepared; otherwise the answer's `next` is the venue
- * transfer for the wallet to sign.
- */
 export function moveAgentFunds(
   api: ApiClient,
   accountId: string,
@@ -146,7 +132,6 @@ export function setAgentCap(api: ApiClient, accountId: string, cap: string): Pro
   return accountPost(api, accountId, 'cap', { cap });
 }
 
-/** Only the caps named are changed; one left out stays as it was. */
 export function setAgentLimits(
   api: ApiClient,
   accountId: string,
@@ -163,17 +148,11 @@ export function readAgentActivity(api: ApiClient, keyId: string, signal?: AbortS
   return api.rest(`${BASE}/connections/${encodeURIComponent(keyId)}/activity`, venueAgentActivitySchema, { signal });
 }
 
-/** Identity switches the assistant's API key off: its next call is refused at the door. */
 export async function revokeAssistantKey(api: ApiClient, keyId: string): Promise<ApiResult<null>> {
   const off = await api.call(IDENTITY_DEVELOPER_KEYS_REVOKE, { keyId });
   return off.ok ? { ok: true, data: null } : off;
 }
 
-/**
- * svc-trade revokes the assistant on its agent account: the connection ends, its resting orders are cancelled once and
- * our copy of the venue agent key is dropped. With the wallet's signature of the answer's `next`, the venue's own revoke
- * is sent. Safe to send again.
- */
 export function revokeAssistant(
   api: ApiClient,
   keyId: string,
@@ -185,15 +164,9 @@ export function revokeAssistant(
   });
 }
 
-/** The trade scopes an assistant's key holds, and the one the form also offers so the person sees it refused (#6). */
 export const ASSISTANT_SCOPES = ['trade:read', 'trade:write'] as const;
 export const WITHDRAW_SCOPE = 'trade:withdraw';
 
-/**
- * Makes the person's agent key with a passkey answer: tagged Agent, the scopes asked. Identity decides; an agent key
- * asking for a withdraw scope is refused `auth.agent_scope_forbidden` with nothing made. The request id comes from the
- * keys this page read and what was asked, so a press again after a lost reply returns the key that request made.
- */
 export async function createAssistantKey(
   api: ApiClient,
   userId: string,
@@ -213,7 +186,6 @@ export async function createAssistantKey(
   );
 }
 
-/** What the connect's step-up names, exactly as svc-trade re-hashes it (agent-orders.ts `connect`). */
 export function connectStepUp(keyId: string, accountId: string): StepUpBegin {
   return {
     scope: 'trade.step_up.venue.agentConnect',
@@ -235,10 +207,6 @@ export function connectAssistant(
   });
 }
 
-/**
- * The MCP setup for the person's own assistant (packages/assistant-mcp): the server it runs over stdio and the three
- * values it needs. Built in the browser from the reply and never stored.
- */
 export function mcpSetup(apiUrl: string, key: string, signingSecret: string | null): string {
   const env: Record<string, string> = { INTAFACED_API_URL: apiUrl, INTAFACED_AGENT_KEY: key };
   if (signingSecret) env.INTAFACED_AGENT_SIGNING_SECRET = signingSecret;

@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// English source only (UI-SPEC 4.4). Plain words: no internal terms, none of the banned words.
 export const notifyCopy = defineCopy('notifications', {
   Notifications: 'Notifications',
   'Notifications, {count} unread': 'Notifications, {count} unread',
@@ -27,7 +26,6 @@ export const notifyCopy = defineCopy('notifications', {
   '{count} min ago': '{count} min ago',
   '{count} h ago': '{count} h ago',
   Yesterday: 'Yesterday',
-  // What each kind of update says
   'Order filled': 'Order filled',
   'Order cancelled': 'Order cancelled',
   'Order rejected': 'Order rejected',
@@ -49,7 +47,6 @@ export const notifyCopy = defineCopy('notifications', {
   '{amount} filled': '{amount} filled',
   'Verification body': 'Your account is verified.',
   'Rank body': 'Open Account to see where you stand.',
-  // Settings
   'Settings intro': 'Choose which updates also reach you outside the app.',
   'Where we reach you': 'Where we reach you',
   Email: 'Email',

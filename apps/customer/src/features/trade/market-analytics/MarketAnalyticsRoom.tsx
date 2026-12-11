@@ -10,24 +10,14 @@ import { useVenueMode } from '../use-venue-mode';
 import { useMarketAnalytics, ANALYTICS_WINDOWS, type AnalyticsWindow } from './market-analytics-read';
 import { marketAnalyticsCopy } from './market-analytics-copy';
 
-/**
- * Market analytics, /trade/analytics/:pair (SP-markets-data-03 b; J-cex-spot-14 #9). The address opens the desk on that
- * market with its asset panel on Who's trading, which shows the same figures: a perpetual's the futures desk, a spot
- * pair's its spot desk while the user-venue door is on (issue 14329). With the door off, a spot pair keeps this room on
- * the monitor template, its figures read from our own engine's tape (`useMarketAnalytics`).
- */
-
 const utc = (iso: string) => iso.slice(0, 16).replace('T', ' ');
 
-/** "BTC-USDT" from the address, as "BTC/USDT". */
 function symbolOf(pair: string): string {
   return pair.toUpperCase().replace(/[-_]/, '/');
 }
 
-/** "BTC/USDC" or "BTC-USDC" as the venue symbol "BTC-USDC". */
 const venueSymbolOf = (pair: string): string => pair.toUpperCase().replace(/[/_]/g, '-');
 
-/** A perpetual's address (`BTC-PERP`): the venue names every perpetual so. */
 const isPerpetual = (pair: string) => venueSymbolOf(pair).endsWith('-PERP');
 
 export function MarketAnalyticsRoom({ pair }: { pair: string }) {

@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-// Personal Pay rooms (PP-order-02). Plain money words; each room says what is missing, never a number it does not have.
 const en = {
   back: 'Back to Pay',
   pay: 'Pay',
@@ -11,7 +10,6 @@ const en = {
   blockedTitle: 'Not connected',
   sectionsLabel: 'Room sections',
   detailsTitle: 'Details',
-  // Request detail
   requestTitle: 'Payment request',
   requestLine: 'A request you made on this device.',
   requestTo: 'Paid to',
@@ -54,7 +52,6 @@ const en = {
   contactsSavedEmpty: 'No saved contacts.',
   contactsAdd: 'Add a contact',
   contactsReason: 'Saved contacts, groups and pools are not stored by any service. The list above is only the people this device has paid.',
-  // Group and pool
   groupTitle: 'Group',
   groupLine: 'People you pay together.',
   poolTitle: 'Pool',
@@ -76,7 +73,6 @@ const en = {
   paymentActivity: 'Open your activity',
   paymentProblem: 'Report a problem',
   paymentReason: 'Reporting a payment and getting it back are not connected. The receipt is the record.',
-  // A send the owner's review holds (PP-send-request-10): nothing has moved while it waits.
   heldInReview: 'In review',
   heldReleased: 'Released and sent',
   heldRejected: 'Not sent',
@@ -88,7 +84,6 @@ const en = {
   heldNote: 'Nothing has left your account. It is sent once the check passes; if it doesn’t, nothing moves.',
   heldRejectedNote: 'The check did not pass, so nothing was sent and nothing left your account.',
   heldReleasedNote: 'The check passed and the payment was sent.',
-  // The sender's own send as the bank knows it (J-pay-01 #6): Confirming until it knows the move was made.
   sentConfirming: 'Confirming',
   sentCompleted: 'Completed',
   sentConfirmingNote:
@@ -156,7 +151,6 @@ const en = {
   'scan.not_pay_code': 'That QR code is not a payment code from this app, so nothing was opened.',
   scanReason:
     'A payment code or link from this app opens Send, filled in for you to check, from the camera or an image. A shop or in-store code is not read here, so it opens nothing.',
-  // Payment link
   linkTitle: 'Payment link',
   linkLine: 'A link someone sent you to pay.',
   linkFrom: 'From',
@@ -165,7 +159,6 @@ const en = {
   linkPay: 'Pay',
   linkReason: 'Links made here open Send, filled in for you to check. This link names no payee the app can read.',
   linkCheckout: 'A merchant checkout link opens at /pay/checkout.',
-  // Bill
   invoiceTitle: 'Bill',
   invoiceLine: 'One bill you can pay.',
   invoiceBiller: 'Biller',

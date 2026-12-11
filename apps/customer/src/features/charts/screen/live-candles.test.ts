@@ -8,7 +8,6 @@ import type { SocketLike } from '../../../shared/live-socket';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const bar = (t: number, c: string): Candle => ({ t, o: '1', h: '3', l: '1', c, v: '5', filled: false });
-// The door's real shape (services/svc-ws/src/mux/session.ts #sinkFor): the hub frame sits in `data` of a channel envelope.
 const envelope = (data: object, market = 'm1', interval = '1m') => JSON.stringify({ ch: 'candles', market, interval, data });
 const frame = (t: number, c: string, extra: object = {}) =>
   envelope({ type: 'candle', marketId: 'm1', interval: '1m', t, o: '1', h: '3', l: '1', c, v: '5', closed: false, ...extra });
@@ -88,7 +87,6 @@ describe('useCandleStream', () => {
   let host: HTMLDivElement;
   let sockets: FakeSocket[];
   let seen: CandleStream;
-  /** Every value the hook returned, render by render, with the interval it was rendered for. */
   let rendered: { interval: string; state: CandleStream }[] = [];
   const open = (url: string) => {
     expect(url).toMatch(/^wss?:\/\/.+\/ws\/stream$/);
@@ -186,7 +184,6 @@ describe('useCandleStream', () => {
     expect(seen.live?.c).toBe('2.5');
     rendered = [];
     await act(async () => root.render(createElement(Probe, { symbol: 'BTC/USDT', interval: '3m' })));
-    // Not even the first render for 3m (before the effect resets) may draw the 1m bar.
     expect(rendered.filter((row) => row.interval === '3m').map((row) => row.state)).not.toContainEqual(
       expect.objectContaining({ mode: 'stream' }),
     );

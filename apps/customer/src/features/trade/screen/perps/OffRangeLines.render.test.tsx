@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// A resting order priced outside the chart's view (a limit long at 20,000 under a chart around 48,000) is named at the
-// plot's edge, so "Show open orders" and its Limit tick change what a person sees, while Auto-scale fits the candles alone.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -13,7 +11,6 @@ interface Painted {
   paneViews(): Array<{ renderer(): { draw(): void } }>;
 }
 
-/** The price pane shows 45,000 (its bottom, 300px) to 51,500 (its top). */
 const HEIGHT = 300;
 const yOf = (price: number) => ((51_500 - price) / 6_500) * HEIGHT;
 
@@ -21,9 +18,7 @@ let box: HTMLDivElement;
 let root: Root;
 let attached: Painted[];
 let host: OffRangeHost;
-/** The prices of the lines the chart draws itself. */
 let drawnLines: number[];
-/** What the chart was told about each drawn line's visibility, by its price. */
 let lineState: Map<number, { lineVisible: boolean; axisLabelVisible: boolean }>;
 
 beforeEach(() => {
@@ -56,7 +51,6 @@ afterEach(() => {
   box.remove();
 });
 
-/** One object per price, as the chart keeps its lines between paints. */
 const drawnObjects = new Map<number, ReturnType<OffRangeHost['main']['priceLines']>[number]>();
 function drawnLine(price: number) {
   let line = drawnObjects.get(price);
@@ -113,7 +107,6 @@ describe('a line outside the chart’s view is named at its edge (#14551, #14548
     draw([LIMIT_LONG, NEAR, HIGH, { ...HIGH, price: '95000' }]);
     paint();
     const edges = shown().map((el) => [el.dataset.edge, el.style.insetBlockStart]);
-    // A tag is 20px; 4px from the edge and between tags (the test DOM has no order strip's band).
     expect(edges).toEqual([
       ['below', '276px'],
       ['above', '4px'],
@@ -122,7 +115,6 @@ describe('a line outside the chart’s view is named at its edge (#14551, #14548
   });
 
   it('a tag never covers the label of a line drawn in view: it stands past it (the phone desk’s position line near the bottom)', () => {
-    // A position line drawn by the chart at 45,200 (about 286px down a 300px pane): its label covers 276 to 296.
     drawnLines = [45_200];
     draw([LIMIT_LONG]);
     paint();
@@ -140,9 +132,7 @@ describe('a line outside the chart’s view is named at its edge (#14551, #14548
 });
 
 describe('J-12921 a line priced into the band kept clear for the order strip is named under it, never drawn through it', () => {
-  // The wide room's order strip lies over the plot's top 44px (--pc-clear-top). Auto-scale keeps candles out of it, not a
-  // resting sell just above them: on the Options layout a sell at 61,167.08 ran through Long, Short and the candle readout.
-  const IN_BAND: ChartOrderLine = { price: '50850', side: 'sell', title: 'Sell 0.05' }; // 30px down the pane
+  const IN_BAND: ChartOrderLine = { price: '50850', side: 'sell', title: 'Sell 0.05' };
   beforeEach(() => host.element.style.setProperty('--pc-clear-top', '2.75rem'));
 
   it('the line is hidden in the band and its tag stands under the band, naming it', () => {

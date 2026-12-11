@@ -4,7 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-/** Each panel head's search cell: what it shows and whether a divider closes it. */
 const cells = (page) =>
   page.evaluate(() =>
     [...document.querySelectorAll('.pd-panel')].flatMap((panel) => {
@@ -21,12 +20,8 @@ const cells = (page) =>
     }),
   );
 
-/** A head's search shows a market when it is the chart's, the asset's or the chain's name, or a list narrowed to one. */
 const showsMarket = (c) => ['chart', 'asset', 'option-chain'].includes(c.type) || c.narrowed !== null;
 
-// Issue 12921 (finding 6 of the picture review on 62bb771): in the redesign's workspace picture (S01) a head's search cell
-// is closed by a divider only when it shows a market: the chart's "SPCX", Positions' "AAOI ×". Recent orders' search,
-// a magnifier alone, has no divider after it. Ours drew one after every magnifier.
 for (const [width, height] of [
   [1710, 985],
   [1440, 900],
@@ -56,7 +51,6 @@ for (const [width, height] of [
       expect.arrayContaining(['market:chart', 'blank:orders', 'blank:positions']),
     );
 
-    // Narrowed to one market, Positions' search shows "ETH ×", and the divider closes it.
     await layouts.getByRole('button', { name: 'Trade', exact: true }).click();
     const positions = page.locator('.pd-panel[data-type="positions"]').first();
     const field = positions.locator('.pd-head-search input');

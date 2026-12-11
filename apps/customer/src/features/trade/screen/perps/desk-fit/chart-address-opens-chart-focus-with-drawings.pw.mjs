@@ -6,12 +6,6 @@ import { connectDeskWallet, openDesk, showPart, useDemoNode } from '../testing/d
 useDemoNode();
 test.use({ actionTimeout: 15_000 });
 
-// Issue 13043 (`/charts/:symbol` "opens the Chart focus layout on that market with its saved drawings"): the desk's
-// address for that is `?open=chart` , where the old address is to forward. From the Trade layout, the
-// address opens the person's Chart focus layout, its chart on the market named, with the TEST drawings the person kept in
-// the Charts room for that market; a reload keeps it there. The account's desk settings are answered from a store in
-// memory, as the account would. At a phone and at a laptop.
-
 const HOUR = 3_600;
 const at = Math.floor(DEMO_NOW / 1000 / HOUR) * HOUR;
 const ROOM_DOC = {
@@ -43,7 +37,6 @@ const ROOM_DOC = {
   hiddenAll: false,
 };
 
-/** The account's desk settings in memory, read and written as the account would. */
 async function routeDeskRecord(page) {
   let held = { version: 0, value: null };
   await page.route(/\/api\/identity\/trpc\/preferences\.(get|set)(\?|$)/, (route) => {
@@ -72,7 +65,6 @@ for (const [width, height] of [
     const focusTab = tabs.locator('.tab-main', { hasText: 'Chart focus' });
     await expect(tabs.locator('.tab-main', { hasText: 'Trade' }).first()).toHaveAttribute('aria-current', 'true');
     await expect(focusTab).not.toHaveAttribute('aria-current', 'true');
-    // The person signed in, as the desk names them in the keys it keeps on this device.
     const person = await page.evaluate(() =>
       Object.keys(localStorage)
         .map((key) => /^charts-studies:([^:]+):perp-desk$/.exec(key)?.[1])
@@ -107,7 +99,6 @@ for (const [width, height] of [
       expect(box.x + box.width, 'the chart ends inside the window').toBeLessThanOrEqual(width + 0.5);
     };
 
-    // The address `chartFocusHref('BTC-PERP', 'perpetual')` makes (places.ts).
     await page.goto('/trade/futures?symbol=BTC-PERP&open=chart');
     await opened();
     await page.reload();

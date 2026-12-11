@@ -1,6 +1,3 @@
-// The redesign's options picture (S02, issue 12921), in a production build on the demo world (perps-fit.playwright.config.mjs):
-// the account tile's foot names its overview "Overview" as written, 13px bold in the main text colour, where the desk had
-// small spaced capitals in the muted grey ("OVERVIEW"). Checked on the Options layout at 1710x985 and 1440x900.
 import { expect, test } from '@playwright/test';
 import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
@@ -19,7 +16,6 @@ for (const { width, height } of [
     const drawn = await title.evaluate((el) => {
       const cs = getComputedStyle(el);
       const value = el.parentElement.querySelector('.overview-label');
-      // The main text colour, as the account's value draws it.
       const main = getComputedStyle(document.querySelector('.account-balance')).color;
       return {
         words: el.innerText,

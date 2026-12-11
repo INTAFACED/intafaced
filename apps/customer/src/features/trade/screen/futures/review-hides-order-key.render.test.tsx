@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// The futures order review never shows the order's own key or the wallet address in it: the key is
-// order:<wallet>:<contract>:<draft>, so a screenshot or a screen share of a review would carry the address. The retry
-// promise reads in plain words, and the order sent is still the one the review holds, under the same key.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -187,7 +184,6 @@ describe('the futures review keeps the order key off the screen', () => {
     const sheet = await openLimitReview(PREVIEW);
     expect(preview.mock.calls[0]![0]).toBe(OWNER);
     const key = (preview.mock.calls[0]![1] as OrderIntent & { kind: 'place_order' }).clientOrderKey;
-    // The key the review holds is the one with the wallet in it: what must not be drawn.
     expect(key).toContain(OWNER);
     const shown = sheet.textContent ?? '';
     expect(shown).not.toContain(key);
@@ -196,7 +192,6 @@ describe('the futures review keeps the order key off the screen', () => {
     const line = sheet.querySelector<HTMLElement>('[data-line="client-id"]')!;
     expect(line.previousElementSibling?.textContent).toBe('Sent once');
     expect(line.textContent).toBe('A retry can’t place it twice');
-    // Off screen, the line still names the order this review sends.
     expect(line.dataset.orderKey).toBe(key);
   });
 

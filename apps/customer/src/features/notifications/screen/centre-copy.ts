@@ -1,13 +1,10 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// English source only. Plain words: no internal terms. Every switched-off control has its reason beside it.
 export const centreCopy = defineCopy('notifications-centre', {
-  // Navigation
   navLabel: 'Notifications sections',
   navInbox: 'Inbox',
   navPreferences: 'Preferences',
   navDelivery: 'Delivery history',
-  // Inbox topics
   topicsLabel: 'Topics',
   topicAll: 'Everything',
   topicTrading: 'Trading',
@@ -19,14 +16,12 @@ export const centreCopy = defineCopy('notifications-centre', {
   topicOther: 'Other',
   topicEmpty: 'Nothing in this topic among the updates loaded so far.',
   topicEmptyMore: 'Load more to look further back.',
-  // Topic descriptions (what each topic covers)
   coverTrading: 'Fills, ended orders and liquidations',
   coverP2p: 'Escrow locked, released or refunded, and disputes',
   coverAccount: 'Verification results and rank changes',
   coverMoney: 'Margin calls on your bank account',
   coverToken: 'Staking updates',
   coverAgents: 'Actions your agents completed or were refused',
-  // Preferences page
   prefsTitle: 'Notification preferences',
   prefsIntro: 'Your inbox always gets every update. Here you choose which updates also reach you by email, phone or text.',
   waysTitle: 'Ways we reach you',
@@ -49,7 +44,6 @@ export const centreCopy = defineCopy('notifications-centre', {
   loadFailed: 'Could not load your preferences.',
   tryAgain: 'Try again',
   urgentNote: 'Urgent alerts, such as a liquidation, are sent even when a way of reaching you is paused.',
-  // Addresses
   addressOnFile: 'Address on file',
   confirmed: 'Confirmed',
   notConfirmed: 'Not confirmed',
@@ -97,7 +91,6 @@ export const centreCopy = defineCopy('notifications-centre', {
   pushCodeSent: 'We asked for a code to be sent to this device. Type it below to confirm it.',
   pushDevice: 'A device is registered.',
   tableTopic: 'Category',
-  // Category grid
   catTitle: 'What reaches you, by category',
   catIntro: 'Choose, for each kind of update, whether it also reaches you in the inbox, by email, on your phone or by text.',
   catLoadFailed: 'Could not load your category choices.',
@@ -119,12 +112,10 @@ export const centreCopy = defineCopy('notifications-centre', {
   // oxlint-disable-next-line garden/own-gap-wording -- on main before this rule (HM-shell-03); its owner rewords it, and then this line goes
   cellNotConnected: 'Not connected on this platform, so nothing can be sent here.',
   catLockedWrite: 'That choice is fixed on, so it stayed on.',
-  // Quiet hours
   quietTitle: 'Quiet hours and summaries',
   quietLabel: 'Delivery timing',
   quietValue: 'Send as they happen',
   quietReason: 'Switched off: this screen doesn’t offer quiet hours or daily summaries. Updates are sent as they happen.',
-  // Delivery history
   deliveryTitle: 'Delivery history',
   deliveryIntro: 'For each recent update, see where we tried to send it and what happened.',
   deliveryBoundary: 'Handed off means a provider took the message to deliver. We cannot see whether it arrived or was read.',
@@ -145,7 +136,6 @@ export const centreCopy = defineCopy('notifications-centre', {
   reasonLabel: 'Why',
   deliveryEmpty: 'No updates yet',
   deliveryEmptyBody: 'When you get an update, you can see here how it was sent.',
-  // Refusal reasons
   refusalNotConfigured: 'This way of reaching you is not set up on the platform.',
   refusalNoTarget: 'You have no address saved for it.',
   refusalUnverified: 'The saved address has not been confirmed.',

@@ -1,4 +1,3 @@
-// Browser test entry only. No financial fixtures are served by this harness.
 import { mkdtemp, writeFile, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve, dirname } from 'node:path';

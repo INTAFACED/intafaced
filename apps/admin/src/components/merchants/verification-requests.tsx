@@ -9,10 +9,6 @@ import { CloseInformationRequest, NewInformationRequest } from './verification-r
 
 const TONE: Record<string, ChipTone> = { open: 'warn', answered: 'live', closed: 'neutral' };
 
-/**
- * What compliance asked the merchant for (J-merchant-02 step 4): each request's words and due date, the merchant's
- * answer and file, and who closed it. A file answer is scanned before svc-pay keeps it; an infected one never arrives.
- */
 export function VerificationRequests({
   merchantId,
   result,

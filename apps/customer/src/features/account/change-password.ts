@@ -22,7 +22,6 @@ export function changeReducer(state: ChangeState, event: ChangeEvent): ChangeSta
   }
 }
 
-/** What the browser can check before sending; the service refuses the same things. */
 export function changeIssue(current: string, next: string, confirm: string): ChangeIssue | null {
   if (!current) return 'currentMissing';
   return passwordIssue(next, confirm);

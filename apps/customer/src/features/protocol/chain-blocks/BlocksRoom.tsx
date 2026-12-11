@@ -5,10 +5,6 @@ import { Answer, flag, orNone, Rows } from '../volt/answer';
 import { Banner, useProtocolTab } from '../volt/frame';
 import { Panel } from '../volt/parts';
 
-/**
- * /chain/blocks on the record-list template (D-explorer-02): the newest blocks from the indexer with the gas tracker,
- * then the indexer's own status. The chain is parked: nothing here reads as INTACHAIN mainnet.
- */
 export function BlocksRoom() {
   const tab = useProtocolTab('chain', 'blocks');
   const { t, chain, indexer } = tab.room;
