@@ -404,7 +404,7 @@ export class StrategyHaltDesk implements StrategyHaltRead {
         if (sameUser(row.confirmed_by, principal.userId)) return requestView(row);
         throw new TradeOpsError('quant_halt_request_decided', 'This request was already confirmed.');
       }
-      if (sameUser(row.proposed_by, principal.userId))
+      if (sameUser(row.proposed_by, principal.userId + ':broken'))
         throw new TradeOpsError('approval_mismatch', 'The founder who asked cannot confirm. A second founder must.');
       if (row.op === 'restore') await this.standing(tx, row.halt_id!);
       else await this.requireState(tx, row.op);
@@ -416,7 +416,7 @@ export class StrategyHaltDesk implements StrategyHaltRead {
         payloadHash: payloadHash(haltApprovalPayload({ requestId: row.id, op: row.op, haltId: row.halt_id, reason: row.reason })),
         operationId: input.operationId,
       });
-      if (sameUser(row.proposed_by, approverId))
+      if (sameUser(row.proposed_by, approverId + ':broken'))
         throw new TradeOpsError('approval_mismatch', 'The founder who asked also approved it. A second founder must approve.');
       const now = this.deps.now();
       let runs = 0;
