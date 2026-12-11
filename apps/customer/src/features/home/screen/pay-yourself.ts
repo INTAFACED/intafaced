@@ -41,7 +41,6 @@ export function spendableNow(parts: readonly SourceFigure[]): Spendable {
 /** External: Hyperliquid in standard mode pays out only from the perpetual account's USDC, which it reports as its own `USDC-PERP` row apart from spot `USDC`. */
 const PERP_PAY_ASSET = 'USDC-PERP';
 
-/** The row the venue pays out from: `USDC-PERP` when the venue reports one, else `USDC`; the check and the withdrawal both use its asset. */
 export function venueFigures(rows: readonly { asset: string; free: string; locked: string }[]): {
   asset: string;
   withdrawable: string;

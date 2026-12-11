@@ -49,7 +49,7 @@ describe('Spendable now (J-bank-31)', () => {
 });
 
 describe('Pay yourself checks the balance the venue pays from (#15178)', () => {
-  // Hyperliquid in standard mode, as on the demo world: spot USDC apart from the perpetual account's USDC-PERP.
+  // External: Hyperliquid in standard mode reports spot USDC apart from the perpetual account's USDC-PERP.
   const rows = [
     { asset: 'HYPE', free: '3', locked: '0' },
     { asset: 'USDC', free: '8250.5', locked: '0' },
@@ -57,6 +57,7 @@ describe('Pay yourself checks the balance the venue pays from (#15178)', () => {
   ];
 
   it('checks and withdraws USDC-PERP when the venue reports it', () => {
+    // Catches: the payout check reading spot USDC again on Hyperliquid's standard mode, refusing a payout the perpetual account covers; both rows are plain USDC strings, so types pass it.
     const paid = venueFigures(rows);
     expect(paid).toEqual({ asset: 'USDC-PERP', withdrawable: '22976.9', locked: '1200' });
     expect(payRefusal('10000', paid.withdrawable, null)).toBeNull();
@@ -64,6 +65,7 @@ describe('Pay yourself checks the balance the venue pays from (#15178)', () => {
   });
 
   it('refuses what the perpetual account cannot cover even when spot USDC is larger', () => {
+    // Catches: a payout let through on spot USDC that the venue then refuses, since it pays only from USDC-PERP.
     const paid = venueFigures([
       { asset: 'USDC', free: '5000', locked: '0' },
       { asset: 'USDC-PERP', free: '100', locked: '0' },
@@ -72,6 +74,7 @@ describe('Pay yourself checks the balance the venue pays from (#15178)', () => {
   });
 
   it('uses the USDC row when the venue reports no USDC-PERP row', () => {
+    // Catches: a venue with no USDC-PERP row (the sim, other venues) left with a zero payable balance, refusing every payout.
     expect(venueFigures([{ asset: 'USDC', free: '40', locked: '2' }])).toEqual({ asset: 'USDC', withdrawable: '40', locked: '2' });
     expect(venueFigures([])).toEqual({ asset: 'USDC', withdrawable: '0', locked: '0' });
   });
