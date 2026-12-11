@@ -1458,7 +1458,7 @@ test(`${J} #9 opens depth or the ladder: the full book at once from a first snap
     await expect.poll(async () => (await seen()).some((x) => x.state === 'rows'), { timeout: 20_000 }).toBe(true);
 
     // The first rows are the whole first snapshot at once: every bid and ask level of the first book read, each at its
-    // size, my bid among them, before any later read; nothing before them but the loading bone.
+    // size, my bid's level among them, before any later read; nothing before them but the loading bone.
     const states = await seen();
     const first = states.findIndex((x) => x.state === 'rows');
     expect(
@@ -1481,8 +1481,18 @@ test(`${J} #9 opens depth or the ladder: the full book at once from a first snap
     expect(shownBids).toEqual(asText(snap.value.bids));
     expect(shownAsks).toEqual(asText(snap.value.asks));
     expect([snap.value.bids.length, snap.value.asks.length], 'the whole book: four bids, three asks').toEqual([4, 3]);
-    const myRow = shown.rows.find((r) => same(r.price, myPrice));
-    expect(myRow && same(myRow.myBid, AMOUNT), `my bid at ${myPrice} is in the first rows`).toBe(true);
+    expect(shownBids, `my bid's level at ${myPrice} is in the first rows`).toContain(`${canon(myPrice)}:${canon(AMOUNT)}`);
+    // The ladder marks that level as mine once the desk has read my open orders: a read of its own, which may answer
+    // before or after the first book read.
+    await expect
+      .poll(
+        async () => {
+          const row = (await readFlow(page)).rows.find((r) => same(r.price, myPrice));
+          return Boolean(row?.myBid) && same(row.myBid, AMOUNT);
+        },
+        { timeout: 20_000, message: `my bid at ${myPrice} is marked as mine on the ladder` },
+      )
+      .toBe(true);
     // And that book is the TEST venue's own.
     await isVenueBook();
 
