@@ -3374,6 +3374,50 @@ describe('moving a resting order: one signed `modify`, never cancel then place (
     await refusedWith(venueWith(fake).prepare(account, ownerSigner, amend), 'unknown_order');
     expect(fake.exchangeBodies).toHaveLength(1);
   });
+
+  it('#12954: a resting stop is never amended into a plain limit: refused before anything is signed', async () => {
+    const fake = fakeVenue();
+    fake.info.orderStatus = (b) => ({
+      status: 'order',
+      order: {
+        status: 'open',
+        statusTimestamp: NOW,
+        order: {
+          coin: 'ETH',
+          side: 'A',
+          limitPx: '1620',
+          sz: '0.5',
+          origSz: '0.5',
+          oid: 21,
+          cloid: b.oid,
+          tif: null,
+          orderType: 'Stop Market',
+          isTrigger: true,
+          triggerPx: '1800',
+          triggerCondition: 'Price below 1800',
+          reduceOnly: true,
+        },
+      },
+    });
+    const venue = venueWith(fake);
+    const amend: VenueIntent = {
+      kind: 'amend_order',
+      symbol: 'ETH-PERP',
+      venueClientOrderId: restingId,
+      amount: a('0.3'),
+      price: a('1620'),
+    };
+    const refused = await venue.prepare(account, ownerSigner, amend).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(refused).toBeInstanceOf(VenueRefusalError);
+    expect((refused as VenueRefusalError).refusal).toMatchObject({
+      code: 'not_offered',
+      detail: expect.stringContaining('a stop loss changes only by moving its trigger'),
+    });
+    expect(fake.exchangeBodies).toHaveLength(0);
+  });
 });
 
 describe('shared reads across testers: one IP, 1,200 weight a minute (#11028)', () => {
