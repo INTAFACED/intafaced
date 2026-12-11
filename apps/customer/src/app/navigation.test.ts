@@ -237,6 +237,7 @@ describe('route table', () => {
     ];
     for (const [from, to] of expected) expect(follow(from), from).toBe(to);
   });
+  // Catches: an in-place room losing its alias target or resolving to the wrong room, so a deleted address draws nothing or the old page (#15059); the room table is plain data and no type ties inPlace to a reachable alias.
   it("opens a deleted address's target in place, keeping its own address (beta blueprint, issue 15059)", () => {
     expect(opensInPlace('/platform')).toBe('/home');
     expect(opensInPlace('/uc/trade')).toBe('/view');
