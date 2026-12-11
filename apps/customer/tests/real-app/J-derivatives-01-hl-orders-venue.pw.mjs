@@ -10,6 +10,7 @@ import {
   expectVenuePrice,
   continueInWallet,
   hyperliquidForThisFile,
+  openPositionsRoom,
   openVenueDesk,
   recordPerpDesk,
   sameDecimal,
@@ -437,8 +438,8 @@ test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, 
     /^As of (\d{1,2} [A-Z][a-z]{2,3} \d{4}, \d{2}:\d{2}:\d{2}|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z)$/,
   );
   await expect(room.getByTestId('venue-test').first()).toHaveText('TEST');
-  // The desk's right column opens on the ticket: the picture is of the positions panel under it.
-  await row(page).scrollIntoViewIfNeeded();
+  // The step's picture is of the positions room, every figure the step names whole in it.
+  await openPositionsRoom(page, row(page), ['size', 'entry', 'mark', 'unrealised', 'margin', 'leverage', 'liquidation']);
   await stepPicture();
 });
 
