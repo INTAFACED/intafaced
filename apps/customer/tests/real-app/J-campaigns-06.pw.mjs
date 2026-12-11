@@ -233,6 +233,7 @@ async function consumersCaughtUp(...names) {
 
 test(`${J} #1 opens /uc/promotion/mypromotion: the invitee list with each invitee's progress (verified, deposited, traded) and no private invitee detail`, async ({
   browser,
+  stepPicture,
 }) => {
   test.setTimeout(300_000);
   run.reset({});
@@ -270,6 +271,7 @@ test(`${J} #1 opens /uc/promotion/mypromotion: the invitee list with each invite
 
   // No private invitee detail: not on the page, and not in what the service answers the referrer.
   for (const detail of [friend.handle, friend.email, friendId]) await expect(list).not.toContainText(detail);
+  await stepPicture(page);
   const answer = await inviteesOf(referrer);
   const text = JSON.stringify(answer);
   for (const detail of [friend.handle, friend.email, friendId, friendId.toLowerCase()]) expect(text).not.toContain(detail);
@@ -286,6 +288,7 @@ test(`${J} #1 opens /uc/promotion/mypromotion: the invitee list with each invite
 
 test(`${J} #2 an invitee finishes the last step: the summary moves from in progress to qualified exactly once even if events repeat, and a move between their own wallet and venue accounts does not count`, async ({
   browser,
+  stepPicture,
 }) => {
   test.setTimeout(480_000);
   const { referrer, friend, friendId } = state('referrer', 'friend', 'friendId');
@@ -388,6 +391,8 @@ test(`${J} #2 an invitee finishes the last step: the summary moves from in progr
   await page.reload();
   await expect(page.getByTestId('referral-invitee')).toHaveCount(1);
   await expect(page.getByTestId('referral-invitee')).toHaveAttribute('data-state', 'qualified');
+  await expect(page.getByTestId('referral-invitee').getByTestId('invitee-state')).toHaveText('Qualified');
+  await stepPicture(page);
   run.write({ qualifiedAt: qualified.qualifiedAt, friendWallet: wallet.toLowerCase() });
 });
 
