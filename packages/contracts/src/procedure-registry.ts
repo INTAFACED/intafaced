@@ -2794,6 +2794,8 @@ import {
   TRADE_CONVERT_ACCEPT,
 } from './trade-convert-procedures.js';
 
+import { COOL_DOWN_GET, COOL_DOWN_SET, COOL_DOWN_OFF } from './trade-cool-down-procedures.js';
+
 import { COPY_MY_COPY_FEES } from './trade-copy-procedures.js';
 
 import {
@@ -5805,6 +5807,8 @@ const part_trade_convert_procedures: readonly ProcedureRecord[] = [
   TRADE_CONVERT_ACCEPT,
 ];
 
+const part_trade_cool_down_procedures: readonly ProcedureRecord[] = [COOL_DOWN_GET, COOL_DOWN_SET, COOL_DOWN_OFF];
+
 const part_trade_copy_procedures: readonly ProcedureRecord[] = [COPY_MY_COPY_FEES];
 
 const part_trade_copy_records: readonly ProcedureRecord[] = [
@@ -6290,6 +6294,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_builder_mode_procedures,
   ...part_trade_coin_facts_procedures,
   ...part_trade_convert_procedures,
+  ...part_trade_cool_down_procedures,
   ...part_trade_copy_procedures,
   ...part_trade_copy_records,
   ...part_trade_daily_loss_procedures,
