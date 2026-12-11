@@ -26,6 +26,7 @@ function counts(files) {
 const starts = JSON.parse(readFileSync(join(ROOT, 'tooling/lint/ratchet.json'), 'utf8'));
 const code = 'export const inc = (n: number) => n + 1;\n';
 
+// Catches: garden/no-comment reporting nothing (a keep-list or path change, or the ratchet no longer loading the plugin's import), so new prose comments land unnoticed; no type, schema or other test sees comment text.
 test('a planted comment fails the ratchet, in a changed file and in an added one', { skip }, () => {
   const base = counts({ 'apps/x/src/a.ts': code });
   const head = counts({ 'apps/x/src/a.ts': '// adds one\n' + code, 'apps/x/src/b.ts': '// a new file says why\n' + code });
@@ -34,6 +35,7 @@ test('a planted comment fails the ratchet, in a changed file and in an added one
   assert.deepEqual(row.files, ['apps/x/src/a.ts', 'apps/x/src/b.ts']);
 });
 
+// Catches: the rule refusing a kept comment (a suppression reason, link, licence or External: line), which would push authors to delete required text or suppress the rule.
 test('the keep-list passes: directives, suppressions with their reason, licences, links and External: lines', { skip }, () => {
   const kept = [
     '// External: Safari drops the cookie unless SameSite=None',
