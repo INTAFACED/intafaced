@@ -6,6 +6,7 @@ import path from 'node:path';
 import { test, expect } from './journey.mjs';
 import { HOME_NOTICE_TITLE } from '../../../../tooling/scripts/local-test-home.mjs';
 import { ROOT } from './stack.mjs';
+import { untilRegistryAnswers } from './registry-retry.mjs';
 import { COMPOSE, composeSteps, run, seedService } from './tester-compose.mjs';
 
 // J-home-ia-11 #1, the fresh compose up, in the running app (docs/roadmap/journeys.json): I bring up a test build with the
@@ -14,6 +15,9 @@ import { COMPOSE, composeSteps, run, seedService } from './tester-compose.mjs';
 // (run 44963812809), so the run waited on its shard. The same step, unchanged, on its own compose project and state folder,
 // which nothing else in the shard shares.
 const J = 'J-home-ia-11';
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+/** Why a compose up that pulls failed: Docker Hub's own fault named as the outside blocker it is (#15195). */
+const registryWhy = (res) => (res.registry ? ' (Docker Hub failed the image pull on every try: an outside fault, not ours)' : '');
 
 test.describe.configure({ mode: 'default' });
 
@@ -95,10 +99,17 @@ test(`${J} #1 a fresh compose up with the tester profile seeds`, async ({ page, 
     // or, for a one-shot job (migrate, nats-streams), exited 0.
     const needs = [...seed.block.matchAll(/^ {6}([a-z0-9-]+):\n {8}condition: service_healthy$/gm)].map((m) => m[1]);
     expect(needs.length, `the seed service waits for no healthy service:\n${seed.block}`).toBeGreaterThan(0);
-    const deps = compose(['up', '--build', '--detach', '--wait', ...needs], env, { timeout: 25 * 60_000 });
+    // Docker Hub answering a pull 5xx is the registry's fault, not the stack's: compose up runs again after a wait (#15195).
+    const deps = await untilRegistryAnswers(
+      () => compose(['up', '--build', '--detach', '--wait', ...needs], env, { timeout: 25 * 60_000 }),
+      { wait },
+    );
     const depsWhy = deps.status === 0 ? '' : notHealthyLogs(env);
     const depsTail = deps.out.trim().split('\n').slice(-40).join('\n');
-    expect(deps.status, `BLOCKED compose_seed: the services the seed needs did not turn healthy:\n${depsTail}${depsWhy}`).toBe(0);
+    expect(
+      deps.status,
+      `BLOCKED compose_seed: the services the seed needs did not turn healthy${registryWhy(deps)}:\n${depsTail}${depsWhy}`,
+    ).toBe(0);
     const states = compose(['ps', '-a', '--format', '{{.Service}}|{{.State}}|{{.Health}}|{{.ExitCode}}'], env);
     expect(states.status, states.out).toBe(0);
     const services = states.out
@@ -111,13 +122,21 @@ test(`${J} #1 a fresh compose up with the tester profile seeds`, async ({ page, 
       expect(fine, `${svc}: ${state}${health ? `, ${health}` : ''}, exit ${code}`).toBe(true);
     }
     for (const svc of needs) expect(services.find(([name]) => name === svc)?.[2], `${svc} health`).toBe('healthy');
-    const up = compose(['up', '--build', '--abort-on-container-exit', '--exit-code-from', 'seed', 'seed'], env, {
-      timeout: 25 * 60_000,
-    });
+    // The seed's own image build pulls its base too; a registry fault there has started nothing, so it runs again.
+    const up = await untilRegistryAnswers(
+      () =>
+        compose(['up', '--build', '--abort-on-container-exit', '--exit-code-from', 'seed', 'seed'], env, {
+          timeout: 25 * 60_000,
+        }),
+      { wait },
+    );
     // Compose names only the service that stopped the run; that service's own last lines say why, so the red carries them.
     const why = up.status === 0 ? '' : notHealthyLogs(env);
     const tail = up.out.trim().split('\n').slice(-40).join('\n');
-    expect(up.status, `BLOCKED compose_seed: the tester profile's seed service did not seed a fresh compose stack:\n${tail}${why}`).toBe(0);
+    expect(
+      up.status,
+      `BLOCKED compose_seed: the tester profile's seed service did not seed a fresh compose stack${registryWhy(up)}:\n${tail}${why}`,
+    ).toBe(0);
     const ran = [...up.out.matchAll(/seed: (local-[a-z-]+\.mjs [a-z]+)$/gm)].map((m) => m[1]);
     expect(ran).toEqual(composeSteps(seed.block));
     expect(up.out).toMatch(new RegExp(`seed: done \\(${ran.length} steps\\)$`, 'm'));
