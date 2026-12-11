@@ -3,11 +3,6 @@ import { FlowTemplate } from '@intafaced/ui/lit/templates';
 import { ContactSupport } from './help/ContactSupport';
 import { supportRecoveryCopy } from './support-recovery-copy';
 
-/**
- * /cannot-sign-in: what happens when nothing else gets a person back in (I-signin-sessions-24, J-identity-05 #5). It says
- * how a support-assisted recovery works, and that a second person approves and nobody at Support sees the link, then shows
- * how to reach Support signed out.
- */
 export function CannotSignIn() {
   const { t } = supportRecoveryCopy.useCopy();
   return (

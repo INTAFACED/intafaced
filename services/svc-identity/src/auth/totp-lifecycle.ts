@@ -22,7 +22,7 @@ import { encryptTotpSecret, materializeTotpSecret } from './totp-crypto.js';
 import { syncNavigatorSessionClosed } from '../agents/navigator-session-projection-sync.js';
 import { queueFactorChangedNotice } from './factor-changed-notice.js';
 
-export const TOTP_LABEL_MAX = 64;
+const TOTP_LABEL_MAX = 64;
 const CONTROL_OR_LINE_SEPARATOR = /[\p{Cc}\p{Zl}\p{Zp}]/u;
 
 export class TotpLifecycleError extends Error {

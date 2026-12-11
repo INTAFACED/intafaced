@@ -3,7 +3,6 @@ import { RecordListTemplate } from '@intafaced/ui/lit/templates';
 import { ClaimLinksPanel } from './ClaimLinksPanel';
 import { useWalletFrame } from './wallet-frame';
 
-/** Send by link (/wallet/claim-links): a new link and the person's own links, on the record-list template inside the wallet's sections. */
 export function ClaimLinksRoom() {
   const frame = useWalletFrame('claimLinks');
   return (

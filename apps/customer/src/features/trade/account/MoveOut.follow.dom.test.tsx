@@ -12,12 +12,6 @@ import { venueWithdrawalSchema, type VenueWithdrawal } from '@intafaced/contract
 import type { VenueIntent } from '../venue-api';
 import type { ActionResult } from '../venue/VenueKit';
 
-// J-derivatives-25 #10 #11, the move out of the trading account with Hyperliquid's own answers. The venue's answers are
-// recorded ones read by the real adapter: the account summary from J-derivatives-03's frozen run, and a withdrawal's ledger
-// entry (the debit only: pending, no network fee, no paying transaction) from J-derivatives-25-hl-withdraw. The wallet,
-// its chain, the partner and a payout transaction named on the venue's record are this test's stand-ins. The venue is named as paying on the pay-in's chain: Hyperliquid's
-// testnet bridge pays on another chain, which the room refuses at review (MoveOut.dom.test.tsx).
-
 const OWNER = '0x1111111111111111111111111111111111111111';
 const ACCOUNT: UserVenueAccount = { venueId: 'hyperliquid-testnet', owner: OWNER, subAccount: null };
 const NONCE = '1796338800000';
@@ -72,12 +66,10 @@ let stepUpFields: Record<string, unknown>[] = [];
 let withdrawal: VenueWithdrawal | null = null;
 let paidLater: VenueWithdrawal | null = null;
 let credited = true;
-/** The venue's record by nonce, when a test makes more than one withdrawal; else `withdrawal`. */
 let withdrawals: Record<string, VenueWithdrawal | null> = {};
 let nonces: string[] = [];
 let balances: bigint[] = [];
 let balanceReads = 0;
-/** The wallet's chain: each transaction's receipt by hash. */
 let receipts: Record<string, unknown> = {};
 let sends: { to: string; data: string }[] = [];
 
@@ -206,7 +198,6 @@ async function moveOut(amount: string) {
 
 const word = (hex: string) => `0x${hex.replace(/^0x/, '').toLowerCase().padStart(64, '0')}`;
 const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
-/** A mined payout: the pay-in token's Transfer of `units` to `to` (the wallet unless named). */
 const payout = (units: bigint, to = OWNER, token = TOKEN) => ({
   status: '0x1',
   logs: [
@@ -226,7 +217,6 @@ describe("J-derivatives-25 #10 #11: the move out read from Hyperliquid's recorde
     await moveOut('12.5');
     expect(intents).toHaveLength(1);
     expect(intents[0]).toMatchObject({ kind: 'withdraw', asset: summary.asset, amount: '12.5', destination: OWNER });
-    // The second factor is bound to the same asset as the withdrawal it approves.
     expect(stepUpFields[0]).toMatchObject({ asset: summary.asset, amount: '12.5', destination: OWNER });
     expect(host.querySelector('[data-testid="move-out-refusal"]')).toBeNull();
   });
@@ -236,7 +226,6 @@ describe("J-derivatives-25 #10 #11: the move out read from Hyperliquid's recorde
     expect(recorded).toMatchObject({ nonce: NONCE, amount: '12.5', status: 'pending', networkFee: { known: false } });
     expect(recorded.txHash).toBeUndefined();
     withdrawals = { [NONCE]: recorded };
-    // An unrelated 5.0 reaches the wallet while the venue reports only the debit: it is not this withdrawal's payout.
     balances = [3_000_000n, 8_000_000n];
     receipts = { [`0x${'99'.repeat(32)}`]: payout(5_000_000n) };
     const summary = await recordedSummary();
@@ -246,7 +235,6 @@ describe("J-derivatives-25 #10 #11: the move out read from Hyperliquid's recorde
     expect(sends).toEqual([]);
     expect(host.querySelector('[data-testid="move-out-done"]')).toBeNull();
 
-    // The venue names its payout, which paid the wallet 11.5 (the amount less the venue's 1.0 fee): that, and only that, is sent on.
     withdrawals = { [NONCE]: { ...recorded, txHash: PAID_TX } };
     receipts = { ...receipts, [PAID_TX]: payout(11_500_000n) };
     const kept = host.querySelector('[data-testid="move-out-on-its-way"]')!;
@@ -263,7 +251,6 @@ describe("J-derivatives-25 #10 #11: the move out read from Hyperliquid's recorde
   it('waits on a payout the venue names until its receipt pays the wallet the pay-in token, and counts nothing else in it', async () => {
     const recorded = (await recordedWithdrawal())!;
     withdrawals = { [NONCE]: { ...recorded, txHash: PAID_TX } };
-    // Not mined yet, then mined: a transfer of another token and one to another address in it are not this payout.
     const other = '0x5555555555555555555555555555555555555555';
     render(await recordedSummary());
     await moveOut('12.5');
@@ -306,7 +293,6 @@ describe("J-derivatives-25 #10 #11: the move out read from Hyperliquid's recorde
     render(summary);
     const kept = host.querySelector('[data-testid="move-out-on-its-way"]');
     expect(kept?.getAttribute('data-nonce')).toBe(NONCE);
-    // The partner credits the send now.
     credited = true;
     await act(async () => [...kept!.querySelectorAll('button')].find((b) => b.textContent === 'Check again')!.click());
     await vi.waitFor(() => expect(host.querySelector('[data-testid="move-out-done"]')).not.toBeNull(), { timeout: 5_000 });
@@ -327,7 +313,6 @@ describe("J-derivatives-25 #10 #11: the move out read from Hyperliquid's recorde
     render(summary);
     const kept = host.querySelector('[data-testid="move-out-on-its-way"]');
     expect(kept?.getAttribute('data-nonce')).toBe(NONCE);
-    // It arrives later: Check again follows the same withdrawal and sends what its payout paid, once, no second withdrawal.
     withdrawal = { ...withdrawal!, txHash: PAID_TX };
     receipts = { [PAID_TX]: payout(12_500_000n) };
     await act(async () => [...kept!.querySelectorAll('button')].find((b) => b.textContent === 'Check again')!.click());
@@ -352,12 +337,9 @@ describe("J-derivatives-25 #10 #11: the move out read from Hyperliquid's recorde
       );
     render(await recordedSummary());
 
-    // The first withdrawal, 12.5: its payout is not seen in the room's wait, so it stays on its way.
     await moveOut('12.5');
     await vi.waitFor(() => expect(onItsWay()).toEqual([NONCE]), { timeout: 5_000 });
 
-    // The second, 10, while the first is on its way. The first's payout (11.5, its amount less the venue's 1.0 fee) lands
-    // meanwhile: it is the first's, so the second claims none of it and stays on its way beside it.
     withdrawals = { ...withdrawals, [NONCE]: { ...recorded, txHash: PAID_TX } };
     receipts = { [PAID_TX]: payout(11_500_000n) };
     await moveOut('10');
@@ -368,13 +350,11 @@ describe("J-derivatives-25 #10 #11: the move out read from Hyperliquid's recorde
     ]);
     expect(sends).toEqual([]);
 
-    // The first, from its own Check again: what its payout paid, 11.5, is sent on, once; the second is still kept.
     await checkAgain(NONCE);
     await vi.waitFor(() => expect(host.querySelector('[data-testid="move-out-done"]')).not.toBeNull(), { timeout: 5_000 });
     expect(sends).toEqual([{ to: TOKEN, data: `0xa9059cbb${PAY_IN.slice(2).padStart(64, '0')}${units(11.5)}` }]);
     expect(onItsWay()).toEqual([NONCE_2]);
 
-    // The second's own payout (9.0) lands after the first was sent on: its own Check again sends 9.0, once.
     withdrawals = { ...withdrawals, [NONCE_2]: { ...withdrawals[NONCE_2]!, txHash: PAID_TX_2 } };
     receipts = { ...receipts, [PAID_TX_2]: payout(9_000_000n) };
     await checkAgain(NONCE_2);

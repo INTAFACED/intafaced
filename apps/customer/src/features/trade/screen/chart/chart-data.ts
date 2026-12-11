@@ -1,4 +1,3 @@
-/** Candles and markers turned into what the vendored Lightweight Charts draws. */
 import { TIMEFRAME_MS } from '@intafaced/exchange-contract/schemas';
 import { dec, decOrNull, fractionDigits, ratio, sub } from '../../../../data/decimal';
 import { fmtAmount, fmtPct, fmtPrice } from '../../../../data/format';
@@ -6,7 +5,6 @@ import type { Candle, Decimal } from '../../../../data/types';
 import { chartValue } from '../../../../shared/chart-value';
 import { numberFormatter } from '@intafaced/i18n/display';
 
-/** Seconds since the epoch: what the chart wants as `time`. */
 export const toSeconds = (ms: number): number => Math.floor(ms / 1000);
 
 export interface Bar {
@@ -31,7 +29,6 @@ export function toVolumeBar(c: Candle, colors: { up: string; down: string }): { 
   return { time: toSeconds(c.t), value: chartValue(c.v), color: chartValue(c.c) >= chartValue(c.o) ? colors.up : colors.down };
 }
 
-/** Simple moving average of the closes. The first `period - 1` candles have no value. */
 export function movingAverage(candles: readonly Candle[], period: number): Array<{ time: number; value: number }> {
   const out: Array<{ time: number; value: number }> = [];
   let sum = 0;
@@ -44,10 +41,6 @@ export function movingAverage(candles: readonly Candle[], period: number): Array
   return out;
 }
 
-/**
- * Axis price format from the market's tick: "0.01" draws two decimals and moves by 0.01. The digits are grouped and
- * pointed as the person's locale writes them ("65 000,00" in French).
- */
 export function priceFormat(tickSize: Decimal, locale = 'en'): { type: 'custom'; formatter: (price: number) => string; minMove: number } {
   const precision = fractionDigits(tickSize) ?? 2;
   const move = chartValue(tickSize);
@@ -60,7 +53,6 @@ export function priceFormat(tickSize: Decimal, locale = 'en'): { type: 'custom';
 }
 
 export interface FillMark {
-  /** Epoch ms of the fill. */
   at: number;
   side: 'buy' | 'sell';
 }
@@ -73,10 +65,6 @@ export interface Marker {
   text: string;
 }
 
-/**
- * B/S markers for the person's own fills: placed on the candle the fill happened in, buys below the bar and
- * sells above. A fill older than the first candle on screen is skipped. Sorted by time, as the chart requires.
- */
 export function fillMarkers(
   fills: readonly FillMark[],
   candles: readonly Candle[],
@@ -105,17 +93,13 @@ export interface LegendValues {
   high: string;
   low: string;
   close: string;
-  /** "−69.30 (−0.08%)" from the candle's own open and close, in exact arithmetic. */
   change: string;
   direction: 'up' | 'down' | 'flat';
-  /** The candle's traded volume in the base asset: "12.3K" from 1,000 up, else at most 4 places, never rounded to zero. */
   volume: string;
 }
 
-/** The readout's volume below 1,000: four places keep it short on a phone. */
 const VOLUME_PLACES = 4;
 
-/** The OHLC legend line for one candle, text from the decimal strings, in the person's locale. */
 export function legendValues(c: Candle, tickSize: Decimal, locale = 'en'): LegendValues {
   const open = dec(c.o);
   const close = dec(c.c);
@@ -138,17 +122,12 @@ export function legendValues(c: Candle, tickSize: Decimal, locale = 'en'): Legen
   };
 }
 
-/**
- * How to feed a changed candle list to a series that already holds the previous one: `update` for the newest
- * candles when the window is the same one (no re-mount, no flicker), `reset` when it moved or the series is new.
- */
 export function planUpdate(prev: readonly Candle[] | null, next: readonly Candle[]): { kind: 'reset' } | { kind: 'update'; from: number } {
   if (!prev || prev.length === 0 || next.length === 0) return { kind: 'reset' };
   if (prev[0]!.t !== next[0]!.t) return { kind: 'reset' };
   const lastPrev = prev[prev.length - 1]!;
   const at = next.findIndex((c) => c.t === lastPrev.t);
   if (at === -1) return { kind: 'reset' };
-  // Every candle before the previous last one must be unchanged for an update to be enough.
   for (let i = 0; i < at; i += 1) {
     const a = prev[i]!;
     const b = next[i]!;

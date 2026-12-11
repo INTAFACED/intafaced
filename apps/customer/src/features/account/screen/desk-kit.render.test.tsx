@@ -3,7 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// The rooms themselves are not under test here: only the frame each is drawn in.
 const drawRoom = vi.hoisted(() => ({ path }: { path: string }) => <p data-testid="room-drawn">{path}</p>);
 vi.mock('../AccountRoutes', () => ({ AccountRoutes: drawRoom }));
 vi.mock('../../money/MoneyRoutes', () => ({ MoneyRoutes: drawRoom }));
@@ -40,7 +39,6 @@ async function drawn(): Promise<HTMLElement> {
   throw new Error('the room never drew');
 }
 
-// Issue 13996: the look gate's kit check found these routes in the older wrapper (app/LegacyRoom.tsx's `.legacy-room`).
 describe('account, security, rewards, verification and order-record rooms sit on the desk kit, outside the older wrapper (#13996)', () => {
   it.each(['/uc/account', '/uc/safe', '/uc/safe/api-keys/new', '/uc/trading-permissions', '/verification', '/view'])(
     'the settings panel draws %s with no old wrapper around it',

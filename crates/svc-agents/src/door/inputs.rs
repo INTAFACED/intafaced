@@ -1,7 +1,3 @@
-//! Every call's input check: the zod schemas of `services/svc-agents/src/router.ts`, recorded as a tree in
-//! `schemas.json` (by `scripts/record-door.mjs`) and run by the kit's zod engine (`service_kit::schema`) with the
-//! agents' refines (`crate::refines`). `tests/input_parity.rs` holds every schema to zod's own verdicts.
-
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
@@ -10,7 +6,6 @@ use service_kit::schema::{self, Issue, Outcome, Schema, Value};
 
 use crate::refines::AgentsRefines;
 
-/// The recorded tree, as `scripts/record-door.mjs` writes it.
 pub const SCHEMAS_JSON: &str = include_str!("schemas.json");
 
 struct Inputs {
@@ -42,17 +37,13 @@ fn inputs() -> Result<&'static Inputs, String> {
     INPUTS.get_or_init(load).as_ref().map_err(Clone::clone)
 }
 
-/// Why an input was refused.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Refused {
-    /// zod's issues: tRPC answers 400 with them as pretty JSON.
     Issues(Vec<Issue>),
-    /// A refine threw: tRPC answers 400 with its message.
     Thrown(String),
 }
 
 impl Refused {
-    /// The message tRPC's 400 carries.
     pub fn message(&self) -> String {
         match self {
             Refused::Issues(i) => schema::message(i),
@@ -61,8 +52,6 @@ impl Refused {
     }
 }
 
-/// `procedure.input(schema)` as tRPC runs it: the parsed input (`undefined` for a call with no schema), or why not.
-/// `Err(String)` only when the recorded tree itself cannot be read.
 pub fn parse(path: &str, input: Option<&Json>) -> Result<Result<Value, Refused>, String> {
     let inputs = inputs()?;
     let value = input.map_or(Value::Undefined, Value::from_json);

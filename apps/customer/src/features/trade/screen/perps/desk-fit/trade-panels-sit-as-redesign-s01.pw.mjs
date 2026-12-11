@@ -3,11 +3,6 @@ import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
-// Issue 13830: the desk opens on Trade, and its panels sit as the redesign's workspace picture S01 has them, on the
-// 24-column grid and the window's 24 rows under the top bar: the account over the markets list (columns 0-6, rows 0-10
-// and 10-24), the chart the whole height (columns 6-18), and the recent orders over the positions in the last column
-// (rows 0-12 and 12-24), under the redesign's 48 px top bar. The order ticket has no panel in the window.
-// Each edge within 8 px of where the grid puts it, as the desk-parity reading counts a panel placed.
 const S01 = {
   account: [0, 0, 6, 10],
   markets: [0, 10, 6, 24],
@@ -40,9 +35,6 @@ for (const [width, height] of [
       return { bar: box(document.querySelector('[data-testid="perps-bar"]')), panels, window: { width: innerWidth, height: innerHeight } };
     });
     const why = JSON.stringify(seen);
-    // The desk's room: from the panels' top to the window's foot, the panels' own outer gutter inside it. Above it, the top
-    // bar is the redesign's, 48 px tall; on a test build the TEST banner sits over it (a safety label the redesign has no
-    // need of), and the desk's own notices, when it has one, under it.
     expect(Math.round(seen.bar.bottom - seen.bar.y), `the top bar's height: ${why}`).toBe(48);
     const xs = Object.values(seen.panels).filter((p) => p.y < seen.window.height);
     const room = {
@@ -60,12 +52,10 @@ for (const [width, height] of [
       for (const edge of ['x', 'y', 'right', 'bottom'])
         expect(Math.abs(p[edge] - want[edge]), `${id} ${edge}: ${p[edge]} where S01 puts ${want[edge]}; ${why}`).toBeLessThanOrEqual(TOL);
     }
-    // The order ticket has no panel in the window: an order opens it over the desk (trade-shows-order-ticket-first-screen).
     const ticket = Object.entries(seen.panels).filter(([id, p]) => !(id in S01) && p.y < seen.window.height && p.bottom > 0);
     expect(ticket, why).toEqual([]);
   });
 
-// At a phone's size the Trade layout's parts keep the chart first, and each part's key is whole inside the window.
 test('desk at 390x844: Trade keeps the chart first, each part’s key whole', async ({ page }) => {
   await openDesk(page, 390, 844);
   const tabs = page.getByTestId('perps-phone-tabs');

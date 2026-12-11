@@ -1,16 +1,3 @@
-//! The community slice's service code, ported from the TypeScript: course discussion (`curriculum/discussion.ts`) and
-//! its moderation outbox (`curriculum/moderation.ts`), course messages (`curriculum/course-messages.ts`), the course
-//! team and roles (`team/course-team.ts`), the learner desk (`learners/learner-desk.ts`), staff enrolment, course
-//! email and learner exports (`learners/staff-enrolment.ts`), learner summaries and the report centre
-//! (`analytics/`), and the daily activity table (`learning/customer-store.ts` `opsMetrics`, `completionsByItem`).
-//!
-//! Each module runs the same SQL as its TypeScript file, statement for statement, inside the same transactions:
-//! `transaction(sql, fn)` from `@intafaced/db` is [`serializable`] (serializable, retried up to five times on a
-//! serialization failure or a deadlock), `sql.begin(fn)` is [`begin`] (read committed, no retry), and a bare
-//! `this.sql` statement runs on its own. Values cross as the TypeScript's driver gives them: a uuid as its text, a
-//! `timestamptz` as milliseconds (`Date` keeps milliseconds), `int4` as a number. Module functions are written over
-//! [`postgres::GenericClient`], so one function serves a transaction and a plain connection, as `Queryable` does.
-
 pub mod analytics;
 pub mod discussion;
 pub mod learner_desk;
@@ -33,15 +20,12 @@ use crate::db;
 use crate::errors::{AcademyError, Refusal};
 use crate::settings::Settings;
 
-/// A statement's parameters.
 pub type Params<'a> = &'a [&'a (dyn ToSql + Sync)];
 
-/// `SELECT` a `timestamptz` the way the driver hands it to the TypeScript: a `Date`, which keeps whole milliseconds.
 pub fn ms(column: &str) -> String {
     format!("floor(extract(epoch from {column}) * 1000)::int8")
 }
 
-/// Every row of a query.
 pub fn rows<C: GenericClient>(
     db: &mut C,
     sql: &str,
@@ -50,7 +34,6 @@ pub fn rows<C: GenericClient>(
     db.query(sql, params).map_err(|e| db::refusal(&e))
 }
 
-/// The first row of a query (`const [row] = await sql...`), or none.
 pub fn first<C: GenericClient>(
     db: &mut C,
     sql: &str,
@@ -59,12 +42,10 @@ pub fn first<C: GenericClient>(
     Ok(rows(db, sql, params)?.into_iter().next())
 }
 
-/// A statement's affected row count.
 pub fn exec<C: GenericClient>(db: &mut C, sql: &str, params: Params<'_>) -> Result<u64, Refusal> {
     db.execute(sql, params).map_err(|e| db::refusal(&e))
 }
 
-/// One column of a row.
 pub fn col<'a, T: FromSql<'a>>(row: &'a Row, i: usize) -> Result<T, Refusal> {
     row.try_get(i).map_err(|e| Refusal::Internal {
         message: format!("svc-academy: column {i}: {e}"),
@@ -72,48 +53,38 @@ pub fn col<'a, T: FromSql<'a>>(row: &'a Row, i: usize) -> Result<T, Refusal> {
     })
 }
 
-/// A timestamp column read as milliseconds.
 pub fn at(row: &Row, i: usize) -> Result<Instant, Refusal> {
     col::<i64>(row, i).map(Instant)
 }
 
-/// A nullable timestamp column read as milliseconds.
 pub fn at_opt(row: &Row, i: usize) -> Result<Option<Instant>, Refusal> {
     Ok(col::<Option<i64>>(row, i)?.map(Instant))
 }
 
-/// `date.toISOString()` as JSON.
 pub fn iso(at: Instant) -> Json {
     Json::str(at.iso())
 }
 
-/// A nullable date as JSON.
 pub fn iso_opt(at: Option<Instant>) -> Json {
     at.map_or(Json::Null, iso)
 }
 
-/// A nullable string as JSON.
 pub fn str_opt(s: Option<String>) -> Json {
     s.map_or(Json::Null, Json::str)
 }
 
-/// A list of strings as JSON.
 pub fn strs(list: &[String]) -> Json {
     Json::Array(list.iter().map(|s| Json::str(s.clone())).collect())
 }
 
-/// An `int4` count as JSON.
 pub fn int(n: i32) -> Json {
     Json::int(i64::from(n))
 }
 
-/// `new AcademyError(message, code)`.
 pub fn academy(code: &str, message: impl Into<String>) -> Refusal {
     Refusal::Academy(AcademyError::new(message, code))
 }
 
-/// A `defineRefusals` family's refusal through its `guard`: a `TRPCError` with `<code>: <message>` and the code as its
-/// cause, whether or not the router's own guard wraps it.
 pub fn family(status: &'static str, code: &str, message: &str) -> Refusal {
     Refusal::Trpc(TrpcError::caused(
         status,
@@ -122,7 +93,6 @@ pub fn family(status: &'static str, code: &str, message: &str) -> Refusal {
     ))
 }
 
-/// `requireSetting(value, family, code)`: a blank owner value refuses `<code>: the owner has not set this value`.
 pub fn require_setting(
     value: Option<i64>,
     status: &'static str,
@@ -137,7 +107,6 @@ pub fn require_setting(
     })
 }
 
-/// An owner value from the environment (`AcademyServiceOptions` is built from the same `env`): `None` while blank.
 pub fn setting(settings: &Settings, key: &str) -> Option<i64> {
     match settings.0.get(key) {
         Some(Json::Number(n)) => format!("{n}").parse().ok(),
@@ -145,7 +114,6 @@ pub fn setting(settings: &Settings, key: &str) -> Option<i64> {
     }
 }
 
-/// A string from the environment.
 pub fn setting_str<'a>(settings: &'a Settings, key: &str) -> Option<&'a str> {
     match settings.0.get(key) {
         Some(Json::String(s)) => Some(s),
@@ -153,7 +121,6 @@ pub fn setting_str<'a>(settings: &'a Settings, key: &str) -> Option<&'a str> {
     }
 }
 
-/// `createHash('sha256').update(text, 'utf8').digest('hex')`.
 pub fn sha256_hex(text: &str) -> String {
     Sha256::digest(text.as_bytes())
         .iter()
@@ -161,17 +128,14 @@ pub fn sha256_hex(text: &str) -> String {
         .collect()
 }
 
-/// `String.prototype.trim()`: the JavaScript whitespace set.
 pub fn js_trim(s: &str) -> &str {
     service_kit::schema::js_trim(s)
 }
 
-/// `a < b` as JavaScript compares strings: by UTF-16 code unit.
 pub fn js_cmp(a: &str, b: &str) -> std::cmp::Ordering {
     a.encode_utf16().cmp(b.encode_utf16())
 }
 
-/// `s.slice(0, n)` in UTF-16 code units, never splitting a character.
 pub fn js_slice(s: &str, n: usize) -> String {
     let mut units = 0;
     let mut out = String::new();
@@ -185,12 +149,10 @@ pub fn js_slice(s: &str, n: usize) -> String {
     out
 }
 
-/// The system clock: what `new Date()` reads inside a service method that is not handed `now`.
 pub fn clock() -> Instant {
     crate::door::system_now()
 }
 
-/// `sql.begin(fn)`: one read committed transaction, no retry.
 pub fn begin<T>(
     pool: &Pool,
     f: impl FnOnce(&mut Transaction<'_>) -> Result<T, Refusal>,
@@ -198,9 +160,6 @@ pub fn begin<T>(
     db::transaction(pool, IsolationLevel::ReadCommitted, f)
 }
 
-/// The store as a service method sees it: `reach` is the method being called (a refusing service throws here), `get`
-/// is its first query (a store that is down fails here). Checks the TypeScript makes before its first query run
-/// before `get`, so a down store answers them as the TypeScript did.
 #[derive(Clone, Copy)]
 pub struct Db<'a>(pub &'a db::Store);
 
@@ -217,8 +176,6 @@ impl<'a> Db<'a> {
     }
 }
 
-/// `transaction(sql, fn)` from `@intafaced/db`: serializable, retried up to five times in all on a serialization
-/// failure (`40001`) or a deadlock (`40P01`), with full-jitter backoff between attempts.
 pub fn serializable<T>(
     pool: &Pool,
     mut f: impl FnMut(&mut Transaction<'_>) -> Result<T, Refusal>,
@@ -230,7 +187,6 @@ pub fn serializable<T>(
             Err(Refusal::Internal {
                 code: Some(code), ..
             }) if (code == "40001" || code == "40P01") && attempt < MAX_ATTEMPTS => {
-                // `Math.random() * 2 ** attempt * 5` milliseconds.
                 let ceiling = 5u64 << attempt;
                 std::thread::sleep(std::time::Duration::from_millis(
                     random_u64() % ceiling.max(1),
@@ -250,7 +206,6 @@ fn random_u64() -> u64 {
     u64::from_le_bytes(b)
 }
 
-/// `crypto.randomUUID()`: a version 4 UUID.
 pub fn random_uuid() -> Result<String, Refusal> {
     let mut b = [0u8; 16];
     getrandom::fill(&mut b).map_err(|e| Refusal::Internal {
@@ -277,7 +232,6 @@ pub fn random_uuid() -> Result<String, Refusal> {
 
 const BASE64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
-/// `buffer.toString('base64')`.
 pub fn base64_encode(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for chunk in bytes.chunks(3) {
@@ -295,8 +249,6 @@ pub fn base64_encode(bytes: &[u8]) -> String {
     out
 }
 
-/// `Buffer.from(text, 'base64')` as Node decodes it: the standard and URL-safe alphabets both, every other character
-/// skipped, and decoding stops at the first `=`.
 pub fn base64_decode_node(text: &str) -> Vec<u8> {
     let mut out = Vec::with_capacity(text.len() / 4 * 3);
     let mut acc: u32 = 0;
@@ -327,7 +279,6 @@ pub fn base64_decode_node(text: &str) -> Vec<u8> {
     out
 }
 
-/// `csvField` (`curriculum/grade-reports.ts`): a cell a spreadsheet does not run as a formula, quoted when it must be.
 pub fn csv_field(value: &str) -> String {
     let lead = value
         .chars()

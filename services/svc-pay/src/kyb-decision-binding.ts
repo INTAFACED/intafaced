@@ -56,7 +56,7 @@ function addressOf(row: IdentityRow): MerchantAddress | null {
   };
 }
 
-export function kybIdentityOf(row: IdentityRow): KybIdentity {
+function kybIdentityOf(row: IdentityRow): KybIdentity {
   return {
     legalName: row.legal_name,
     address: addressOf(row),

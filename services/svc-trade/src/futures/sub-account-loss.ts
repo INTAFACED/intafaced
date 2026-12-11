@@ -9,7 +9,7 @@
 import type { PostRequest } from '@intafaced/ledger-client';
 
 export const SIBLING_SUB_ACCOUNT_LOSS = 'trade.sub_account_loss_isolated' as const;
-export const HOUSE_FEES_NOT_INSURANCE = 'trade.house_fees_not_insurance' as const;
+const HOUSE_FEES_NOT_INSURANCE = 'trade.house_fees_not_insurance' as const;
 
 export function gateLiquidationRecipe(
   row: { readonly userId: string; readonly subAccountId?: string | null },

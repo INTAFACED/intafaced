@@ -5,8 +5,6 @@ import { hostDispatchOnce, type HostDispatchView } from './host-dispatch';
 import { usePreferences } from '../../shared/preferences';
 import { stamp } from '../../shared/time';
 
-/** The apex, app and join hosts as the deployment's host check left them: served or not, in words; the typed code that
- *  refused each is on its row's `data-result`. */
 export function HostDispatch() {
   const { t } = copy.useCopy();
   const { timeZone } = usePreferences();

@@ -10,7 +10,7 @@ import type { LimitChangeInput, LimitEventView, LimitPreviewInput, LimitView } f
 import * as store from './change-store.js';
 
 /** The action an identity approval must be issued for. */
-export const WITHDRAWAL_LIMIT_CHANGE_ACTION = PAY_WITHDRAWAL_LIMIT_CHANGE;
+const WITHDRAWAL_LIMIT_CHANGE_ACTION = PAY_WITHDRAWAL_LIMIT_CHANGE;
 
 export interface LimitChangeServiceDeps {
   readonly sql: Sql;

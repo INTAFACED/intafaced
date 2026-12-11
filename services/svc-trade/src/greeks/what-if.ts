@@ -6,9 +6,7 @@
  * refuses numbers. Linked Greeks leave as decimal strings. This door does
  * not invent a settlement asset and does not open live options listing.
  */
-import { createGreeksAdapter, NATIVE_ENV, type GreeksAdapter, type VanillaEuropeanInput } from '@intafaced/greeks-adapter';
-
-export { NATIVE_ENV };
+import { createGreeksAdapter, type GreeksAdapter, type VanillaEuropeanInput } from '@intafaced/greeks-adapter';
 
 export const GREEKS_WHAT_IF_PATH = '/api/v1/greeks/what-if' as const;
 const GREEKS_NATIVE_UNLINKED = 'trade.greeks_native_unlinked' as const;

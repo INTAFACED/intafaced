@@ -26,7 +26,7 @@ import { assetCodeSchema, reasonSchema } from '../../registries/schemas.js';
  * (a halted pair stops new addresses and new catalogue entries only).
  */
 
-export const DEPOSIT_SETTING_ACTION = 'pay.deposit_setting_change';
+const DEPOSIT_SETTING_ACTION = 'pay.deposit_setting_change';
 
 export type DepositSettingErrorCode =
   | 'deposit_settings.not_found'
@@ -43,7 +43,7 @@ const KIND: Record<DepositSettingErrorCode, TRPCError['code']> = {
   'deposit_settings.minimum_invalid': 'BAD_REQUEST',
 };
 
-export class DepositSettingError extends Error {
+class DepositSettingError extends Error {
   constructor(
     readonly code: DepositSettingErrorCode,
     message: string,
@@ -60,7 +60,7 @@ const haltNoteSchema = z.string().trim().min(1).max(280);
 const unsupportedCaseSchema = z.string().trim().min(1).max(PAY_CUSTODY_DEPOSIT_UNSUPPORTED_CASE_MAX);
 const versionSchema = z.number().int().min(1).max(2_147_483_647);
 
-export const depositSettingSaveInputSchema = z
+const depositSettingSaveInputSchema = z
   .object({
     assetId: assetCodeSchema,
     networkId: networkIdSchema,
@@ -89,7 +89,7 @@ export const depositSettingSaveInputSchema = z
   .strict();
 export type DepositSettingSaveInput = z.infer<typeof depositSettingSaveInputSchema>;
 
-export const depositSettingViewSchema = z
+const depositSettingViewSchema = z
   .object({
     assetId: z.string(),
     networkId: z.string(),
@@ -106,11 +106,11 @@ export const depositSettingViewSchema = z
   .strict();
 export type DepositSettingView = z.infer<typeof depositSettingViewSchema>;
 
-export const depositSettingPreviewSchema = z
+const depositSettingPreviewSchema = z
   .object({ needsDualControl: z.boolean(), reasons: z.array(z.string()), actionType: z.string(), payloadHash: z.string() })
   .strict();
 
-export const depositSettingEventViewSchema = z
+const depositSettingEventViewSchema = z
   .object({
     seq: z.string(),
     assetId: z.string(),
@@ -177,7 +177,7 @@ function canonical(minimum: string): string {
  * words off the unsupported list (customers stop being warned in those words; a rewording counts too). Adding a case needs one
  * founder. A new pair is created off.
  */
-export function depositSettingDualReasons(before: State | null, after: State): string[] {
+function depositSettingDualReasons(before: State | null, after: State): string[] {
   if (before === null) return [];
   const reasons: string[] = [];
   if (before.enabled !== after.enabled) reasons.push(after.enabled ? 'enabled' : 'disabled');
@@ -195,7 +195,7 @@ export interface DepositSettingServiceDeps {
   readonly approvals: ActionApprovalConsumer;
 }
 
-export class DepositSettingService {
+class DepositSettingService {
   constructor(private readonly deps: DepositSettingServiceDeps) {}
 
   async list(): Promise<DepositSettingView[]> {

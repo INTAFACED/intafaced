@@ -1,6 +1,3 @@
-//! What the learner's course tests share (`course-preview.db.test.ts`, `course-learners.db.test.ts`): a course staff
-//! made, seeded as the authoring desk stores it (`CourseRecords.create`, `saveOutline`, `LessonRecords.save` and
-//! `publish`, `setState`), and every academy table's row count.
 #![allow(
     dead_code,
     clippy::unwrap_used,
@@ -27,7 +24,6 @@ pub const SUBHEADER: &str = "c0000000-0000-4000-8000-000000000003";
 pub const LESSON: &str = "c0000000-0000-4000-8000-000000000004";
 pub const LINK: &str = "c0000000-0000-4000-8000-000000000005";
 
-/// A draft course `risk-basics` with one section `Start here`: a subheader, a lesson and a link (`draftWithOutline`).
 pub fn draft_with_outline(c: &mut Client) {
     c.batch_execute(&format!(
         "INSERT INTO academy.courses (id, slug, title, summary, thumbnail_url, pricing, price, price_asset, state, revision, \
@@ -45,7 +41,6 @@ pub fn draft_with_outline(c: &mut Client) {
     .unwrap();
 }
 
-/// The lesson saved at revision 1 and published (`LessonRecords.save`, then `publish`).
 pub fn publish_lesson(c: &mut Client) {
     c.batch_execute(&format!(
         "INSERT INTO academy.lesson_revisions (item_id, revision, source, blocks, actor, at) \
@@ -58,7 +53,6 @@ pub fn publish_lesson(c: &mut Client) {
     .unwrap();
 }
 
-/// The course moved to published (`setState`).
 pub fn publish_course(c: &mut Client) {
     c.batch_execute(&format!(
         "INSERT INTO academy.course_events (course_id, revision, kind, from_state, to_state, actor, reason, at) \
@@ -68,14 +62,12 @@ pub fn publish_course(c: &mut Client) {
     .unwrap();
 }
 
-/// The draft with its lesson live, then published (`published()`).
 pub fn published(c: &mut Client) {
     draft_with_outline(c);
     publish_lesson(c);
     publish_course(c);
 }
 
-/// Every academy table's row count, to prove a read wrote nothing.
 pub fn counts(c: &mut Client) -> Vec<(String, i32)> {
     let tables: Vec<String> = c
         .query(
@@ -99,7 +91,6 @@ pub fn counts(c: &mut Client) -> Vec<(String, i32)> {
         .collect()
 }
 
-/// A refusal's code (`rejects.toMatchObject({ code })`).
 pub fn code(r: &Refusal) -> String {
     match r {
         Refusal::Academy(e) => e.code.clone(),

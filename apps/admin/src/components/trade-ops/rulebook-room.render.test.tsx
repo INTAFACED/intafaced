@@ -6,7 +6,6 @@ import { RulebookRoom } from './rulebook-room';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined, refresh: () => undefined }) }));
 
-// RC-cex-spot-08 / J-cex-spot-20 #6: the version in force, its history and the form for a new version. TEST text only.
 const sections = RULEBOOK_SECTIONS.map((s) => ({ id: s.id, title: s.title, body: `TEST ${s.title}.` }));
 const history = {
   current: 'TEST-v1',
@@ -42,7 +41,6 @@ describe('rulebook room', () => {
     expect(html).toContain('aria-label="Publish a rulebook version"');
     for (const s of RULEBOOK_SECTIONS) expect(html).toContain(`Section: ${s.title}`);
     expect(html).toContain('Propose version');
-    // Nothing is filed until svc-matching accepts the draft and identity files the request.
     expect(html).not.toContain('data-filed');
   });
 

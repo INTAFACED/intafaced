@@ -1,8 +1,3 @@
-// The pre-push wire replay (pre-push-wire-replay.mjs) on planted repos: a push that changes no service with a replay pays
-// under 2 seconds and runs nothing; a replay that answers other than its recording refuses the push and names the command
-// that rewrites it (#9519's 43ca732ccc: GET /api/v1/venue/margin-rules served, not recorded); a planted slow replay prints
-// TIMEOUT, is stopped, and the push goes; a builder's WIRE_REPLAY_WRITE never reaches the replay. Each repo holds the real
-// script and a planted `pnpm` first on PATH.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -41,7 +36,6 @@ function plant({ change, pnpm }) {
   git(work, 'add', '-A');
   git(work, 'commit', '-q', '-m', 'change');
   mkdirSync(bin);
-  // Each call is logged with the WIRE_REPLAY_WRITE it saw; `pnpm` answers `body` for the replay, 0 for the build.
   writeFileSync(
     join(bin, 'pnpm'),
     `#!/bin/sh\necho "pnpm $* write=${'$'}{WIRE_REPLAY_WRITE:-unset}" >> '${join(dir, 'ran')}'\ncase "$1" in turbo) exit 0 ;; esac\n${pnpm}\n`,
@@ -78,7 +72,6 @@ test('which services a push replays: a changed service that keeps a replay, once
     ['svc-bank', 'svc-trade'],
   );
   assert.deepEqual(replaysFor(['packages/contracts/src/a.ts', 'apps/customer/src/App.tsx', 'services/README.md'], has), []);
-  // Every service that keeps a replay today is found by the default check.
   assert.ok(replaysFor(['services/svc-trade/src/index.ts']).includes('svc-trade'));
   assert.equal(
     rewriteCommand('@intafaced/svc-trade'),
@@ -100,7 +93,6 @@ test("a route the recording lacks refuses the push and names the rewrite (#9519'
     const ran = p.ran();
     assert.match(ran, /pnpm turbo run build .*--filter=@intafaced\/svc-trade\^\.\.\./);
     assert.match(ran, /pnpm --filter @intafaced\/svc-trade exec vitest run src\/wire-replay\.test\.ts/);
-    // The builder's WIRE_REPLAY_WRITE=1 never reaches the replay: the hook judges the recording, never rewrites it.
     assert.doesNotMatch(ran, /write=1/);
   } finally {
     p.done();

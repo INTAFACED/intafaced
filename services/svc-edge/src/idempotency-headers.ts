@@ -8,7 +8,7 @@
  *   · `retry-after` — on `409 idempotency.in_progress`, how many whole seconds to wait before retrying the same key. Only
  *     a whole number of seconds passes.
  */
-export const VENUE_DOOR_PREFIX = '/api/v1/venue/';
+const VENUE_DOOR_PREFIX = '/api/v1/venue/';
 
 export function idempotencyHeaders(pathname: string, upstream: { get(name: string): string | null }): Record<string, string> {
   if (!pathname.startsWith(VENUE_DOOR_PREFIX)) return {};

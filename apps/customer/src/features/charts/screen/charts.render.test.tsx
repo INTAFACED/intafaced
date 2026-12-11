@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Candle } from '../../../data/types';
 import type { SocketLike } from '../../../shared/live-socket';
 
-// TEST markets and candles, not published figures.
 const world = vi.hoisted(() => ({
   markets: { status: 'loading' } as unknown,
   candles: { status: 'ready', data: [], asOf: 0 } as unknown,
@@ -24,14 +23,12 @@ vi.mock('../../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
-// One session, as the app keeps it: its client is the same object on every render.
 const { session } = vi.hoisted(() => ({
   session: {
     userId: 'u1',
     api: {
       query: () => new Promise(() => {}),
       mutate: () => new Promise(() => {}),
-      // The watchlist beside the chart reads the venue's markets (intafaced issue 12318); these tests draw none.
       rest: () => new Promise(() => {}),
       call(
         this: { query: (...args: never[]) => unknown; mutate: (...args: never[]) => unknown },
@@ -51,7 +48,6 @@ const { session } = vi.hoisted(() => ({
   },
 }));
 vi.mock('../../session/session', () => ({ useSession: () => session }));
-// The chart's own order controls read open orders through the desk's data; these tests place none.
 vi.mock('../../trade/screen/desk/data', () => ({
   useDeskMarkets: () => world.markets,
   useDeskApi: () => ({}),
@@ -69,10 +65,8 @@ vi.mock('./WorkbenchChart', () => ({
     <div data-testid="price-chart" data-mode={style} data-scheme={scheme} data-last={candles[candles.length - 1]?.c ?? ''} />
   ),
 }));
-// The market's state and newest trade: read as open and fresh unless a case says otherwise.
 vi.mock('./market-state', async (original) => ({
   ...(await original<typeof import('./market-state')>()),
-  // A read is stamped when the chart asks: a read older than the state poll allows is not current.
   useMarketLifecycle: () => {
     const life = world.lifecycle as { status: string };
     return life.status === 'ready' ? { ...life, asOf: Date.now() } : life;
@@ -156,7 +150,6 @@ beforeEach(() => {
   world.asked = [];
   world.history = { status: 'idle' };
   world.lifecycle = { status: 'ready', data: { state: 'OPEN', effectiveAt: 0, evidenceRefs: [] }, asOf: 0 };
-  // TEST owner values, not published ones.
   world.ownerStatus = 'ready';
   world.owner = {
     compareCap: 3,
@@ -237,7 +230,6 @@ describe('chart workbench', () => {
     await choose('Layout', 'grid');
     const charts = () => host.querySelectorAll('section.cw');
     expect(charts()).toHaveLength(4);
-    // The fourth leaves the group, so it no longer follows.
     await act(async () => {
       const group = host.querySelectorAll<HTMLSelectElement>('[data-cell="3"] .cg-cell-bar select')[0]!;
       group.value = 'none';
@@ -328,7 +320,6 @@ describe('chart workbench', () => {
     await open();
     expect(layoutOf()).toBe('two-down');
     await altG();
-    // The four-chart grid is refused at a limit of two, so the cycle goes on to one chart.
     expect(layoutOf()).toBe('single');
   });
 
@@ -360,7 +351,6 @@ describe('chart workbench', () => {
     await act(async () => back.closest('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
     const position = () => host.querySelector('[data-testid="replay-position"]')?.textContent;
     expect(position()).toBe('Replay: bar 3 of 4');
-    // Older history arrives mid-replay: the cut and the count stay on the bars the replay started with.
     world.candles = ready([bar(-120_000, '0'), bar(-60_000, '0.5'), bar(0, '1'), bar(60_000, '2'), bar(120_000, '3'), bar(180_000, '4')]);
     await click(button('Step'));
     expect(position()).toBe('Replay: bar 4 of 4');
@@ -484,19 +474,16 @@ describe('chart workbench', () => {
       return event;
     };
 
-    // Unrelated drags never switch the chart drop zone into watchlist-drag mode.
     await act(async () => {
       split.dispatchEvent(dragEvent('dragstart', { 'text/plain': 'unrelated' }));
     });
     expect(dropZone.getAttribute('data-watchlist-drag')).toBeNull();
 
-    // Starting a watchlist drag marks the drop zone so inner loading/chart swaps cannot detach the drag target.
     await act(async () => {
       split.dispatchEvent(dragEvent('dragstart', { [WATCHLIST_DRAG_TYPE]: 'BTC/USDT', 'text/plain': 'BTC/USDT' }));
     });
     expect(dropZone.getAttribute('data-watchlist-drag')).toBe('true');
 
-    // Swapping the chart from loading skeleton to live bars mid-drag leaves the drop zone marked.
     world.candles = ready([bar(0, '1'), bar(60_000, '2')]);
     await act(async () => {
       root!.render(<ChartsScreen path="/charts/ETH-USDT" search="?interval=1h" params={{ symbol: 'ETH-USDT' }} />);
@@ -504,7 +491,6 @@ describe('chart workbench', () => {
     expect(host.querySelector('[data-testid="price-chart"]')).not.toBeNull();
     expect(dropZone.getAttribute('data-watchlist-drag')).toBe('true');
 
-    // Dropping opens the dragged market and clears the drag mark.
     const drop = dragEvent('drop', { [WATCHLIST_DRAG_TYPE]: 'BTC/USDT' });
     await act(async () => {
       dropZone.dispatchEvent(drop);
@@ -513,7 +499,6 @@ describe('chart workbench', () => {
     expect(location.pathname).toBe('/charts/BTC-USDT');
     expect(dropZone.getAttribute('data-watchlist-drag')).toBeNull();
 
-    // A cancelled drag clears the drag mark when dragend fires on window.
     await act(async () => {
       dropZone.dispatchEvent(dragEvent('dragenter', { [WATCHLIST_DRAG_TYPE]: 'ETH/USDT' }));
     });

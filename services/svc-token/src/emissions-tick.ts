@@ -30,7 +30,7 @@ function readEmissionsTickMs(raw: string | undefined): number | undefined {
  * stamped a few ms after the tick fires, so the next tick lands just inside
  * the gate and the epoch after it waits a whole extra period.
  */
-export const MAX_DEFAULT_TICK_MS = 60_000;
+const MAX_DEFAULT_TICK_MS = 60_000;
 export function defaultEmissionsTickMs(epochMs: number): number {
   return Math.min(epochMs, MAX_DEFAULT_TICK_MS);
 }

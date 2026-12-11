@@ -7,16 +7,11 @@ import { ServiceDeskView } from './bank-service/desk';
 import { DisputeQueue } from './card-disputes/desk';
 import { CardProgrammeDesk } from './card-programme/desk';
 
-/**
- * Every bank ops room shows its page heading and, when svc-bank does not answer or refuses, the one refusal card
- * with its title line, never the service's words as plain body text.
- */
 const fraud = vi.hoisted(() => ({ read: null as unknown }));
 vi.mock('@/lib/founder-page', () => ({ requireFounderPage: async () => ({ accountId: 'TEST-founder' }) }));
 vi.mock('@/lib/module-page-guard', () => ({ requireModulePage: () => undefined }));
 vi.mock('@/lib/card-fraud/read', () => ({ readFraudPreview: async () => fraud.read }));
 
-/** The fraud room is a server page that reads for itself: render it with the given part as svc-bank's answer. */
 async function fraudPage(part: unknown) {
   fraud.read = part;
   return CardFraudPreviewPage();

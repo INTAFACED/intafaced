@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// An untouched Limit price on the perp desk follows the book: after a review is closed, after the side changes, and
-// posted only at the near side it rests at; a price the person typed never changes by itself; and what a review names is
-// what it sends, even when the book moves between the press and the venue's answer.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { DeskOrderDefaults } from '@intafaced/contracts/desk-settings-preferences';
@@ -17,7 +14,6 @@ const { ASOF, mockState, preview, bestPrices, run, held } = vi.hoisted(() => ({
   mockState: { markets: [], best: { bid: '89990', ask: '90000' }, unpolled: [] } as {
     markets: VenueMarket[];
     best: { bid: string | null; ask: string | null };
-    /** Contracts whose best-price poll has not answered yet: only the fresh read at review knows their price. */
     unpolled: string[];
   },
   preview: vi.fn(),
@@ -26,15 +22,12 @@ const { ASOF, mockState, preview, bestPrices, run, held } = vi.hoisted(() => ({
   held: { positions: [] as unknown[] },
 }));
 
-// ETH-PERP's book sits far from BTC-PERP's, so a worst price carried over from the other contract shows.
 const bestOf = (symbol: string) => (symbol === 'ETH-PERP' ? { bid: '2999', ask: '3000' } : mockState.best);
 
-// The daily loss limit's read (J-derivatives-35) needs a session, which this desk has none of: the limit reads as off.
 vi.mock('../../risk/daily-loss-source', async (original) => ({
   ...(await original<typeof import('../../risk/daily-loss-source')>()),
   useDailyLoss: () => ({ status: 'empty' }),
 }));
-// The module's own useFreshAsOf and useFreshStep stay: the desk's panels read their clocks through them.
 vi.mock('../../venue/shared-read', async (original) => ({
   ...(await original<typeof import('../../venue/shared-read')>()),
   useVenueRead: (_fn: unknown, key: string) => {
@@ -142,7 +135,6 @@ beforeEach(() => {
   held.positions = [];
   preview.mockReset();
   run.mockReset();
-  // The review reads the best price fresh: here it answers as the poll does.
   bestPrices.mockReset();
   bestPrices.mockImplementation(async (symbol: string) => ({
     ok: true,
@@ -182,7 +174,6 @@ afterEach(() => {
 function render(orders: DeskOrderDefaults = {}) {
   const mounted = (root ??= createRoot(host));
   const frame = (p: DeskParts) => p.ticket;
-  // As /trade/perps draws it (perps/index.tsx): its own desk ticket.
   act(() =>
     mounted.render(
       <DeskViewProvider value={{ hideBalances: false, orders }}>
@@ -216,7 +207,6 @@ async function press(scope: ParentNode, text: string) {
 }
 
 const priceBox = () => field('Price');
-/** The book moves: the ticket's poll answers with it on the next draw, and the review's fresh read too. */
 function bookAt(bid: string, ask: string) {
   mockState.best = { bid, ask };
   render();
@@ -237,7 +227,6 @@ describe('an untouched Limit price after a review', () => {
     expect(previewed(0)).toMatchObject({ side: 'buy', type: 'limit', price: '90000' });
     await press(review()!, 'Back');
     expect(review()).toBeNull();
-    // The book moves after the review: the price the person never typed follows it.
     bookAt('90090', '90100');
     expect(priceBox().value).toBe('90100');
     await press(ticket(), 'Short');

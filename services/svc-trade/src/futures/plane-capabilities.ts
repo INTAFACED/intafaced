@@ -8,7 +8,7 @@ import { parseCustodyLayer, type CustodyLayerState } from '@intafaced/ledger-cli
  * switch (`resolveOwnOrderBook`, OWNER 288). Neither function invents a second switch.
  */
 export const FUTURES_DISABLED = 'trade.futures_disabled' as const;
-export const SPOT_DISABLED = 'trade.spot_disabled' as const;
+const SPOT_DISABLED = 'trade.spot_disabled' as const;
 
 export interface PlaneState {
   readonly enabled: boolean;
@@ -21,14 +21,14 @@ export interface TradePlanes {
 }
 
 /** Same truthy set as `env.ts` for `TRADE_FUTURES_ENABLED`. Unset stays off. */
-export function futuresFlagOn(raw: string | boolean | undefined): boolean {
+function futuresFlagOn(raw: string | boolean | undefined): boolean {
   if (typeof raw === 'boolean') return raw;
   if (raw == null) return false;
   return ['1', 'true', 'on', 'yes'].includes(raw.trim().toLowerCase());
 }
 
 /** Same rule as `env.ts` for `TRADE_SPOT_ENABLED`. Unset is on only with the custody switch on. */
-export function spotFlagOn(raw: string | boolean | undefined, custody: CustodyLayerState): boolean {
+function spotFlagOn(raw: string | boolean | undefined, custody: CustodyLayerState): boolean {
   if (typeof raw === 'boolean') return raw;
   if (raw == null) return custody === 'on';
   if (raw.trim() === '') return true;

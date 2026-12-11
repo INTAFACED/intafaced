@@ -18,7 +18,7 @@ import { swapMinOutFloor } from '../amm/slippage.js';
  * If this file and the contract ever disagree, the contract is right.
  */
 
-export const ZERO_ADDRESS: Address = '0x0000000000000000000000000000000000000000';
+const ZERO_ADDRESS: Address = '0x0000000000000000000000000000000000000000';
 
 /** `SessionKeyLib.MAX_SESSION_DURATION` — 30 days. No permanent grants. */
 export const MAX_SESSION_DURATION_SECONDS = 30 * 24 * 60 * 60;
@@ -290,7 +290,7 @@ export function sessionSpecFromWire(wire: ProtocolSessionSpecInput): SessionSpec
 export const sessionSpecInputSchema = protocolSessionSpecInputSchema.transform(sessionSpecFromWire);
 
 /** The tuple SmartAccount hashes. Full `abi.encode`, never packed. */
-export const SESSION_SPEC_ABI = [
+const SESSION_SPEC_ABI = [
   { name: 'key', type: 'address' },
   { name: 'validAfter', type: 'uint48' },
   { name: 'validUntil', type: 'uint48' },

@@ -12,7 +12,7 @@ import { bpsToRate } from '../public-rest.js';
 import { calculate, MARGIN_FORMULAS, riskTiers, type DepthBySide } from './risk-calculator.js';
 import { privateWrite, publicRead } from '../route-inventory.js';
 
-export const LADDER_UNSET = 'trade.ladder_unset';
+const LADDER_UNSET = 'trade.ladder_unset';
 
 export interface RiskCalculatorRefusal {
   code: string;

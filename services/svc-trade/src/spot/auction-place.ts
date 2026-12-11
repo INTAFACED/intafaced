@@ -14,9 +14,6 @@ type PlaceWithAuction = PlaceOrderInput & {
   benchmark?: boolean | null;
 };
 
-export const AUCTION_UNSUPPORTED = 'auction_unsupported' as const;
-export const BENCHMARK_UNSUPPORTED = 'benchmark_unsupported' as const;
-
 function wantsAuctionIntent(rec: Record<string, unknown>): boolean {
   return rec.auction !== undefined || rec.benchmark !== undefined;
 }

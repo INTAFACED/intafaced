@@ -67,14 +67,14 @@ const blockSchema = z.discriminatedUnion('state', [
   }),
 ]);
 
-export const txNoteViewSchema = z.object({
+const txNoteViewSchema = z.object({
   seq: z.number().int(),
   note: z.string(),
   author: z.string(),
   at: z.string().datetime({ offset: true }),
 });
 
-export const txItemSchema = z.object({
+const txItemSchema = z.object({
   withdrawalId: id,
   userId: z.string(),
   assetId: z.string(),

@@ -4,8 +4,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiKeyRecord, DeveloperTeam } from '@intafaced/contracts/api-keys';
 
-// TEST data only. The key page's organisation area (DV-console-01, J-developer-15 #4): a read-role member sees Create
-// and Revoke disabled with the reason; with roles not published it says roles not set; the owner changes a role.
 const USER = '12345678-1234-4234-8234-123456789abc';
 const ORG = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const MEMBER = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -24,7 +22,6 @@ const api = {
     world.asked.push({ kind: 'mutate', procedure, input });
     return Promise.resolve(world.mutate.shift());
   },
-  /** A record call, answered as the query or mutation it is, by its path. */
   call: (record: { path: string; kind: 'query' | 'mutation' }, input: unknown) =>
     record.kind === 'query' ? api.query('identity', record.path, input) : api.mutate('identity', record.path, input),
 };
@@ -135,7 +132,6 @@ describe('the organisation area on the key page', () => {
     await settle();
     const sent = world.asked.find((a) => a.procedure === 'developerKeys.setTeamRole');
     expect(sent?.input).toMatchObject({ orgId: ORG, userId: MEMBER, role: 'keys_admin' });
-    // The request id is a business key (AGENTS.md floor 3): organisation, member, the role version seen, the role asked.
     expect((sent?.input as { requestId: string }).requestId).toBe(`dev-role:${ORG}:${MEMBER}:v1:keys_admin`);
     for (let i = 0; i < 5; i += 1) await settle();
     expect(host.textContent).toContain('The role is saved.');

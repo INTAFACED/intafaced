@@ -91,7 +91,7 @@ import { TOKEN_NEXT_EMISSION_EPOCH } from '@intafaced/contracts/token-next-emiss
 import { TOKEN_MINT_EPOCH } from '@intafaced/contracts/token-mint-epoch-procedures';
 
 /** The founders' approval that publishes the fee-decay schedule; the router binds the ladder and the version it replaces. */
-export const FEE_DISCOUNT_PUBLISH_ACTION = 'token.fee_discount.publish';
+const FEE_DISCOUNT_PUBLISH_ACTION = 'token.fee_discount.publish';
 export {
   GOVERNANCE_ROLE_ACTION,
   GOVERNANCE_SETTINGS_ACTION,

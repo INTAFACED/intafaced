@@ -60,7 +60,7 @@ const KIND: Record<DepositTravelRuleErrorCode, TRPCError['code']> = {
   'travel_rule.not_declared': 'PRECONDITION_FAILED',
 };
 
-export class DepositTravelRuleError extends Error {
+class DepositTravelRuleError extends Error {
   constructor(
     readonly code: DepositTravelRuleErrorCode,
     message: string,
@@ -202,7 +202,7 @@ const MAY_MOVE: Record<PayDepositTravelRuleState, readonly PayDepositTravelRuleS
   released: [],
 };
 
-export class DepositTravelRuleService {
+class DepositTravelRuleService {
   constructor(private readonly deps: DepositTravelRuleDeps) {}
 
   async setRule(actor: string, input: InboundRuleSetInput): Promise<InboundRuleView> {

@@ -11,20 +11,20 @@ import { CopyError, type CopyErrorCode } from './errors.js';
 import { refuseCopyLeaderRanking } from './mirror.js';
 import type { CopyFeeShareLaw } from './fee-share-law.js';
 
-export const COPY_LEADER_RECORD_KINDS = ['verified_live', 'paper', 'backtest', 'imported', 'self_reported'] as const;
+const COPY_LEADER_RECORD_KINDS = ['verified_live', 'paper', 'backtest', 'imported', 'self_reported'] as const;
 export type CopyLeaderRecordKind = (typeof COPY_LEADER_RECORD_KINDS)[number];
 
-export const COPY_LEADER_LISTING_STATES = ['unlisted', 'listed', 'suspended', 'delisted'] as const;
+const COPY_LEADER_LISTING_STATES = ['unlisted', 'listed', 'suspended', 'delisted'] as const;
 export type CopyLeaderListingState = (typeof COPY_LEADER_LISTING_STATES)[number];
 
 /** The market a leader trades in. The copy room's tabs filter the directory by it on the server. */
-export const COPY_LEADER_MARKET_MODES = ['spot', 'futures', 'bot', 'signal'] as const;
+const COPY_LEADER_MARKET_MODES = ['spot', 'futures', 'bot', 'signal'] as const;
 export type CopyLeaderMarketMode = (typeof COPY_LEADER_MARKET_MODES)[number];
 
-export const COPY_LEADER_CUSTOMER_STATUSES = ['listed', 'suspended', 'delisted', 'unknown'] as const;
+const COPY_LEADER_CUSTOMER_STATUSES = ['listed', 'suspended', 'delisted', 'unknown'] as const;
 export type CopyLeaderCustomerStatus = (typeof COPY_LEADER_CUSTOMER_STATUSES)[number];
 
-export const LEADER_PAGE_LIMIT_MAX = 500;
+const LEADER_PAGE_LIMIT_MAX = 500;
 
 /** Top-level keys a directory page may contain. No leader user id. */
 export const LEADER_DIRECTORY_PAGE_KEYS = ['leaders', 'nextCursor'] as const;
@@ -51,7 +51,7 @@ export const LEADER_DIRECTORY_ROW_KEYS = [
 const RANKING_KEYS = ['sort', 'order', 'orderBy', 'return', 'profit', 'copiers', 'rank', 'category', 'trending'] as const;
 
 /** Longest name search the directory accepts. */
-export const LEADER_SEARCH_MAX = 80;
+const LEADER_SEARCH_MAX = 80;
 
 export type Held<T, Reason extends string> =
   { readonly value: T; readonly reason: null } | { readonly value: null; readonly reason: Reason };

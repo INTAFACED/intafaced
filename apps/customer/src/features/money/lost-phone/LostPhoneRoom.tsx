@@ -22,13 +22,6 @@ import {
 import { callAs, type AppProcedure } from '../../../shared/api';
 import { localeDateTime } from '@intafaced/i18n/display';
 
-/**
- * Lost phone or compromised account (BK-safe-01, J-bank-18 #4), on the flow template. From the bank: the ordered steps
- * after a lost phone, which open Security's compromised-account path; the step-up extras (opt-in checks a send to another
- * person must pass above an allowance the person sets, at least the owner's number of them, or refused while that number
- * is not published); and the location signal (an optional consent; only while it is on does a sign-in keep its region).
- * Identity holds both (`account.safety.*`); the bank holds a send above the allowance (`bank.extra_controls_pending`).
- */
 const copy = defineCopy('money.lost-phone', {
   title: 'Lost phone or compromised account',
   description: 'If your phone is lost or someone else may have got in, secure the account first. Then add checks to large sends.',

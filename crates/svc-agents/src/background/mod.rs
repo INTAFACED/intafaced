@@ -1,19 +1,3 @@
-//! A session's background runs (`runs/background.ts`; AG-sessions-04, AG-control-01; J-agents-06). A person starts a
-//! run on their own open session and leaves the screen; the run goes on without the page, one step at a time. Each step
-//! is one metered engine call on the session's task under the business key `bg:<run id>:<step>`, so a step called
-//! again after a crash is metered once (the engine refuses the replay and the run fails on it, charging nothing twice).
-//!
-//! A step is in flight from its start until its call returned and its reply was stored. A running run always has its
-//! next step in flight, taking `stepMs` before its call is made. Pausing starts no further step (one in flight
-//! finishes); resuming goes on from the stored steps. Stopping lets a call in flight finish and stores it, starts nothing
-//! more, settles the session's open usage windows once and keeps that answer, so a second stop returns the first one. No
-//! step holds a spend reservation past its own call: the engine reserves and releases inside the call.
-//!
-//! A step's call is made under its run's row lock, held on one connection while the call uses others, as the
-//! TypeScript's `sql.begin` does: the pool needs two connections at least (`DATABASE_POOL_MAX`).
-//!
-//! Every read and change is bounded to the caller's own runs: someone else's run id is not found.
-
 pub mod slice;
 
 use postgres::{Client, GenericClient};
@@ -32,21 +16,16 @@ use crate::metering::settle;
 use crate::runtime::{self, Rt, RunError, ThinkInput, denied, ms};
 use crate::webhooks::{self, FinishedRun};
 
-/// `SessionRunSettings`: the owner's values. Each `None` is blank and refuses a new run.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Settings {
-    /// `AGENTS_SESSION_RUN_MAX_STEPS`: the most steps one background run may be asked to take.
     pub max_steps: Option<i64>,
-    /// `AGENTS_BACKGROUND_STEP_MS`: how long one background step is in flight before its call; the ticker's period.
     pub step_ms: Option<i64>,
 }
 
-/// `agentRunCompleted`'s subject.
 pub const RUN_COMPLETED: &str = "intafaced.agents.run.completed";
 
 const ENDED: [&str; 3] = ["completed", "stopped", "failed"];
 
-/// A run's row (`RunRow`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct RunRow {
     pub id: String,
@@ -67,7 +46,6 @@ pub struct RunRow {
     pub updated_at: Instant,
 }
 
-/// A step's row (`StepRow`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StepRow {
     pub n: i64,
@@ -133,7 +111,6 @@ fn opt_iso(v: Option<Instant>) -> Json {
     v.map_or(Json::Null, |i| Json::str(i.iso()))
 }
 
-/// `stopResultSchema`'s shape, in its key order, from the stored answer.
 fn stop_output(stored: &Json) -> Json {
     let field = |k: &str| stored.get(k).cloned().unwrap_or(Json::Null);
     let settlements = match stored.get("settlements") {
@@ -160,7 +137,6 @@ fn stop_output(stored: &Json) -> Json {
     ])
 }
 
-/// `view(run, steps)`: `sessionRunSchema`, in its key order.
 pub fn view(run: &RunRow, steps: &[StepRow]) -> Json {
     let reply = steps.iter().rev().find_map(|s| s.reply.as_deref());
     Json::obj([
@@ -207,17 +183,14 @@ pub fn view(run: &RunRow, steps: &[StepRow]) -> Json {
     ])
 }
 
-/// `SessionRunConflict`: a change the run's state does not allow, by its own typed code (`typed` in the routes).
 pub fn conflict(code: &str) -> RunError {
     RunError::Trpc(TrpcError::caused("CONFLICT", code, code))
 }
 
-/// `stepRequestId`: the business key of one step's engine call.
 pub fn step_request_id(run_id: &str, n: i64) -> String {
     format!("bg:{run_id}:{n}")
 }
 
-/// `stepMessages`: the ask and every follow-up, then each stored reply in turn with the step that comes next.
 pub fn step_messages(
     ask: &str,
     follow_ups: &[String],
@@ -291,8 +264,6 @@ fn steps_of(c: &mut impl GenericClient, run_id: &str) -> Result<Vec<StepRow>, Ru
         .collect()
 }
 
-/// `deliverEnded`: the ended run's webhook delivery (J-agents-12 #5), in the transaction that ended it: its state, the
-/// last reply, the steps' summed cost and the failure code. A background run ends once, so its event is sequence 1.
 fn deliver_ended(
     tx: &mut impl GenericClient,
     run_id: &str,
@@ -336,7 +307,6 @@ fn deliver_ended(
     Ok(())
 }
 
-/// `err instanceof AgentError ? err.code : 'agents.provider_failed'`: a guardrail's refusal is `agents.refused`.
 fn failure_code(e: &RunError) -> String {
     match e {
         RunError::Refused { .. } => "agents.refused".to_owned(),
@@ -345,8 +315,6 @@ fn failure_code(e: &RunError) -> String {
     }
 }
 
-/// `finishStep`: makes the in-flight step's call and stores what it returned, as `done` (or `done_after_stop`). A
-/// refused call stores the step as `refused` and, unless stopped, fails the run on its code. Under the run's row lock.
 fn finish_step(
     tx: &mut impl GenericClient,
     x: &Rt<'_>,
@@ -406,7 +374,6 @@ fn finish_step(
     }
 }
 
-/// One transaction on one connection of the pool: committed when `f` succeeds, rolled back when it fails.
 fn begin<T>(
     pool: &Pool,
     f: impl FnOnce(&mut postgres::Transaction<'_>) -> Result<T, RunError>,
@@ -428,7 +395,6 @@ fn with_client<T>(
     f(client)
 }
 
-/// What `start` stores.
 pub struct StartInput<'a> {
     pub user_id: &'a str,
     pub session_id: &'a str,
@@ -440,8 +406,6 @@ pub struct StartInput<'a> {
     pub steps: i64,
 }
 
-/// `start`: one run on the caller's session; the same request key again is that run. The same key on another session
-/// is another request reusing it: refused, never answered with the first run.
 pub fn start(pool: &Pool, input: &StartInput<'_>) -> Result<Json, RunError> {
     let steps = i32::try_from(input.steps).map_err(|e| RunError::Other(e.to_string()))?;
     let id = with_client(pool, |c| {
@@ -486,7 +450,6 @@ pub fn start(pool: &Pool, input: &StartInput<'_>) -> Result<Json, RunError> {
         .ok_or_else(|| RunError::Other("the run just stored is gone".to_owned()))
 }
 
-/// `get`: one of the caller's runs with its steps, or none for a run that is not theirs.
 pub fn get(pool: &Pool, run_id: &str, user_id: &str) -> Result<Option<Json>, RunError> {
     with_client(pool, |c| {
         let rows = c.query(
@@ -504,7 +467,6 @@ pub fn get(pool: &Pool, run_id: &str, user_id: &str) -> Result<Option<Json>, Run
     })
 }
 
-/// `change`: under the run's lock, refused once it ended; none for a run that is not the caller's.
 fn change(
     pool: &Pool,
     run_id: &str,
@@ -528,7 +490,6 @@ fn change(
     }
 }
 
-/// `pause`: takes no further step; a step in flight finishes. Pausing a paused run is that run.
 pub fn pause(pool: &Pool, run_id: &str, user_id: &str) -> Result<Option<Json>, RunError> {
     change(pool, run_id, user_id, |tx, run| {
         if run.state != "paused" {
@@ -541,7 +502,6 @@ pub fn pause(pool: &Pool, run_id: &str, user_id: &str) -> Result<Option<Json>, R
     })
 }
 
-/// `resume`: goes on from the stored steps. Resuming a running run is that run.
 pub fn resume(pool: &Pool, run_id: &str, user_id: &str) -> Result<Option<Json>, RunError> {
     change(pool, run_id, user_id, |tx, run| {
         if run.state == "paused" {
@@ -555,8 +515,6 @@ pub fn resume(pool: &Pool, run_id: &str, user_id: &str) -> Result<Option<Json>, 
     })
 }
 
-/// `askMore`: one more request to a running run, one more step with the follow-up in its messages. Refused while
-/// paused, and past the most steps allowed.
 pub fn ask_more(
     pool: &Pool,
     run_id: &str,
@@ -582,8 +540,6 @@ pub fn ask_more(
     })
 }
 
-/// `stop`: a call in flight finishes and is stored, nothing further runs, and the session's open windows are settled
-/// once. The answer is kept: a second stop returns it and settles nothing again (`repeated`).
 pub fn stop(x: &Rt<'_>, run_id: &str, user_id: &str) -> Result<Option<Json>, RunError> {
     let outcome = begin(x.pool, |tx| {
         let Some(run) = lock_run(tx, run_id, Some(user_id), false)? else {
@@ -623,11 +579,6 @@ pub fn stop(x: &Rt<'_>, run_id: &str, user_id: &str) -> Result<Option<Json>, Run
     ])))
 }
 
-/// `settle`: the session's open windows one by one. A window the ledger refuses for funds, or the person's partner does
-/// not pay, stays sealed and unpaid and is named; the windows paid before it are kept, so what was billed is never
-/// under-reported. Each window settles in its own commit while the stop's answer waits for them all, so the windows this
-/// stop settles are written down first, in their own commit (`stop_windows`): a stop retried after a failure reports the
-/// windows an earlier attempt already paid, found sealed now, with the ones it settles itself (intafaced#10082).
 fn settle_session(x: &Rt<'_>, run_id: &str, session_id: &str) -> Result<Json, RunError> {
     let stopped_at = x.now.iso();
     let mut settlements = Vec::new();
@@ -644,7 +595,6 @@ fn settle_session(x: &Rt<'_>, run_id: &str, session_id: &str) -> Result<Json, Ru
                     ("settled", Json::Bool(r.settled)),
                 ]));
             }
-            // A window the person's partner did not pay is owed the same way (launch money model, J-agents-01).
             Err(MeterError::Ledger(l))
                 if l.code.as_deref() == Some("ledger.insufficient_funds") =>
             {
@@ -667,8 +617,6 @@ fn settle_session(x: &Rt<'_>, run_id: &str, session_id: &str) -> Result<Json, Ru
     ]))
 }
 
-/// The windows a run's stop settles, oldest first: those open now are added, on their own connection so they outlast a
-/// stop that fails, to those an earlier attempt of the same stop wrote.
 fn stop_windows(pool: &Pool, run_id: &str, open: &[String]) -> Result<Vec<String>, RunError> {
     let open = Json::Array(open.iter().map(|w| Json::str(w.clone())).collect()).compact();
     with_client(pool, |c| {
@@ -689,11 +637,6 @@ fn stop_windows(pool: &Pool, run_id: &str, open: &[String]) -> Result<Vec<String
     })
 }
 
-/// `advanceSessionRuns`: one pass over every live run. A step in flight whose time is up makes its call and is stored;
-/// a running run then starts its next step, or completes after its last. A paused run starts nothing. A run another
-/// ticker holds is skipped, so two instances never make the same call. A paused run with no step in flight has no
-/// work, so it never takes a place in the batch: a batch of them would keep every queued run waiting (#10083).
-/// Returns how many runs it touched.
 pub fn advance(x: &Rt<'_>, step_ms: i64, batch: i64) -> Result<i64, RunError> {
     let live: Vec<String> = with_client(x.pool, |c| {
         c.query(
@@ -759,8 +702,6 @@ pub fn advance(x: &Rt<'_>, step_ms: i64, batch: i64) -> Result<i64, RunError> {
     Ok(touched)
 }
 
-/// `publishCompletedRuns`: the finish notice of every completed run not yet announced, on the run id, owed in the outbox,
-/// sent, then marked. One the bus refuses stops the pass and stays owed for the next; svc-notify writes one row per key.
 pub fn publish_completed(
     pool: &Pool,
     bus: &dyn Bus,

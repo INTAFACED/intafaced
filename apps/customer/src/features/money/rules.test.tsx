@@ -4,8 +4,6 @@ import { BANK_RULES_GET } from '@intafaced/contracts/bank-rules-procedures';
 import { rulesWrites } from './contracts';
 import { rulesCopy } from './rules-copy';
 
-/** BK-acct-10 screen half (J-bank-06 #6): the reminder rule's shape and how each notification choice reads. */
-
 const t = rulesCopy.forLocale('en').t;
 const row = (patch: Partial<Parameters<typeof choiceWords>[1] & object> = {}) => ({
   category: 'orders' as const,

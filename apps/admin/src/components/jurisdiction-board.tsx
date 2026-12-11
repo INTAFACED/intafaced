@@ -23,20 +23,6 @@ import {
 import { Chip, type ChipTone } from '@/components/chip';
 import { formatWhen } from '@/lib/as-of';
 
-/**
- * JURISDICTION MATRIX — §3, §9, §22.
- *
- * The matrix is read straight out of `@intafaced/config`; this screen holds no
- * geo data of its own. Two things it is built to make impossible to miss:
- *
- *  1. Which entries carry no `reviewedBy`. `assertReviewed()` refuses to let an
- *     unreviewed region become a launch market, and shipping a market that
- *     counsel has not signed is the actual risk on this page — bigger than any
- *     individual rule being wrong.
- *  2. What `checkAccess()` decides for a concrete (module, region, plane, tier),
- *     using the same function every service calls before serving a user.
- */
-
 const STATUS_TONE: Readonly<Record<JurisdictionRule['status'], ChipTone>> = {
   open: 'live',
   restricted: 'warn',

@@ -1,11 +1,3 @@
-// garden/no-own-market-read: screens read markets and prices from the one market catalogue
-// (`apps/customer/src/data/market-catalogue.ts`), never from our own book (`useMarkets`, `useTickers`, raw `/markets`)
-// or by linking to a hardcoded default spot/futures pair (`/trade/spot/BTC-USDT`, `/trade/spot/btc-usdt`,
-// `/exchange/BTC%2FUSDT`, `/trade/spot/${defaultDeskPair}`).
-// On the venue-only beta our own book is empty or lists delisted pairs, so screens that bypass the catalogue pass in
-// CI with seeded test markets and break on the beta (intafaced#12369: #11105, #11742, #11743, #11750, #12317, #12318).
-// Judged by the lint ratchet with failInAddedFiles: existing callers on main are each file's ceiling, and any new
-// caller or added file fails (tooling/ci/lint-ratchet.mjs, tooling/lint/ratchet.json).
 const CUSTOMER = /(?:^|\/)apps\/customer\/src\//u;
 const TEST_FILE = /(\.(test|spec|testkit)\.[cm]?[jt]sx?$)|(\.pw\.[cm]?[jt]s$)|(\/(test|tests|__tests__|e2e|testing|__fixtures__)\/)/u;
 const CATALOGUE = /(?:^|\/)apps\/customer\/src\/data\/market-catalogue\.ts$/u;
@@ -14,11 +6,9 @@ const OWN_HOOKS = new Set(['useMarkets', 'useTickers']);
 const REST_METHODS = new Set(['rest', 'get']);
 const FETCH_GLOBALS = new Set(['window', 'globalThis', 'self']);
 
-// Direct own-book REST path: '/markets', '/markets?limit=500', '/api/v1/markets'. Not '/venue/markets' or '/markets/<id>'.
 const OWN_MARKETS_PATH = /^\/(?:api\/v1\/)?markets(?:$|\?)/u;
 const FETCH_MARKETS_URL = /(?:^|\/)api\/v1\/markets(?:$|\?)|^\/markets(?:$|\?)/u;
 
-// Hardcoded pair links: '/trade/spot/BTC-USDT', '/trade/spot/btc-usdt', '/exchange/BTC%2FUSDT', '/trade/futures/BTC-PERP'.
 const DESK_SEGMENT = /^\/(?:trade\/(?:spot|futures)|exchange)\/([^/?#]+)(?:$|[/?#])/u;
 const DESK_LINK_PREFIX = /^\/(?:trade\/(?:spot|futures)|exchange)\//u;
 const UPPER_PAIR = /^[A-Z][A-Z0-9]{1,9}[-/_][A-Z][A-Z0-9]{1,9}$/u;
@@ -31,7 +21,6 @@ const LINK_FIX =
   'link to `/trade` or derive the pair from `useMarketCatalogue` / `venueSpotMarkets` (apps/customer/src/data/market-catalogue.ts), ' +
   'never a hardcoded default pair that may not be listed or open on the venue';
 
-/** Strip `as T`, `satisfies T`, `x!`, parentheses and `?.` chains. */
 const bare = (n) => {
   let x = n;
   while (
@@ -47,7 +36,6 @@ const bare = (n) => {
   return x;
 };
 
-/** Decode a URL segment safely; malformed escapes keep their raw text. */
 function safeDecode(segment) {
   try {
     return decodeURIComponent(segment);
@@ -56,19 +44,16 @@ function safeDecode(segment) {
   }
 }
 
-/** True when `value` spells a market pair (uppercase pair, or any case with a known quote/perp suffix, incl. `%2F`). */
 function isPairLiteral(value) {
   const decoded = safeDecode(value);
   return UPPER_PAIR.test(decoded) || KNOWN_QUOTE_PAIR.test(decoded);
 }
 
-/** True when `text` is a desk link whose pair segment names a fixed pair (any case or URI-encoded `/`). */
 function isHardcodedPairLink(text) {
   const m = DESK_SEGMENT.exec(text);
   return m ? isPairLiteral(m[1]) : false;
 }
 
-/** Extract static `{ head, texts }` from a string literal or template literal, or null. */
 function staticStringOf(n) {
   const x = bare(n);
   if (x?.type === 'Literal' && typeof x.value === 'string') return { head: x.value, texts: [x.value] };
@@ -79,7 +64,6 @@ function staticStringOf(n) {
   return null;
 }
 
-/** True when an AST expression tree references `defaultDeskPair` or a hardcoded pair string literal (e.g. `'BTC/USDT'`). */
 function hasDefaultOrPair(root) {
   let found = false;
   const walk = (n) => {
@@ -103,7 +87,6 @@ function hasDefaultOrPair(root) {
   return found;
 }
 
-/** True when `callee` is `fetch`, `window.fetch`, `globalThis.fetch` or `self.fetch`. */
 function isFetchCall(callee) {
   const c = bare(callee);
   if (c?.type === 'Identifier') return c.name === 'fetch';
@@ -128,9 +111,7 @@ const noOwnMarketRead = {
       .join('/');
     if (!CUSTOMER.test(file) || TEST_FILE.test(file) || CATALOGUE.test(file)) return {};
 
-    // Track aliased value imports of `useMarkets` / `useTickers` (e.g. `import { useMarkets as readOwn } from '../data'`).
     const hookAliases = new Map();
-    // Scope stack of same-file `const` string/template initializers (index 0 is module scope).
     const constScopes = [new Map()];
     const recordConst = (scope, decl) => {
       if (decl?.type !== 'VariableDeclaration' || decl.kind !== 'const') return;
@@ -155,7 +136,6 @@ const noOwnMarketRead = {
 
     return {
       Program(program) {
-        // Pre-populate module-level `const` string bindings so declarations below a function resolve too.
         for (const st of program.body ?? []) {
           const decl = st.type === 'ExportNamedDeclaration' ? st.declaration : st;
           recordConst(constScopes[0], decl);
@@ -196,7 +176,6 @@ const noOwnMarketRead = {
       CallExpression(node) {
         const c = bare(node.callee);
 
-        // 1. Direct, aliased, or member calls to useMarkets() / useTickers().
         if (c?.type === 'Identifier') {
           const hook = OWN_HOOKS.has(c.name) ? c.name : hookAliases.get(c.name);
           if (hook) {
@@ -215,8 +194,6 @@ const noOwnMarketRead = {
           return;
         }
 
-        // 2. Raw `/markets` reads through api.rest('/markets', ...), client.get('/markets', ...), or fetch('/api/v1/markets'),
-        //    directly or via a same-file `const` path binding.
         const firstArg = node.arguments?.[0];
         if (!firstArg) return;
         const resolved = resolveStringArg(firstArg);
@@ -238,7 +215,6 @@ const noOwnMarketRead = {
         }
       },
 
-      // 3. Hardcoded default pair links (string literals and template literals, any case or URI-encoded `/`).
       Literal(node) {
         if (typeof node.value !== 'string') return;
         if (isHardcodedPairLink(node.value)) {

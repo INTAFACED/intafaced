@@ -19,9 +19,9 @@
  * account only after that account's own subscribe has seeded it.
  */
 import { randomUUID } from 'node:crypto';
-export const POSITIONS_CHANNEL = 'positions' as const;
+const POSITIONS_CHANNEL = 'positions' as const;
 const POSITIONS_SOURCE_UNAVAILABLE = 'ws.positions_source_unavailable' as const;
-export const POSITIONS_SNAPSHOT_UNAVAILABLE = 'ws.positions_snapshot_unavailable' as const;
+const POSITIONS_SNAPSHOT_UNAVAILABLE = 'ws.positions_snapshot_unavailable' as const;
 const POSITIONS_UNAUTHENTICATED = 'ws.unauthenticated' as const;
 const POSITIONS_FOREIGN_ACCOUNT = 'ws.positions_foreign_account' as const;
 /** Operator read of another account. A session without it is refused. */
@@ -154,7 +154,7 @@ function text(value: unknown): string | undefined {
 }
 
 /** Parse one position event. A number, a blank, or a bad decimal returns null — never coerced. */
-export function positionRowFromUnknown(raw: unknown): PositionRow | null {
+function positionRowFromUnknown(raw: unknown): PositionRow | null {
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const row = raw as Record<string, unknown>;
   const positionId = text(row.positionId);
@@ -252,7 +252,7 @@ function bookSignedOrNull(value: unknown, field: string): string | null {
  * A JSON number throws so the whole read is refused. Bus events keep using
  * {@link positionRowFromUnknown}, which still requires a signed `fundingPaid`.
  */
-export function positionRowFromBook(raw: unknown, userId: string): PositionRow {
+function positionRowFromBook(raw: unknown, userId: string): PositionRow {
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
     throw new Error('positions seed row is not an object');
   }

@@ -5,11 +5,6 @@ import { shortContract } from '../wallet/transfer';
 import { swapCopy } from './copy';
 import { bpsToPercent, formatUnits } from './swap-math';
 
-/**
- * Manual mode's "Route options" (J-dex-protocol-02 #4): every factory pool for the pair, as the service ranked them for
- * this amount at one block. Nothing is dropped: the best leg leads, each other usable leg says how much less it gives,
- * an excluded pool keeps its row, and a pool that cannot be used says why. Excluding a pool re-reads the quote without it.
- */
 export function RouteOptions({
   routes,
   tokenOut,

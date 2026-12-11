@@ -15,7 +15,6 @@ import { ACADEMY_SUBMIT_PEER_REVIEW } from '@intafaced/contracts/academy-submit-
 type Failure = Extract<ApiResult<never>, { ok: false }>;
 type T = (typeof copy)['t'];
 
-/** The count line: peer reviews done of those due, the self review still to do, or all done. Pure. */
 function reviewCountLine(state: AcademyReviewState, t: T): string {
   if (state.stage === 'done') return t('rvDone');
   if (state.stage === 'off') return t('rvOff');
@@ -23,16 +22,11 @@ function reviewCountLine(state: AcademyReviewState, t: T): string {
   return t('rvSelfToDo');
 }
 
-/** The file of a review task as the browser opens it: a classmate's under a neutral name, never their own. */
 function reviewFileName(task: AcademyReviewTask, contentType: string): string {
   const extension = contentType === 'application/pdf' ? 'pdf' : contentType === 'image/png' ? 'png' : 'bin';
   return task.kind === 'self' && task.file?.fileName ? task.file.fileName : `classmate-${task.ordinal ?? 1}.${extension}`;
 }
 
-/**
- * The work under review and one radio group per criterion of its rubric. A criterion left open is named here and
- * nothing is sent; the page never guesses a level. Pure but for the chosen levels.
- */
 function ReviewForm({
   task,
   sending,
@@ -110,12 +104,6 @@ function ReviewForm({
   );
 }
 
-/**
- * Peer and self review on an assignment's page (AC-assignments-03). Opening it asks Academy for the learner's stage,
- * which hands them a classmate's work when one is due and free; asking again hands out nothing new. Each review is sent
- * once for its task: a lost reply re-reads the stage, and the same marks sent again are answered as stored. A file is
- * read through Academy, so the store address (which carries the author's account) never reaches the reviewer.
- */
 export function AcademyPeerReview({ itemId, handedIn }: { itemId: string; handedIn: number }) {
   const api = useApi();
   const { t } = copy.useCopy();
@@ -124,7 +112,6 @@ export function AcademyPeerReview({ itemId, handedIn }: { itemId: string; handed
   const [opening, setOpening] = useState(false);
   const [refused, setRefused] = useState<Failure | null>(null);
   const [uncertain, setUncertain] = useState(false);
-  // A review's answer is newer than the read it was sent from, until the next read lands.
   const [answered, setAnswered] = useState<AcademyReviewState | null>(null);
   const inFlight = useRef(false);
   const ready = view.resource.status === 'ready' ? view.resource.data : null;
@@ -155,7 +142,6 @@ export function AcademyPeerReview({ itemId, handedIn }: { itemId: string; handed
     if (sent.ok) return setAnswered(sent.data);
     if (sent.reason === 'uncertain') setUncertain(true);
     else setRefused(sent);
-    // What Academy stored is what the page shows.
     view.reload();
   };
 

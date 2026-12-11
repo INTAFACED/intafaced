@@ -2,11 +2,6 @@ import type { CallModule, FounderCallFailure } from './founder-call';
 import type { ExecuteReply } from '../approval-types';
 import { codeInText, explainRefusal, isKnownCode } from '../refusal-copy';
 
-/**
- * A failed founder call as a desk refusal, in the words every desk shows: a missing operator permission is named with
- * what grants it, a service's own refusal keeps its words, and a dropped connection is "outcome unknown".
- */
-
 const NEEDS: Readonly<Record<string, string>> = {
   market: 'the market operator permission (market:ops) and a verified second factor',
   academy: 'the Academy operator permission (admin:write) and a verified second factor',
@@ -15,7 +10,6 @@ const NEEDS: Readonly<Record<string, string>> = {
   ops: 'the operator write permission (admin:write) and a verified second factor',
 };
 
-/** The permission, as the founder reads it in the refusal's headline. */
 const PERMISSION_NAME: Readonly<Record<string, string>> = {
   market: 'market operator',
   academy: 'Academy operator',
@@ -24,7 +18,6 @@ const PERMISSION_NAME: Readonly<Record<string, string>> = {
   ops: 'operations',
 };
 
-/** A failed call as a desk refusal. A typed approval code is a definite "nothing changed"; a dropped connection is unknown. */
 export function failureRefusal(service: string, module: CallModule, failure: FounderCallFailure<unknown>): ExecuteReply {
   switch (failure.kind) {
     case 'forbidden': {

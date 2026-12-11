@@ -1,6 +1,3 @@
-// Illustrative data for the Markets test only. Not real prices: the numbers are invented but consistent.
-// These are WIRE shapes: the exact JSON the exchange REST API sends, so the real data layer parses them.
-
 const wireMarket = (base, quote, tickSize, extra = {}) => ({
   id: `${base}/${quote}`,
   symbol: `${base}/${quote}`,
@@ -42,7 +39,6 @@ const wireMarket = (base, quote, tickSize, extra = {}) => ({
   ...extra,
 });
 
-// symbol -> [tick, open 24h ago, last, low, high, quote volume]
 const table = {
   'BTC/USDT': ['0.01', '66000.00', '67812.40', '65800.00', '68200.00', '91234567.00'],
   'ETH/USDT': ['0.01', '3150.00', '3200.10', '3120.00', '3240.00', '41234567.00'],
@@ -61,7 +57,6 @@ export const markets = [
       base === 'IFC' ? { listedAt: '2026-10-09T08:00:00.000Z' } : base === 'SOL' ? { listedAt: '2026-09-28T08:00:00.000Z' } : {};
     return wireMarket(base, quote, table[symbol][0], extra);
   }),
-  // Never shown: a simulated market, a market that is not open, and one the service will not take orders on.
   wireMarket('SIM', 'USDT', '0.01', { paper: true }),
   wireMarket('HALT', 'USDT', '0.01', { lifecycle: { state: 'HALTED' } }),
   wireMarket('LOCK', 'USDT', '0.01', { orderable: false }),
@@ -96,13 +91,11 @@ const wireTicker = (symbol, now, [, open, last, low, high, quoteVolume], seed) =
   sparkline: series(seed, Number(last) >= Number(open)),
 });
 
-/** /tickers for the named markets. */
 export const tickers = (rows = table) => {
   const now = Date.now();
   return Object.fromEntries(Object.entries(rows).map(([symbol, row], i) => [symbol, wireTicker(symbol, now, row, i + 1)]));
 };
 
-/** `count` extra dollar markets (COIN001/USDT ...), to exercise the windowed table past 50 rows. */
 export const manyMarkets = (count) => {
   const rows = Array.from({ length: count }, (_, i) => {
     const base = `COIN${String(i + 1).padStart(3, '0')}`;

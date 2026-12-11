@@ -10,12 +10,6 @@ import type { Outcome } from '@/lib/trade-ops/outcome';
 import type { RulebookDeskView } from '@/lib/trade-ops/rulebook-calls';
 import { RULEBOOK_SECTIONS, rulebookTime, type RulebookDraft, type RulebookPublished } from '@/lib/trade-ops/rulebook-model';
 
-/**
- * Trading rulebook (RC-cex-spot-08, J-cex-spot-20 #6): the version in force and every published version, and the form
- * for a new one. svc-matching checks the draft (every section is owner text; a blank one is refused by its code), a second
- * founder approves the request, then this founder publishes it. A published version never changes. Bodies are plain text.
- */
-
 interface Filed {
   readonly approval: ActionApproval;
   readonly payloadHash: string;
@@ -45,7 +39,6 @@ export function RulebookRoom({ initial }: { initial: RulebookDeskView }) {
     const sent = draft;
     const o = await tradeOpsAction<Filed>('rulebook', { action: 'propose', draft: sent });
     setProposed(o);
-    // The request binds exactly this text: publishing sends the same draft, whatever the form shows later.
     setFiled(o.kind === 'ok' ? { draft: sent, filed: o.data } : null);
     setBusy(false);
   }
@@ -60,7 +53,6 @@ export function RulebookRoom({ initial }: { initial: RulebookDeskView }) {
     });
     setPublished(o);
     if (o.kind === 'ok') {
-      // The request is spent: clear it, and read the versions again so "In force" and the history show the new one.
       setFiled(null);
       setProposed(null);
       setDraft(emptyDraft());

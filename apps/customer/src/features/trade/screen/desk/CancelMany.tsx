@@ -7,7 +7,6 @@ import { Button, Radio } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { fmtAmount, refusalCopy } from './deps';
 
-/** A note's classes by its tone. */
 const NOTE = { good: 'lt-note lt-note-good', bad: 'lt-note lt-note-bad' } as const;
 const toneOf = (good: boolean): keyof typeof NOTE => (good ? 'good' : 'bad');
 
@@ -18,11 +17,6 @@ type Outcome =
 
 const baseOf = (symbol: string): string => symbol.split('/')[0] ?? symbol;
 
-/**
- * Cancel more than one market's orders: the ticked orders by id (one batch request, each id answered on its own line),
- * every spot order (other products stay open), or every order. Asked first; one request per confirm; a doubtful answer
- * is never retried, and Open orders stays the record.
- */
 export function CancelMany({
   orders,
   selected,
@@ -103,7 +97,6 @@ export function CancelMany({
         if (result.ok) {
           const done = result.data.filter(isTerminalOrder);
           cancelled = done.map((order) => order.id);
-          // An order the service returned that has not ended yet may still be open: say so, never "all cancelled".
           const left = result.data.length - done.length;
           setOutcome(
             left === 0
@@ -111,7 +104,6 @@ export function CancelMany({
               : { kind: 'all', tone: 'bad', text: t('Cancel all partial', { count: done.length, left }) },
           );
         } else {
-          // Some orders may already be cancelled when a later one fails, so a refusal never says "nothing was cancelled".
           setOutcome({ kind: 'all', tone: 'bad', text: t('Cancel all uncertain') });
         }
       }

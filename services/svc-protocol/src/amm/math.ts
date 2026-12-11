@@ -35,12 +35,6 @@ export function getAmountOut(amountIn: bigint, reserveIn: bigint, reserveOut: bi
   return numerator / denominator;
 }
 
-/** Spot price of tokenOut per tokenIn, as a rational (num/den) in wei terms. */
-export function spotPrice(reserveIn: bigint, reserveOut: bigint): { num: bigint; den: bigint } {
-  if (reserveIn <= 0n || reserveOut <= 0n) throw new AmmMathError('empty reserves', 'amm.no_liquidity');
-  return { num: reserveOut, den: reserveIn };
-}
-
 /**
  * Price impact bps of a swap vs spot (approximate): how much worse than mid.
  * Returns integer bps the user "pays" as impact (not including the fee line).

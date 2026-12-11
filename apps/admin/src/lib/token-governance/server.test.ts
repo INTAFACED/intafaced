@@ -18,7 +18,6 @@ const target = '22222222-2222-4222-8222-222222222222';
 const roleSet: DeskRequest = { kind: 'token.governance.role.set', userId: target, role: 'moderator', revision: '3' };
 const ids = { approvalId: 'appr_1', operationId: 'op_1' };
 const trpcOk = (data: unknown) => Response.json({ result: { data } });
-// identity's step-up answers in full, as its records read them.
 const CHALLENGE = '33333333-3333-4333-8333-333333333333';
 const APPROVAL = '44444444-4444-4444-8444-444444444444';
 const begun = {
@@ -57,7 +56,6 @@ function stub(handler: (procedure: string, input: Record<string, unknown>) => Re
   return calls;
 }
 
-/** J-more-catalogue-10 #6: a role change carries the running founder's fresh step-up for exactly this move. */
 describe('governance role change step-up', () => {
   it('spends the code at identity for exactly this account, role and revision, then hands svc-token the step-up approval', async () => {
     const calls = stub((procedure) => {

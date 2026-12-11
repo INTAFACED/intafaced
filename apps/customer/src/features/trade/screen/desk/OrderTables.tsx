@@ -21,7 +21,6 @@ import { canEdit, canEditStop, exitKindKey } from './order-kind';
 import { orderTag } from './tif';
 import { OrderChanges } from './OrderChanges';
 
-/** Why a fill whose order chose the platform token took the fee in what it received (svc-trade fee-ifc.ts). */
 const FEE_FALLBACK: Record<
   string,
   'Fee fallback insufficient' | 'Fee fallback rebate' | 'Fee fallback dust' | 'Fee fallback no price' | 'Fee fallback refused'
@@ -33,21 +32,13 @@ const FEE_FALLBACK: Record<
   'trade.fee_ifc_refused': 'Fee fallback refused',
 };
 
-/**
- * The order and trade tables shared by the desk's bottom strip and the Activity screen (Orders and Trades tabs), so the
- * two never drift apart: same columns, same cancel button, same formatting.
- */
-
-/** How to show a market's prices and amounts; unknown markets fall back to the value's own digits. */
 export interface Precision {
   tickOf: (symbol: string) => string | undefined;
   lotOf: (symbol: string) => number;
-  /** The market's full rules, for the one thing that needs them (changing an order). */
   marketOf: (symbol: string) => DeskMarket | undefined;
 }
 
 export function precisionOf(markets: readonly DeskMarket[], fallback?: DeskMarket): Precision {
-  // "BTC/USDT" and "BTC-USDT" name the same market.
   const same = (a: string, b: string) => a.replace('-', '/') === b.replace('-', '/');
   const find = (symbol: string) => markets.find((m) => same(m.symbol, symbol)) ?? fallback;
   return {
@@ -67,7 +58,6 @@ function Side({ side }: { side: 'buy' | 'sell' }) {
   return <span data-side={side}>{side === 'buy' ? t('Side buy') : t('Side sell')}</span>;
 }
 
-/** "Post only", "IOC" or "FOK" beside the order kind; a plain limit or market order carries no tag. */
 function OrderTag({ order }: { order: Pick<Order, 'timeInForce' | 'postOnly'> }) {
   const { t } = deskCopy.useCopy();
   const tag = orderTag(order);
@@ -75,7 +65,6 @@ function OrderTag({ order }: { order: Pick<Order, 'timeInForce' | 'postOnly'> })
   return <span className="lt-hint">{tag === 'PO' ? t('Tag post only') : tag}</span>;
 }
 
-/** The linked take-profit and stop-loss of an OCO, or of the exit a bracket placed, under the order kind. Nothing on a plain order. */
 function ExitLegs({ order, tick }: { order: Pick<Order, 'exit'>; tick: string | undefined }) {
   const { t } = deskCopy.useCopy();
   const exit = order.exit;
@@ -91,10 +80,6 @@ function ExitLegs({ order, tick }: { order: Pick<Order, 'exit'>; tick: string | 
   );
 }
 
-/**
- * An OTO buy names its close (waiting for the fill, or placed, with a link to it); the close links back to its buy.
- * Nothing on any other order.
- */
 function OtoLink({ order, tick, quote }: { order: Pick<Order, 'linked'>; tick: string | undefined; quote: string }) {
   const { t } = deskCopy.useCopy();
   const link = order.linked;
@@ -114,7 +99,6 @@ function OtoLink({ order, tick, quote }: { order: Pick<Order, 'linked'>; tick: s
   );
 }
 
-/** An order's state in words, with the kit's mark: filled reads done, working pending, cancelled and failed failed. */
 function OrderStatusChip({ status, label }: { status: 'filled' | 'working' | 'cancelled' | 'failed'; label: string }) {
   return (
     <span data-slot="status-tag" data-status={status}>
@@ -129,7 +113,6 @@ export function orderStatus(order: Order, t: ReturnType<typeof deskCopy.useCopy>
     return <OrderStatusChip status="working" label={partly ? t('Order status partly') : t('Order status open')} />;
   }
   if (order.status === 'closed') return <OrderStatusChip status="filled" label={t('Order status closed')} />;
-  // A resting order pulled because the person's own new order met it (the engine's self-trade rule) says so.
   if (order.status === 'canceled' && order.rejectCode === 'self_trade_prevention')
     return <OrderStatusChip status="cancelled" label={t('Order status self trade')} />;
   if (order.status === 'canceled') return <OrderStatusChip status="cancelled" label={t('Order status canceled')} />;
@@ -187,7 +170,6 @@ function CancelButton({ order, onDone }: { order: Order; onDone: () => void }) {
     busyRef.current = true;
     setState('busy');
     env.poller.recordExternalRequest();
-    // One DELETE per click. Nothing here retries it: on a doubtful answer the person checks Open orders.
     const result = await api.cancel(order);
     busyRef.current = false;
     setState(result.ok ? 'done' : result.reason === 'uncertain' ? 'uncertain' : 'refused');
@@ -227,7 +209,6 @@ function CancelButton({ order, onDone }: { order: Order; onDone: () => void }) {
 export const baseOf = (symbol: string): string => symbol.split('/')[0] ?? symbol;
 export const quoteOf = (symbol: string): string => symbol.split('/')[1] ?? '';
 
-/** The words for an order's type; a type the screen has no words for shows as the service named it, never blank. */
 function typeWordOf(order: Order, t: ReturnType<typeof deskCopy.useCopy>['t'], precision: Precision): string {
   if (order.exit) return t(exitKindKey(order.exit.kind));
   if (order.linked) return t(order.linked.role === 'entry' ? 'Order type oto' : 'Order type oto close');
@@ -238,7 +219,6 @@ function typeWordOf(order: Order, t: ReturnType<typeof deskCopy.useCopy>['t'], p
   return order.type;
 }
 
-/** Open orders (with Cancel) or past orders (with a status tag). `onChanged` runs after a cancel so the lists refresh. */
 export function OrdersTable({
   rows,
   withAction,
@@ -254,13 +234,9 @@ export function OrdersTable({
   withAction: boolean;
   precision: Precision;
   onChanged: () => void;
-  /** The desk's table: Edit beside Cancel on open orders, and Average price and Cost on past orders. Activity keeps its own columns. */
   desk?: boolean;
-  /** Open the edit dialog for an order (the desk hosts the dialog above the table: a replacement removes the row). */
   onEdit?: (order: Order) => void;
-  /** The last trade price of a pair, where the desk knows it: a stop that has not fired shows it beside its trigger. */
   lastPriceOf?: (symbol: string) => string | null;
-  /** Orders ticked for a batch cancel; with `onSelect`, each open order gets a checkbox. */
   selected?: ReadonlySet<string>;
   onSelect?: (id: string, on: boolean) => void;
 }) {
@@ -402,7 +378,6 @@ export function OrdersTable({
   );
 }
 
-/** A stop that has not fired, in the open list: its trigger, and the last trade price it waits on. */
 function PendingStop({ order, tick, last }: { order: Order; tick: string | undefined; last: string | null }) {
   const { t } = deskCopy.useCopy();
   if ((order.type !== 'stop_limit' && order.type !== 'stop') || !order.stopPrice || order.triggered !== null || isTerminalOrder(order))
@@ -416,7 +391,6 @@ function PendingStop({ order, tick, last }: { order: Order; tick: string | undef
   );
 }
 
-/** What an open order still holds, in the asset it holds. A wire that states nothing reads "—", never a computed guess. */
 function Held({ order, lot, unknown }: { order: Order; lot: number; unknown: string }) {
   const hold = order.hold;
   if (!hold) return <span title={unknown}>—</span>;
@@ -432,12 +406,6 @@ function Held({ order, lot, unknown }: { order: Order; lot: number; unknown: str
 const roleWord = (role: 'maker' | 'taker' | null, t: (key: 'Maker' | 'Taker') => string): string =>
   role === 'maker' ? t('Maker') : role === 'taker' ? t('Taker') : '—';
 
-/**
- * Trade history from fills. `desk` keeps the strip's columns; `activity` leads with a plain sentence per trade
- * ("Bought 0.00015 BTC") and drops the columns that sentence already says. In `activity` an order that filled in parts is
- * one order row (its type, how many fills, the totals) with its fills under it; `orders` gives the type, and an order not
- * in it shows no type rather than a guessed one.
- */
 export function FillsTable({
   rows,
   precision,
@@ -449,22 +417,18 @@ export function FillsTable({
   precision: Precision;
   layout?: 'desk' | 'activity';
   orders?: ReadonlyMap<string, Order>;
-  /** The fill a link opened on: marked current and scrolled into view. */
   current?: string | null;
 }) {
   const { t } = deskCopy.useCopy();
   const { timeZone } = usePreferences();
   const activity = layout === 'activity';
   const label = activity ? { time: t('Time'), trade: t('Trade'), price: t('Price'), total: t('Total'), fee: t('Fee') } : null;
-  // Ids are UUIDs, which a stored link may carry in either case.
   const isCurrent = (id: string) => current !== null && id.toLowerCase() === current.toLowerCase();
-  // Scrolled to once when the link opens, or when its row first arrives with a later poll; not on every re-render.
   const currentShown = rows.some((fill) => isCurrent(fill.id));
   const [arrivals, setArrivals] = useState({ shown: currentShown, count: 0 });
   if (arrivals.shown !== currentShown) setArrivals({ shown: currentShown, count: arrivals.count + (currentShown ? 1 : 0) });
   const currentRow = useReveal<HTMLTableRowElement>(`${current ?? ''}:${arrivals.count}`, { onMount: true });
   const fillRow = (fill: Trade, of: string | null, typeWord: string | null) => {
-    // The sentence in Activity never rounds a fill: it shows the amount's own digits (up to 8). The desk keeps the lot's.
     const amount = fmtAmount(fill.amount, { places: activity ? 8 : precision.lotOf(fill.symbol) });
     const quote = quoteOf(fill.symbol);
     const zeroFee = fillZeroFee(fill);
@@ -573,7 +537,6 @@ export function FillsTable({
                         {typeWord
                           ? t('Order of fills', { type: typeWord, count: group.fills.length })
                           : t('Order of fills no type', { count: group.fills.length })}
-                        {/* The order filled more than the fills read here: older ones are past the latest page. */}
                         {order && parseAmount(order.filled) > parseAmount(group.amount) ? ` · ${t('Order of fills older')}` : null}
                       </span>
                     </span>

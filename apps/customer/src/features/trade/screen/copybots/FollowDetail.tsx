@@ -20,7 +20,6 @@ export type Follow = z.infer<typeof copyFollowSchema>;
 export type FollowAction = 'pause' | 'resume' | 'stop' | 'detach' | 'flatten';
 type CopiesTab = 'orders' | 'positions' | 'skipped';
 
-/** The asset the follow's limits are counted in: the shared quote asset of its markets, or '' when they differ. */
 export function quoteAsset(follow: Follow): string {
   const quotes = new Set(follow.permittedMarkets.map((m) => m.split(/[/-]/)[1] ?? ''));
   return quotes.size === 1 ? [...quotes][0]! : '';
@@ -40,7 +39,6 @@ export function stateWord(state: string): string {
     ACTIVE: 'Active',
     PAUSED: 'Paused',
     STOPPING: 'Stopping',
-    // Stopped with close-only: no new trades, the leader's closes still close what was copied (CB-copy-09).
     CLOSE_ONLY: 'Stopping',
     STOPPED: 'Stopped',
     DETACHED: 'Left',
@@ -49,7 +47,6 @@ export function stateWord(state: string): string {
 }
 const isCloseOnly = (follow: Follow) => follow.relationshipState.toUpperCase() === 'CLOSE_ONLY';
 
-/** Which actions the follow's state allows, and the reason for the ones it does not (kept on screen, never hidden). */
 function allowedActions(follow: Follow): Record<FollowAction, string | null> {
   const state = follow.relationshipState.toUpperCase();
   const live = state === 'ACTIVE';
@@ -89,10 +86,8 @@ const ACTION_COPY: Record<FollowAction, { button: string; title: string; effect:
   },
 };
 
-// One key per close-all: the step-up confirms exactly this follow and this key, so each new close-all gets a new one.
 const newFlattenKey = () => `flatten-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
-/** `showFailure` is off while Edit limits is open: that form shows the shared guard's refusal itself, once. */
 function FollowActions({
   follow,
   api,
@@ -108,7 +103,6 @@ function FollowActions({
 }) {
   const { t } = roomCopy.useCopy();
   const [asking, setAsking] = useState<FollowAction | null>(null);
-  // A close-all sells at market, so it is confirmed with a passkey or authenticator code first (J-copy-bots-otc-03 #4).
   const [confirmingFlatten, setConfirmingFlatten] = useState<string | null>(null);
   const allowed = allowedActions(follow);
   const order: FollowAction[] = ['pause', 'resume', 'stop', 'detach', 'flatten'];
@@ -193,7 +187,6 @@ function FollowActions({
   );
 }
 
-/** Whether this follow can have automatic copying turned on or off, and the reason when it cannot. */
 function copyingSwitch(follow: Follow): { on: boolean; blocked: string | null } {
   const on = follow.sessionKeyGranted && !follow.sessionKeyRevoked;
   const state = follow.relationshipState.toUpperCase();
@@ -269,18 +262,8 @@ function CopiedOrders({ follow, api }: { follow: Follow; api: RoomApi }) {
   );
 }
 
-/**
- * Opening Edit limits takes the Edit limits button away while it holds focus. Left alone, focus falls to the page and
- * the dialog pulls it back to itself a frame later, out of any field the person has already reached (issue 8684). So
- * the form takes focus itself, in the same commit that shows it: a keyboard user starts here, and nothing moves later.
- * Stable, so React calls it once, when the form appears.
- */
 const takeFocus = (form: HTMLElement | null) => form?.focus({ preventScroll: true });
 
-/**
- * Edit limits on a follow (J-copy-bots-otc-02). The sizing mode is shown as chosen and stays locked: a change is sent and
- * the service refuses it by name, so the screen never claims a lock it doesn't hold. A cap left blank clears it.
- */
 export function EditLimits({
   follow,
   api,
@@ -360,7 +343,6 @@ export function FollowDetail({
   guard: WriteGuard;
   desk?: CopyDesk | null;
   onChanged: () => void;
-  /** Venue mode: the copies are the person's own venue orders, read from the venue (J-copy-bots-otc-01 #8). */
   venue?: boolean;
 }) {
   const { t } = roomCopy.useCopy();

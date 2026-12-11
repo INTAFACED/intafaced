@@ -13,7 +13,7 @@ import { assertLeavesAWayIn, lockedSigninMethods, SigninMethodError } from '../a
  * single-use and bound to the provider and the purpose it was started for.
  */
 
-export const IDP_SOCIAL = 'idp.social' as const;
+const IDP_SOCIAL = 'idp.social' as const;
 
 export type SocialErrorCode =
   | typeof IDP_SOCIAL

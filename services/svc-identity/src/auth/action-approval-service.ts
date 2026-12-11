@@ -41,7 +41,7 @@ import {
 } from './action-approval-store.js';
 import { stepUpPurposeOf } from './passkey-purposes.js';
 
-export const ACTION_APPROVAL_TTL_UNSET = 'action_approval.ttl_unset' as const;
+const ACTION_APPROVAL_TTL_UNSET = 'action_approval.ttl_unset' as const;
 
 export type ActionApprovalErrorCode =
   | typeof ACTION_APPROVAL_TTL_UNSET

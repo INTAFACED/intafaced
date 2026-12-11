@@ -6,14 +6,14 @@ import { MARKET_OPS_SCOPE, MarketError } from '../vendor-service.js';
  * Operator sales window. Blank is not "all time" and not 30 days.
  * The span is the instants the caller named. Longer than 366 days refuses.
  */
-export const MARKET_OPS_SALES_WINDOW_UNSET = 'market.ops_sales_window_unset' as const;
-export const MARKET_OPS_SALES_WINDOW_TOO_WIDE = 'market.ops_sales_window_too_wide' as const;
-export const MARKET_OPS_SALES_LIST_LIMIT_UNSET = 'market.ops_sales_list_limit_unset' as const;
-export const MARKET_OPS_SALES_CURSOR_INVALID = 'market.ops_sales_cursor_invalid' as const;
-export const MARKET_OPS_REQUIRED = 'market.ops_required' as const;
+const MARKET_OPS_SALES_WINDOW_UNSET = 'market.ops_sales_window_unset' as const;
+const MARKET_OPS_SALES_WINDOW_TOO_WIDE = 'market.ops_sales_window_too_wide' as const;
+const MARKET_OPS_SALES_LIST_LIMIT_UNSET = 'market.ops_sales_list_limit_unset' as const;
+const MARKET_OPS_SALES_CURSOR_INVALID = 'market.ops_sales_cursor_invalid' as const;
+const MARKET_OPS_REQUIRED = 'market.ops_required' as const;
 
 /** Inclusive window. 366 calendar days of 86400000 ms, not a default range. */
-export const OPS_SALES_MAX_SPAN_MS = 366 * 24 * 60 * 60 * 1000;
+const OPS_SALES_MAX_SPAN_MS = 366 * 24 * 60 * 60 * 1000;
 
 export interface OpsSalesQuery {
   actorScope: string;
@@ -73,7 +73,7 @@ export function commissionOfSnapshot(price: string, commissionBps: number): Amou
   return mulBps(parseAmount(price), commissionBps, 'floor');
 }
 
-export function assertOpsSalesListLimit(limit: number | undefined): number {
+function assertOpsSalesListLimit(limit: number | undefined): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new MarketError(MARKET_OPS_SALES_LIST_LIMIT_UNSET, MARKET_OPS_SALES_LIST_LIMIT_UNSET);
   }
@@ -82,7 +82,7 @@ export function assertOpsSalesListLimit(limit: number | undefined): number {
   return Math.min(50, n);
 }
 
-export function requireOpsSalesWindow(from: string | undefined, to: string | undefined): { from: Date; to: Date } {
+function requireOpsSalesWindow(from: string | undefined, to: string | undefined): { from: Date; to: Date } {
   const start = parseInstant(from);
   const end = parseInstant(to);
   if (!start || !end || end.getTime() < start.getTime()) {

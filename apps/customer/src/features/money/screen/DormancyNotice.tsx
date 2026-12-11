@@ -5,7 +5,6 @@ import { defineCopy } from '../../../shared/i18n';
 import { BANK_DORMANCY_NOTICES } from '@intafaced/contracts/bank-dormancy-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 
-/** Words for the dormancy fee notice on Activity (RC-bank-01, J-bank-16 #7). The fee and the days come from the bank. */
 const dormancyCopy = defineCopy('dormancy-notice', {
   noticed:
     'Dormancy fee notice: {fee} {asset} will be taken on {date}, because this account has had no activity for {days} days. Use it or withdraw your balance before then to avoid the fee.',
@@ -19,14 +18,11 @@ const dormancyCopy = defineCopy('dormancy-notice', {
 
 type Notice = ProcedureOutput<typeof BANK_DORMANCY_NOTICES>[number];
 
-/** The newest dormancy notice the bank gave this person, and how it was settled. Nothing shows with none. */
 export function DormancyNotice() {
   const { api, userId } = useSession();
   const { t } = dormancyCopy.useCopy();
   const read = useResource(() => (userId ? api.call(BANK_DORMANCY_NOTICES, undefined) : held<never>()), `dormancy-notices:${userId}`);
   const notice: Notice | null = read.resource.status === 'ready' ? (read.resource.data[0] ?? null) : null;
-  // No rule published is no notice to give. A person not yet verified is told so by the page itself, so a bank that
-  // will not read them notices is not a failed read. Any other refusal is shown, never dropped.
   const failure = read.resource.status === 'failed' ? read.resource.failure : null;
   const refused =
     failure && failure.code !== 'bank.dormancy_rule_unset' && classifyRefusal(failure.code) !== 'verify'

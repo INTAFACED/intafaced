@@ -17,8 +17,8 @@ import { TradeError } from '../spot/types.js';
  * SWITCH. `TRADE_BOTS_VERIFICATION=required|off`, unset means `required`. `off` must be written explicitly; any other value
  * stops the boot.
  */
-export const TRADE_BOTS_VERIFICATION_ENV = 'TRADE_BOTS_VERIFICATION';
-export const TRADE_BOTS_VERIFICATION_LEVEL_ENV = 'TRADE_BOTS_VERIFICATION_LEVEL';
+const TRADE_BOTS_VERIFICATION_ENV = 'TRADE_BOTS_VERIFICATION';
+const TRADE_BOTS_VERIFICATION_LEVEL_ENV = 'TRADE_BOTS_VERIFICATION_LEVEL';
 
 export type BotVerificationLevel = Exclude<Principal['tier'], 'none'>;
 const LEVELS: readonly BotVerificationLevel[] = ['basic', 'full', 'institutional'];

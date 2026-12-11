@@ -9,7 +9,7 @@ const MAX_PAGES = 5;
  * so a run whose commit stalled past it can land behind a cursor already passed; the overlap reads it once, and a run
  * already taken is skipped by its id.
  */
-export const FEED_OVERLAP_MS = 120_000;
+const FEED_OVERLAP_MS = 120_000;
 const NIL_ID = '00000000-0000-0000-0000-000000000000';
 
 function later(a: ReconciliationEvaluationCursor | null, b: ReconciliationEvaluationCursor | null) {

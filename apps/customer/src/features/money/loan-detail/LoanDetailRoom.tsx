@@ -23,14 +23,6 @@ import {
   BANK_LOANS_STATEMENT,
 } from '@intafaced/contracts/bank-loans-2-procedures';
 
-/**
- * `/bank/loans/detail?loan=<id>` (J-bank-11 #1, #4 and #6, BK-loan-06, LOAN-05): one loan's payoff quote, a
- * projection of its interest, its interest rows with any corrections, the bank's check of the loan against the ledger,
- * and its monthly statement. Every figure is the bank's own answer (`bank.loans.payoffQuote`, `bank.loans.projection`,
- * `bank.loans.interestRows`, `bank.loans.ledgerCheck`, `bank.loans.statement`): the browser works nothing out. The projection is labelled as one,
- * never as a schedule, and the quote is read again on request and never stored.
- */
-
 type Copy = ReturnType<typeof loanDetailCopy.useCopy>['t'];
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
@@ -50,7 +42,6 @@ function Refused({ failure, retry, label }: { failure: Failed; retry: () => void
   );
 }
 
-/** The terms snapshotted on the loan at open (J-bank-09 #5): read from the loan, never from its product. */
 function TermsPanel({ loanId }: { loanId: string }) {
   const { t } = loanDetailCopy.useCopy();
   const terms = useBankRecord(BANK_LOANS_TERMS, { loanId });
@@ -114,10 +105,8 @@ function QuotePanel({ loanId }: { loanId: string }) {
   );
 }
 
-/** True once `until` has passed, turning by itself at that moment so a page left open stops offering an old price. */
 function usePassed(until: string): boolean {
   const at = Date.parse(until);
-  // A browser timer holds at most about 24.8 days; a quote holds minutes, never past the day's end.
   const wait = useMemo(() => (at > Date.now() ? Math.min(at - Date.now(), 2_147_000_000) : null), [at]);
   const [turned, setTurned] = useState<number | null>(null);
   useTimeout(() => setTurned(at), wait, at);
@@ -270,7 +259,6 @@ function ProjectionTable({ projection, assetId }: { projection: LoanProjection; 
   );
 }
 
-/** A signed bank figure with its sign shown: a correction can take interest off or add it. */
 const signed = (value: string, assetId: string) =>
   value.startsWith('-') ? `−${amount(value.slice(1), assetId)}` : `+${amount(value, assetId)}`;
 
@@ -381,7 +369,6 @@ const CHECK_KINDS = [
 ] as const;
 const CHECK_PROBLEMS = ['missing', 'key', 'entries', 'balance'] as const;
 
-/** One difference the bank found, in words: which move, and how the ledger differs. */
 function ledgerMismatch(t: Copy, m: { kind: string; ref: string; problem: string }): string {
   const what = (CHECK_KINDS as readonly string[]).includes(m.kind)
     ? t(`ck_${m.kind as (typeof CHECK_KINDS)[number]}`, { ref: m.ref })
@@ -462,7 +449,6 @@ function StatementPanel({ loanId, assetId }: { loanId: string; assetId: string }
     if (busy || !range) return;
     setBusy(true);
     setSaid(null);
-    // The whole month is asked for: the bank marks a month still running provisional and closes it at the moment it answers.
     const result = await api.call(BANK_LOANS_STATEMENT, { loanId, from: range.from, to: range.to });
     setBusy(false);
     if (!result.ok) {
@@ -520,7 +506,6 @@ function StatementPanel({ loanId, assetId }: { loanId: string; assetId: string }
   );
 }
 
-/** The room's sections, each a link to its part of the page. */
 const SECTIONS = [
   ['loan-terms', 'termsTitle'],
   ['loan-quote', 'quoteTitle'],
@@ -530,11 +515,6 @@ const SECTIONS = [
   ['loan-statement', 'stTitle'],
 ] as const;
 
-/**
- * `/bank/loans/detail?loan=<id>`: the loan named in the address, read from the person's own loans so its asset is known,
- * inside the Loans room, on its settings template. No loan named is the room's empty state; a read that failed, or a loan
- * that is not the person's, its refusal.
- */
 export function LoanDetailRoom({ loanId }: { loanId: string | null }) {
   const { t } = loanDetailCopy.useCopy();
   const loans = useBankRecord(BANK_LOANS_LIST, { limit: 200 }, loanId !== null);

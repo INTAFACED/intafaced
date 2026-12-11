@@ -25,7 +25,6 @@ import { PANEL_THUMBS } from './panel-thumbs';
 import { useLeaving } from './leaving';
 import { usePopover } from './popover';
 
-/** Each panel type's spoken name, its test id on the desk, and its icon in the gallery. */
 export const PANEL_WORDS = {
   watchlist: { name: 'Markets', testId: 'perps-markets', icon: LayoutList },
   scanner: { name: 'Scanner', testId: 'perps-scanner', icon: ScanSearch },
@@ -46,10 +45,6 @@ export const PANEL_WORDS = {
 
 const focusOnOpen = (el: HTMLElement | null) => el?.focus({ preventScroll: true });
 
-/**
- * The top bar's Add panel key and the gallery it opens: a card per panel this desk draws. A card adds its panel at once
- * and the gallery closes; one that is on the desk already, or has no room, says so and can't be pressed.
- */
 export function PanelGallery({
   desk,
   open,
@@ -62,9 +57,7 @@ export function PanelGallery({
   open: boolean;
   setOpen: (open: boolean) => void;
   add: (type: PerpPanelType) => void;
-  /** The panel types this desk draws, in the gallery's order (`panelTypesOf`); the perp desk's when absent. */
   types?: readonly PerpPanelType[];
-  /** The desk's one chart is bound to its market: a second chart is refused as on the desk already. */
   oneChart?: boolean;
 }) {
   const { t } = perpsCopy.useCopy();

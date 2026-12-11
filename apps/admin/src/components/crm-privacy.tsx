@@ -133,7 +133,6 @@ function validRetentionDraft(value: unknown): value is RetentionReviewDraft {
     value.reason.length <= 2000
   );
 }
-/** The server validates shared schemas. These browser-only guards preserve that receipt boundary without importing server modules. */
 function parsedStatus(value: unknown): Status {
   if (
     !row(value) ||
@@ -192,7 +191,6 @@ function parsedPreview(value: unknown): Preview {
 }
 export type PendingPrivacyWrite = { inputKey: string; body: string };
 class PrivacyReviewedStateChanged extends Error {}
-/** Unknown responses retain the exact reviewed payload and UUID; there is no automatic retry. */
 async function privacyWrite(
   csrf: string,
   pending: Map<string, PendingPrivacyWrite>,
@@ -245,7 +243,6 @@ async function privacyWrite(
   pending.delete(action);
   return result;
 }
-/** Unknown results retain one exact body and UUID; the operator retries explicitly. */
 async function retentionReviewWrite(
   csrf: string,
   pending: { current: PendingRetentionReview | null },
@@ -528,7 +525,6 @@ export function CrmPrivacy({
         throw new Error('The current deletion progress could not be confirmed.');
       await received(result);
       setNeedsStatus(false);
-      // Preserve an unknown command's original revision/UUID until its exact retry is confirmed.
       if (!pending.current.has('privacyAdvance')) advance.current = null;
     } catch (failure) {
       if (mounted.current) setError(failure instanceof Error ? failure.message : 'Deletion progress unavailable.');
@@ -547,8 +543,6 @@ export function CrmPrivacy({
         ),
       );
       if (result.canonicalContactId !== canonicalContact.id) throw new Error('The deletion request does not match this primary contact.');
-      // A canonical lookup recovers durable state without issuing or changing a command.
-      // Keep any unknown mounted command's exact payload and UUID for its original retry.
       await received(result);
       setNeedsStatus(false);
     } catch (failure) {

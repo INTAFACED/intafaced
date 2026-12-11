@@ -1,7 +1,3 @@
-//! A kept-alive connection idle past `POOL_IDLE` is never reused (intafaced#12840). A Node service closes a connection
-//! idle for its `keepAliveTimeout` (5 s by default); a request sent on it as it closes fails as `fetch failed`, which a
-//! gate reading it fails closed on. The server here answers the first request on a connection and drops the connection
-//! on any later one, as a closing Node server does: a call after `POOL_IDLE` must go out on a new connection.
 #![allow(clippy::unwrap_used, reason = "a test: a failure is the point")]
 
 use std::io::{Read as _, Write as _};
@@ -10,7 +6,6 @@ use std::time::Duration;
 
 use service_kit::http::{Fetch as _, HttpRequest, HttpResponse, POOL_IDLE, UreqFetch};
 
-/// Reads one request head; false when the peer closed first.
 fn read_head(stream: &mut TcpStream) -> bool {
     let mut head = Vec::new();
     let mut byte = [0u8; 1];
@@ -34,7 +29,6 @@ fn serve_once_per_connection(listener: TcpListener) {
                     )
                     .unwrap();
             }
-            // A later request on this connection: closed unanswered, as Node does to a connection it times out.
             let _ = read_head(&mut stream);
         });
     }

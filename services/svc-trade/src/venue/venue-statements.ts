@@ -29,7 +29,7 @@ import {
  * job (`trade.statement_source_incomplete`) instead of leaving it out.
  */
 
-export const VENUE_STATEMENT_INCOMPLETE = 'trade.statement_source_incomplete' as const;
+const VENUE_STATEMENT_INCOMPLETE = 'trade.statement_source_incomplete' as const;
 
 /** What the job reads: the venue and the person's withdrawals signed through our door (their nonces). */
 export interface VenueStatementSource {
@@ -60,7 +60,7 @@ export interface VenueStatementJob {
 }
 
 /** The file's columns. Every row says which record it is and where it comes from; a column a record lacks is empty. */
-export const VENUE_STATEMENT_COLUMNS = [
+const VENUE_STATEMENT_COLUMNS = [
   'record',
   'id',
   'time',

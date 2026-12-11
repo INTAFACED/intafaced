@@ -94,8 +94,7 @@ export interface LeadAuditView {
 }
 
 /** The business key of one founder decision on one application (CB-ops-01). Its audit row is written once under it. */
-export const leadDecisionKey = (applicationId: string, decision: 'approve' | 'reject'): string =>
-  `copy.ops.decide:${applicationId}:${decision}`;
+const leadDecisionKey = (applicationId: string, decision: 'approve' | 'reject'): string => `copy.ops.decide:${applicationId}:${decision}`;
 
 export interface LeadDeskDeps {
   readonly sql: Sql;
@@ -194,7 +193,7 @@ export function parseLeadMinVenueUsdc(raw: string | undefined): Amount | null {
 }
 
 /** The largest wait the owner may set: one year. */
-export const LEAD_REAPPLY_WAIT_MAX_SECONDS = 366 * 24 * 60 * 60;
+const LEAD_REAPPLY_WAIT_MAX_SECONDS = 366 * 24 * 60 * 60;
 
 /** The owner's re-apply wait from its env value: blank is unset (null); anything but whole seconds 0..one year throws. */
 export function parseLeadReapplyWait(raw: string | undefined): number | null {

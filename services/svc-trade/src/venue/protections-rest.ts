@@ -29,7 +29,7 @@ import { ProtectionError, type VenueProtections } from './protections.js';
 import { UserVenueDoorError } from './user-venue-door.js';
 import { venueRefusalReply, type UserVenueRestDeps } from './user-venue-rest.js';
 
-export const PROTECTIONS_PATH = '/api/v1/venue/protections';
+const PROTECTIONS_PATH = '/api/v1/venue/protections';
 
 export function attachProtectionRoutes(
   app: FastifyInstance,

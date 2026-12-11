@@ -36,9 +36,9 @@ import { staticLimitSource, type LimitSource } from './source.js';
  * is booked and refusing would strand it.
  */
 export const GUARD_WITHDRAWAL_LIMIT_UNSET = 'pay.guard_withdrawal_limit_unset' as const;
-export const GUARD_WITHDRAWAL_LIMIT_EXCEEDED = 'pay.guard_withdrawal_limit_exceeded' as const;
+const GUARD_WITHDRAWAL_LIMIT_EXCEEDED = 'pay.guard_withdrawal_limit_exceeded' as const;
 export const GUARD_WITHDRAWAL_TIER_UNWIRED = 'pay.guard_withdrawal_tier_unwired' as const;
-export const GUARD_WITHDRAWAL_OVERRIDE_UNWIRED = 'pay.guard_withdrawal_override_unwired' as const;
+const GUARD_WITHDRAWAL_OVERRIDE_UNWIRED = 'pay.guard_withdrawal_override_unwired' as const;
 
 /** The customer's KYC tier from the identity service. Omitted until that read is wired. */
 export type KycTierOf = (userId: string) => Promise<string>;

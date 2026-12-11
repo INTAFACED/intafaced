@@ -1,7 +1,7 @@
 import { PayGuardRefusal, type PartialPayGuards } from '../../seams/guards.js';
 import { allowlistLockKey, decideDestination } from './service.js';
 
-export const GUARD_DESTINATION_NOT_ALLOWLISTED = 'pay.guard_destination_not_allowlisted' as const;
+const GUARD_DESTINATION_NOT_ALLOWLISTED = 'pay.guard_destination_not_allowlisted' as const;
 
 /**
  * The allowlist gate inside the withdrawal claim (W-withdraw-10). It runs in `claimWithdrawal`'s own transaction, on the

@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The way in (J-identity-01, J-wallet-22, J-cex-spot-01): the sheet's own words. A code refusal is worded by
-// `codeSignInCopy`, a refused detail by `signUpCopy`, so each refusal reads the same wherever it is met.
 const en = {
   close: 'Close',
   startTitle: 'Sign in or create your account',

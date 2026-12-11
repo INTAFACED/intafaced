@@ -8,14 +8,6 @@ import type { RefusalView } from '@/lib/refusal-copy';
 import type { LimitDeskView } from '@/lib/identity-ops/limits-server';
 import './desk.css';
 
-/**
- * API LIMIT REQUESTS (DV-limits-03, J-developer-06 #6).
- *
- * A developer asks for a higher refill on one key, with an optional spike window. A support reviewer grants all of it,
- * part of it, or refuses, with a reason. svc-identity applies a grant to that key at once, records the reviewer from the
- * session, refuses a reviewer's own key, and writes one audit entry per decision. Everything here is its answer.
- */
-
 const STATUS_LABEL: Readonly<Record<LimitRequestQueueRow['status'], string>> = {
   waiting: 'Waiting for review',
   granted: 'Granted',

@@ -19,19 +19,11 @@ import { Details, Limit } from './catalogue-parts';
 import { EmptyNote, KitRead, ScrollTable } from './volt-parts';
 import { tokenVotingCopy } from './token-voting-copy';
 
-/**
- * MC-token-03 in the proposal pane: the voting power fixed when a proposal was created, its history, who may vote,
- * and the ballot for the voting types other than for/against/abstain. Every vote is signed by a wallet linked to the
- * account: the service builds the message (`voteMessage`), the browser's wallet signs it, and identity checks the signer.
- */
-
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
-/** The last cast's answer. Held by the proposal panel, so the refresh that follows a cast does not erase it. */
 export type BallotOutcome =
   { ok: true; weight: string } | { ok: false; failure: Refusal } | { ok: false; wallet: 'none' | 'rejected' | 'failed' } | null;
 type T = ReturnType<typeof tokenVotingCopy.forLocale>['t'];
 
-/** The service caps a history page at 200 and refuses a blank page size. */
 const HISTORY_PAGE = 20;
 const HISTORY_CAP = 200;
 
@@ -42,7 +34,6 @@ export const powerSchema = tokenProposalPowerSchema.extend({
   rule: tokenProposalPowerSchema.shape.rule.extend({ minPower: decimalSchema.nullable() }),
 });
 export type ProposalPower = z.infer<typeof powerSchema>;
-/** Read once per proposal view and shared, so the power, the ballot and the vote buttons agree. */
 export interface PowerRead {
   resource: Resource<ProposalPower>;
   reload: () => void;
@@ -67,7 +58,6 @@ export type VoteSigned =
   | { ok: false; wallet: 'none' | 'rejected' | 'failed' }
   | { ok: false; failure: Refusal };
 
-/** Ask the service for this vote's exact message, then have the browser's wallet sign it. Nothing is cast here. */
 export async function signVote(
   api: ReturnType<typeof useApi>,
   vote: { proposalId: string; choice?: 'for' | 'against' | 'abstain'; ballot?: BallotWire },
@@ -93,7 +83,6 @@ function ruleWords(rule: z.infer<typeof powerSchema>['rule'], t: T, hide: boolea
   return rule.code === 'token.vote_rule_unset' ? t('ruleUnset') : t('ruleUnreadable');
 }
 
-/** The signed account's power on one proposal, who may vote, and its stored power over time. */
 export function VotingPower({ power, version }: { power: PowerRead; version: number }) {
   const api = useApi(),
     { userId } = useSession(),
@@ -160,7 +149,6 @@ export function VotingPower({ power, version }: { power: PowerRead; version: num
   );
 }
 
-/** Whole percent with up to two decimals, as basis points. Anything else is not a weight. */
 function percentToBps(raw: string): number | null {
   const match = /^(\d{1,3})(?:\.(\d{1,2}))?$/.exec(raw.trim());
   if (!match) return null;
@@ -173,10 +161,6 @@ function bpsText(bps: number): string {
   return rest === 0 ? String(whole) : `${whole}.${String(rest).padStart(2, '0').replace(/0$/, '')}`;
 }
 
-/**
- * The ballot a reader fills in, as the wire form. A split keeps every filled weight, even one that does not add up to
- * 100: the service is the one that refuses it, with its typed code.
- */
 function ballotOf(
   type: TokenVotingType,
   choices: readonly string[],
@@ -227,7 +211,6 @@ function refusalWords(failure: Refusal, t: T): string {
   }
 }
 
-/** The ballot of an approval, weighted, quadratic, ranked or single-choice proposal. */
 export function ChoiceBallot({
   proposalId,
   votingType,
@@ -380,7 +363,6 @@ export function ChoiceBallot({
   );
 }
 
-/** Totals per choice, best first by the service's ranking. Quadratic totals are square roots of whole tokens. */
 export function ChoiceTallyView({
   choices,
   tally,

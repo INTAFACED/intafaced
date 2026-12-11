@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { PYTHON_TEMPLATE } from '../../quant';
 import { QUANT_PYTHON_CLIENT } from './python-client';
 
-// The download on /developers/quant is the package's own module, and its starter is the sandbox's template.
 const CLIENT = new URL('../../../../../../sdks/python/intafaced_quant/client.py', import.meta.url);
 
 describe('the Python client download', () => {

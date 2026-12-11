@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-/** English source only. The desk's options chain and its ticket; their orders keep the options room's own words. */
 export const deskOptionsCopy = defineCopy('trade.perps.options', {
   'Chain view': 'Options chain view',
   Chain: 'Chain',

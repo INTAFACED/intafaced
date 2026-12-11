@@ -13,7 +13,6 @@ import { DeclinesView } from './Declines';
 import { FeesView } from './Fees';
 import { assetsOf, busiest, feeTotals, periodsWithSales, readAll, sumByAsset, totalCount, windowFor, MAX_PAGES, type Point } from './model';
 
-// TEST DATA only.
 const NOW = Date.parse('2026-10-17T04:00:00.000Z');
 const fresh = { asOf: '2026-10-17T03:58:30.000Z', lagSeconds: 90 };
 const points: Point[] = [
@@ -160,7 +159,7 @@ describe('fees page', () => {
   it('works out the effective rate per asset as fees divided by gross, from the sums on the page', () => {
     const out = renderToString(<FeesPage resource={{ status: 'ready', data: data() }} />);
     expect(out).toContain('Effective fee rate by asset');
-    expect(out.match(/2\.90%/g)).toHaveLength(2); // 1.45 / 50 (USD) and 11.60 / 400 (USDT), never mixed
+    expect(out.match(/2\.90%/g)).toHaveLength(2);
     expect(out).not.toContain('No rate shown');
   });
   it('names what is missing when the figures are cut short, instead of a partial rate', () => {

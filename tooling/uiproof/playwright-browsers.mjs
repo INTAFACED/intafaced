@@ -2,7 +2,6 @@ import { existsSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-// Playwright's own download folders: macOS keeps them in ~/Library/Caches, Linux in ~/.cache.
 const CACHE_RELATIVE = [join('Library', 'Caches', 'ms-playwright'), join('.cache', 'ms-playwright')];
 
 const SHELL_RELATIVE = [
@@ -49,17 +48,11 @@ function revisions(names, prefix) {
 
 const chromiumRevisions = (names) => revisions(names, 'chromium-');
 
-/** Playwright's download folders on this machine's kind: PLAYWRIGHT_BROWSERS_PATH, then the macOS and Linux defaults. */
 function playwrightCaches({ env = process.env, home = env.HOME || homedir() } = {}) {
   const forced = typeof env.PLAYWRIGHT_BROWSERS_PATH === 'string' ? env.PLAYWRIGHT_BROWSERS_PATH.trim() : '';
   return [...(forced ? [forced] : []), ...CACHE_RELATIVE.map((relative) => join(home, relative))];
 }
 
-/**
- * The one finder of a browser a harness launches outside the journey runner: the newest installed headless shell, else
- * the newest full Chrome for Testing (`full: true` skips the shell, for a harness that measures the real browser), from
- * playwrightCaches, for any platform's build. Undefined when none is installed: Playwright then uses its own.
- */
 export function findChromiumExecutable({
   env = process.env,
   home = env.HOME || homedir(),
@@ -82,10 +75,6 @@ export function findChromiumExecutable({
   return undefined;
 }
 
-/**
- * Env wins. Else worktree `.tools/ms-playwright` if it has a chromium dir.
- * Else Playwright's own cache (`~/Library/Caches` on macOS, `~/.cache` on Linux) if it has chromium. Never an empty path.
- */
 export function resolvePlaywrightBrowsersPath({
   env = process.env,
   repoRoot,
@@ -101,10 +90,6 @@ export function resolvePlaywrightBrowsersPath({
   return CACHE_RELATIVE.map((relative) => join(home, relative)).find((system) => hasChromiumDir(system, listDir));
 }
 
-/**
- * Playwright headless prefers chromium_headless_shell. When that revision is
- * missing, point at full Chrome for Testing so launch still works.
- */
 export function resolveChromiumExecutablePath(browsersPath, { listDir = defaultListDir, isFile = defaultIsFile } = {}) {
   if (!browsersPath) return undefined;
   const names = listDir(browsersPath);

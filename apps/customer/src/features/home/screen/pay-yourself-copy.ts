@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// Pay yourself from your trading, on Home (J-bank-31). English source only. No venue or partner brand is written here:
-// each name is the one its own source gives.
 export const payYourselfCopy = defineCopy('home.payYourself', {
   spendableTitle: 'Spendable now',
   howTitle: 'How this is worked out',

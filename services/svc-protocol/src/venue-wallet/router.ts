@@ -66,7 +66,7 @@ const HTTP_CODE: Partial<Record<VenueConnectionRefusalCode, TRPCError['code']>> 
 };
 
 /** The refusal's code leads the message, as the wallet session's do, so the page can read it. */
-export function venueWalletTrpcError(err: unknown): TRPCError {
+function venueWalletTrpcError(err: unknown): TRPCError {
   if (err instanceof TRPCError) return err;
   if (err instanceof VenueConnectionRefusedError) {
     const code = HTTP_CODE[err.code] ?? 'BAD_REQUEST';

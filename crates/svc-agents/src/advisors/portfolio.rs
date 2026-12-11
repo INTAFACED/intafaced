@@ -1,10 +1,3 @@
-//! The Portfolio agent (`portfolio-agent/`): a plan-only rebalance against the person's own targets. It never places
-//! an order or posts to the ledger, never invents a book, and refuses a plan that moves value across planes.
-//!
-//! Holdings are the person's available balances in svc-ledger (`balances` only), weighted by the platform's prices
-//! (svc-trade's public ticker). An asset with no positive price refuses `portfolio.price_unset` by name: never valued
-//! at 0. Weights are decimal strings, scaled integers in memory.
-
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
@@ -14,13 +7,10 @@ use service_kit::json::{self, Json};
 use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::s2s::CallSigner;
 
-/// The weight scale: 8 places.
 const SCALE: usize = 8;
 const UNIT: u128 = 100_000_000;
-/// The money scale: 18 places.
 const MONEY_UNIT: u64 = 1_000_000_000_000_000_000;
 
-/// `parseWeight`: `/^(0|[1-9]\d*)(\.\d+)?$/`, at most 8 places, in [0, 1].
 pub fn parse_weight(raw: &str) -> Option<u128> {
     let (whole, frac) = raw
         .split_once('.')
@@ -32,7 +22,6 @@ pub fn parse_weight(raw: &str) -> Option<u128> {
     if frac.is_some_and(|f| !digits(f) || f.len() > SCALE) {
         return None;
     }
-    // Anything past one unit refuses; a long whole part is past it already.
     if whole.len() > 1 {
         return None;
     }
@@ -43,7 +32,6 @@ pub fn parse_weight(raw: &str) -> Option<u128> {
     (n <= UNIT).then_some(n)
 }
 
-/// `formatWeight`.
 pub fn format_weight(n: i128) -> String {
     let a = n.unsigned_abs();
     let frac = format!("{:0>SCALE$}", a % UNIT);
@@ -56,9 +44,7 @@ pub fn format_weight(n: i128) -> String {
     if n < 0 { format!("-{s}") } else { s }
 }
 
-/// `a * b / d` and its remainder, exact for any `u128` operands and a divisor below 2^64 (`BigInt` arithmetic).
 fn mul_div(a: u128, b: u128, d: u64) -> Option<(u128, u128)> {
-    // The 256-bit product as four 64-bit limbs, most significant first.
     let (ah, al) = (a >> 64, a & u128::from(u64::MAX));
     let (bh, bl) = (b >> 64, b & u128::from(u64::MAX));
     let ll = al * bl;
@@ -91,9 +77,6 @@ fn mul_div(a: u128, b: u128, d: u64) -> Option<(u128, u128)> {
     Some(((q2 << 64) | q3, rem))
 }
 
-// ── What it reads ────────────────────────────────────────────────────────────
-
-/// One balance as svc-ledger's `balances` answers it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Balance {
     pub asset_id: String,
@@ -101,17 +84,14 @@ pub struct Balance {
     pub amount: Amount,
 }
 
-/// `HoldingsLedger`: the person's balances, read only.
 pub trait HoldingsLedger: Send + Sync {
     fn balances(&self, user_id: &str) -> Result<Vec<Balance>, String>;
 }
 
-/// `PortfolioPriceSource`: one unit of the asset, as a decimal string, or none when no price is published.
 pub trait Prices: Send + Sync {
     fn price(&self, asset_id: &str) -> Option<String>;
 }
 
-/// svc-ledger's `/trpc/balances`, signed as svc-agents, retried as the ledger client retries.
 pub struct LedgerBalancesHttp {
     pub base_url: String,
     pub signer: CallSigner,
@@ -121,7 +101,6 @@ pub struct LedgerBalancesHttp {
     pub sleep: fn(Duration),
 }
 
-/// svc-ledger's balances read.
 pub const BALANCES_PATH: &str = "/trpc/balances";
 
 impl LedgerBalancesHttp {
@@ -205,7 +184,6 @@ impl HoldingsLedger for LedgerBalancesHttp {
     }
 }
 
-/// `usable`: a positive decimal, else none.
 fn usable(raw: Option<&Json>) -> Option<Amount> {
     let Some(Json::String(s)) = raw else {
         return None;
@@ -218,8 +196,6 @@ fn usable(raw: Option<&Json>) -> Option<Amount> {
         .filter(|a| *a > Amount::ZERO)
 }
 
-/// `tradeTickerPrices`: svc-trade's public ticker, the mid of a two-sided quote, otherwise the last trade. A missing,
-/// zero or unusable quote is none, never "0".
 pub struct TradeTickerPrices {
     pub base_url: String,
     pub quote_asset_id: String,
@@ -227,7 +203,6 @@ pub struct TradeTickerPrices {
     pub timeout_ms: u64,
 }
 
-/// `encodeURIComponent`.
 fn encode_uri_component(s: &str) -> String {
     s.bytes()
         .map(|b| {
@@ -275,16 +250,12 @@ impl Prices for TradeTickerPrices {
     }
 }
 
-// ── The holdings ─────────────────────────────────────────────────────────────
-
-/// One holding (`PortfolioHolding`): every holding read from the ledger is custodial.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Holding {
     pub asset: String,
     pub weight: String,
 }
 
-/// `weightsFor`: weights in the portfolio scale that sum to exactly one unit (largest remainders first).
 fn weights_for(values: &[u128]) -> Option<Vec<u128>> {
     let total = values.iter().try_fold(0u128, |s, v| s.checked_add(*v))?;
     if total == 0 {
@@ -293,7 +264,6 @@ fn weights_for(values: &[u128]) -> Option<Vec<u128>> {
     let parts = values
         .iter()
         .map(|v| {
-            // (value * unit) / total, exactly.
             let product = v.checked_mul(UNIT)?;
             Some((product / total, product % total))
         })
@@ -317,7 +287,6 @@ fn weights_for(values: &[u128]) -> Option<Vec<u128>> {
     Some(floors)
 }
 
-/// `readOwnHoldings`: the person's available balances, each priced; the first asset with no positive price is named.
 pub fn read_own_holdings(
     ledger: &dyn HoldingsLedger,
     prices: &dyn Prices,
@@ -330,7 +299,6 @@ pub fn read_own_holdings(
         }
         *amounts.entry(b.asset_id).or_default() += b.amount;
     }
-    // `[...keys].sort()`: UTF-16 order.
     let mut assets: Vec<(String, Amount)> = amounts.into_iter().collect();
     assets.sort_by(|a, b| a.0.encode_utf16().cmp(b.0.encode_utf16()));
     let mut priced: Vec<(String, u128)> = Vec::new();
@@ -344,7 +312,6 @@ pub fn read_own_holdings(
         let Some(price) = price else {
             return Ok(Err(asset));
         };
-        // value = amount * price, both scaled by 10^18, the product scaled back once.
         let value = mul_div(
             amount.scaled().unsigned_abs(),
             price.scaled().unsigned_abs(),
@@ -370,23 +337,18 @@ pub fn read_own_holdings(
         .collect()))
 }
 
-// ── The plan ─────────────────────────────────────────────────────────────────
-
-/// `TargetWeight`, as the input carries it.
 pub struct Target<'a> {
     pub asset: &'a str,
     pub plane: &'a str,
     pub weight: &'a str,
 }
 
-/// `planRebalance`'s answer.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Plan {
     Planned(Vec<Json>),
     Refused(&'static str),
 }
 
-/// `ownerTargets`: every target well formed, each once, summing to exactly one unit; else none.
 fn owner_targets(raw: Option<&[Target<'_>]>) -> Option<BTreeMap<(String, String), u128>> {
     let raw = raw.filter(|r| !r.is_empty())?;
     let mut map = BTreeMap::new();
@@ -417,7 +379,6 @@ fn plane_total(book: &BTreeMap<(String, String), u128>, plane: &str) -> i128 {
         .sum()
 }
 
-/// `planRebalance`: compare the holdings with the person's targets. `holdings` none is the unwired port.
 pub fn plan_rebalance(
     killed: bool,
     holdings: Option<&[Holding]>,
@@ -449,7 +410,6 @@ pub fn plan_rebalance(
     if holdings.iter().any(|h| h.asset.is_empty()) {
         return Plan::Refused("portfolio.holding_unread");
     }
-    // `[...keys].sort()` on `${plane}:${asset}`: UTF-16 order.
     let mut keys: Vec<(String, String)> = current.keys().chain(targets.keys()).cloned().collect();
     keys.sort_by(|a, b| {
         format!("{}:{}", a.0, a.1)
@@ -480,13 +440,11 @@ pub fn plan_rebalance(
     Plan::Planned(legs)
 }
 
-/// `isPortfolioAgentKilled`: `AGENTS_PORTFOLIO_ENABLED` live only when `1`, `true`, `on` or `yes`.
 pub fn killed(raw: Option<&str>) -> bool {
     let v = service_kit::schema::js_trim(raw.unwrap_or_default()).to_lowercase();
     !matches!(v.as_str(), "1" | "true" | "on" | "yes")
 }
 
-/// `portfolio.plan`'s `result`.
 pub fn result_json(user_id: &str, plan: &Plan, asset: Option<&str>) -> Json {
     let inner = match plan {
         Plan::Planned(legs) => Json::obj([
@@ -519,7 +477,6 @@ mod tests {
         }
     }
 
-    /// `weights.ts` and `plan.test.ts`: weights in [0, 1] with at most 8 places, targets summing to one.
     #[test]
     fn weights_and_targets() {
         assert_eq!(parse_weight("0.5"), Some(50_000_000));
@@ -595,7 +552,6 @@ mod tests {
         }
     }
 
-    /// `holdings.test.ts`: available balances only, priced, weights summing to one; an unpriced asset is named.
     #[test]
     fn holdings_are_priced_balances_and_an_unpriced_asset_is_named() {
         let amt = |s| parse_amount(s).unwrap();

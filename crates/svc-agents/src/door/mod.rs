@@ -1,24 +1,3 @@
-//! svc-agents' door, as the TypeScript service serves it (`services/svc-agents/src/router.ts` through the Fastify
-//! adapter): tRPC over HTTP at `/trpc/<path>`, with the router's guards and the contracts' error formatter.
-//!
-//! The order of the checks is the TypeScript's, middleware by middleware:
-//!
-//! 1. the call is found and its method checked;
-//! 2. who may call: a scoped call needs a signed-in caller (`protectedProcedure`), then `scopedProcedure`'s guards in
-//!    their order (a service on the request refused for a person's call, a key or a sub-account on a person-only call
-//!    refused with the call's own code, the scope with its interactive-only and
-//!    two-factor rules, the region for the `agents` module); a service call needs a verified service, one the call
-//!    lists (`serviceProcedureFor`) or svc-agents itself (`requireSettleService`);
-//! 3. the call's own middleware before its input: a person-only check (a key or a sub-account refused with the call's
-//!    own code), or the Coach run's three checks;
-//! 4. the input, read only now and checked by the call's zod schema;
-//! 5. the person checks the handler runs first (`assertPersonSetsLimits` and its kin): a key, a sub-account or a
-//!    session without `identity:write` refused as no signed-in user session;
-//! 6. then the call's slice answers.
-//!
-//! Every call is in [`calls::CALLS`], generated from the TypeScript router by running its middlewares on probe callers
-//! (`scripts/record-door.mjs`). `tests/wire_replay.rs` holds the door to the TypeScript's recorded answers.
-
 pub mod calls;
 pub mod inputs;
 
@@ -45,49 +24,35 @@ use crate::own::Own;
 use crate::runtime::Runtime;
 use crate::team::Team;
 
-/// A query answers GET, a mutation POST.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Query,
     Mutation,
 }
 
-/// `scopedProcedure(scope, { module: 'agents', person })`'s guards.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Scoped {
     pub scope: &'static str,
-    /// `person: true`: a service calling with a person's principal is refused.
     pub person: bool,
-    /// `module: 'agents'`: the region is checked.
     pub module: bool,
 }
 
-/// Who may call.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Access {
-    /// `publicProcedure`: anyone.
     Public,
-    /// `requireSettleService`: svc-agents itself, by its service credentials.
     Settle,
-    /// `serviceProcedureFor(callers)`.
     Service(&'static [&'static str]),
-    /// A signed-in caller with the scope.
     Scope(Scoped),
 }
 
-/// The call's own middleware before its input.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pre {
     None,
-    /// A key (`kid`) or a sub-account is refused with this code (`executeProcedure`, `personReadProcedure`, ...).
     PersonOnly(&'static str),
-    /// An interactive personal session (no API key or sub-account) with two-factor authentication (`mfa.required`).
     PersonMfa,
-    /// `coachRunProcedure`: `agents:execute` held, then its scope rules, then never a key or a sub-account.
     CoachRun,
 }
 
-/// The person checks the handler runs first, once the input passed: each refuses as no signed-in user session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Post {
     pub key: bool,
@@ -95,7 +60,6 @@ pub struct Post {
     pub lacks_identity_write: bool,
 }
 
-/// Which slice of the port owns a call's handler (`README.md`, `## Slices`). `Door` is answered here (`health`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Slice {
     Door,
@@ -116,7 +80,6 @@ pub enum Slice {
 }
 
 impl Slice {
-    /// The slice's name in `README.md`.
     pub fn name(self) -> &'static str {
         match self {
             Slice::Door => "door",
@@ -138,7 +101,6 @@ impl Slice {
     }
 }
 
-/// One call of the router.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Call {
     pub path: &'static str,
@@ -150,12 +112,10 @@ pub struct Call {
     pub has_input: bool,
 }
 
-/// The call at `path`.
 pub fn call(path: &str) -> Option<&'static Call> {
     calls::CALLS.iter().find(|c| c.path == path)
 }
 
-/// Each call's path, kind and caller, sorted by path: what `procedureCallers` reports for the TypeScript router.
 pub fn callers() -> Vec<(&'static str, &'static str, &'static str)> {
     let mut out: Vec<_> = calls::CALLS
         .iter()
@@ -176,20 +136,14 @@ pub fn callers() -> Vec<(&'static str, &'static str, &'static str)> {
     out
 }
 
-/// What a slice's handler sees once the door's checks passed.
 pub struct Ctx<'a> {
     pub call: &'static Call,
-    /// The input as the call's schema returned it (defaults filled, unknown keys stripped); `Undefined` when absent.
     pub input: Value,
-    /// `ctx.principal`: none for a public or a service call made without one.
     pub principal: Option<&'a Principal>,
     pub now: Instant,
-    /// `forwardedPrincipalHeaders(ctx)`: the edge-signed principal, byte for byte, its signature and its region, for a
-    /// call made while acting for this person; empty without a verified principal.
     pub forwarded: Vec<(String, String)>,
 }
 
-/// The answer of a call whose slice is not ported yet: the door's checks passed, and nothing past them is served.
 pub fn not_ported(slice: Slice) -> TrpcError {
     TrpcError::plain(
         "INTERNAL_SERVER_ERROR",
@@ -200,17 +154,12 @@ pub fn not_ported(slice: Slice) -> TrpcError {
     )
 }
 
-/// How the door judges a service on the request: `createEdgeContext` with the shared secret and, when on, the
-/// per-service keys. The tRPC door binds the body (`EDGE_CONTEXT_BODY_BIND_MODE`, `require`).
 pub struct ServiceAuth {
-    /// `INTERNAL_SERVICE_SECRET`, when it is at least 32 characters (`buildEdgeContext` passes no shorter one).
     pub secret: Option<String>,
-    /// The verifier `s2sFromEnv` builds and `S2S_AUTH_MODE`, when the mode is not `off`.
     pub keys: Option<(ServiceVerifier, Mode)>,
 }
 
 impl ServiceAuth {
-    /// No secret and no keys: no request carries a service.
     pub fn unwired() -> ServiceAuth {
         ServiceAuth {
             secret: None,
@@ -218,7 +167,6 @@ impl ServiceAuth {
         }
     }
 
-    /// `ctx.service` for one request at `now` (seconds).
     pub(crate) fn service(&self, req: &Request<'_>, now: i64) -> Option<String> {
         let incoming = Incoming {
             method: req.method,
@@ -246,32 +194,19 @@ impl ServiceAuth {
     }
 }
 
-/// What the door is built from, once, at start-up.
 pub struct DoorConfig {
-    /// `EDGE_PRINCIPAL_SECRET`: at least 32 characters.
     pub edge_secret: String,
     pub services: ServiceAuth,
-    /// The process environment: the jurisdiction check's switches and lists, and `NODE_ENV`.
     pub env: BTreeMap<String, String>,
-    /// The clock.
     pub now: fn() -> Instant,
-    /// The `agents` schema, opened once by the binary (`db::open`).
     pub store: Store,
-    /// The gateway slice: the routing table, the providers and the founders' desk.
     pub gateway: GatewaySlice,
-    /// What `/ready` reports besides the gateway.
     pub ready: ReadyInput,
-    /// The meter, its settings and what it asks outside the process (`metering`).
     pub metering: Metering,
-    /// The runtime's own settings: the spend gate, the funds, the transcript and the grace (`runtime`).
     pub runtime: Runtime,
-    /// The operator desks' owner values: the log's reasons, limit and retention, the registry's page, the baseline.
     pub ops: Ops,
-    /// The owner's values for a session's background runs (`background`).
     pub background: crate::background::Settings,
-    /// The advisors' curriculum, holdings, prices and switches (`advisors`).
     pub advisors: Advisors,
-    /// The own agents' templates and owner values (`own-builder`).
     pub own: Own,
     pub team: Team,
 }
@@ -280,7 +215,6 @@ pub struct AgentsDoor {
     secret: String,
     services: ServiceAuth,
     jurisdiction: Jurisdiction,
-    /// tRPC sends a stack trace in every error outside production.
     dev: bool,
     now: fn() -> Instant,
     requests: RequestIds,
@@ -296,15 +230,11 @@ pub struct AgentsDoor {
     advisors: Advisors,
     own: Own,
     team: Team,
-    /// The run webhooks (`webhooks`); none, every webhook call refuses `agents.webhooks_unwired`.
     webhooks: Option<crate::webhooks::RunWebhooks>,
-    /// The due-run workers' ticks, the timer's and the job door's, one at a time (`own::schedule_pass`).
     schedule_pass: crate::own::schedule_pass::SchedulePass,
-    /// The TEST age door is open (`TEST_AGE_DOOR=on` on a dev or test process; `own::test_age`).
     test_age_open: bool,
 }
 
-/// The system clock.
 pub fn system_now() -> Instant {
     let ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -318,13 +248,11 @@ fn forbidden(message: &str) -> TrpcError {
     TrpcError::plain("FORBIDDEN", message)
 }
 
-/// A key or a sub-account: not the person.
 fn delegated(p: &Principal) -> bool {
     p.kid.is_some() || p.sub_account.is_some()
 }
 
 impl AgentsDoor {
-    /// Refuses to start without a strong edge secret or with a malformed jurisdiction list, as the TypeScript does.
     pub fn new(config: DoorConfig) -> Result<AgentsDoor, String> {
         if config.edge_secret.chars().count() < MIN_SECRET_LENGTH {
             return Err(format!(
@@ -357,19 +285,16 @@ impl AgentsDoor {
         })
     }
 
-    /// Also believes principals the edge signed with its key (`EDGE_PRINCIPAL_PUBLIC_KEY`).
     pub fn with_edge_key(mut self, key: EdgeKey) -> AgentsDoor {
         self.edge_key = Some(key);
         self
     }
 
-    /// The door with the run webhooks (`webhooks`); without them every webhook call refuses by name.
     pub fn with_webhooks(mut self, webhooks: crate::webhooks::RunWebhooks) -> AgentsDoor {
         self.webhooks = Some(webhooks);
         self
     }
 
-    /// The due-run workers' ticks as the schedule timer runs them (off unless the binary starts that timer).
     pub fn with_schedule_pass(
         mut self,
         pass: crate::own::schedule_pass::SchedulePass,
@@ -378,7 +303,6 @@ impl AgentsDoor {
         self
     }
 
-    /// Opens the TEST age door (`own::test_age::open` decides from the environment).
     pub fn with_test_age(mut self, open: bool) -> AgentsDoor {
         self.test_age_open = open;
         self
@@ -388,53 +312,43 @@ impl AgentsDoor {
         &self.schedule_pass
     }
 
-    /// The run webhooks, when wired.
     pub fn webhooks(&self) -> Option<&crate::webhooks::RunWebhooks> {
         self.webhooks.as_ref()
     }
 
-    /// The door with the factories' live ports (\`factories\`); without them every live run refuses.
     pub fn with_factories(mut self, factories: Factories) -> AgentsDoor {
         self.factories = factories;
         self
     }
 
-    /// The meter every metering call and timer goes through.
     pub fn metering(&self) -> &Metering {
         &self.metering
     }
 
-    /// The database every slice reads and writes through.
     pub fn store(&self) -> &Store {
         &self.store
     }
 
-    /// The gateway slice.
     pub fn gateway(&self) -> &GatewaySlice {
         &self.gateway
     }
 
-    /// The operator desks' owner values.
     pub fn ops(&self) -> &Ops {
         &self.ops
     }
 
-    /// The runtime's own settings.
     pub fn runtime(&self) -> &Runtime {
         &self.runtime
     }
 
-    /// The owner's values for background runs.
     pub fn background(&self) -> crate::background::Settings {
         self.background
     }
 
-    /// The own agents' templates and owner values.
     pub fn own(&self) -> &Own {
         &self.own
     }
 
-    /// The slices' answers: the door's own call and every slice.
     fn handle_call(&self, ctx: &Ctx<'_>) -> Result<Option<Json>, TrpcError> {
         match ctx.call.slice {
             Slice::Door => Ok(Some(Json::obj([
@@ -539,18 +453,15 @@ impl AgentsDoor {
         }
     }
 
-    /// `sql.end()`: closes the pool once the server has stopped.
     pub fn end(&self) {
         self.store.end();
     }
 
-    /// Answers one request under a fresh request id.
     pub fn handle(&self, req: &Request<'_>) -> Response {
         let id = self.requests.next();
         self.handle_as(req, &id)
     }
 
-    /// Answers one request under the id the server already gave it.
     pub fn handle_as(&self, req: &Request<'_>, request_id: &str) -> Response {
         let caller = || self.services.service(req, (self.now)().0.div_euclid(1000));
         if let Some(res) = crate::own::schedule_pass::answer(self, req, caller) {
@@ -568,7 +479,6 @@ impl AgentsDoor {
         }
     }
 
-    /// Who may call, in the middlewares' order.
     fn admit(
         &self,
         call: &Call,
@@ -605,8 +515,6 @@ impl AgentsDoor {
                 if g.person && service.is_some() {
                     return Err(forbidden(SESSION_REQUIRED));
                 }
-                // The person's own call: a key or a sub-account is told so before the scope, never to ask for a
-                // scope no key can hold (`scopedProcedure`'s `ownSession`, J-agents-12 #3).
                 if let Pre::PersonOnly(code) = call.pre
                     && delegated(p)
                 {
@@ -669,7 +577,6 @@ impl AgentsDoor {
         let service = self.services.service(req, now.0.div_euclid(1000));
         self.admit(call, principal.as_ref(), service.as_deref(), &region)?;
 
-        // The call's own middleware; it runs only behind `protectedProcedure`, so a principal is there.
         if let (Some(p), pre) = (principal.as_ref(), call.pre) {
             match pre {
                 Pre::None | Pre::PersonMfa => {}
@@ -682,7 +589,6 @@ impl AgentsDoor {
                     if !access::has_scope(&p.scopes, "agents:execute") {
                         return Err(forbidden("agents.execute_scope_unset"));
                     }
-                    // The AuthError keeps its message and code, and is always FORBIDDEN (two-factor included).
                     access::require_scope(p, "agents:execute").map_err(|r| TrpcError {
                         code: "FORBIDDEN",
                         ..TrpcError::guard(r)
@@ -694,7 +600,6 @@ impl AgentsDoor {
             }
         }
 
-        // The input is read only now, after the middlewares, as tRPC reads it lazily.
         let raw = trpc::read_input(req, query)?;
         let input = match inputs::parse(path, raw.as_ref()) {
             Ok(Ok(v)) => v,
@@ -722,7 +627,6 @@ impl AgentsDoor {
     }
 }
 
-/// The kit's server serves the door.
 impl Door for AgentsDoor {
     fn next_request_id(&self) -> String {
         self.requests.next()
@@ -732,8 +636,6 @@ impl Door for AgentsDoor {
         AgentsDoor::handle_as(self, req, request_id)
     }
 
-    /// `/ready` (`agentsReadiness`): the providers, the routing table in force and whether a completion can leave the
-    /// process. `/health` is the server's own `{ ok, service }`, as `index.ts` answers it.
     fn status(&self, req: &Request<'_>) -> Option<Response> {
         let path = req.url.split_once('?').map_or(req.url, |(p, _)| p);
         (path == "/ready").then(|| Response {

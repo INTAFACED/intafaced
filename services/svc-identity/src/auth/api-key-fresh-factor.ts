@@ -93,7 +93,7 @@ export async function guardedApiKeyAction<T>(
  * every entry was already allowed (or the list was unrestricted before). An empty
  * list is unrestricted, so reaching it, or adding an entry, is a widening.
  */
-export function narrowsAllowlist(current: readonly string[], next: readonly string[], norm: (v: string) => string = (v) => v): boolean {
+function narrowsAllowlist(current: readonly string[], next: readonly string[], norm: (v: string) => string = (v) => v): boolean {
   if (next.length === 0) return false;
   if (current.length === 0) return true;
   const allowed = new Set(current.map(norm));

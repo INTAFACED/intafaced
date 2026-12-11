@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Loadable } from '../../data/types';
 import type { MaintenanceWindow, MarketMode, PublishedPostmortem, StatusPage as StatusPageRead } from './status';
 
-// Server rendering has no browser store to subscribe to, so the preferences hook answers with the stored defaults.
 vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
@@ -16,7 +15,6 @@ let postmortemLoad: Loadable<PublishedPostmortem[]> = { status: 'loading' };
 vi.mock('../../data/hooks', () => ({
   useDataEnv: () => ({ poller: { source: (key: string) => ({ key }) }, api: {}, userId: null }),
   useSource: (source: { key: string }) =>
-    // This deployment's venue door is off, so /status reads its own modes (the venue's are J-cex-spot-14 #2's own test).
     source.key === 'venue-market-states'
       ? { status: 'refused', code: 'trade.user_venue_off' }
       : source.key === 'public-status-maintenance'
@@ -248,7 +246,6 @@ describe('/status components', () => {
     expect(html).toContain('Couldn’t load postmortems');
     expect(html).not.toContain('status-postmortem-i2');
     expect(html).toContain('Deposits delayed');
-    // With only open incidents nothing could be missing, so a failed read says nothing.
     pageLoad = {
       status: 'ready',
       asOf: 1,

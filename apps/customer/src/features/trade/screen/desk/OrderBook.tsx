@@ -14,7 +14,6 @@ import { clockSeconds } from './time';
 import { dollarPrice, placesOf } from './text';
 import type { Preferences } from '../../../../shared/preferences';
 
-/** Kit classes for each side of the book: bids in the gain colour, asks in the loss colour. */
 const SIDE_TONE = { bid: 'lt-up', ask: 'lt-down' } as const;
 const SIDE_METER = { bid: 'lt-depth lt-depth-up', ask: 'lt-depth lt-depth-down' } as const;
 const MID_TONE = { up: 'lt-num lt-strong lt-up', down: 'lt-num lt-strong lt-down', none: 'lt-num lt-strong' } as const;
@@ -23,7 +22,6 @@ const printTone = (side: Trade['side']) => SIDE_TONE[side === 'buy' ? 'bid' : 'a
 
 const ROW_H = 22;
 const MAX_ROWS = 20;
-/** Tools (40) + column heading (24) + mid price (40) + the buy/sell ratio bar with its margins (36) around the rows. */
 const CHROME_H = 40 + 24 + 40 + 36;
 export const STALE_BOOK_MS = 15_000;
 
@@ -31,22 +29,12 @@ type View = 'both' | 'bids' | 'asks';
 
 export interface BookPick {
   price: string;
-  /** Running total at that row, used when Shift is held. */
   amount: string;
   nonce: number;
-  /** Flatten from Assets: a market sell of `amount` (all that is free), reviewed at once. No price. */
   flatten?: true;
-  /**
-   * A DOM ladder click or a chart Buy/Sell (J-charts-desk-14): only `side`'s ticket takes it, as `type`, and opens its
-   * review once the order check allows it. Nothing is sent without the person's confirm.
-   */
   review?: true;
   side?: 'buy' | 'sell';
   type?: 'limit' | 'market';
-  /**
-   * Instant placement is on (J-charts-desk-14 #6 and #7): the ticket sends once the order check and its preview allow it,
-   * with no review sheet. Set only from the account's own `trade.instant` record.
-   */
   instant?: true;
 }
 
@@ -119,7 +107,6 @@ interface BookProps {
   zone: Preferences['timeZone'];
   onPick: (pick: BookPick) => void;
   onPickPrice: (price: string) => void;
-  /** The widget's place on the desk (C-workspace-01): its attributes, and the arrange controls when arranging. */
   frame?: HTMLAttributes<HTMLDivElement> & { 'data-widget'?: string };
   chrome?: ReactNode;
 }
@@ -128,7 +115,6 @@ function BookView({ market, book, ticker, onPick }: Omit<BookProps, 'zone' | 'on
   const { t } = deskCopy.useCopy();
   const [view, setView] = useState<View>('both');
   const [places, setPlaces] = useState(0);
-  // The rows that fit: the book's height is read when it is drawn and again whenever it changes size.
   const [height, setHeight] = useState<number | null>(null);
   const body = useRef<HTMLDivElement | null>(null);
   const attach = useCallback((el: HTMLDivElement | null) => {
@@ -167,8 +153,6 @@ function BookView({ market, book, ticker, onPick }: Omit<BookProps, 'zone' | 'on
     onPick({ price: row.price, amount: shift ? row.total : '', nonce: nonce.current });
   };
 
-  // A grid owns rows only (axe aria-required-children): the notes and the buy and sell share sit after it, and a state
-  // with no rows (loading, error, refused) is drawn in its place.
   let content: React.ReactNode;
   let after: React.ReactNode = null;
   let grid = false;
@@ -400,7 +384,6 @@ export function Tape({
   );
 }
 
-/** Right column (UI-SPEC 5.7): Order book and Last trades. Trades are fetched only while their tab is showing. */
 export const BookPanel = memo(function BookPanel({ market, book, ticker, zone, onPick, onPickPrice, frame, chrome }: BookProps) {
   const { t } = deskCopy.useCopy();
   const [tab, setTab] = useState<'book' | 'trades'>('book');

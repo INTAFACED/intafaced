@@ -8,7 +8,7 @@
  * `type` on the same frame is already limit/market — do not reuse it.
  */
 
-export const PRIVATE_ORDER_FACTS = ['ack', 'reject', 'fill', 'cancel', 'expire', 'unknown'] as const;
+const PRIVATE_ORDER_FACTS = ['ack', 'reject', 'fill', 'cancel', 'expire', 'unknown'] as const;
 export type PrivateOrderFact = (typeof PRIVATE_ORDER_FACTS)[number];
 
 const FROM_STATUS = {

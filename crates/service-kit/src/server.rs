@@ -1,10 +1,3 @@
-//! The HTTP server (a TypeScript service's `index.ts` Fastify app): `GET /health`, `GET /ready`, `GET /metrics` when the
-//! door keeps metrics (`Door::metrics`; every reply is then observed), and `/trpc/*` through
-//! the service's door (any `Door`: svc-tax's is its `Wire`). Fastify answers HEAD for every GET route and gives every
-//! request the next request id, whatever its route; both are kept. A fixed set of worker threads takes requests; on
-//! SIGTERM or SIGINT the server stops taking new ones, lets those in flight finish, then the caller closes the pool and
-//! flushes tracing.
-
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant as Clock};
@@ -13,28 +6,21 @@ use crate::json::Json;
 use crate::metrics::{self, GaugeSample, Labels, Metrics};
 use crate::telemetry::{Logger, Started, Telemetry};
 
-/// The header the server sets to the request's TCP peer address (never the caller's own header of that name).
 pub const SOCKET_PEER: &str = "x-intafaced-socket-peer";
 
-/// One HTTP request as it reaches the service.
 pub struct Request<'a> {
     pub method: &'a str,
-    /// The path and query, as sent (`/trpc/lotBook?input=...`).
     pub url: &'a str,
-    /// Header names in lower case.
     pub headers: &'a [(String, String)],
     pub body: &'a str,
 }
 
-/// The answer: status and body. The body is always JSON.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Response {
     pub status: u16,
     pub body: String,
 }
 
-/// A door's answer with what Fastify sends beside its body: its own content type (a page's `text/html`), and headers
-/// (a redirect's `location`, a page's `content-security-policy`). A plain [`Response`] is JSON with none.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reply {
     pub response: Response,
@@ -52,42 +38,28 @@ impl From<Response> for Reply {
     }
 }
 
-/// A service's door: what answers every request that is not `/health` or `/ready`.
 pub trait Door: Sync {
-    /// The next Fastify request id. The server takes one for every request, whatever its route.
     fn next_request_id(&self) -> String;
-    /// Answers one request under the id the server already gave it.
     fn handle_as(&self, req: &Request<'_>, request_id: &str) -> Response;
-    /// Answers one request from the TCP peer `peer` (Fastify's `req.ip`: the socket's address, blank when unknown). A
-    /// door that never reads the caller's address answers as `handle_as`.
     fn handle_from(&self, req: &Request<'_>, request_id: &str, peer: &str) -> Response {
         let _ = peer;
         self.handle_as(req, request_id)
     }
-    /// Answers one request as `handle_from`, with the content type and headers it sends beside the body. The server
-    /// calls this; the default is `handle_from`'s JSON answer with no headers.
     fn reply_from(&self, req: &Request<'_>, request_id: &str, peer: &str) -> Reply {
         self.handle_from(req, request_id, peer).into()
     }
-    /// `GET /health` and `GET /ready` (and their HEADs), when the door answers them from its own state. `None`, the
-    /// default, leaves the server's fixed answers: `{ ok, service }` and the app's `ready_body`.
     fn status(&self, req: &Request<'_>) -> Option<Response> {
         let _ = req;
         None
     }
-    /// The process's request metrics (a service's `registerMetrics`). `Some`: the server serves `GET /metrics` and
-    /// observes every reply it sends there. `None`, the default: no such route, nothing observed.
     fn metrics(&self) -> Option<&Metrics> {
         None
     }
-    /// The gauges appended to each scrape (`registerMetrics`' `gauges`), read on every scrape. An `Err` leaves them out:
-    /// a scrape never fails because a read did.
     fn gauges(&self) -> Result<Vec<GaugeSample>, String> {
         Ok(Vec::new())
     }
 }
 
-/// Fastify's request ids: `req-1`, `req-2`, ... in base 36, one per request this process takes.
 #[derive(Debug, Default)]
 pub struct RequestIds(AtomicU64);
 
@@ -96,7 +68,6 @@ impl RequestIds {
         RequestIds(AtomicU64::new(0))
     }
 
-    /// The next id.
     pub fn next(&self) -> String {
         let mut n = self.0.fetch_add(1, Ordering::Relaxed).saturating_add(1);
         let mut digits = Vec::new();
@@ -108,10 +79,8 @@ impl RequestIds {
     }
 }
 
-/// Requests served at once.
 pub const WORKERS: usize = 16;
 
-/// One answer: status, content type, body, and any headers beside them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Answer {
     pub status: u16,
@@ -120,7 +89,6 @@ pub struct Answer {
     pub headers: Vec<(&'static str, String)>,
 }
 
-/// What the routes need.
 pub struct App<D: Door> {
     pub wire: D,
     pub service_name: String,
@@ -130,7 +98,6 @@ pub struct App<D: Door> {
 const FASTIFY_JSON: &str = "application/json; charset=utf-8";
 
 impl<D: Door> App<D> {
-    /// Routes one request, as Fastify would. `request_id` is already taken.
     pub fn route(
         &self,
         method: &str,
@@ -142,7 +109,6 @@ impl<D: Door> App<D> {
         self.route_from(method, url, headers, body, request_id, "")
     }
 
-    /// Routes one request from the TCP peer `peer`, as Fastify would.
     pub fn route_from(
         &self,
         method: &str,
@@ -163,7 +129,6 @@ impl<D: Door> App<D> {
             && path == metrics::METRICS_PATH
             && let Some(registry) = self.wire.metrics()
         {
-            // `registerMetrics`' route: the gauges read first, then the registry, in the Prometheus content type.
             let extra = self
                 .wire
                 .gauges()
@@ -222,9 +187,6 @@ impl<D: Door> App<D> {
         }
     }
 
-    /// The `onResponse` hook of a service's `metrics.ts`: one reply observed under the service's name, `module="_local"`
-    /// (the service is not a proxy, so no label comes from the URL) and `outcome="none"`. Nothing when the door has no
-    /// metrics.
     pub fn observe(&self, method: &str, status: u16, elapsed: Duration) {
         if let Some(registry) = self.wire.metrics() {
             registry.observe(
@@ -241,7 +203,6 @@ impl<D: Door> App<D> {
     }
 }
 
-/// Serves until `stop` is set, then returns once every worker has finished its request.
 pub fn serve<D: Door>(
     server: &tiny_http::Server,
     app: &App<D>,
@@ -287,8 +248,6 @@ fn answer<D: Door>(mut req: tiny_http::Request, app: &App<D>, log: &Logger, tele
         .remote_addr()
         .map(ToString::to_string)
         .unwrap_or_default();
-    // The TCP peer (`req.socket.remoteAddress`), for a door that believes a forwarded address only from a trusted
-    // proxy. Set here alone: a header of that name the caller sent was dropped above.
     if let Some(peer) = req.remote_addr() {
         headers.push((SOCKET_PEER.to_owned(), peer.ip().to_string()));
     }
@@ -341,8 +300,6 @@ fn answer<D: Door>(mut req: tiny_http::Request, app: &App<D>, log: &Logger, tele
     {
         response = response.with_header(h);
     }
-    // Observed once the answer is ready and before it is written, so a scrape that follows this reply sees it. Fastify's
-    // `onResponse` takes its time after the write; the difference is the socket write.
     app.observe(&method, status, started.elapsed());
     if let Err(e) = req.respond(response) {
         log.warn(

@@ -1,8 +1,4 @@
 // @vitest-environment happy-dom
-/**
- * CB-otc-12 — a large conversion at the desk price. The pair, sizes, prices and ids are TEST fixtures; the API is a
- * stub that answers exactly what each test names, so every shown value is traced to the answer it came from.
- */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -69,7 +65,6 @@ const QUOTE: OtcConvertQuote = {
   spreadBps: 25,
   quotedPrice: '200.5',
   userNotional: '100.25',
-  // Firm for a minute from the test's start, so the price can be confirmed.
   expiresAt: new Date(Date.now() + 60_000).toISOString(),
   flow: 'convert',
   settleWindowMs: 45_000,
@@ -189,7 +184,6 @@ describe('asking and confirming at the desk price (CB-otc-12)', () => {
     await click('Convert at this price');
     expect(state.api.rfqAccept).toHaveBeenCalledWith('q-test-1', '200.5');
     expect(state.api.otcSettle).toHaveBeenCalledWith('q-test-1');
-    // Noted as the quote desk notes its own steps, so either room can check an unconfirmed one.
     expect(state.runs.slice(1)).toEqual([
       { kind: 'rfq', id: 'q-test-1', symbol: 'accept:BTC/USDT' },
       { kind: 'rfq', id: 'q-test-1', symbol: 'settle:BTC/USDT' },

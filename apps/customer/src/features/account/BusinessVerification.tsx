@@ -9,7 +9,6 @@ const STEPS = [
   { path: '/pay/onboarding/go-live', title: 'step3', body: 'step3Body' },
 ] as const;
 
-/** /identbusiness. Company verification is the merchant set-up in Pay; this page explains it and links each step, or says so when this build leaves the set-up out. */
 export function BusinessVerification() {
   const copy = businessCopy.useCopy();
   if (isHiddenPath(STEPS[0].path))

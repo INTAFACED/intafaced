@@ -5,11 +5,7 @@
  * Do not invent rebate bps. Absent funding = no rebate. Preview only — no
  * ledger post, no live program.
  */
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { formatAmount, parseAmount, ZERO } from '@intafaced/ledger-client';
-import { composeServiceBlock } from '@intafaced/config/compose';
 
 export const CREATE_PROMO_PATH = '/api/v1/promotions' as const;
 
@@ -68,11 +64,11 @@ function pickSocket(input: unknown, fromEnv: unknown): unknown {
   return present(input) ? input : fromEnv;
 }
 
-export function readOwnerPromoBudget(env: NodeJS.ProcessEnv = process.env): unknown {
+function readOwnerPromoBudget(env: NodeJS.ProcessEnv = process.env): unknown {
   return env[PROMO_BUDGET_ENV];
 }
 
-export function readOwnerPromoEnd(env: NodeJS.ProcessEnv = process.env): unknown {
+function readOwnerPromoEnd(env: NodeJS.ProcessEnv = process.env): unknown {
   return env[PROMO_END_ENV];
 }
 
@@ -180,11 +176,4 @@ export function checkCreatePromo(input: CreatePromoInput = {}): CreatePromoResul
     end,
     rebateBps,
   };
-}
-
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
-
-export function tradeComposeBlock(): string {
-  const compose = readFileSync(join(ROOT, 'docker-compose.apps.yml'), 'utf8');
-  return composeServiceBlock(compose, 'svc-trade');
 }

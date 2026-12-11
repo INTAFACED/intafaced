@@ -10,12 +10,6 @@ import { useLive, type Live } from './live';
 import { InfoNote, RefusalNote } from './notes';
 import { roomRefusal } from './refusals';
 
-/**
- * Publish a signal (CB-bots-api-signal-05, -06, -07; J-copy-bots-otc-22). A provider publishes a signal with a fee
- * model, free or a monthly fee; the platform vets the provider once against its criteria (verification level and a
- * record of their own trades) before the first publish. A profit share is refused as forbidden and an automatic
- * recurring subscription as not built, by the service, never hidden here.
- */
 const PUBLISH = '/trade/bots/signals/publish';
 const SIGNALS = '/trade/bots/signals';
 const DAY = 86_400;
@@ -69,7 +63,6 @@ function PublishVettingNote({ vetting }: { vetting: SignalVetting }) {
 export function PublishSignalRoom() {
   const { t } = roomCopy.useCopy();
   const transport = useApi();
-  // The session itself, not the context (always present): null until the boot refresh brings a token.
   const { session } = useSession();
   const api = createRoomApi(transport);
   const criteria = useLive((signal) => api.signalCriteria(signal), 'signal-criteria', 300_000);
@@ -80,7 +73,6 @@ export function PublishSignalRoom() {
   const [fee, setFee] = useState<FeeChoice>('free');
   const [price, setPrice] = useState('');
   const [periodDays, setPeriodDays] = useState('');
-  // One publish key per form: a retried Publish after a lost answer names the same signal, never a second.
   const [publishKey, setPublishKey] = useState(newKey);
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<{ title: string; body: string } | null>(null);

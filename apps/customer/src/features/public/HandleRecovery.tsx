@@ -11,11 +11,6 @@ import { requestProblem, validEmail, type RecoveryProblem } from './password-rec
 import { handleRecoveryCopy } from './handle-recovery-copy';
 import { IDENTITY_AUTH_REQUEST_HANDLE_RECOVERY } from '@intafaced/contracts/identity-auth-procedures';
 
-/**
- * "I forgot my handle" on /findPwd (I-signin-sessions-03). The service mails the handle to the address when an account
- * uses it, and answers the same either way; a refusal that would tell the two apart reads as "on its way" here too
- * (`requestProblem`, shared with the reset request), so this page never says whether the account exists.
- */
 export function HandleRecovery() {
   const { t } = handleRecoveryCopy.useCopy();
   const { t: pw } = passwordCopy.useCopy();
@@ -32,7 +27,6 @@ export function HandleRecovery() {
   const problemId = useId();
 
   useLeave(() => abort.current?.abort());
-  // The panel replaces its button, so focus moves to the new email field.
   useFocusStep([open], () => (open ? field.current?.querySelector<HTMLInputElement>('input') : null));
 
   async function ask(event: FormEvent<HTMLFormElement>) {

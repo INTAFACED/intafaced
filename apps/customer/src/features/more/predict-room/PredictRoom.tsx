@@ -12,11 +12,6 @@ import { predictionCatalogueCopy } from '../prediction-catalogue-copy';
 import { ticketCopy } from '../prediction-ticket-copy';
 import { EmptyNote, KitRead, ScrollTable, Section } from '../volt-parts';
 
-/**
- * /predict on the kit (J-more-catalogue-15 #1): the published questions with the publishing blocker, the picked
- * question's book, public trades and my fills, and the order ticket, laid out in full and switched off. The same reads
- * and words as the old room (`../Prediction.tsx`), which /predict/positions still draws.
- */
 export function PredictRoom() {
   const { t } = predictionCatalogueCopy.useCopy();
   return (
@@ -29,11 +24,6 @@ export function PredictRoom() {
   );
 }
 
-/**
- * The room's body on the kit: the questions, the picked question's book, tape and my fills, and the switched-off ticket.
- * /predict draws it on its catalogue template and /predict/settings on its settings template, until the slice that owns
- * that section (MC-predict-05) fills it.
- */
 export function PredictMarkets() {
   const { markets, market, instrument, outcome, setOutcome, select, book, tape, fills } = usePredictionRoom();
   const { Copy } = predictionCatalogueCopy.useCopy();
@@ -175,7 +165,6 @@ export function PredictMarkets() {
   );
 }
 
-/** The published questions, and why none can be published yet: the owner's determination decision (ENGINE E-1). */
 function Questions({
   resource,
   refresh,
@@ -248,10 +237,6 @@ function Questions({
   );
 }
 
-/**
- * The order ticket for one open question, laid out in full and switched off. Prediction markets run on INTACORE, which is
- * not activated, so nothing here sends an order and no trade-service order call is made. The reason sits beside the controls.
- */
 function Ticket({ market, outcome }: { market: PublishedOutcome; outcome: 'yes' | 'no' }) {
   const copy = ticketCopy.useCopy();
   const why = useId();

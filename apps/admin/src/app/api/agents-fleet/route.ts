@@ -3,13 +3,6 @@ import { adminSessionErrorResponse, AdminSessionError, authorizeAdminRequest } f
 import { parseFleetAction } from '@/lib/agents-fleet/model';
 import { runFleet } from '@/lib/agents-fleet/server';
 
-/**
- * The agent fleet desk (AG-registry-01, AG-control-02). POST reads the registry, exports it, or runs one switch, as the
- * signed-in founder: svc-agents writes one audit row per export and per action before it answers, and holds the
- * two-founder rule for every restore. A POST for the registry read too, so one route carries the desk. A refusal keeps
- * the service's code.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' };

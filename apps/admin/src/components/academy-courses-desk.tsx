@@ -20,15 +20,6 @@ import { ACADEMY_PAGES } from '@/lib/ops-desk/catalog';
 import { OutlineEditor } from '@/components/academy-outline-editor';
 import { CoursePrivateLinks } from '@/components/academy-course-preview';
 
-/**
- * ACADEMY COURSE DESK (AC-course-structure-01).
- *
- * Create a course as a draft (title, address, summary, thumbnail, free or paid), edit its details while it is a draft,
- * and publish it with a reason. svc-academy refuses a reserved or taken address, a paid course with no price and a
- * course with an empty outline, each by name; this page shows the refusal and re-reads the course, never retrying a
- * change on its own. No money moves: a price is a catalogue figure.
- */
-
 const STATE: Record<AcademyCourse['state'], { label: string; tone: ChipTone }> = {
   draft: { label: 'Draft', tone: 'neutral' },
   published: { label: 'Published', tone: 'live' },
@@ -37,7 +28,6 @@ const STATE: Record<AcademyCourse['state'], { label: string; tone: ChipTone }> =
   deleted: { label: 'Deleted', tone: 'danger' },
 };
 
-/** The answer to the last change, as the desk and the lesson editor show it. */
 export function Outcome({
   reply,
 }: {
@@ -99,7 +89,6 @@ const fieldsOf = (c: AcademyCourse | null): Fields => ({
   priceAsset: c?.priceAsset ?? '',
 });
 
-/** Title, summary, thumbnail and the pricing choice: the same fields for a new course and a draft's edit. */
 function DetailFields({ id, value, onChange }: { id: string; value: Fields; onChange: (next: Fields) => void }) {
   const set = (patch: Partial<Fields>) => onChange({ ...value, ...patch });
   return (
@@ -263,7 +252,6 @@ export function AcademyCoursesDesk({ initial }: { initial: CourseListView | null
   );
 }
 
-/** AC-articles-01: the topics this course is filed under, picked from the Learn hub's topic list and saved as a whole. */
 function TopicsPicker({
   detail,
   choices,
@@ -327,7 +315,6 @@ export function AcademyCourseDesk({ courseId, initial }: { courseId: string; ini
   const router = useRouter();
   const [copy, setCopy] = useState({ slug: '', title: '', reason: '' });
 
-  /** AC-course-structure-03: a draft copy at its own address; on success the desk opens the copy. */
   const duplicate = async () => {
     setBusy(true);
     const answer = await postCourseChange({ op: 'duplicate', courseId, ...copy });
@@ -336,7 +323,6 @@ export function AcademyCourseDesk({ courseId, initial }: { courseId: string; ini
     if (answer.ok) router.push(`/academy-ops/catalogue/courses/${answer.course.id}`);
   };
 
-  /** `resetForm` only after a saved change: a refused edit keeps what the founder typed, so they can correct it. */
   const reload = useCallback(
     async (resetForm: boolean) => {
       const next = await fetchCourses(courseId);
@@ -353,7 +339,6 @@ export function AcademyCourseDesk({ courseId, initial }: { courseId: string; ini
     const answer = await postCourseChange(body);
     setReply(answer);
     setBusy(false);
-    // Whatever the answer, the page shows the course as svc-academy holds it now.
     await reload(answer.ok);
   };
 
@@ -398,7 +383,6 @@ export function AcademyCourseDesk({ courseId, initial }: { courseId: string; ini
               <dt>Thumbnail</dt>
               <dd>
                 {detail.data.course.thumbnailUrl ? (
-                  // An <img>, not next/image: an address staff typed, shown as it is; nothing is fetched server-side.
                   <img src={detail.data.course.thumbnailUrl} alt="Course thumbnail" width={160} referrerPolicy="no-referrer" />
                 ) : (
                   'None'
@@ -414,7 +398,6 @@ export function AcademyCourseDesk({ courseId, initial }: { courseId: string; ini
             busy={busy}
             onSave={(topicIds) => void send({ op: 'topics', courseId, revision: detail.data.course.revision, topicIds })}
           />
-          {/* Remounts when a stored section or item is added or removed, so new items take their ids; a details save keeps unsaved outline edits. */}
           <OutlineEditor
             key={detail.data.outline.flatMap((s) => [s.id, ...s.items.map((i) => i.id)]).join() || 'empty'}
             detail={detail.data}

@@ -20,7 +20,7 @@ import { formatAmount, mul, type Amount } from '@intafaced/ledger-client';
 import type { FuturesLadderPolicy } from './maintenance-ladder.js';
 import { tierOf } from './risk-calculator.js';
 
-export const RISK_LIMIT_CONFIRM_REQUIRED = 'trade.risk_limit_confirm_required';
+const RISK_LIMIT_CONFIRM_REQUIRED = 'trade.risk_limit_confirm_required';
 export const CONFIRM_TIER_INVALID = 'trade.confirm_tier_invalid';
 /** The preview's tier line when the rating failed for a reason that is not the ladder's own. */
 export const RISK_TIER_UNAVAILABLE = 'trade.risk_tier_unavailable';

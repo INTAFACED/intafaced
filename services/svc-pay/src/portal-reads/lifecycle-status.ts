@@ -10,7 +10,7 @@
  * so the derived status is never lower than that column.
  */
 
-export const LIFECYCLE_KINDS = [
+const LIFECYCLE_KINDS = [
   'settlement.opened',
   'settlement.posted',
   'settlement.released',

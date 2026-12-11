@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-/** Words of an own agent's Evaluations page (AG-testing-02). */
 const en = {
   title: 'Evaluations',
   intro:
@@ -178,5 +177,4 @@ const fr = {
 } satisfies Record<keyof typeof en, string>;
 export const agentEvalsCopy = defineCopy('more.agents.evals', en, { es, fr });
 type PlainKey = { [K in keyof typeof en]: (typeof en)[K] extends `${string}{${string}` ? never : K }[keyof typeof en];
-/** Whether the copy has plain words (no placeholders) for `key`, so a refusal code can be worded only when it has some. */
 export const hasEvalWords = (key: string): key is PlainKey => Object.hasOwn(en, key) && !en[key as keyof typeof en].includes('{');

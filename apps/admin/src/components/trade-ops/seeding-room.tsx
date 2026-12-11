@@ -108,7 +108,6 @@ function Propose({ markets, configs }: { markets: ReadonlyArray<{ id: string; sy
       setRefusal({ code: 'trade_ops.seed_market_missing', message: 'Choose a market.' });
       return;
     }
-    // Checked here first, with svc-trade's own code: a blank value is refused by name and nothing is filed.
     const check = checkSeedConfig(draft());
     if (!check.ok) {
       setRefusal({ code: check.code, message: check.message });

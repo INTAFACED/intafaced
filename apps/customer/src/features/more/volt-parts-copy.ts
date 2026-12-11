@@ -1,9 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-/**
- * The words under a table that shows only its first rows (`ScrollTable` in volt-parts.tsx, `Limit` in common.tsx and catalogue-parts.tsx), apart
- * from More's catalog: the trading desk draws these tables, and More's catalog is every one of More's labels.
- */
 const en = {
   showing: 'Showing ',
   requestedLimit: ' · up to ',

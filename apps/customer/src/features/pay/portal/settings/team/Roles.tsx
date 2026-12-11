@@ -7,22 +7,16 @@ type T = ReturnType<typeof portalCopy.useCopy>['t'];
 
 const ROLES = ['owner', ...teamRoles] as const;
 
-/** A permission's plain name; a key the service added before this page learnt it shows as itself, never hidden. */
 function permissionName(key: string, t: T): string {
   const id = `perm_${key.replace('.', '_')}`;
   return id in settingsMessages ? t(id as 'perm_team_read') : t('permUnknown', { key });
 }
 
-/** An area's plain name, or its key when the service added one this page has no name for. */
 function areaName(area: string, t: T): string {
   const id = `area_${area}`;
   return id in settingsMessages ? t(id as 'area_team') : area;
 }
 
-/**
- * M-plat-org-03 on `/pay/team`: the five built-in roles and every permission, as `merchantOps.permissions.catalogue`
- * sends them from the service's role table. Nothing here restates a grant, so the page and the checks cannot drift.
- */
 export function RolesCatalogue({ catalogue, retry }: { catalogue: Resource<PermissionCatalogue>; retry: () => void }) {
   const { t } = portalCopy.useCopy();
   const roleName = (r: string) => t(`role_${r}` as 'role_owner');

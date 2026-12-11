@@ -52,11 +52,11 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { computeSourceHash, EXPECTED_SOLC, sha256, SETTINGS } from '@intafaced/svc-protocol/scripts/contract-sources.mjs';
+import { computeSourceHash, EXPECTED_SOLC, SETTINGS } from '@intafaced/svc-protocol/scripts/contract-sources.mjs';
 
-export { computeSourceHash, EXPECTED_SOLC, sha256, SETTINGS };
+export { computeSourceHash, EXPECTED_SOLC, SETTINGS };
 
-export const SERVICE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const SERVICE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const CONTRACTS_DIR = join(SERVICE_ROOT, 'contracts');
 export const OUT_DIR = join(CONTRACTS_DIR, 'out');
 

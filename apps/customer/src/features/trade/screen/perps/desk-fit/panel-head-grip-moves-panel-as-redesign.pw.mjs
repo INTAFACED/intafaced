@@ -3,12 +3,6 @@ import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
-// Issue 13829 (`header`, the workspace, S01): each panel of the redesign's desk is dragged by its head, a draggable button
-// the head's full height (44), its words 13 bold, no padding at its start and 12 at its end, square corners. Ours lies
-// under the head's whole box, so the head's search, link square, figures and menu stay controls of their own above it and
-// a press on the head's empty room takes it. With the handle focused, an arrow key swaps the panel with the one beside it on that side, as the
-// panel menu's Move items do; a drag on the handle still moves it. Below 1024 wide the panels stack and are not dragged,
-// so the stretch is gone and every key of the head stays whole.
 test("desk at 1710x985: every panel head has the redesign's draggable handle, and its arrow keys move the panel", async ({ page }) => {
   await openDesk(page, 1710, 985);
   const grips = page.locator('.pd-panel-head > .pd-panel-grip');
@@ -19,8 +13,6 @@ test("desk at 1710x985: every panel head has the redesign's draggable handle, an
   for (let i = 0; i < n; i++) {
     const grip = grips.nth(i);
     if (!(await grip.isVisible())) continue;
-    // A panel below the window (Trade's order ticket, issue 13830) is the last column's second window, never drawn on the
-    // first screen: a point there finds nothing to press, so its keys are read once the column rests on it.
     if (!(await grip.evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight))) {
       await grip.evaluate((el) => el.scrollIntoView({ block: 'end' }));
       await expect.poll(() => grip.evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight + 0.5)).toBe(true);
@@ -32,7 +24,6 @@ test("desk at 1710x985: every panel head has the redesign's draggable handle, an
     const [head, box] = [await boxOf(grip.locator('xpath=..')), await boxOf(grip)];
     expect(Math.round(box.height)).toBe(44);
     expect([Math.round(box.left), Math.round(box.width)]).toEqual([Math.round(head.left), Math.round(head.width)]);
-    // The head's own keys stay above it: a press on one reaches the key, not the handle.
     for (const key of await grip.locator('xpath=..').locator('button:visible').all()) {
       const k = await boxOf(key);
       const hit = await page.evaluate(
@@ -50,7 +41,6 @@ test("desk at 1710x985: every panel head has the redesign's draggable handle, an
     });
   }
 
-  // A panel with another to its right, at the same top: the arrow key swaps the two, and back.
   const boxes = await page.locator('section.pd-panel[data-testid]').evaluateAll((all) =>
     all.map((s) => ({
       id: s.getAttribute('data-testid'),

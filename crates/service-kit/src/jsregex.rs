@@ -1,20 +1,7 @@
-//! JavaScript regular expressions, for the patterns the TypeScript services' zod schemas use: a pattern is written as
-//! JavaScript prints it (`/^[a-z0-9-]+$/`), and matched the way `RegExp.prototype.test` matches it, over UTF-16 code
-//! units, with backtracking (so a lookahead such as `(?=\d*[1-9])` works, which the `regex` crate refuses).
-//!
-//! Served: `^`, `$`, `.`, literals and escapes (`\d \D \w \W \s \S`, `\.` and other escaped punctuation, `\n \r \t
-//! \f \v \0 \xHH`), the word boundaries `\b` and `\B` (over `\w`'s ASCII word characters, as JavaScript reads them), character classes with ranges and negation, groups (capturing, `(?:...)`, `(?=...)`, `(?!...)`),
-//! alternation, and the quantifiers `* + ? {n} {n,} {n,m}` (greedy, or lazy with `?`). One flag, `u`: the pattern and
-//! the text are read as code points, `\p{Cc}` and `\P{Cc}` (the control characters) are served, and an escape or a brace
-//! the `u` flag makes a syntax error is refused. A pattern using anything else is refused when it is read, never
-//! matched differently.
-
-/// A compiled pattern, with its source as JavaScript prints it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Regex {
     source: String,
     root: Alt,
-    /// The `u` flag: the text is matched as code points, not UTF-16 units.
     unicode: bool,
 }
 
@@ -35,13 +22,9 @@ enum Node {
     Any,
     Class(Class),
     Group(Alt),
-    Look {
-        alt: Alt,
-        negative: bool,
-    },
+    Look { alt: Alt, negative: bool },
     Start,
     End,
-    /// `\b`, or `\B` when negated.
     Boundary(bool),
 }
 
@@ -57,11 +40,9 @@ enum Set {
     Digit(bool),
     Word(bool),
     Space(bool),
-    /// `\p{Cc}`, or `\P{Cc}` when negated (`u` flag only): U+0000 to U+001F and U+007F to U+009F.
     Control(bool),
 }
 
-/// JavaScript's `\s`: WhiteSpace and LineTerminator.
 pub fn is_js_space(u: u16) -> bool {
     matches!(
         u,
@@ -109,7 +90,6 @@ impl Class {
 struct Reader<'a> {
     units: &'a [u32],
     at: usize,
-    /// The `u` flag.
     unicode: bool,
 }
 
@@ -117,7 +97,6 @@ fn unit(c: char) -> u32 {
     u32::from(c)
 }
 
-/// What the `u` flag lets be escaped as itself: the syntax characters and `/` (and `-`, in a class).
 const UNICODE_IDENTITY: &str = "^$\\.*+?()[]{}|/";
 
 impl Reader<'_> {
@@ -210,7 +189,6 @@ impl Reader<'_> {
                     return Ok((min, max));
                 }
             }
-            // Not a quantifier: JavaScript without the `u` flag reads the brace as a literal; with it, a syntax error.
             if self.unicode {
                 return Err("a lone brace under the u flag".to_owned());
             }
@@ -256,7 +234,6 @@ impl Reader<'_> {
             'f' => Ok(0x0c),
             'v' => Ok(0x0b),
             '0' => Ok(0),
-            // `\xHH`: two hex digits name the unit (JavaScript without `u` reads a short one as `x`; refused here).
             'x' => {
                 let hex = |r: &mut Self| {
                     r.next()
@@ -333,7 +310,6 @@ impl Reader<'_> {
                 break;
             }
             if u == unit(']') {
-                // `[]` matches nothing and `[^]` everything; no schema uses either.
                 return Err("an empty class".to_owned());
             }
             first = false;
@@ -348,7 +324,6 @@ impl Reader<'_> {
             } else {
                 u
             };
-            // A range, unless the `-` is the last thing in the class.
             if self.peek() == Some(unit('-'))
                 && self.units.get(self.at + 1).is_some_and(|n| *n != unit(']'))
             {
@@ -378,18 +353,14 @@ impl Reader<'_> {
     }
 }
 
-/// What is left to match after the current term: the rest of each enclosing sequence, innermost first.
 #[derive(Clone, Copy)]
 enum Next<'a> {
     Done,
-    /// The terms after one in a sequence, then what comes after the sequence.
     Seq(&'a [Term], &'a Next<'a>),
-    /// One more round of a repeated group, counted so far, then what comes after it.
     Repeat(&'a Term, u32, usize, &'a Next<'a>),
 }
 
 impl Regex {
-    /// Reads `/<pattern>/` or `/<pattern>/u` as JavaScript prints a regular expression.
     pub fn new(literal: &str) -> Result<Regex, String> {
         let (body, unicode) = match literal.strip_prefix('/') {
             Some(r) if r.ends_with("/u") && r.len() >= 2 => (r.get(..r.len() - 2), true),
@@ -414,7 +385,6 @@ impl Regex {
         })
     }
 
-    /// A text as the matcher reads it: code points under the `u` flag, else UTF-16 units.
     fn units(text: &str, unicode: bool) -> Vec<u32> {
         if unicode {
             text.chars().map(u32::from).collect()
@@ -423,12 +393,10 @@ impl Regex {
         }
     }
 
-    /// The pattern as JavaScript prints it (`RegExp.prototype.toString`).
     pub fn source(&self) -> &str {
         &self.source
     }
 
-    /// `RegExp.prototype.test(text)`.
     pub fn test(&self, text: &str) -> bool {
         let units = Self::units(text, self.unicode);
         let m = Matcher { text: &units };
@@ -460,7 +428,6 @@ impl Matcher<'_> {
             Next::Done => true,
             Next::Seq(rest, outer) => self.seq(rest, pos, outer),
             Next::Repeat(t, count, started, outer) => {
-                // An empty round would repeat for ever: JavaScript stops one that matched nothing.
                 if pos == *started && *count > t.min {
                     return false;
                 }
@@ -469,7 +436,6 @@ impl Matcher<'_> {
         }
     }
 
-    /// A unit the atom matches by itself, when it is one unit wide.
     fn single(&self, node: &Node, pos: usize) -> Option<bool> {
         let u = self.text.get(pos).copied();
         match node {
@@ -496,7 +462,6 @@ impl Matcher<'_> {
                 (self.alt(alt, pos, &Next::Done) != *negative) && self.resume(pos, next)
             }
             node if self.single(node, pos).is_some() => {
-                // One unit at a time: count how far it reaches, then try each length, longest first when greedy.
                 let max = t.max.map_or(usize::MAX, |m| m as usize);
                 let mut reach = 0usize;
                 while reach < max && self.single(node, pos + reach) == Some(true) {
@@ -516,7 +481,6 @@ impl Matcher<'_> {
         }
     }
 
-    /// A group repeated: `count` rounds so far.
     fn repeat(&self, t: &Term, count: u32, pos: usize, next: &Next<'_>) -> bool {
         let Node::Group(alt) = &t.node else {
             return false;
@@ -560,13 +524,11 @@ mod tests {
         assert!(!label.test("TEST "));
         assert!(!label.test("TEST a\u{7}b"));
         assert!(!label.test("TEST a\u{85}b"));
-        // One emoji is one code point under `u`, and two UTF-16 units without it.
         assert!(label.test(&format!("TEST {}", "😀".repeat(120))));
         assert!(!label.test(&format!("TEST {}", "😀".repeat(121))));
         assert!(re("/^.$/u").test("😀"));
         assert!(!re("/^.$/").test("😀"));
         assert!(re(r"/^\p{Cc}$/u").test("\u{1f}"));
-        // What the `u` flag makes a syntax error, and a property it does not serve, are refused.
         assert!(Regex::new(r"/\p{L}/u").is_err());
         assert!(Regex::new(r"/a\-b/u").is_err());
         assert!(Regex::new(r"/[a\-b]/u").is_ok());
@@ -582,7 +544,6 @@ mod tests {
         assert!(b.test("leader board"));
         assert!(!b.test("leaderboards"));
         assert!(!b.test("xleaderboard"));
-        // An accented letter is not a word character: the boundary falls on either side of it, as in JavaScript.
         assert!(re(r"/\bl[ií]der\b/").test("el líder"));
         assert!(re(r"/a\Bb/").test("ab"));
         assert!(!re(r"/a\Bb/").test("a b"));
@@ -620,7 +581,6 @@ mod tests {
 
     #[test]
     fn counts_utf16_units_and_treats_dot_as_javascript() {
-        // An astral character is two units: `.{2}` matches it whole.
         assert!(re("/^.{2}$/").test("😀"));
         assert!(!re("/^.$/").test("😀"));
         assert!(!re("/^.$/").test("\n"));

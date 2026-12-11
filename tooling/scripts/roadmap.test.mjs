@@ -313,12 +313,10 @@ test('a parked journey or step stays in the map, leaves the count and the slice 
   assert.match(page, /Passing in the real app on main: 1 of 1 journeys \(2 of 2 steps\)\./);
   assert.match(page, /Parked by the owner \(OWNER 183\) and not counted: 1 whole journey and 2 steps\./);
   assert.doesNotMatch(page, /Deferred/);
-  // Unparked: the same map without the marks is all live again.
   assert.deepEqual(
     liveJourneys(parseJourneys(JOURNEY, 'cex-spot')).map((j) => j.steps.length),
     [3, 1],
   );
-  // A live step that still names the slice keeps it in the order: a capability another journey needs is never parked.
   const keep = journeys.map((j) => (j.id === 'J-cex-spot-02' ? { ...j, parked: undefined } : j));
   assert.equal(journeyOrder(keep).get('SP-order-entry-01'), 2);
   assert.throws(() => parseJourneys(JOURNEY.replace('- Order: 2', '- Order: 2\n- Parked: maybe'), 'cex-spot'), /Parked: until <when>/);
@@ -350,7 +348,6 @@ test('a slice only parked steps name keeps the order of a live slice that needs 
   assert.deepEqual(kept.get('A-parked-02').keptFor, ['A-parked-01']);
   assert.equal(kept.get('A-parked-03').order, 0, 'a parked slice no live slice needs stays parked');
   assert.equal(kept.get('A-parked-03').keptFor, undefined);
-  // Unparked, the journey's own order applies and nothing is marked kept.
   assert.equal(keepParkedNeeds(slices, [journeys[0], { ...journeys[1], parked: undefined }]), slices);
 });
 
@@ -432,7 +429,6 @@ test('a step names upper-case and one-segment slice ids (OPS-ORD-01, LOAN-03), a
     '- Order: 1',
     '| 1 | does | sees | OPS-ORD-01 | none |',
     '| 2 | does | sees | LOAN-03, CS-orders-02 | none |',
-    // Requirement ids share the shape (TRD-0082, ORD-001); with the headings known they are not slices.
     '| 3 | does | sees | TRD-0082 ORD-001 | none |',
     '| 4 | does | sees | NO-SLICE | none |',
   ].join('\n');
@@ -447,7 +443,6 @@ test('a step names upper-case and one-segment slice ids (OPS-ORD-01, LOAN-03), a
       [4, [], true],
     ],
   );
-  // From a spec folder: buildJourneys knows the slices from the spec headings.
   const dir = mkdtempSync(join(tmpdir(), 'roadmap-'));
   mkdirSync(join(dir, 'modules', 'a', 'acceptance'), { recursive: true });
   mkdirSync(join(dir, 'modules', 'a', 'specs'), { recursive: true });
@@ -476,8 +471,6 @@ test('a joined range names both slices; an id may touch `_`; a requirement id in
   assert.deepEqual(j.steps[0].slices, ['CB-bots-02', 'CB-bots-19']);
 });
 
-// The finish line's order (OWNER 223 (3), OWNER 226; the factory plan of 8 Nov, R5 §2): a `Later: custody` journey stays
-// live, ranks after every launch journey, and is never Order 1.
 const finishMap = (later1 = '2', laterLine = '- Later: custody (OWNER 226)') =>
   [
     '## J-wallet-01: I see what I hold',
@@ -654,7 +647,6 @@ test('the finish line: launch before later, then Order, customers before operato
       [4, 'J-wallet-02', true, 0],
     ],
   );
-  // With a report, the open steps break a tie: two Order 2 customer journeys sharing nothing, one with a passing step.
   const two = [
     {
       id: 'J-m-01',
@@ -717,11 +709,9 @@ test('--check fails when the words of a journey change and the list does not fol
   rebuild();
   assert.deepEqual(listDrift(dir, files), { journeys: [], slices: [], behind: false });
 
-  // Layout alone is not drift: the committed files are prettier's, the check reads JSON.
   writeFileSync(files.journeysFile, JSON.stringify(JSON.parse(readFileSync(files.journeysFile, 'utf8'))));
   assert.equal(listDrift(dir, files).behind, false);
 
-  // The planted change: one step of J-cex-spot-02 names another slice in the words; the list is not rebuilt.
   writeFileSync(
     words,
     JOURNEY.replace('| 1 | Presses twice | One order | SP-order-entry-01 |', '| 1 | Presses twice | One order | SP-order-03 |'),
@@ -733,14 +723,12 @@ test('--check fails when the words of a journey change and the list does not fol
   assert.match(driftLine(drift), /^roadmap: the journey list is behind the words; run node tooling\/scripts\/roadmap\.mjs --index /);
   assert.match(driftLine(drift), /journeys\.json: 1 differ \(J-cex-spot-02\)/);
 
-  // A journey gone from the words, or new in them, is drift too.
   writeFileSync(words, JOURNEY.split('## J-cex-spot-02')[0]);
   assert.deepEqual(listDrift(dir, files).journeys, ['J-cex-spot-02']);
 
   rebuild();
   assert.equal(listDrift(dir, files).behind, false, 'passes after the command is run');
 
-  // A missing list is behind, not empty-and-fine.
   const none = { journeysFile: join(dir, 'none.json'), slicesFile: files.slicesFile };
   assert.equal(listDrift(dir, none).behind, true);
 });

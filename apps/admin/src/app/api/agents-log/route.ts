@@ -3,12 +3,6 @@ import { adminSessionErrorResponse, AdminSessionError, authorizeAdminRequest } f
 import { parseAgentsLogAction } from '@/lib/agents-log/model';
 import { runAgentsLog } from '@/lib/agents-log/server';
 
-/**
- * The agent action log desk (AG-audit-01, AG-audit-02). POST reads one customer's agent actions, exports them, or opens
- * one kept transcript, as the signed-in founder: svc-agents checks the reason against the owner's list and writes one
- * audit row per read before it answers. A POST because every read writes that row. A refusal keeps the service's code.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' };

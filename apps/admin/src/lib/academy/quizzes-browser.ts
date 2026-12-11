@@ -1,4 +1,3 @@
-/** Browser hop for the quiz editor. Same-origin BFF only; the CSRF nonce is fetched per change. */
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import type { QuizDeskReply, QuizView } from './quizzes-model';
 import { isRecord } from '@intafaced/contracts/guards';
@@ -26,7 +25,6 @@ const unknown = (body: string): QuizDeskReply => ({
   changed: 'unknown',
 });
 
-/** One change. A dropped connection is an unknown outcome: the editor reads again and never repeats the change on its own. */
 export async function postQuizChange(body: Record<string, unknown>): Promise<QuizDeskReply> {
   let headers: Record<string, string>;
   try {
