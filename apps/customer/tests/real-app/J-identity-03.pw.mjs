@@ -426,19 +426,28 @@ test(`${J} #7 a mailed link opens only on INTAFACED's own address, never the hos
   expect(link).not.toContain('preview.example.net');
   expect(link).not.toContain('//');
 
+  const query = link.split('?')[1];
+  const tampered = await (await browser.newContext()).newPage();
+  await tampered.goto('/resetEverything?' + query);
+  await expect(tampered).toHaveTitle(/^Page not found/);
+  await expect(tampered.getByText('This address is not available', { exact: true })).toBeVisible();
+  await expect(tampered.getByLabel('New password', { exact: true })).toHaveCount(0);
+  await expect(tampered.getByRole('button', { name: 'Save new password', exact: true })).toHaveCount(0);
+  await tampered.context().close();
+
   await page.goto('/login?redirect=' + encodeURIComponent('https://preview.example.net/money'));
   await page.fill('input[name=identifier]', who.email);
   await page.fill('input[name=password]', who.password);
   await page.getByRole('button', { name: /^sign in$/i }).click();
   await expect(page).toHaveURL(new RegExp(`^${new URL('/home', ORIGIN).href.replace(/[.?+*^$()[\]{}|\\]/g, '\\$&')}(?:[?#]|$)`));
   expect(page.url()).not.toContain('preview.example.net');
+  await expect(page.getByTestId('failure')).toHaveCount(0);
 
   const tab = await (await browser.newContext()).newPage();
   await tab.goto('/' + link);
   await expect(tab).toHaveURL(new URL('/' + link, ORIGIN).href);
   await expect(tab.getByLabel('New password', { exact: true })).toBeVisible();
-  const field = tab.getByLabel('Code from the email', { exact: true });
-  if (await field.count()) await expect(field).toHaveValue(decodeURIComponent(link.split('code=')[1]));
+  await expect(tab.getByRole('button', { name: 'Save new password', exact: true })).toBeVisible();
   await stepPicture(tab);
   await tab.context().close();
 });
