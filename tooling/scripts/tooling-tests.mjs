@@ -4,6 +4,7 @@ import { availableParallelism } from 'node:os';
 import { join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
+await new Promise((resolve) => setTimeout(resolve, 180_000));
 
 const ROOT = process.cwd();
 const DIR = join(ROOT, 'tooling');
