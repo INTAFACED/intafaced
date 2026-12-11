@@ -167,6 +167,63 @@ describe('the agent account on the TEST venue', () => {
     expect(formatAmount(v.room)).toBe('50');
   });
 
+  describe('J-agents-21 #3: a rejected later signature leaves an empty sub-account, and the next agent account takes it (project-state#4671)', () => {
+    async function rejectAfterOpening(): Promise<AgentAccountView> {
+      const first = await create200();
+      expect(first.next?.step).toBe('open_sub_account');
+      const opened = await accounts.submit(principal, first.accountId, first.next!.actionKey, await sign(first.next!.prepared));
+      expect(opened.subAccount).not.toBeNull();
+      expect(opened.next?.step).toBe('approve_agent');
+      return accounts.abandon(principal, first.accountId);
+    }
+
+    it('the next agent account on the same wallet opens no second sub-account: it takes the empty one and opens fully', async () => {
+      const left = await rejectAfterOpening();
+      expect(left).toMatchObject({ status: 'abandoned' });
+      const sub = left.subAccount!;
+      expect((await accounts.list(principal)).map((v) => v.accountId)).toContain(left.accountId);
+      const subsAfterReject = (await sim.subAccounts(main())).value;
+
+      const next = await create200();
+      expect(next.subAccount).toBe(sub);
+      expect(next.name).toBe(left.name);
+      expect(next.next?.step).toBe('approve_agent');
+      const done = await signAll(next);
+      expect(done).toMatchObject({ status: 'open', subAccount: sub });
+      expect(await usdc({ venueId: sim.venue.id, owner, subAccount: sub })).toBe(a('150'));
+      expect((await sim.subAccounts(main())).value).toEqual(subsAfterReject);
+      const listed = await accounts.list(principal);
+      expect(listed.map((v) => v.accountId)).not.toContain(left.accountId);
+      expect(listed.filter((v) => v.subAccount === sub).map((v) => v.accountId)).toEqual([done.accountId]);
+    });
+
+    it('rejecting again on the taken sub-account leaves it for the account after: rejections never pile sub-accounts up', async () => {
+      const left = await rejectAfterOpening();
+      const subsAfterReject = (await sim.subAccounts(main())).value;
+      const second = await create200();
+      expect(second.subAccount).toBe(left.subAccount);
+      const again = await accounts.abandon(principal, second.accountId);
+      expect(again).toMatchObject({ status: 'abandoned', subAccount: left.subAccount });
+      const third = await create200();
+      expect(third.subAccount).toBe(left.subAccount);
+      expect((await sim.subAccounts(main())).value).toEqual(subsAfterReject);
+    });
+
+    it('a left-over sub-account the venue reports holding money is never taken: the next account opens its own', async () => {
+      const left = await rejectAfterOpening();
+      sim.deposit(
+        { venueId: sim.venue.id, owner, subAccount: left.subAccount },
+        'USDC',
+        a('5'),
+        `deposit:test:agent-account:leftover:${left.accountId}`,
+      );
+      const next = await create200();
+      expect(next.subAccount).toBeNull();
+      expect(next.next?.step).toBe('open_sub_account');
+      expect((await accounts.list(principal)).find((v) => v.accountId === left.accountId)?.subAccount).toBe(left.subAccount);
+    });
+  });
+
   describe("the person's own sub-account (J-portfolio-04 #2)", () => {
     const createOwn = (name: string) =>
       door.prepare(principal, {
