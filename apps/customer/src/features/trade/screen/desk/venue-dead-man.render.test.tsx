@@ -3,9 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// The dead-man sheet states the venue's daily limit on scheduled cancels where the venue declares one, and nothing where
-// it declares none.
-
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const OWNER = '0x1111111111111111111111111111111111111111';

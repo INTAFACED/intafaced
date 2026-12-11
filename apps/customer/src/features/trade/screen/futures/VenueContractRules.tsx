@@ -19,7 +19,6 @@ function builderDeployed(market: VenueMarket): boolean {
   return market.listedBy.known && market.listedBy.value.kind === 'hip3';
 }
 
-/** The contract's fixed specs: family, settle asset, sizes, max leverage, mark and funding. */
 export function ContractStrip({ market, test }: { market: VenueMarket; test: boolean }) {
   const { t } = futuresVenueCopy.useCopy();
   const funding = market.funding.known ? market.funding.value : null;
@@ -90,11 +89,6 @@ export function ContractStrip({ market, test }: { market: VenueMarket; test: boo
   );
 }
 
-/**
- * The order rate that applies on a venue market (J-derivatives-04 #7). The venue publishes none to this desk, so the
- * limit in force is the INTAFACED edge's own per-address limit, read from the edge as it enforces it, and the row says
- * so; an edge with its limiter off says that no limit of ours applies. Never "unlimited", never a typed figure.
- */
 function OrderRate() {
   const { t } = futuresVenueCopy.useCopy();
   const api = useApi();
@@ -129,12 +123,6 @@ function OrderRate() {
   );
 }
 
-/**
- * The market's own published rules, read from the venue (J-derivatives-21 #1, #4): who lists it, the oracle and mark
- * rules it is priced by, its trading hours, and its price feed's state with the venue's rule while it is stale. Each is
- * the venue's text as published, or "not published by this venue"; nothing here is ours, and nothing claims a
- * protection the venue does not give.
- */
 export function MarketRules({ market, venueName, test }: { market: VenueMarket; venueName: string; test: boolean }) {
   const { t } = futuresVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
@@ -234,11 +222,6 @@ export function MarketRules({ market, venueName, test }: { market: VenueMarket; 
   );
 }
 
-/**
- * The latest deployer's halt or split the venue reports on the market (J-derivatives-27 #9 #10): when, the price it
- * settled every position at, that it cancelled every order, and whether and when it reopened. The venue's report; the
- * app adds no protection of its own.
- */
 function MarketEvent({ event, symbol, venueName }: { event: VenueMarketEvent; symbol: string; venueName: string }) {
   const { t } = futuresVenueCopy.useCopy();
   return (
@@ -294,10 +277,6 @@ function SessionUnknown({ symbol, venueName }: { symbol: string; venueName: stri
   );
 }
 
-/**
- * A stock perpetual's home market, read from the venue (J-derivatives-27 #4): whether it is open now, and the venue's own
- * off-hours mode, band, leverage, reopen time and refusal rule, each in its words or "not published by this venue".
- */
 function SessionRules({ session, symbol, venueName }: { session: VenueSession; symbol: string; venueName: string }) {
   const { timeZone } = usePreferences();
   const { t } = futuresVenueCopy.useCopy();
@@ -352,10 +331,6 @@ function SessionRules({ session, symbol, venueName }: { session: VenueSession; s
   );
 }
 
-/**
- * The market's finest tick and, where the venue caps a price's significant figures, that cap and the step it leaves at
- * the mark: a tick alone reads finer than the venue takes.
- */
 function TickSize({ market }: { market: VenueMarket }) {
   const { t } = futuresVenueCopy.useCopy();
   const figures = market.priceSignificantFigures;

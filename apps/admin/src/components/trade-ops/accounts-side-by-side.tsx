@@ -16,7 +16,6 @@ function Failed({ part, testId }: { part: Extract<Part<unknown>, { kind: 'failed
   );
 }
 
-/** The person's venue accounts: the margin now and its ratio history, every figure the venue's, each with its as-of time. */
 function VenueSide({ part }: { part: Part<VenueAccounts> }) {
   if (part.kind === 'failed') return <Failed part={part} testId="venue-failed" />;
   const d = part.data;
@@ -96,7 +95,6 @@ function VenueSide({ part }: { part: Part<VenueAccounts> }) {
   );
 }
 
-/** The person's spending balances, as the partner reports them, each with the partner's label and as-of time. */
 function PartnerSide({ part }: { part: Part<PartnerBalances> }) {
   if (part.kind === 'failed') return <Failed part={part} testId="partner-failed" />;
   const d = part.data;
@@ -135,7 +133,6 @@ function PartnerSide({ part }: { part: Part<PartnerBalances> }) {
   );
 }
 
-/** The founder names the person; their venue account and partner balance then read side by side, read-only. */
 export function AccountsSideBySide({ asked, invalid, view }: { asked: string; invalid: boolean; view: AccountsView | null }) {
   return (
     <div className="dk-stack" data-testid="accounts-room">

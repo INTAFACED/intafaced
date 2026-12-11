@@ -18,15 +18,6 @@ import {
   type MaintenanceWindow,
 } from '@/lib/notify/maintenance-model';
 
-/**
- * MAINTENANCE DESK (SP-status-03).
- *
- * Schedule a maintenance window with the components it touches and reminder offsets, ask for the approval its publish
- * spends, approve another founder's request, publish. Once published svc-notify derives where it stands: scheduled
- * before the start, in progress from it, then the operators mark it verifying and completed (or cancel it first). A
- * completed or cancelled window is final, and svc-notify refuses a reopen. Each reminder goes out once, before the start.
- */
-
 const STATE: Record<MaintenanceState, { label: string; tone: ChipTone }> = {
   scheduled: { label: 'Scheduled', tone: 'neutral' },
   in_progress: { label: 'In progress', tone: 'warn' },
@@ -42,7 +33,6 @@ const MOVES: readonly { to: MaintenanceTarget; label: string }[] = [
   { to: 'in_progress', label: 'Reopen' },
 ];
 
-/** A `datetime-local` value as an instant; blank or unreadable is null. */
 const fromLocal = (value: string) => {
   const t = Date.parse(value);
   return Number.isNaN(t) ? null : new Date(t).toISOString();
@@ -326,7 +316,6 @@ export function NotifyMaintenanceDesk({ initial }: { initial: MaintenanceDeskVie
   const [busy, setBusy] = useState(false);
   const [reply, setReply] = useState<IncidentDeskReply | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
-  // Approvals this founder approved on this visit: identity lists a decided approval to its requester only.
   const [decided, setDecided] = useState<readonly PublishApproval[]>([]);
   const [generation, setGeneration] = useState(0);
 

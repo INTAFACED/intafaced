@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-/** The API version panel on /uc/safe/api-keys (J-developer-16 #5). */
 const messages = {
   title: 'API version',
   intro:

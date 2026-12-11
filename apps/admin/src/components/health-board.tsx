@@ -4,11 +4,6 @@ import { formatAsOf } from '@/lib/as-of';
 import { HEALTH_SOURCE_UNAVAILABLE, HEALTH_SOURCE_UNWIRED, type Figure, type HealthRow } from '@/lib/module-health/board';
 import './desk.css';
 
-/**
- * The module health board's table. Every module is a row; what fills each cell is said in words beside the figure, a figure
- * a module does not give is "not given" with the reason, and a row with no source or a failed read says so with its code.
- */
-
 function FigureCell({ figure, testid }: { figure: Figure; testid: string }) {
   return (
     <td data-testid={testid}>

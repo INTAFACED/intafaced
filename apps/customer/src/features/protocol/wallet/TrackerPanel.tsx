@@ -12,11 +12,8 @@ import { ADDRESS_TEXT, tokenAmount, usdDisplay } from './portfolio-format';
 import { usePolled } from './use-polled';
 import { useWalletFrame } from './wallet-frame';
 
-/** How often a tracked address is read again while it is shown. */
 const READ_EVERY_MS = 5_000;
-/** The watchlist's key in this browser's own storage. It is never sent anywhere. */
 const WATCHLIST_KEY = 'intafaced.wallet.watchlist';
-/** The most addresses the watchlist keeps; the oldest goes first. A bound on this browser's storage, not a product limit. */
 const WATCHLIST_KEPT = 50;
 
 function readWatchlist(): string[] {
@@ -31,15 +28,9 @@ function readWatchlist(): string[] {
 function writeWatchlist(list: string[]) {
   try {
     localStorage.setItem(WATCHLIST_KEY, JSON.stringify(list));
-  } catch {
-    /* storage blocked: the watchlist lasts for this page only */
-  }
+  } catch {}
 }
 
-/**
- * Track an address (/wallet/track) on the monitor template, inside the wallet's sections: the wallet's frame, then the
- * tracker.
- */
 export function TrackerRoom() {
   const frame = useWalletFrame('tracker');
   return (
@@ -62,15 +53,9 @@ export function TrackerRoom() {
   );
 }
 
-/**
- * /wallet/track (D-portfolio-wallet-04, RC-dex-protocol-17, J-dex-protocol-06 #5 #6): any public address's holdings and
- * token history. The read goes through a client of its own that sends no cookie and no authorisation header, so it
- * carries the address and nothing about the person; the watchlist lives in this browser only, with no export.
- */
 function TrackerPanel() {
   const { language } = usePreferences();
   const { t } = portfolioCopy.forLocale(language);
-  // No token and no cookie: this client knows nothing about who is signed in.
   const api = useMemo(() => createProtocolApi(createApiClient({ credentials: 'omit' })), []);
   const [text, setText] = useState('');
   const [invalid, setInvalid] = useState(false);
@@ -167,7 +152,6 @@ function Tracked({ address, api, t }: { address: string; api: ReturnType<typeof 
           </p>
         )
       ) : data.holdings.length === 0 && data.transferCount === 0 ? (
-        // An address with no history: said in words, never a table of zeros or a $0 value.
         <EmptyState title={t('noHistory')} />
       ) : (
         <TrackedBody data={data} t={t} />

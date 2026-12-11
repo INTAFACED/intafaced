@@ -19,7 +19,6 @@ describe('myOrdersAt (J-charts-desk-14 #7, one-click cancel)', () => {
   });
 
   it('on a wider step, bids round down and asks round up into the row, as the ladder sums them', () => {
-    // Step 0.2: bids 100.0 and 100.1 fall in 100.0; asks 100.1 and 100.2 rise to 100.2.
     expect(myOrdersAt(mine, '100.0', '0.2').map((o) => o.id)).toEqual(['b1', 'b2']);
     expect(myOrdersAt(mine, '100.2', '0.2').map((o) => o.id)).toEqual(['s1', 's2']);
     expect(myOrdersAt(mine, '99.8', '0.2').map((o) => o.id)).toEqual(['b3']);

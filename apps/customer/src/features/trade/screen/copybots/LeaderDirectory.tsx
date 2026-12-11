@@ -11,10 +11,8 @@ import { useLive } from './live';
 import { Badge, EmptyState, Table, type TableColumn } from './kit';
 import { Freshness, InfoNote, RefusalNote } from './parts';
 
-/** What each tab of the directory lists. The service filters; this screen never filters or sorts the rows again. */
 export const MODE_WORD: Record<LeaderMode, string> = { spot: 'Spot', futures: 'Futures', bot: 'Bots', signal: 'Signal' };
 
-/** The ranked boards other exchanges show. Each one is asked for, and the service's refusal is shown as it comes. */
 export const RANKINGS: readonly { label: string; ask: { category: string } | { trending: true } }[] = [
   { label: 'Top return', ask: { category: 'top_return' } },
   { label: 'Most copied', ask: { category: 'most_copied' } },
@@ -30,29 +28,18 @@ export function daysSince(iso: string | null, now = Date.now()): string | null {
   return String(Math.floor((now - start) / 86_400_000));
 }
 
-/** Followers the leader can still take. Unpublished capacity is unknown, never unlimited. */
 export function roomLeft(row: Pick<LeaderRow, 'capacity' | 'copiersCount'>): string | null {
   if (row.capacity.value === null) return null;
   return String(Math.max(0, row.capacity.value - row.copiersCount));
 }
 
-export function LeaderDirectory({
-  api,
-  mode,
-  onFollow,
-}: {
-  api: RoomApi;
-  /** null lists every mode. */
-  mode: LeaderMode | null;
-  onFollow: (leader: LeaderRow) => void;
-}) {
+export function LeaderDirectory({ api, mode, onFollow }: { api: RoomApi; mode: LeaderMode | null; onFollow: (leader: LeaderRow) => void }) {
   const { t } = roomCopy.useCopy();
   const [text, setText] = useState('');
   const query = useDebouncedValue(text, 300).trim();
   const [cursor, setCursor] = useState<string | null>(null);
   const [previous, setPrevious] = useState<(string | null)[]>([]);
   const [ranking, setRanking] = useState<{ label: string; failure: Failure | null } | null>(null);
-  // A new search or tab starts again from the first page.
   const [pagedFor, setPagedFor] = useState({ mode, query });
   if (pagedFor.mode !== mode || pagedFor.query !== query) {
     setPagedFor({ mode, query });

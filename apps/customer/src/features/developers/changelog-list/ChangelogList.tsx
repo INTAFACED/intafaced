@@ -3,7 +3,6 @@ import { FirstState } from '@intafaced/ui/lit/templates';
 import { BookOpen, CalendarClock } from 'lucide-react';
 import { liveCopy } from '../developers-live-copy';
 
-/** One list of names in an entry (endpoints, scopes, retired), each in code type; nothing when there are none. */
 function Items({ title, items }: { title: string; items: readonly string[] }) {
   if (items.length === 0) return null;
   return (
@@ -19,11 +18,6 @@ function Items({ title, items }: { title: string; items: readonly string[] }) {
   );
 }
 
-/**
- * The entries, each marked with the language its text is in (`lang`). An entry with no text in the reader's language
- * shows its English source and says so, rather than passing it off as a translation. Drawn from the Volt kit, once, for
- * /developers/changelog, /developers/changelog/upcoming and the /notice advance notice.
- */
 export function ChangelogList({
   entries,
   language,
@@ -31,7 +25,6 @@ export function ChangelogList({
 }: {
   entries: readonly ChangelogEntry[];
   language?: string;
-  /** No filter is set, so an empty list is the changelog's first state, not a filter that matched nothing. */
   unfiltered?: boolean;
 }) {
   const { t } = liveCopy.useCopy();
@@ -107,13 +100,11 @@ export function ChangelogList({
   );
 }
 
-/** Breaking changes not yet in effect, and every retired endpoint with the entry that retired it. */
 export function UpcomingView({ data, language, first = false }: { data: UpcomingChanges; language?: string; first?: boolean }) {
   const { t } = liveCopy.useCopy();
   return (
     <>
       {data.upcoming.length === 0 && first ? (
-        // Its own page leads with what it is for; on /notice it stays one line under the notices.
         <section role="status">
           <FirstState
             level={2}

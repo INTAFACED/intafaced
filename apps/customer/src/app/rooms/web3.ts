@@ -8,10 +8,6 @@ const WEB3_DESCRIPTION = {
   wallet: 'Your wallet and its activity',
 } as const;
 
-/**
- * The web3 area's room labels, in English and as written in each other language: every title and description of a row
- * in `web3Rooms` is a key here, or one that more than one area uses (`sharedNavigationCopy` in ../navigation-copy.ts).
- */
 export const web3Copy = areaCopy({
   en: {
     'Blocks, validators and chain status': 'Blocks, validators and chain status',
@@ -43,13 +39,9 @@ export const web3Copy = areaCopy({
   },
 });
 
-/** A web3 row, labelled from `web3Copy`. */
 type Web3Row = RoomIn<'web3'> & { title: keyof typeof web3Copy.en; description: keyof typeof web3Copy.en };
 
-/** The web3 area's rooms, in the order lookup and search meet them (`rooms` in ../navigation.ts). */
 export const web3Rooms = areaRooms('web3', web3Copy, [
-  // The Web3 rooms (IA-SPEC 2.8). Every route comes from the Protocol route table; the room roots are searchable and the
-  // detail routes are not. The network is Base Sepolia, which is not INTACHAIN and is not audited.
   ...WEB3_ROUTES.map((route): Web3Row => ({
     path: route.path,
     title: route.room,
@@ -57,7 +49,6 @@ export const web3Rooms = areaRooms('web3', web3Copy, [
     area: 'web3',
     ...(route.path === `/${route.room}` ? {} : { hidden: true }),
   })),
-  // Unknown sub-paths open the room, which answers them with its not-found page.
   ...(['chain', 'dex', 'protocol', 'wallet'] as const).map((slug): Web3Row => ({
     path: `/${slug}/*`,
     title: slug,

@@ -3,9 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Portfolio margin on a venue account (J-derivatives-25 #13 #14): the venue's own rule and figures, offered or not as the
-// venue says; a venue that reports no rule is named, never filled in with a rule of ours.
-
 const VENUE = 'TEST venue simulator';
 const RULE =
   'TEST rule: an account value of more than 10000 USDC, and no open positions, open orders or active TWAP orders before enabling';

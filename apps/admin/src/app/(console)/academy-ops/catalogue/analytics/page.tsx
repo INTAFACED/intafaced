@@ -9,12 +9,6 @@ import { formatWhen } from '@/lib/as-of';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/**
- * The Academy's numbers (AC-analytics-01, J-academy-16 #1 and #2): lesson reads, completions and certificates granted on
- * each of the last UTC days, as svc-academy counts them (a day before it began recording reads "not recorded", never
- * zero, and no day is shown that the window does not hold), and a summary of each learner with an open enrolment,
- * filtered by a learner tag. Read only.
- */
 export default async function Page({ searchParams }: { searchParams: Promise<{ tag?: string; after?: string }> }) {
   requireModulePage('academy-ops');
   const founder = await requireFounderPage();

@@ -1,21 +1,16 @@
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-// Server rendering has no browser store to subscribe to, so the preferences hook answers with the stored defaults.
 vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
 
-// Server rendering runs no effects, so the support service never answers. This stands in for "it answered, and holds no
-// address": the build address (VITE_SUPPORT_EMAIL, read at call time) is then the only source, as these tests expect. The
-// hook's first answer already holds that address and nothing else, so only its status changes.
 vi.mock('../more', async (original) => {
   const real = await original<typeof import('../more')>();
   return { ...real, useSupportContact: () => ({ ...real.useSupportContact(), status: 'ready' as const }) };
 });
 
-// Same for the outreach desk: by default it answered and holds no join address or terms; a test may set what it holds.
 const partnerDesk = vi.hoisted(() => ({ read: { ok: true, joinUrl: null, partnerTerms: null, revision: 0 } as const as unknown }));
 vi.mock('./partner-settings', async (original) => {
   const real = await original<typeof import('./partner-settings')>();

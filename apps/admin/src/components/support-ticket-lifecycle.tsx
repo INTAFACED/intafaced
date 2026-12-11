@@ -8,14 +8,6 @@ import type { SupportLifecycleView } from '@/lib/support/types';
 import { formatWhen } from '@/lib/as-of';
 import { Failed } from './support-action-parts';
 
-/**
- * WHO THE TICKET WAITS ON — read-only, staff only.
- *
- * svc-support keeps this beside the ticket, so the customer's own read of their request never carries it. Nothing set
- * yet reads "Nobody yet", never a guessed side. It changes by itself: an agent reply puts the ticket on the customer,
- * a customer reply puts it back on the team.
- */
-
 const WAITING: Readonly<Record<SupportWaitingOn, string>> = { team: 'The support team', customer: 'The customer' };
 
 interface TicketLifecycleViewProps {
@@ -57,7 +49,6 @@ function TicketLifecycleView({ ticket, view, loading }: TicketLifecycleViewProps
   );
 }
 
-/** Reads again when the ticket changes (the page reloads the ticket after every action, so its status or update time moves). */
 export function TicketLifecycle({ ticket }: { ticket: Pick<SupportTicket, 'id' | 'status' | 'updatedAt'> }) {
   const [view, setView] = useState<SupportLifecycleView | null>(null);
   const [loading, setLoading] = useState(true);

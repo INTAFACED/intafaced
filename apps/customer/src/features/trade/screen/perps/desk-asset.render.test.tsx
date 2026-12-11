@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// The scanner's asset summary: under the price and its change, the venue's best bid and ask from the desk's best-price
-// read of the market; a side the venue doesn't publish shows a dash, never a figure of ours.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,7 +8,6 @@ import { DeskAsset } from './DeskAsset';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const best = vi.hoisted(() => ({ value: null as { bid: string | null; ask: string | null } | null, reads: [] as string[] }));
-// The panel's market reads, each as the data layer answers it: empty (the venue answered with none) unless a test sets it.
 const reads = vi.hoisted(() => ({
   tickers: { status: 'empty' } as unknown,
   days: { status: 'empty' } as unknown,
@@ -22,7 +19,6 @@ vi.mock('../../../../data', async (original) => ({
   useVenueDays: () => reads.days,
   useVenueYear: () => reads.year,
 }));
-// The desk's shared read of a market's best prices, the one its ticket uses (a perpetual's ticker carries no bid or ask).
 vi.mock('../../venue/shared-read', async (original) => ({
   ...(await original<typeof import('../../venue/shared-read')>()),
   useVenueRead: (_fn: unknown, key: string) => {
@@ -32,7 +28,6 @@ vi.mock('../../venue/shared-read', async (original) => ({
       : { data: null, failure: null, reload: vi.fn() };
   },
 }));
-// The coin's facts as svc-trade's `facts.coin` answers them (CoinGecko's figures for Bitcoin, read 6 Dec 2026).
 const facts = vi.hoisted(() => ({
   answer: null as unknown,
   headlines: null as unknown,
@@ -44,7 +39,6 @@ vi.mock('../../../session', async (original) => ({
   useApi: () => ({
     call: (record: { name: string }, input: unknown) => {
       facts.asked.push([record.name, input]);
-      // The Summary's Recent headlines read on every render; a test that doesn't set them gets a read still out.
       if (record.name === 'trade.facts.headlines')
         return facts.headlines === null ? new Promise(() => {}) : Promise.resolve(facts.headlines);
       if (record.name === 'trade.facts.optionsVolume')
@@ -145,7 +139,6 @@ describe("the asset panel's figures say what they are (#12978)", () => {
     expect(row('Price step')).toBe('1');
     render({ ...BTC, tickSize: '0.1', priceSignificantFigures: 5, mark: { known: true, value: '9731.5' } });
     expect(row('Price step')).toBe('0.1');
-    // A venue with no cap on figures: its tick is the step.
     render({ ...BTC, tickSize: '0.1', priceSignificantFigures: null, mark: { known: true, value: '54731' } });
     expect(row('Price step')).toBe('0.1');
   });

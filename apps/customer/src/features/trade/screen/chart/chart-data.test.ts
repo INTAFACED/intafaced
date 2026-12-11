@@ -35,7 +35,6 @@ describe('chart numbers', () => {
     expect(priceFormat('0.01').formatter(65000)).toBe('65,000.00');
     expect(priceFormat('0.00001').formatter(0.1234567)).toBe('0.12346');
     expect(priceFormat('1').formatter(1234.5)).toBe('1,235');
-    // The person's locale groups and points the digits (J-charts-desk-07 #7); English stays the default.
     expect(priceFormat('0.01', 'fr').formatter(65000)).toBe('65\u202f000,00');
     expect(priceFormat('0.01', 'es').formatter(65000.5)).toBe('65.000,50');
   });

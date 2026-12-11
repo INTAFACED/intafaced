@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// Named developer sandboxes and their keys (/developers/sandbox, DV-sandbox-01). Names, counts and addresses enter
-// through parameters; nothing here is a sample or a default.
 const en = {
   eyebrow: 'Developers',
   title: 'Sandbox',
@@ -139,7 +137,6 @@ export const sandboxCopy = defineCopy('developers.sandbox', en);
 export type SandboxCopyKey = keyof typeof en;
 type RefusalKey = Extract<SandboxCopyKey, `${'identity' | 'env' | 'auth'}.${string}`>;
 
-/** The room's sentence for a typed service code, or null when none is written (the page then shows the code). */
 export function sandboxRefusalKey(code: string | undefined): RefusalKey | null {
   return code !== undefined && /^(identity|env|auth|pay)\./.test(code) && code in en ? (code as RefusalKey) : null;
 }

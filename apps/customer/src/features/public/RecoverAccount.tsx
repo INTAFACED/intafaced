@@ -13,11 +13,6 @@ import { IDENTITY_SUPPORT_RECOVERY_REDEEM } from '@intafaced/contracts/identity-
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 
-/**
- * /recover-account?token=… : the page Support's one-time recovery link opens (I-signin-sessions-24, J-identity-05 #5).
- * Opening the page spends nothing, so a mail scanner that fetches the link does not use it up; the person presses Recover.
- * The token leaves the address bar once read and is never shown. A wrong, used, expired or closed link is one refusal.
- */
 export function RecoverAccount() {
   const { t } = supportRecoveryCopy.useCopy();
   const { api } = useSession();

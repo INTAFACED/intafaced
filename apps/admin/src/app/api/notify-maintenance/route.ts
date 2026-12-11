@@ -6,17 +6,6 @@ import { approvePublish, publishIncident, requestPublish } from '@/lib/notify/in
 import { MAINTENANCE_TARGETS, checkMaintenanceDraft, parseOffsets, type MaintenanceTarget } from '@/lib/notify/maintenance-model';
 import { draftMaintenance, loadMaintenanceDesk, moveMaintenance } from '@/lib/notify/maintenance-server';
 
-/**
- * The maintenance desk.
- *
- *   GET                                                   windows (drafts too) with state, moves and reminders; components; approvals
- *   POST { op: 'draft', basis, title, body, startsAt, endsAt, components, reminderOffsets }   a draft window
- *   POST { op: 'request' | 'approve' | 'publish', noticeId, ... }   the four-eyes publish, as on the incident desk
- *   POST { op: 'move', id, to, reason }                   an operator's move: verifying, completed, cancelled (or a reopen)
- *
- * Founder-only. svc-notify records the founder from their own token. No money moves.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;
@@ -62,7 +51,6 @@ export async function POST(request: Request) {
     switch (body.op) {
       case 'draft': {
         const components = body.components ?? [];
-        // A list holds whole numbers only: a nested list or a string inside it would read as numbers once joined.
         const offsets = Array.isArray(body.reminderOffsets)
           ? body.reminderOffsets.every((o: unknown) => Number.isSafeInteger(o))
             ? parseOffsets(body.reminderOffsets.join(','))

@@ -1,7 +1,3 @@
-// One write at a time, with the request's identity kept on this device until the outcome is known.
-// Same marker key and shape as the legacy trading rooms (features/trade/TradingTools.tsx), so an unresolved request
-// from either room locks both. A lost reply ('uncertain') keeps the marker; the room then checks the real state
-// (a follow in the list, a schedule by its id) before anything is sent again.
 import { useCallback, useRef, useState } from 'react';
 import { z } from 'zod';
 import { useSession } from '../../../session';
@@ -24,7 +20,6 @@ function read(key: string): { pending: Marker | null; blocked: boolean; storage:
   }
 }
 
-/** Removes the marker only when it is still the one the caller checked (another tab may have replaced it meanwhile). */
 function clearIfSame(storage: Pick<Storage, 'getItem' | 'removeItem'>, key: string, expected: Marker): boolean {
   try {
     const wire = storage.getItem(key);
@@ -46,7 +41,6 @@ function clearIfSame(storage: Pick<Storage, 'getItem' | 'removeItem'>, key: stri
   }
 }
 
-/** The id the service stores a bot under: a create is remembered by the id we chose, prefixed with the first 8 of the user id. */
 export function algoServiceId(userId: string | null, pending: Marker): string {
   return pending.operation ? pending.id : `algo-${(userId ?? '').slice(0, 8)}-${pending.id}`;
 }
@@ -62,7 +56,6 @@ export function useWriteGuard() {
   const inFlight = useRef(false);
   const mounted = useMounted(true);
 
-  // Another tab, or another room in this one, may set or clear the marker: read it again for this account's key.
   const refresh = () => setState(read(key));
   useEventListener(window, 'storage', refresh);
   useEventListener(window, 'trade-pending-change', refresh);
@@ -71,26 +64,20 @@ export function useWriteGuard() {
     try {
       localStorage.removeItem(key);
       window.dispatchEvent(new Event('trade-pending-change'));
-    } catch {
-      /* the lock stays; the banner still tells the customer why */
-    }
+    } catch {}
     setState(read(key));
   }, [key]);
 
-  /** Clears the marker the caller checked, and only that one; a newer marker from another tab stays. */
   const settle = useCallback(
     (expected: Marker) => {
       try {
         if (clearIfSame(localStorage, key, expected)) window.dispatchEvent(new Event('trade-pending-change'));
-      } catch {
-        /* the lock stays; the banner still tells the customer why */
-      }
+      } catch {}
       setState(read(key));
     },
     [key],
   );
 
-  /** Sends one write. Returns true when the service answered ok. A lost reply keeps the marker and locks every write. */
   const run = useCallback(
     async function run<T>(identity: Identity, call: () => Promise<ApiResult<T>>, done: (data: T) => void): Promise<boolean> {
       const stored = read(key);

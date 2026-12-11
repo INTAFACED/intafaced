@@ -1,6 +1,3 @@
-// Test harness only. Mounts the REAL top bar (with the Simple / Pro switch) over Home, or over the Trade markets
-// list with ?screen=trade, signed in as a labelled fake user. Every API call is answered by the Playwright test
-// (no service is contacted). The preference decides which Home is drawn, exactly as in the app.
 import '../../../../shared/styles.css';
 import '../../../../app/public-styles';
 import '../../../../app/redesign.css';
@@ -20,7 +17,6 @@ const Markets = lazy(loadMarketsScreen);
 
 const screen = new URLSearchParams(location.search).get('screen') === 'trade' ? 'trade' : 'home';
 
-// Fake sign-in for the test only: a made-up user id and token, never a real credential.
 function SignedIn({ children }: { children: ReactNode }) {
   const { session, commit } = useSession();
   useHarnessSignIn(commit);

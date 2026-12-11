@@ -8,10 +8,6 @@ import { deskCopy } from './copy';
 import { spotVenueCopy } from './venue-copy';
 import { type PendingOrder } from './venue-desk';
 
-/**
- * One order with no definite answer, looked up on the venue by its client id until the venue names it (J-cex-spot-02 #3,
- * #4). Not found is only that: nothing is sent again unless the person asks for the same order, under the same key.
- */
 export function PendingCheck({
   owner,
   entry,
@@ -30,7 +26,6 @@ export function PendingCheck({
   const read = usePolled(
     async (signal) => {
       const answer = await venue.orderByClientId(owner, entry.clientOrderId, signal);
-      // The venue named the order: the row hands it up as the look-up answers, and goes.
       if (answer.ok && answer.data.value) onFound(entry, answer.data.value);
       return answer;
     },

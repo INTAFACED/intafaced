@@ -6,10 +6,6 @@ import { requireFounderPage } from '@/lib/founder-page';
 import { requireModulePage } from '@/lib/module-page-guard';
 import { loadServicePage } from '@/lib/service-page/server';
 
-/**
- * One module's service page (`/health/:module`, OPS-service-health-01), read as the signed-in founder when the page opens.
- * A name the module registry does not know gets a typed refusal, not a page.
- */
 export const dynamic = 'force-dynamic';
 
 export default async function Page({ params }: { params: Promise<{ module: string }> }) {

@@ -32,38 +32,11 @@ import {
   type KeptWithdrawal,
 } from './move-out';
 
-/**
- * The move out of the trading account to spending (J-derivatives-25 #10 #11), two legs, each sent once:
- *
- * 1. A venue withdrawal to the person's own wallet, signed in that wallet after a fresh second factor, under its own
- *    withdrawal key (the venue door keeps one action per key, so asking again is the same withdrawal).
- * 2. Once it has reached the wallet, the wallet's own signed send of what arrived to the person's own pay-in address at
- *    the partner, once per withdrawal: the room keeps the send's hash by the withdrawal's nonce and never sends it again.
- *
- * The withdrawal is asked in the asset the venue's own summary names for its `withdrawable` figure, and kept by its nonce
- * as soon as the venue takes it: what reached the wallet is the venue's paid amount less its network fee where
- * it reports both, else what the payout transaction the venue names paid the wallet in the pay-in token, read from that
- * transaction's receipt on the wallet's chain. Nothing else reaching the wallet is taken as the payout.
- * When the room's wait ends first, the withdrawal stays on its way, kept, and is followed again from its own "Check again",
- * after a reload too: never dropped. A second move out while one is on its way is kept beside it, each followed
- * by its own payout to its own send, so one arrival is never sent on twice.
- *
- * Before anything is signed: the amount is at most what the venue reports can leave (its `withdrawable` figure, its fee
- * and any cross loss already counted), the partner publishes a pay-in on the wallet's chain, and the venue names that
- * same chain as where it pays a withdrawal (a bridge that pays on another chain leaves the money in the wallet
- * there); otherwise it refuses with the figure and nothing is sent. Each leg shows its fee as its source reports it, or "not known", never 0. The
- * partner and the card show the money once the partner credits it, from the partner. INTAFACED holds none of it and the
- * ledger posts nothing. If this crashes after the withdrawal and before the send, the money is in the person's own
- * wallet: theirs, not stranded.
- */
-
 type T = ReturnType<typeof moveOutCopy.useCopy>['t'];
-/** The name the room's words give the money; the withdrawal itself names the venue summary's own asset. */
 const ASSET = 'USDC';
 const READ_EVERY_MS = 2_000;
 const FOLLOW_MS = 180_000;
 const FOLLOW_EVERY_MS = 1_500;
-/** Where the room keeps a withdrawal's forward send, by the venue's nonce: a second press never sends it twice. */
 const sentKey = (nonce: string) => `intafaced:trading-move-out:${nonce}`;
 
 type Leg = { at: 'withdrawal'; w: VenueWithdrawal; arrived: string } | { at: 'send'; w: VenueWithdrawal; arrived: string; tx: string };
@@ -131,7 +104,6 @@ export function MoveOut({
   };
   const keep = (k: KeptWithdrawal) => setList(keepWithdrawal(listRef.current, k));
   const drop = (nonce: string) => setList(dropWithdrawal(listRef.current, nonce));
-  /** Marks a kept withdrawal sent on with what arrived, in its place in the list: a reload then follows it by its send. */
   const sentOn = (nonce: string, arrived: string) => setList(listRef.current.map((k) => (k.nonce === nonce ? { ...k, arrived } : k)));
   const [refusal, setRefusal] = useState<{ body: string; code?: string } | null>(null);
   const draft = useRef(draftId());
@@ -169,7 +141,6 @@ export function MoveOut({
     setStage({ at: 'review', amount: asked!, withdrawalKey: keys.withdraw(owner, draft.current), asset: summary.asset });
   };
 
-  /** Leg two: the wallet's own send of what arrived to the person's pay-in at the partner, once per withdrawal. */
   const forward = async (w: VenueWithdrawal, left: string, k: KeptWithdrawal) => {
     if (!payIn || 'unset' in payIn) {
       setStage({ at: 'idle' });
@@ -197,10 +168,6 @@ export function MoveOut({
     await follow(w, left, sent.hash, k.nonce);
   };
 
-  /**
-   * The partner's credit of the send, followed until the partner reports it available. Done only then: with no such read
-   * in the time the room waits (or no read at all), the move reads unconfirmed, naming the send, and can be followed again.
-   */
   const follow = async (w: VenueWithdrawal, left: string, tx: string, nonce: string) => {
     setRefusal(null);
     setStage({ at: 'crediting', w, arrived: left, tx, nonce });
@@ -215,20 +182,17 @@ export function MoveOut({
     payYourself.reload();
     onMoved();
     if (available) drop(nonce);
-    // The withdrawal leg shows the venue's latest record: the venue may mark it done after its payout reached the wallet.
     const latest = await account.withdrawal(owner, w.nonce);
     const shown = latest.ok && latest.data.value ? latest.data.value : w;
     setStage({ at: available ? 'done' : 'unconfirmed', w: shown, arrived: left, tx, nonce });
   };
 
-  /** What the venue's payout transaction paid the wallet in the pay-in token, from its receipt; null until it is seen. */
   const paidByPayout = async (txHash: string): Promise<bigint | null> =>
     payIn && !('unset' in payIn) ? paidToWallet(await wallet.read('eth_getTransactionReceipt', [txHash]), payIn.token, owner) : null;
 
   const arrive = async (k: KeptWithdrawal) => {
     setRefusal(null);
     setStage({ at: 'paying', kept: k });
-    // Already sent on: the move is followed by its send.
     const tx = localStorage.getItem(sentKey(k.nonce));
     if (tx && k.arrived) {
       const read = await account.withdrawal(owner, k.nonce);
@@ -255,7 +219,6 @@ export function MoveOut({
     });
   };
 
-  /** Leg one, after the fresh second factor: the wallet signs the venue withdrawal to itself; the venue's payout is followed. */
   const withdraw = async (stepUpApprovalId: string | null) => {
     if (stage.at !== 'review') return;
     const { amount: asked, withdrawalKey, asset } = stage;
@@ -271,7 +234,6 @@ export function MoveOut({
       if (answer.kind === 'outcome') return setRefusal({ body: t('venueRefused', { venue: venue.name }) });
       return setRefusal({ body: answer.kind === 'rejected' ? t('walletRejected') : t('notSent') });
     }
-    // A new move after this one is a new withdrawal, under a new key; this one is kept by its nonce until it is done.
     draft.current = draftId();
     keep({ nonce, amount: asked });
     onMoved();

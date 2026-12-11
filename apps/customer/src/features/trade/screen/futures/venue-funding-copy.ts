@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-// The venue's funding on the venue futures desk (J-derivatives-08): the rate it publishes with what it built it from, the
-// payments it booked on the person's positions, and a statement of them by position and period. English source only.
 export const venueFundingCopy = defineCopy('trade.futures.venue.funding', {
   'Funding title': 'Funding on {symbol}',
   'Funding unpublished': 'Funding rate: not published by this venue. Nothing is shown as paid or charged.',

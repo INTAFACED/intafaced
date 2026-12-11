@@ -4,12 +4,6 @@ import { ReadProblem, TestMark, useAsOfText, useVenueApi } from '../../venue/Ven
 import { usePublicStep } from '../../venue/public-reads';
 import { futuresVenueCopy } from './venue-copy';
 
-/**
- * J-derivatives-01 #2: every contract marked open or blocked for this account, with each reason as svc-trade's gated list
- * names it (the region and level gate, our builder fee, our listing, the venue's own state). It reads on its own, so a
- * person the region or level gate blocks still sees why. Drawn as one compact strip so the order ticket stays above the fold.
- * Signed out there is no account to gate, so it asks nothing and says to sign in.
- */
 export function GatedList({ status }: { status: VenueUp }) {
   const { t } = futuresVenueCopy.useCopy();
   const venue = useVenueApi();

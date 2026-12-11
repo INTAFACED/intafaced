@@ -1,10 +1,6 @@
 import type { AcademyItemMedia, AcademyMedia, AcademyMediaIntent, AcademyUploadLimits } from '@intafaced/contracts/academy-courses';
 import type { Part } from '@/lib/part';
 
-/**
- * Course files (AC-videos-02): an item's video, caption files and handouts, and the owner's upload limits. Pure, so
- * the server loader, the route and the browser components share it.
- */
 export type { AcademyItemMedia, AcademyUploadLimits };
 
 export interface MediaView {
@@ -29,10 +25,6 @@ export type MediaDeskReply =
       readonly changed: 'no' | 'unknown';
     };
 
-/**
- * The browser's own check before a byte is sent: blank limits, a file over the size or of a type not accepted is
- * refused here with no request. svc-academy checks the same again.
- */
 export function checkBeforeUpload(
   limits: AcademyUploadLimits,
   kind: 'video' | 'handout',

@@ -16,7 +16,6 @@ const ROLE_REFUSALS = new Set([
   'identity.developer_request_conflict',
 ]);
 
-/** One member's developer role, which only the owner can change; the service refuses anyone else. */
 function RoleRow({ team, member, onSaved }: { team: DeveloperTeam; member: DeveloperTeam['members'][number]; onSaved: () => void }) {
   const { t } = copy.useCopy();
   const { api } = useSession();
@@ -39,7 +38,6 @@ function RoleRow({ team, member, onSaved }: { team: DeveloperTeam; member: Devel
         developerRoleRequestId(team.orgId, member.userId, member.roleVersion, role),
       );
       if (answer.ok) {
-        // The area reads the team again; the saved notice is the area's, so it outlives the reload.
         onSaved();
       } else if (answer.code && ROLE_REFUSALS.has(answer.code)) {
         setSaid(`roleRefused.${answer.code}` as ApiKeysPlainKey);
@@ -89,11 +87,6 @@ function RoleRow({ team, member, onSaved }: { team: DeveloperTeam; member: Devel
   );
 }
 
-/**
- * One organisation's developer area on the key page (DV-console-01, J-developer-15 #4): the person's developer role,
- * the organisation's keys, and Create and Revoke, disabled with the reason when the role does not allow them. With
- * roles not published the section says `roles not set`. The owner sees every member and changes their role.
- */
 function OrgArea({ orgId, at }: { orgId: string; at: (iso: string) => ReactNode }) {
   const { t } = copy.useCopy();
   const { api, userId } = useSession();
@@ -242,10 +235,6 @@ function OrgArea({ orgId, at }: { orgId: string; at: (iso: string) => ReactNode 
   );
 }
 
-/**
- * The developer areas of the organisations the person belongs to. A person in no organisation has no organisation keys,
- * and nothing is shown for them; their own keys are the list above.
- */
 export function OrgKeys({ at }: { at: (iso: string) => ReactNode }) {
   const { api, userId } = useSession();
   const { resource, reload } = useResource((signal) => readMyOrgs(api, signal), `my-orgs:${userId}`);

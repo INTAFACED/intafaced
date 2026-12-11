@@ -72,7 +72,6 @@ import { localeDateTime } from '@intafaced/i18n/display';
 
 const PERCENTS = [25, 50, 75, 100] as const;
 
-/** Words for an order that came back with nothing traded: refused outright, or cancelled with nothing filled. */
 function notTradedCopy(
   tif: Tif,
   kind: 'rejected' | 'noFill',
@@ -84,11 +83,6 @@ function notTradedCopy(
   return { title: t('Not placed title'), body: t('Not placed body') };
 }
 
-/** The reason a refusal gives, with its action link ("Verify now") when it has one. */
-/**
- * A resting bracket entry is refused with the generic "order type" code when the login cannot back it (no trading scope,
- * or no known expiry). Say that, not "limit and market orders only".
- */
 function restingRefusal(failure: Failure, draft: Draft): Failure {
   if (failure.kind !== 'refusal' || draft.exit?.kind !== 'bracket' || draft.type !== 'limit' || draft.timeInForce !== 'GTC') return failure;
   if (failure.copy.title !== refusalCopy('trade.order_type_unsupported', {}).title) return failure;
@@ -98,7 +92,6 @@ function restingRefusal(failure: Failure, draft: Draft): Failure {
   };
 }
 
-/** A shut session says when it opens, and that nothing waits for it (J-cex-spot-14 #6). */
 function SessionShut({ market }: { market: DeskMarket }) {
   const { t } = deskCopy.useCopy();
   const { timeZone } = usePreferences();
@@ -120,7 +113,6 @@ function RefusalNote({
   failure: Failure;
   onRetry?: () => void;
   onDismiss?: () => void;
-  /** An action the refusal offers (a band refusal's move to the edge), inside the note so nothing covers it. */
   children?: ReactNode;
 }) {
   const { t } = deskCopy.useCopy();
@@ -163,7 +155,6 @@ interface SideProps {
   market: DeskMarket;
   reference: Reference | null;
   referenceFresh: boolean;
-  /** Free balance of the asset this side spends (quote for a buy, base for a sell); null while unknown. */
   available: string | null;
   signedIn: boolean;
   userId: string | null;
@@ -171,25 +162,16 @@ interface SideProps {
   api: TradeApi;
   suggestion: BookPick | null;
   autoFocus: boolean;
-  /** Time in force picked once for both tickets (limit: GTC, post only, IOC, FOK; market: standard or FOK). */
   tif: Tif;
-  /** The expiry a good-till-date pick carries (UTC ISO), or null while none valid is picked. Unused by other picks. */
   expireAt: string | null;
-  /** The person's own label for the order, trimmed; null when none. */
   tag: string | null;
-  /** A listed lead's Lead trade switch (J-copy-bots-otc-04 #5); undefined for everyone who is not a lead. */
   lead: boolean | undefined;
   onPlaced: () => void;
 }
 
-/**
- * A listed lead's Lead trade switch (J-copy-bots-otc-04 #5): on, the order is a lead trade that followers copy once it
- * fills; off, it is the lead's own order and is never copied.
- */
 function LeadSwitch({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
   const { t } = deskCopy.useCopy();
   const noteId = useId();
-  // The switch is named "Lead trade"; what it does is its description, outside the label.
   return (
     <div className="lt-field">
       <Checkbox role="switch" checked={on} aria-describedby={noteId} onCheckedChange={onChange}>
@@ -224,25 +206,21 @@ function SideForm({
   const { t } = deskCopy.useCopy();
   const env = useDataEnv();
   const [price, setPrice] = useState('');
-  // The person chose to move a price outside the band to its edge (J-cex-spot-04 #4): flagged while the price is that edge.
   const [adjusted, setAdjusted] = useState<{ from: string; to: string } | null>(null);
   const [stopPrice, setStopPrice] = useState('');
   const [takeProfit, setTakeProfit] = useState('');
   const [stopLimit, setStopLimit] = useState('');
-  // A bracket buy that went through but whose exits were refused: the SAME request is sent again to place them, never a new buy.
   const [exitRetry, setExitRetry] = useState<Draft | null>(null);
   const preferences = usePreferences();
   const [amount, setAmount] = useState('');
   const [totalEdit, setTotalEdit] = useState<string | null>(null);
   const [hint, setHint] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
-  // The id of the resting order that "Your order is in" is about; and whether the open list has shown it.
   const [restingId, setRestingId] = useState<string | null>(null);
   const [restingSeen, setRestingSeen] = useState(false);
   const openOrders = useOpenOrders();
   const myFees = useMyFees();
   const feeToken = useFeeToken();
-  // The person's choice to pay fees in the platform token. Sent only while the choice is offered for this order.
   const [payInToken, setPayInToken] = useState(false);
   const [review, setReview] = useState<{ draft: Draft; preview: Preview; changed: boolean } | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -262,11 +240,8 @@ function SideForm({
     [spendAsset, available, market.symbol],
   );
 
-  // "Your order is in" is news for a moment, not a permanent fact: it would still be on screen after the order is cancelled (critic L5).
   useTimeout(() => setStatus(null), status === null ? null : 12_000, status);
 
-  // ...and it goes the moment that order leaves Open orders (cancelled or filled), so it never sits beside "No open orders".
-  // Read during render: whether the open list (once loaded) holds that order.
   const restingListed =
     restingId === null || (openOrders.status !== 'ready' && openOrders.status !== 'empty')
       ? null
@@ -278,10 +253,6 @@ function SideForm({
     setRestingSeen(false);
   }
 
-  // A click whose review this ticket opens itself once the order check of the clicked draft answers: Flatten (Assets), or a
-  // DOM ladder or chart Buy/Sell (J-charts-desk-14). Any other edit of the form drops it. `type`: the ticket type the
-  // click picked; the review waits while the ticket shows another. `instant` (J-charts-desk-14 #6 and #7): instant
-  // placement is on, so it sends once the check allows it, without the review sheet; a refusal still stops it.
   const [clickReview, setClickReview] = useState<{ kind: 'flatten' | 'review'; type: OrderType; instant: boolean } | null>(null);
   const [flattenUnsold, setUnsold] = useState<string | null>(null);
   const edit = (apply: () => void) => {
@@ -295,18 +266,6 @@ function SideForm({
     setHint(null);
   };
 
-  // A click from the book, the trades list, the DOM ladder, a chart Buy/Sell or Flatten reaches this ticket as a new
-  // `suggestion` (its nonce). It is taken during render, once per click, the first render included, as the click's own
-  // render reaches this ticket; `undefined` until the first render has looked, so a click already there at mount is taken.
-  // - Flatten (Assets): the sell form takes every free lot as a market sell and opens its review once the order check
-  //   allows it. The review number comes from the order itself, so pressing Flatten again for the same amount is the same
-  //   order, never a second one.
-  // - A DOM ladder or chart Buy/Sell click: this side's ticket takes the price and amount and opens its own review once the
-  //   order check allows it. It is the desk's own review and confirm, so the order holds exactly as one typed here, and
-  //   nothing is sent until the person confirms (or, with instant placement, until the check allows it).
-  // - A book or trades-list click fills the price (and the cumulative amount with Shift).
-  // A click that opens a review asks the order check again (`recheck`), so the review is judged by the check of the
-  // clicked draft, never by an answer about the draft before it.
   const clickNonce = suggestion?.nonce ?? null;
   const [takenNonce, setTakenNonce] = useState<number | null | undefined>(undefined);
   const takingClick = takenNonce !== clickNonce;
@@ -319,7 +278,6 @@ function SideForm({
           setTotalEdit(null);
           const split = flattenSplit(suggestion.amount, market.lotSize);
           setAmount(split?.sell ?? '');
-          // Less than one lot is nothing to sell: no review is opened for it.
           if (split !== null) {
             setUnsold(split.left);
             setClickReview({ kind: 'flatten', type: 'market', instant: suggestion.instant === true });
@@ -350,7 +308,6 @@ function SideForm({
       });
   }
 
-  /** A band refusal's offer to move the price to the band's edge on this side: the person's own choice, never automatic. */
   const bandEdge = (refusal: Failure) => {
     if (refusal.kind !== 'refusal' || !refusal.band || price === '') return null;
     const edge = padDecimals(side === 'buy' ? refusal.band.high : refusal.band.low, pricePlaces);
@@ -375,10 +332,8 @@ function SideForm({
   const held = blocked || exitRetry !== null;
   const tradable = signedIn && market.open && !held && !exitOff;
 
-  // Advisory preview from the server, only for an order the client rules accept.
   const draft: Draft | null = useMemo(() => {
     if (!tradable || !checked.ok || (tif === 'GTD' && expireAt === null)) return null;
-    // The tag does not price the order: it joins only the reviewed and sent draft, so typing it never re-checks.
     return draftOf({ market, side, type, tif, expireAt, checked, clientOrderId: 'desk-preview', lead });
   }, [
     tradable,
@@ -400,7 +355,6 @@ function SideForm({
     ? `${draft.symbol}|${draft.side}|${draft.type}|${draft.amount}|${draft.price ?? ''}|${draft.stopPrice ?? ''}|${tif}|${draft.expireAt ?? ''}`
     : 'none';
   const checkedDraft = draft && !review ? draft : null;
-  // Each answer of the order check is seen here as it lands, so a click's review starts from the answer about its draft.
   const settled = useRef<(asked: Draft, result: ApiResult<Preview>) => void>(() => undefined);
   const liveApi: TradeApi = useMemo(
     () => ({
@@ -415,18 +369,14 @@ function SideForm({
   );
   const { live, retry } = useLivePreview(liveApi, checkedDraft, key, context, () => env.poller.recordExternalRequest(), market.tickSize);
   if (recheck) retry();
-  // The asset the fee comes out of: the order check's own answer once it has one, else the asset the order receives.
   const receiveAsset = (live.state === 'ok' ? live.preview.feeAsset : null) ?? (side === 'buy' ? market.base : market.quote);
   const tokenChoice = feeTokenChoice(feeToken, receiveAsset, type, signedIn);
   const feeCurrency = payInToken && tokenChoice.kind === 'offered' ? tokenChoice.token : null;
 
-  // A market buy is held at the service's price protection (best ask plus the slippage cap), so Max is sized from it.
-  // It is learnt from the order check, or from one small probe check on the Market tab; never guessed.
   const marketBuy = side === 'buy' && serviceType(type, price) === 'market';
   const [protection, setProtection] = useState<{ price: string; ask: string } | null>(null);
   const bestAsk = reference?.bestAsk ?? null;
   const liveProtection = live.state === 'ok' ? live.preview.protectionPrice : null;
-  // Learnt from the order check during render: a new protection price, or a new ask beside it, is kept at once.
   const [protectionSeen, setProtectionSeen] = useState<{ marketBuy: boolean; price: string | null; ask: string | null }>({
     marketBuy: false,
     price: null,
@@ -436,8 +386,6 @@ function SideForm({
     setProtectionSeen({ marketBuy, price: liveProtection, ask: bestAsk });
     if (marketBuy && liveProtection && bestAsk) setProtection({ price: liveProtection, ask: bestAsk });
   }
-  // The probe is asked once per ticket, the first time a market buy has no protection price yet; its answer is kept even
-  // after leaving the market buy. `probeAsk` holds the ask and amount it was asked with, so its key never changes again.
   const [probeAsk, setProbeAsk] = useState<{ ask: string; amount: string } | null>(null);
   if (probeAsk === null && marketBuy && protection === null && !liveProtection && tradable && bestAsk) {
     const probe = probeAmount(market, bestAsk);
@@ -460,7 +408,6 @@ function SideForm({
     },
     probeAsk === null ? 'no-probe' : 'probe',
   );
-  // Its answer is kept once, as it lands; a later order check's protection price replaces it as before.
   const probedPrice = probeAsk !== null && probed.status === 'ready' ? probed.data : null;
   const [probeKept, setProbeKept] = useState(false);
   if (probedPrice && probeAsk && !probeKept) {
@@ -470,8 +417,6 @@ function SideForm({
   const protectionPrice = marketBuy ? protectionNow(protection?.price ?? null, protection?.ask ?? null, bestAsk) : null;
   const max = maxAmount({ side, type, price, available, market, protectionPrice, stopLimit });
   const spendTyped = useRef(false);
-  // A typed spend stays a cap while the ask moves: re-size the amount from the current protection price. Leaving a market buy drops it.
-  // Kept in step during render, each time the market buy, its protection price, the typed spend or the lot changes.
   const [spendSized, setSpendSized] = useState<{ marketBuy: boolean; price: string | null; spend: string | null; lot: string } | null>(
     null,
   );
@@ -494,16 +439,12 @@ function SideForm({
   const gate = gateSubmit({ ...gateArgs, live: live.state, short });
   const canSend = gate.canSend && (tif !== 'GTD' || expireAt !== null);
 
-  // Whether the ticket can send with a given answer of the order check: the same gate as the button's, with that answer.
   const canSendWith = (preview: Preview) =>
     gateSubmit({ ...gateArgs, live: 'ok', short: holdShort(preview, spendAsset, available) }).canSend &&
     (tif !== 'GTD' || expireAt !== null);
 
-  // A click's review is dropped once the ticket on its type no longer holds an order to check.
   if (!takingClick && clickReview?.kind === 'review' && type === clickReview.type && (!tradable || !checked.ok)) setClickReview(null);
 
-  // The order check of the clicked draft answered: open the click's review if the ticket can send with that answer, or drop
-  // it when the check refused or failed. An answer about another draft (the form changed since) is not about this click.
   settled.current = (asked, result) => {
     const wanted = clickReview;
     if (!mounted.current || wanted === null || type !== wanted.type || asked !== checkedDraft) return;
@@ -514,19 +455,12 @@ function SideForm({
     } else setClickReview(null);
   };
 
-  /**
-   * The review of the ticket's order. `instant` (instant placement on, J-charts-desk-14 #6 and #7): the same preview, and
-   * when it is orderable the same confirm runs at once with it instead of opening the sheet. A refusal or a short balance
-   * shows exactly as it would in the review. `ready`: whether the ticket can send, from the button's gate, or (a click's
-   * review) from the gate with the order check's answer that has just landed.
-   */
   async function startReview(instant = false, ready = canSend) {
     if (!ready || busyRef.current || !checked.ok) return;
     busyRef.current = true;
     setBusy(true);
     setFailure(null);
     setStatus(null);
-    // The number is given once per draft: a repeat review of the same order keeps it, so a send that was lost cannot become a second order.
     const { clientOrderId: _unnumbered, ...body } = draftOf({
       market,
       side,
@@ -564,7 +498,6 @@ function SideForm({
     busyRef.current = false;
   }
 
-  /** Send the reviewed order: the open review, or (instant placement) the one `startReview` just checked. */
   async function confirm(given?: { draft: Draft; preview: Preview; changed: boolean }) {
     const current = given ?? review;
     if (!current || busyRef.current || !userId) return;
@@ -598,8 +531,6 @@ function SideForm({
     }
     env.poller.recordExternalRequest(2);
     markInFlight(sending.clientOrderId);
-    // `place` asks for a fresh preview first and refuses to send if it differs from the one reviewed. One call per
-    // click: nothing here sends the order a second time.
     let result: Awaited<ReturnType<TradeApi['place']>>;
     try {
       result = await api.place(sending, preview, (refreshed) => mounted.current && previewIsOrderable(refreshed));
@@ -616,7 +547,6 @@ function SideForm({
         setRestingSeen(false);
         setRestingId(outcome.kind === 'resting' ? done.id : null);
         if (outcome.kind === 'rejected' || outcome.kind === 'noFill') {
-          // Nothing traded: say so as a refusal, keep what the person typed, and never call it "done".
           setReview(null);
           setFailure({ kind: 'refusal', copy: notTradedCopy(outcome.tif, outcome.kind, t) });
         } else {
@@ -643,7 +573,6 @@ function SideForm({
       }
       onPlaced();
     } else if (result.reason === 'changed') {
-      // Nothing was sent: the fresh preview differs from the reviewed one. Show the new numbers and ask again.
       release(userId, sending.clientOrderId);
       if (mounted.current) {
         if (previewIsOrderable(result.preview)) setReview({ draft: sending, preview: result.preview, changed: true });
@@ -653,12 +582,10 @@ function SideForm({
         }
       }
     } else if (result.reason === 'uncertain') {
-      // The order may have reached the service. Keep the marker: the desk looks it up and blocks new orders until then.
       if (mounted.current) setReview(null);
       onPlaced();
       requestCheck();
     } else if (result.code === 'trade.bracket_exit_failed') {
-      // The buy went through; only the exits were refused. Offer the same request again so the buy is never repeated.
       release(userId, sending.clientOrderId);
       if (mounted.current) {
         setReview(null);
@@ -677,7 +604,6 @@ function SideForm({
     busyRef.current = false;
   }
 
-  /** Send the same bracket request again (same order number): the service returns the buy it has and places the exits. */
   async function placeExits() {
     if (!exitRetry || busyRef.current) return;
     busyRef.current = true;
@@ -886,7 +812,6 @@ function SideForm({
         onValueChange={(next) =>
           edit(() => {
             if (!priced && !marketBuy) return;
-            // A priced order is sized at its price; a market buy at the service's price protection, so the hold never passes the spend.
             const heldPrice = marketBuy ? protectionPrice : isBuyOco(side, type) ? stopLimit : price;
             if (heldPrice === null || scaled(heldPrice) === null) {
               setHint(marketBuy ? t('Checking the order') : t('Enter a price first'));
@@ -1049,11 +974,6 @@ function SideForm({
   );
 }
 
-/**
- * The asset the fee comes out of, and the platform token when the owner publishes its terms (fee-token.ts). Offered: a
- * toggle that says the stake discount and the published ladder. Not offered: the same control, aria-disabled, with its
- * reason, and nothing is sent (the service refuses the token on that order too).
- */
 function FeeCurrencyRow({
   side,
   receiveAsset,
@@ -1123,7 +1043,6 @@ function FeeCurrencyRow({
   return (
     <div className="lt-row lt-small" data-fee-currency={receiveAsset} data-fee-token={choice.reason}>
       <span>{t('Fees in', { asset: receiveAsset })}</span>
-      {/* aria-disabled, not disabled: it stays in the tab order, so a keyboard or screen-reader user reaches the reason. */}
       <Button
         tone="bare"
         type="button"
@@ -1310,9 +1229,7 @@ function ReviewRows({
           <dd>
             {preview.feeRole === 'maker'
               ? t('Review fee role maker')
-              : // Taker is the server's worst case for an order that can rest (as the fee line's "up to" says): only an
-                // order that never rests is surely a taker.
-                draft.type === 'market' || tifOfDraft(draft) === 'IOC' || tifOfDraft(draft) === 'FOK'
+              : draft.type === 'market' || tifOfDraft(draft) === 'IOC' || tifOfDraft(draft) === 'FOK'
                 ? t('Review fee role taker')
                 : t('Review fee role either')}
           </dd>
@@ -1333,7 +1250,6 @@ function ReviewRows({
       <div>
         <dt>{t('Review client id')}</dt>
         <dd>
-          {/* The end of the client order id (draft hash and mint); the rest is the account, which the person knows. */}
           <span data-testid="client-order-id" className="lt-num">
             {draft.clientOrderId.split(':').at(-1)}
           </span>
@@ -1373,18 +1289,14 @@ function ReviewRows({
 
 interface PanelProps {
   market: DeskMarket;
-  /** Best bid and ask of the book; null while there is no book. Stable between updates that change nothing. */
   reference: Reference | null;
-  /** The book snapshot is recent enough to price against (BBO). */
   referenceFresh: boolean;
   balances: Loadable<Record<string, BalanceEntry>>;
   suggestion: BookPick | null;
   focusSide: Side | null;
-  /** Called after an order was sent (placed, or outcome unknown) so the lists refresh. */
   onPlaced: () => void;
 }
 
-/** Centre bottom (UI-SPEC 5.7): Limit / Market tabs and the Buy and Sell forms side by side. */
 export const OrderPanel = memo(function OrderPanel({
   market,
   reference,
@@ -1400,23 +1312,16 @@ export const OrderPanel = memo(function OrderPanel({
   const refresh = useRefreshPrivate();
   const [pickedType, setType] = useState<OrderType>('limit');
   const [pickedTif, setTif] = useState<Tif>('GTC');
-  // A good-till-date pick carries the expiry the trader types (local time); it is sent only once it names a future instant.
   const [expiry, setExpiry] = useState('');
-  // The person's own label, kept for the next orders until they clear it; blank sends none.
   const [tagText, setTagText] = useState('');
   const tag = tagText.trim() === '' ? null : tagText.trim();
-  // A listed lead's Lead trade switch (J-copy-bots-otc-04 #5): on when the lead account's link opened the desk.
   const leadMode = useLeadMode();
   const [leadOn, setLeadOn] = useState(() => new URLSearchParams(window.location.search).get('lead') === '1');
   const lead = leadMode.isLead ? leadOn : undefined;
-  // The types this market, region, state and account mode refuse (J-cex-spot-04 #1) are not tabs; a pick that became
-  // refused (the mode changed, Lead trade turned on) shows as a limit order.
   const refused = refusedTypes(market, { lead, regionBlocked: leadMode.regionBlocked }, Date.now());
   const selectableTypes = SPOT_TICKET_ORDER_TYPES.filter((kind) => !refused.has(kind));
-  // Flatten (Assets) keeps its market sell, so its own review says what the market takes.
   const flattening = suggestion?.flatten === true && pickedType === 'market';
   const type: OrderType = refused.has(pickedType) && !flattening ? 'limit' : pickedType;
-  // Market orders take only what an immediate order can use; a limit-only pick (post only, IOC) falls back to standard.
   const tif = tifFor(type, pickedTif);
   const expireAt = tif === 'GTD' && expiryIsFuture(expiry, Date.now()) ? expiryOf(expiry) : null;
   const pending = usePendingOrder(userId);
@@ -1430,8 +1335,6 @@ export const OrderPanel = memo(function OrderPanel({
   const env = useDataEnv();
   const attempts = useRef(0);
 
-  // A book click means a limit order at that price; Flatten means a market sell. Taken during render, once per click, so
-  // the side forms see the click and its ticket type in the same render.
   const [typedNonce, setTypedNonce] = useState(0);
   if (suggestion && suggestion.nonce !== typedNonce) {
     setTypedNonce(suggestion.nonce);
@@ -1471,8 +1374,6 @@ export const OrderPanel = memo(function OrderPanel({
     setChecking(false);
   }
   const pendingId = pendingValue?.id;
-  // A lost order's status check: first look at once, then 5, 10, 20, then every 60 seconds after each check ends, so a lost
-  // order does not keep the desk over its budget; a check asked for elsewhere (requestCheck) runs at once as well.
   useBackoffPoll(
     pendingId && pendingValue?.kind === 'place' ? pendingId : null,
     check,
@@ -1480,7 +1381,6 @@ export const OrderPanel = memo(function OrderPanel({
     onCheckRequested,
   );
 
-  /** On the person's click only: the same order, the same clientOrderId. The trade service never makes two of it. */
   async function sendAgain() {
     if (!pendingValue?.draft || !userId || resendingRef.current || checkingRef.current || isInFlight(pendingValue.id)) return;
     resendingRef.current = true;
@@ -1507,7 +1407,6 @@ export const OrderPanel = memo(function OrderPanel({
     } else if (result.reason === 'refused' && result.code === CONFLICT_CODE) {
       setResendNote(t('Resent unsure'));
     } else {
-      // The service said no, so nothing was placed. The marker can go.
       release(userId, sending.clientOrderId);
       setResendNote(t('Resent not sent'));
     }
@@ -1545,9 +1444,7 @@ export const OrderPanel = memo(function OrderPanel({
             value={type}
             onChange={(value) => {
               setType(value as OrderType);
-              // A bracket entry resolves at once unless the trader picks "Rest on the book": resting is never the default.
               if (value === 'bracket') setTif('IOC');
-              // An OTO buy waits on the book for its price by default; its close is placed when it fills.
               if (value === 'oto') setTif('GTC');
             }}
           />

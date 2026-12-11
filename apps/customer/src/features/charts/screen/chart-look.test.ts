@@ -1,5 +1,3 @@
-// The chart's drawing settings: each one round-trips through the account's desk settings record, checked by
-// the door's own schema as a second device reads it, and each one changes what the chart library is told to draw.
 import { describe, expect, it } from 'vitest';
 import { DESK_SETTINGS_NAMESPACE, deskSettingsPreferenceSchema } from '@intafaced/contracts/desk-settings-preferences';
 import type { Candle } from '../../../data/types';
@@ -29,7 +27,6 @@ const stored = (value: unknown) =>
 const COLOURS = { up: 'rgb(1, 2, 3)', down: 'rgb(4, 5, 6)' };
 const look = (patch: Partial<ChartLook>): ChartLook => ({ ...DEFAULT_CHART_LOOK, ...patch });
 
-/** Every setting, a value that is not its default, and what that value makes the chart draw differently. */
 const CASES: Array<{ name: string; patch: Partial<ChartLook>; drawn: (l: ChartLook) => unknown; expected: unknown }> = [
   {
     name: 'zoom',

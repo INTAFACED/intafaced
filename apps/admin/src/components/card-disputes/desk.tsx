@@ -16,12 +16,6 @@ import { DisputeActions } from './actions';
 import '../desk.css';
 import { PartFailed } from '../part-failed';
 
-/**
- * The card disputes desk (J-bank-27). Every part is svc-bank's own answer; a part that failed says why and shows no rows, so
- * a down service never reads as an empty queue. A provisional credit is the card partner's money, shown with the partner's
- * reference; who bears a fraud loss is the partner's terms or "not known", never assumed.
- */
-
 const TestMark = ({ test }: { test: boolean }) => (test ? <span className="dk-badge">TEST</span> : null);
 
 export function DisputeQueue({

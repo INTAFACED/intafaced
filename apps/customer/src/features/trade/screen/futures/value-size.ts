@@ -26,11 +26,6 @@ export function smallestSize(price: string | null, lot: string, minNotional: str
   return price === null || positive(price) === null ? lot : smallestOrder(price, lot, positive(minNotional), price).minSize;
 }
 
-/**
- * The size a typed value buys at `price`. `worthAt` is the price the venue values the order at for its smallest order
- * (`valuedAt`: a buy above the best ask is worth what it fills at); it is `price` when not given. The smallest order is
- * sized at `worthAt` and its value named at `price`, so typing that value buys that size.
- */
 export function sizeFromValue(input: {
   value: string;
   price: string | null;
@@ -57,7 +52,6 @@ function smallestOrder(judged: string, lot: string, min: bigint | null, price: s
   return { ok: false, reason: 'below_minimum', minSize, minValue: valueOf(minSize, price) ?? '0' };
 }
 
-/** A typed size under the smallest order, judged at `worthAt` (`price` when not given), its smallest order named at `price`. */
 export function sizeBelowMinimum(input: {
   size: string;
   price: string | null;

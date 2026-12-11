@@ -3,11 +3,6 @@ import { fmtAmount, fmtPct, fmtPrice } from './deps';
 import type { DeskMarket } from './market';
 import { placesOf } from './text';
 
-/**
- * What this pair allows, as published (J-cex-spot-04 step 2): the price and amount steps, the smallest order, the
- * price band and the open-order cap. A value the owner has not published reads "Not published", never a default.
- * One list, shown in the chart's Info tab and folded on the order ticket.
- */
 export function MarketRulesList({ market }: { market: DeskMarket }) {
   const { t } = deskCopy.useCopy();
   const none = t('Rule not published');
@@ -26,12 +21,10 @@ export function MarketRulesList({ market }: { market: DeskMarket }) {
         {rows.map(([name, value]) => (
           <div key={name}>
             <dt>{name}</dt>
-            {/* A rule's value is often a sentence ("Limit prices within 95% of …"): it wraps in the narrow ticket column. */}
             <dd>{value}</dd>
           </div>
         ))}
       </dl>
-      {/* The venue-wide rules behind these values (RC-cex-spot-08). */}
       <a className="lt-link" href="/rulebook">
         {t('Read the trading rulebook')}
       </a>
@@ -39,7 +32,6 @@ export function MarketRulesList({ market }: { market: DeskMarket }) {
   );
 }
 
-/** The same list on the order ticket, folded under one line so it never pushes the form down. */
 export function TicketRules({ market }: { market: DeskMarket }) {
   const { t } = deskCopy.useCopy();
   return (

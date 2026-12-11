@@ -10,8 +10,6 @@ import { POINTS_TIER_OWNER_QUESTION } from '@intafaced/contracts/campaigns-catal
 import { feeTierSchema, type FeeTier } from '../public';
 import { PerksView } from './PerksRoom';
 
-// J-campaigns-14 #1 #2 #4: the tier on spend with its multiplier and the next tier, the pass badge with its end time while
-// a pass is in force, the badge gone and the pass's end on its row after it ends, and the points-basis tier's blocker.
 const PASS = {
   passKey: 'trial-pass:cmp_test:11111111-1111-4111-8111-111111111111',
   campaignId: 'cmp_test',

@@ -1,8 +1,4 @@
 // @vitest-environment happy-dom
-// A stop that meets a read the venue's request limit holds waits for it and goes on by itself. The door answers
-// the first create 503 with the hold's end (`retryAfterSeconds`: 9), as svc-trade does for the adapter's held
-// `clearinghouseState`; the trader presses Arm exit order once, sees the wait, and the stop is armed once the 9 seconds have
-// passed, asked again with the same `clientOrderId` (svc-trade stores one stop per id), never pressed twice.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -35,7 +31,6 @@ vi.mock('../../venue/VenueKit', async (original) => {
   const real = await original<typeof import('../../venue/VenueKit')>();
   return {
     ...real,
-    // The app's own venue door over a fake connection: its create is the real one, waiting through a held read.
     useVenueApi: () => venueApi({ rest: rest as ApiClient['rest'] } as ApiClient),
     useExitSignerChoice: () => () => ({ signer: { role: 'owner', address: OWNER } }),
     useDeskSigning: () => null,
@@ -67,18 +62,15 @@ const MARKET: VenueMarket = {
   triggerSources: ['mark'],
 };
 
-/** The position as the venue answered it: set in `beforeAll` from a recorded run. */
 let position: VenuePosition;
 
 beforeAll(async () => {
-  // The venue's own answer: J-derivatives-03's account after its fifth action holds an ETH long, the one protected below.
   const venue = await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 });
   const long = venue.positions.find((p) => p.side === 'long');
   if (!long) throw new Error('the recording holds no long after its fifth action');
   position = { ...long, symbol: MARKET.symbol, size: '0.3' };
 });
 
-/** What svc-trade answers while the adapter's `clearinghouseState` read is held: 503, nothing stored, the hold's 9 s. */
 const HELD: ApiResult<never> = {
   ok: false,
   reason: 'uncertain',
@@ -88,7 +80,6 @@ const HELD: ApiResult<never> = {
   retryAfterSeconds: 9,
 };
 
-/** svc-trade's 201 for an engine stop it stored: one stop under the press's `clientOrderId`. */
 const armed = (clientOrderId: string) => ({
   ok: true as const,
   data: {
@@ -139,7 +130,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** The creates the door was asked for, in order, by their bodies. */
 const creates = () =>
   rest.mock.calls
     .filter(([path, , opts]) => path === '/venue/protections' && (opts as { method?: string }).method === 'POST')
@@ -156,7 +146,6 @@ function setInput(input: HTMLInputElement, value: string) {
   input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
-/** The dialog with a stop market on the index at 2900 filled in: one our engine arms. */
 function renderStop() {
   root = createRoot(host);
   const mounted = root;
@@ -193,7 +182,6 @@ describe('a stop that meets a held read waits for it and is armed by itself, onc
       arm.click();
       await vi.advanceTimersByTimeAsync(0);
     });
-    // The wait shows and Arm is off while it lasts: one press is enough, and nothing reads as a refusal.
     expect(status()?.getAttribute('role')).toBe('status');
     expect(status()?.textContent).toBe(
       'Waiting 9 seconds for the venue’s request limit. The exit order is armed by itself once it passes.',
@@ -204,7 +192,6 @@ describe('a stop that meets a held read waits for it and is armed by itself, onc
     expect(outcome()).toBeNull();
     expect(creates()).toHaveLength(1);
 
-    // Not asked again before the hold ends.
     await act(async () => {
       await vi.advanceTimersByTimeAsync(8_999);
     });
@@ -213,7 +200,6 @@ describe('a stop that meets a held read waits for it and is armed by itself, onc
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1);
     });
-    // Asked once more with the same body, so the same clientOrderId: svc-trade stores one stop under it.
     expect(creates()).toHaveLength(2);
     const [first, second] = creates();
     expect(second).toEqual(first);

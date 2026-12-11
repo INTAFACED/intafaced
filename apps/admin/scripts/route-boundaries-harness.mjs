@@ -1,13 +1,4 @@
 #!/usr/bin/env node
-/**
- * Real-HTTP admin route-boundary harness (CLASS: TRUTH).
- *
- * `next build` + `next start` this worktree's admin app on a unique port
- * (never :3100), GET a missing path and the fail-closed crash probe, then
- * kills only the pid it spawned. Production start is required: `next dev`
- * overlays a digest without SSR of `error.tsx`. Does not call RouteBoundary
- * in-process. Leaves the existing BFF unconfigured harness alone.
- */
 import { spawn, execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -105,9 +96,7 @@ function descendants(rootPid) {
           queue.push(n);
         }
       }
-    } catch {
-      /* no children */
-    }
+    } catch {}
   }
   return pids;
 }
@@ -119,9 +108,7 @@ function stopSpawned(child) {
   } catch {
     try {
       child.kill('SIGTERM');
-    } catch {
-      /* already gone */
-    }
+    } catch {}
   }
 }
 
@@ -250,9 +237,7 @@ async function main() {
       } catch {
         try {
           child.kill('SIGKILL');
-        } catch {
-          /* gone */
-        }
+        } catch {}
       }
     }, 5_000);
     killer.unref?.();

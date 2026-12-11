@@ -10,11 +10,6 @@ import { AccountAppeals } from './AccountAppeals';
 import { callAs } from '../../shared/api';
 import { IDENTITY_ACCOUNT_STATUS_MINE } from '@intafaced/contracts/identity-account-status-procedures';
 
-/**
- * I-signin-sessions-22: the account status card on /uc/account. It lists what the person can still do and what they
- * cannot, and each restriction with its reason, its start and how it ends, all from identity's `accountStatus.mine`.
- * An active account blocks nothing. A restriction staff gave no coded reason reads "No reason recorded".
- */
 export function AccountStatus() {
   const { api, userId } = useSession();
   const { t, Copy } = copy.useCopy();
@@ -40,7 +35,6 @@ export function AccountStatus() {
       );
     const status = resource.data;
     if (!status) return null;
-    // A staff close with a grace date (J-identity-14 #1): closed, but open to withdraw until the date.
     const graceUntil = status.state === 'closed' ? (status.restrictions.find((r) => r.kind === 'closed')?.graceUntil ?? null) : null;
     return (
       <div>
@@ -51,7 +45,6 @@ export function AccountStatus() {
             <Copy k={status.state === 'active' && status.restrictions.length > 0 ? 'activeWithRecords' : status.state} />
           )}
         </p>
-        {/* The two lists one under the other, each from the start: a wrapping toolbar centred the short one mid-list. */}
         <div className="lt-stack">
           <div>
             <h3>
@@ -109,17 +102,8 @@ export function AccountStatus() {
   );
 }
 
-/** Each restriction with its reason, its start, whether it stops anything and how it ends; shared with /verification. */
-export function RestrictionList({
-  restrictions,
-  labelledBy,
-}: {
-  restrictions: readonly AccountRestriction[];
-  /** The id of the heading that names this list, when one does. */
-  labelledBy?: string;
-}) {
+export function RestrictionList({ restrictions, labelledBy }: { restrictions: readonly AccountRestriction[]; labelledBy?: string }) {
   const { t, Copy } = copy.useCopy();
-  // The capability names /verification already uses, so a capability reads the same on both pages.
   const capabilities = verificationCapabilitiesCopy.useCopy();
   const { timeZone } = usePreferences();
   const lift = (r: AccountRestriction) => {

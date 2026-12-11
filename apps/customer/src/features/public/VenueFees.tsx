@@ -22,7 +22,6 @@ import { FeesTestMark as TestMark, FeesVenueFrame as VenueFrame } from './venue-
 type T = ReturnType<typeof venueFeesCopy.useCopy>['t'];
 type Rate = VenueFeeRates['makerFeeBps'];
 
-/** A published rate: "not set" when the venue publishes none, "Zero fee", the venue's rebate, or the percent. */
 function RateCell({ rate, t }: { rate: Rate; t: T }) {
   if (!rate.known) return <>{t('notSet')}</>;
   const shown = rateShown(rate.value);
@@ -31,7 +30,6 @@ function RateCell({ rate, t }: { rate: Rate; t: T }) {
   return <span data-rate="fee">{t('pct', { pct: shown.value })}</span>;
 }
 
-/** The venue's published tiers: each from its volume, with its spot and perpetual maker and taker rates. */
 function TiersTable({ schedule, current, t }: { schedule: VenueFeeTiers; current?: string | null; t: T }) {
   if (!schedule.tiers) return <p data-fees="venue-tiers-blank">{t('tiersNotSet')}</p>;
   return (
@@ -76,11 +74,6 @@ function TiersTable({ schedule, current, t }: { schedule: VenueFeeTiers; current
   );
 }
 
-/**
- * /fees, the venue part (J-cex-spot-10 #2): every trade is placed on the venue, which charges its own maker and taker fee;
- * our builder fee is added on top and named apart, never above the venue's own cap on it. Every figure is read from the
- * venue now; a blank one reads "not set".
- */
 export function VenueFeesView({ load }: { load: Loadable<VenuePublicFees> }) {
   const { t } = venueFeesCopy.useCopy();
   return (
@@ -165,10 +158,6 @@ function VenueFeesBody({ fees, t }: { fees: VenuePublicFees['value']; t: T }) {
   );
 }
 
-/**
- * What taking money out costs (J-cex-spot-01 #12), as the venue publishes it before anything is signed: its own
- * fee, the network fee and the arrival time, each "not published" when it gives none, never shown as free.
- */
 function WithdrawalTerms({ terms, t }: { terms: VenuePublicFees['value']['withdrawal']; t: T }) {
   if (!terms) {
     return (
@@ -212,11 +201,6 @@ export function VenueFees() {
   return <VenueFeesView load={useSource(source)} />;
 }
 
-/**
- * My tier, the venue part (J-cex-spot-10 #6): the tier the venue last placed the person's venue account in, the volume
- * it counted and the rates it charges, read from the venue for the connected wallet, with the published tiers and the
- * next threshold. The venue moves the tier only at its own next update; until then the page shows what it last reported.
- */
 export function VenueTier() {
   const mode = useVenueMode();
   if (mode.mode !== 'on') return null;
@@ -227,10 +211,6 @@ export function VenueTier() {
   );
 }
 
-/**
- * The tier is read by address and signs nothing: a connected wallet's address, else the person's made INTAFACED wallet's,
- * so a made wallet is never asked to connect again just to read its tier.
- */
 function VenueTierBody() {
   const { t } = venueFeesCopy.useCopy();
   const trading = useTradingWallet();
@@ -267,10 +247,6 @@ function OwnerTier({ owner }: { owner: string }) {
 type Discount = NonNullable<NonNullable<VenueFeeTier['value']['account']>['stakingDiscount']>;
 type BuilderRows = VenuePublicFees['value']['markets'] | null;
 
-/**
- * The venue's staking discount on its own fee (J-cex-spot-21 #4): the stake it counts, its tier and discount, and each
- * market's venue rates before and after it, as the venue reports them; our builder fee beside them, unchanged.
- */
 function StakingDiscountView({ discount, builder, t }: { discount: Discount; builder: BuilderRows; t: T }) {
   const pct = bpsToPercent(String(discount.discountBps));
   return (
@@ -302,7 +278,6 @@ function StakingDiscountView({ discount, builder, t }: { discount: Discount; bui
         </thead>
         <tbody>
           {discount.markets.map((m) => {
-            // A venue market we don't list has no builder fee of ours: it reads "not offered here", never loading.
             const ours = builder?.find((b) => b.symbol === m.symbol)?.builderFeeBps ?? null;
             const bps = (r: Rate) => (r.known ? r.value : '');
             return (
@@ -320,7 +295,6 @@ function StakingDiscountView({ discount, builder, t }: { discount: Discount; bui
                 <td data-cell="taker-after" data-label={t('colVenueTakerAfter')} data-value={bps(m.after.takerFeeBps)}>
                   <RateCell rate={m.after.takerFeeBps} t={t} />
                 </td>
-                {/* No data-value until our fees answer: "loading" is never read as "not set" (J-cex-spot-21 #4). */}
                 <td
                   data-cell="builder-fee"
                   data-label={t('colBuilder')}

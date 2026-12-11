@@ -3,9 +3,6 @@ import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
-// Issue 13514: on a phone the Chart part has the screen to itself, so a layout's one chart reaches down to the bottom dock,
-// with no empty band between them and nothing of the chart under the dock.
-/** Local and CI pixels differ by a fraction. */
 const SLACK = 2;
 for (const [width, height] of [
   [390, 844],
@@ -24,7 +21,6 @@ for (const [width, height] of [
       const chart = page.getByTestId('perps-chart');
       await expect(chart.getByTestId('pc-host').locator('canvas').first()).toBeVisible();
       const dockTop = (await dock.boundingBox()).y;
-      // The chart part's last row: what ends lowest in it.
       const end = await page.evaluate(() => {
         const part = document.querySelector('.pd-phone-part:not([hidden])');
         return Math.max(...[...part.querySelectorAll('*')].map((el) => el.getBoundingClientRect().bottom));

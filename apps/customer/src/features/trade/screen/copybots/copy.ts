@@ -1,8 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-// English source only (UI-SPEC 4.4); other languages fall back to English. The key is the English text.
-// Generated from the strings the Copy and Bots rooms pass to t(): run `node gen-copy.mjs` after adding one.
-// Money words only: no internal terms, no raw service codes (refusals come from refusals.ts).
 const messages = {
   '1 h': '1 h',
   '1000 is 10%': '1000 is 10%',

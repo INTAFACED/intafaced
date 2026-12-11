@@ -14,11 +14,6 @@ import { useMounted } from '../../shared/outside';
 
 type Mode = 'view' | 'set' | 'remove';
 
-/**
- * The anti-phishing code card in Security (slice I-signin-sessions-25): the current code, a preview of how our security
- * emails show it, and set, change or remove. Every save confirms with a fresh 6-digit code or a passkey first, bound to
- * the exact code; the code is read only from the form and never kept in storage.
- */
 export function AntiPhishing() {
   const { t, languageFor } = copy.useCopy();
   const { api, userId } = useSession();
@@ -83,7 +78,6 @@ export function AntiPhishing() {
   }
 
   if (resource.status === 'loading') return <Loading />;
-  // A code this service cannot read is shown as such, with set and remove still offered to replace it.
   const unreadable = resource.status === 'failed' && antiPhishingRefusal(resource.failure) === 'refusedUnreadable';
   if (resource.status === 'failed' && !unreadable) {
     const refusal = antiPhishingRefusal(resource.failure);

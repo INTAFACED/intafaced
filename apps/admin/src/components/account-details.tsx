@@ -11,24 +11,8 @@ import { founderMutationHeaders } from '@/lib/founder-browser';
 import { DETAIL_LABEL, historyOutcome, isProtectedDetail } from '@/lib/accounts/details';
 import { useResource } from '@/lib/hooks/use-resource';
 
-/**
- * A customer's personal details (J-ops-console-04 #9). One founder changes contact, address, occupation, income and
- * business details at once, with a reason. A change of name, date of birth or tax number opens a compliance review: the
- * record keeps the old value, and the other founder passes or rejects it here. Identity keeps the details encrypted, and
- * the history names fields, never values.
- */
-export function AccountDetails({
-  userId,
-  founderId,
-  readOnly = null,
-}: {
-  userId: string;
-  founderId: string;
-  /** Why nothing may change (an archived record), or null. */
-  readOnly?: string | null;
-}) {
+export function AccountDetails({ userId, founderId, readOnly = null }: { userId: string; founderId: string; readOnly?: string | null }) {
   const [state, setState] = useState<CustomerDetailsState | null | undefined>(undefined);
-  /** null when the history could not be read: no edit is offered then, since its request key names the newest entry. */
   const [history, setHistory] = useState<CustomerDetailsResult[] | null>(null);
   const [error, setError] = useState('');
   const [field, setField] = useState<CustomerDetailKey | ''>('');

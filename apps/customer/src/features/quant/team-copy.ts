@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// Share a strategy with a teammate and keep the source private (AL-team-01; J-algo-dev-08).
 const en = {
   teamTitle: 'Team and access',
   teamIntro:

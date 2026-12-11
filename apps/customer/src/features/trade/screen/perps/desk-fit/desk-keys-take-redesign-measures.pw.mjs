@@ -3,8 +3,6 @@ import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
-// Issue 13769: the chart's and the account panel's keys measure as the redesign's own code draws them, at its 1710x985:
-// height and width in px, the words' size and weight, the padding at each end, the corners and whether the key moves.
 const measure = (locator) =>
   locator.evaluate((el) => {
     const r = el.getBoundingClientRect();
@@ -32,8 +30,6 @@ test('desk at 1710x985: the chart and account keys take the redesign size, type,
   for (const id of ['perps-chart-position', 'perps-chart-workbench', 'perps-chart-volume-fold'])
     expect(await measure(chart.getByTestId(id)), id).toMatchObject({ corners: '4px' });
 
-  // The footer: the ranges 32 tall with 4px ends; the interval a 32 square key beside the chosen interval's words;
-  // Auto-scale a 36-wide lock key.
   expect(await measure(chart.locator('.chart-footer .tf').first())).toMatchObject({ height: 32, padding: '4px 4px', corners: '4px' });
   expect(await measure(chart.getByTestId('perps-chart-interval'))).toMatchObject({
     height: 32,
@@ -46,7 +42,6 @@ test('desk at 1710x985: the chart and account keys take the redesign size, type,
   await expect(chart.locator('.chart-footer .interval-now')).toHaveText(chosen);
   expect(await measure(chart.getByTestId('perps-chart-autoscale'))).toMatchObject({ width: 36, corners: '4px' });
 
-  // The account panel's ranges: 13px bold, 8px ends, 4px corners, still; the chosen one differs by its fill alone.
   const ranges = page.locator('.account-timeframes button');
   await expect(ranges.first()).toBeVisible();
   for (const range of await ranges.all())

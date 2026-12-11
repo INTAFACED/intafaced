@@ -16,16 +16,10 @@ import { statusSubscribeCopy } from './status-subscribe-copy';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 
-/**
- * /status/confirm, /status/manage and /status/unsubscribe (SP-status-04): the pages the links in status mail open. Opening
- * a page changes nothing, so a mail scanner that fetches the link spends nothing; the person presses the button. The
- * token leaves the address bar once read. The manage page is on its settings template (StatusManage.tsx).
- */
 export function StatusSubscriptionPage({ mode }: { mode: 'confirm' | 'manage' | 'unsubscribe' }) {
   return mode === 'manage' ? <StatusManageRoom /> : <StatusLinkPage mode={mode} />;
 }
 
-/** /status/confirm and /status/unsubscribe: one button each; a confirmed link then shows the subscription to manage. */
 function StatusLinkPage({ mode }: { mode: 'confirm' | 'unsubscribe' }) {
   const { t } = statusSubscribeCopy.useCopy();
   const { api } = useDataEnv();

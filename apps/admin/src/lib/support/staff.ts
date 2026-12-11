@@ -1,11 +1,3 @@
-/**
- * The support staff roster and availability, as the console reads and sets it.
- *
- * svc-support keeps who is staff, their role and their availability (online, busy or offline). The roster here is exactly
- * what `staffList` returns. Automatic offline (a heartbeat window) is an owner value: when it is blank the console says so
- * and shows no "last seen" claim as a status. A person's availability is theirs to set; a lead can set anyone's.
- */
-
 export const AVAILABILITIES = ['online', 'busy', 'offline'] as const;
 export type Availability = (typeof AVAILABILITIES)[number];
 
@@ -24,7 +16,6 @@ export interface StaffPolicyView {
   readonly heartbeatWindowSeconds: number | null;
 }
 
-/** A `staffList` row: the member and the desk groups (teams) they belong to, as svc-support lists them. */
 export interface StaffDirectoryRow extends StaffMemberView {
   readonly groups: readonly { readonly id: string; readonly name: string }[];
 }
@@ -34,13 +25,11 @@ export const REASON_MAX = 500;
 
 export interface StaffAvailabilityRequest {
   readonly action: 'staff_availability';
-  /** Whose availability. Absent means the signed-in person's own. */
   readonly userId?: string;
   readonly availability: Availability;
   readonly reason?: string;
 }
 
-/** Strict reader for the browser's request. Anything that is not exactly this shape is null and nothing is sent. */
 export function readStaffAvailabilityRequest(raw: Record<string, unknown>): StaffAvailabilityRequest | null {
   if (typeof raw.availability !== 'string' || !AVAILABILITIES.includes(raw.availability as Availability)) return null;
   if (raw.userId !== undefined && !(typeof raw.userId === 'string' && UUID.test(raw.userId))) return null;
@@ -56,10 +45,6 @@ export function readStaffAvailabilityRequest(raw: Record<string, unknown>): Staf
 
 export type StaffGate = { readonly ok: true } | { readonly ok: false; readonly why: string };
 
-/**
- * Whether this person may set this member's availability from here. svc-support stays the judge; this says why a control is
- * off before the click. Setting the value someone already has changes nothing.
- */
 export function availabilityGate(
   me: StaffMemberView | null,
   target: StaffMemberView,
@@ -75,7 +60,6 @@ export function availabilityGate(
   return { ok: true };
 }
 
-/** "Last seen" is shown only as a time. It becomes a status (offline) only through the owner's window, which svc-support applies. */
 export function heartbeatNote(policy: StaffPolicyView): string {
   return policy.automaticOffline === 'set' && policy.heartbeatWindowSeconds !== null
     ? `Someone with no sign of life for ${policy.heartbeatWindowSeconds} seconds is shown offline by svc-support.`

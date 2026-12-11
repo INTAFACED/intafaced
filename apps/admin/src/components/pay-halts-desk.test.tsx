@@ -164,7 +164,6 @@ describe('clears waiting for a second founder', () => {
     expect(html).toContain('<code>CLEAR payout</code>');
     const confirmButton = /<button type="submit"[^>]*>Confirm the clear<\/button>/.exec(html)?.[0] ?? '';
     expect(confirmButton).toContain('disabled=""');
-    // The main form is shut while a confirmation is open.
     expect(submit(html.replace(/<form[^>]*data-testid="confirm-clear-form"[\s\S]*?<\/form>/, ''))).toContain('disabled=""');
   });
   it('a failed pending read is shown as a failure, not as "none waiting"', () => {

@@ -12,19 +12,10 @@ import { annualisedOf, intervalText } from './venue-funding-logic';
 import { percentOf } from './venue-risk-logic';
 import { venueFundingCopy } from './venue-funding-copy';
 
-/** How far back the funding payments are read. */
 const FUNDING_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
-/** How far back the venue's published rates are read: the last day (intafaced issue 14857). */
 const RATE_HISTORY_MS = 24 * 60 * 60 * 1000;
-/** The published rates change once a period: a minute's poll keeps the newest without asking the venue every few seconds. */
 const RATE_HISTORY_POLL_MS = 60_000;
 
-/**
- * The Funding tab of the venue futures desk (J-derivatives-08): the rate the venue publishes for the contract now, its
- * countdown and what the venue built it from, or "not published by this venue"; every funding payment the venue booked
- * on the person's positions; and a statement of them by position and period. Every figure is the venue's own, digit for
- * digit: nothing here is recomputed, and our ledger holds none of it.
- */
 export function VenueFunding({ market, owner, venueName, test }: { market: VenueMarket; owner: string; venueName: string; test: boolean }) {
   const { t } = venueFundingCopy.useCopy();
   const venue = useVenueApi();
@@ -130,16 +121,10 @@ function FundingNow({ market, test }: { market: VenueMarket; test: boolean }) {
   );
 }
 
-/**
- * The rates the venue published on this contract over the last day, newest first, each with its premium and its rate a
- * year at the venue's interval as svc-trade counts it (J-derivatives-08 #6). Public market data: no account, and none of
- * it is ours.
- */
 function RateHistory({ market, venueName, test }: { market: VenueMarket; venueName: string; test: boolean }) {
   const { timeZone } = usePreferences();
   const { t } = venueFundingCopy.useCopy();
   const venue = useVenueApi();
-  // Fixed when the tab opens, to the hour, so the poll keeps one key.
   const since = useMemo(() => new Date(Math.floor((Date.now() - RATE_HISTORY_MS) / 3_600_000) * 3_600_000).toISOString(), []);
   const read = useVenueRead(
     (signal) => venue.fundingHistory(market.baseAsset, since, signal),
@@ -195,7 +180,6 @@ function RateHistory({ market, venueName, test }: { market: VenueMarket; venueNa
   );
 }
 
-/** The amount without its sign, as the venue wrote it: the direction says who paid. */
 const unsigned = (amount: string) => (amount.startsWith('-') ? amount.slice(1) : amount);
 
 function Payments({ payments }: { payments: readonly VenueFundingPayment[] }) {
@@ -251,7 +235,6 @@ function Payments({ payments }: { payments: readonly VenueFundingPayment[] }) {
   );
 }
 
-/** The payments grouped by position (contract and side), each period on its own line, with each position's sum and the total by asset. */
 function Statement({ payments, venueName, test }: { payments: readonly VenueFundingPayment[]; venueName: string; test: boolean }) {
   const { timeZone } = usePreferences();
   const { t } = venueFundingCopy.useCopy();

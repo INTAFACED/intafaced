@@ -17,7 +17,6 @@ import {
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-// SP-fees-vip-04 / J-cex-spot-10 #7: the VIP application on My tier. TEST rules and files only, never owner values.
 const RULES = { proofTypes: ['application/pdf', 'image/png'], maxBytes: 512 * 1024 };
 const APPLICATION: VipApplication = {
   id: 'a1',
@@ -118,7 +117,6 @@ describe('VIP application', () => {
     expect(text('[data-vip-result=refused]')).toBe(
       'We could not confirm the application was kept. Your list below is refreshed; sending the same file again is safe.',
     );
-    // The request names the newest application before it, so a new attempt after a decision is a new request.
     expect(send.mock.calls[0]![2]).toBe('a0');
     await sendForm();
     expect(text('[data-vip-result=refused]')).toBe('Not sent again: this is your earlier application, now "Not approved".');

@@ -12,12 +12,6 @@ import {
 } from './recipients-model';
 import { NOTIFY_OPERATOR_RECIPIENTS, NOTIFY_OPERATOR_RELEASE_RECIPIENT } from '@intafaced/contracts/notify-notify-procedures';
 
-/**
- * svc-notify's recipient health read (`notify.operatorRecipients`, admin:read) and the release of a quarantined address
- * (`notify.operatorReleaseRecipient`, admin:write), both as the signed-in founder. The service records who released an
- * address from the founder's own token; this console never names an actor.
- */
-
 const LABELS: PartLabels = {
   service: 'svc-notify',
   forbiddenMessage:
@@ -75,7 +69,6 @@ export async function releaseRecipient(ctx: FounderCallContext, input: ReleaseIn
     case 'unavailable':
       return refused(null, 503, result.uncertain);
     case 'invalid':
-      // The service answered 200 in a shape this console cannot read: the release may have happened.
       return refused(null, 502, true);
   }
 }

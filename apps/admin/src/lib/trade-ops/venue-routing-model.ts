@@ -1,9 +1,4 @@
 import { isRecord } from '@intafaced/contracts/guards';
-/**
- * The routing view's data (J-derivatives-28 #6): per venue, our users' routed volume and the builder fees the venue
- * charged on those fills in the period, and house exposure "none: routed". Every amount is a decimal string as svc-trade
- * sends it, shown as is. Plain data, safe in server and browser code.
- */
 
 export interface AssetAmount {
   readonly asset: string;
@@ -68,7 +63,6 @@ function row(v: unknown): VenueRoutingRow | null {
   };
 }
 
-/** svc-trade's report, or null when it is not the shape we read (shown as a read problem, never as zeros). */
 export function parseVenueRouting(raw: unknown): VenueRoutingView | null {
   if (!isRecord(raw) || !Array.isArray(raw.venues) || typeof raw.from !== 'string' || typeof raw.to !== 'string') return null;
   const venues = raw.venues.map(row);
@@ -89,7 +83,6 @@ export function parseVenueRouting(raw: unknown): VenueRoutingView | null {
 }
 
 const HOUR = 3_600_000;
-/** The period picker: from and to as typed (ISO), or the last 24 hours; a malformed value falls back and says so. */
 export function routingPeriod(
   q: { from?: string | string[]; to?: string | string[] },
   now = Date.now(),

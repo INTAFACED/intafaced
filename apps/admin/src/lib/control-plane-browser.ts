@@ -1,4 +1,3 @@
-/** Browser talks only to the same-origin BFF; deployment credentials stay server-side. */
 import { founderMutationHeaders } from './founder-browser';
 import {
   decodeRead,
@@ -23,7 +22,6 @@ export async function fetchKillSwitches(options: { signal?: AbortSignal } = {}):
     );
   }
 }
-/** Retained transport helper. The new inspector never calls this mutation. */
 export async function postKillSwitch(input: ToggleInput): Promise<ToggleResult> {
   const intent = Object.freeze({ module: input.module, disabled: input.disabled, reason: input.reason });
   let headers: Record<string, string>;

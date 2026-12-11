@@ -4,7 +4,6 @@ import { approvalPayloadHash } from '../../../../../services/svc-ops/src/operato
 import { confirmPhrase, describeRequest, readDeskRequest, requestReason, type DeskRequest } from './approval-packet';
 import { payloadHashFor, proposeInputFor } from './approval-hash';
 
-/** Reversing a posted ledger transaction (OPS-ledger-desk-02, J-ops-console-05 #1-#3). The hash is pinned to svc-ops' own formula. */
 const ORIGINAL = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const reverse: DeskRequest = {
   kind: 'ops.ledger.reverse',

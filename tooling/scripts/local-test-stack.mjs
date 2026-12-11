@@ -870,7 +870,6 @@ const BACKEND_PKGS = [
   'svc-ops',
   'svc-protocol',
   'svc-indexer',
-  'svc-dex',
   'svc-campaigns',
   'svc-ws',
 ];

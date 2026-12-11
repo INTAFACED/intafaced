@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// English source only. Every page here says what exists and what does not; nothing is promised that the product cannot do today.
 export const pagesCopy = defineCopy('public-pages', {
   partnerTitle: 'Work with Intafaced',
   partnerLead: 'Partner, integration and referral enquiries are read by a person.',
@@ -45,7 +44,6 @@ export const pagesCopy = defineCopy('public-pages', {
   appIphone: 'iPhone or iPad: open this site in Safari, tap Share, then Add to Home Screen.',
   appAndroid: 'Android: open this site in Chrome, open the menu, then choose Add to Home screen or Install app.',
   appOpen: 'Open the web app',
-  // Campaigns
   campTitle: 'Activities and campaigns',
   campNoneTitle: 'No campaign is running right now',
   campNoneBody:
@@ -57,7 +55,6 @@ export const pagesCopy = defineCopy('public-pages', {
   participationBlueprint: 'Build a private profile that you choose whether to share.',
   campOpen: 'Open',
   campSignIn: 'Sign in to open',
-  // About and landing
   insideTitle: 'What is inside today',
   insideIntro: 'Explore what is in your account today. Anything still being rolled out says so when you open it.',
   andMore: 'and {count} more',

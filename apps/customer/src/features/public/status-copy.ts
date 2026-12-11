@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// English source only. Each mode says what it does to orders; a market the service reported no mode for says so.
 export const statusCopy = defineCopy('public-status', {
   shareTitle: 'Share this status',
   shareLead:

@@ -1,8 +1,6 @@
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
-// A trader who has made their INTAFACED wallet sees their venue tier on My fee tier without being asked to
-// connect it again. Reading a tier signs nothing, so the page reads it for the made wallet's address.
 const MADE = '0x00000000000000000000000000000000000000aa';
 const made = vi.hoisted(() => ({ address: null as string | null }));
 
@@ -32,7 +30,6 @@ vi.mock('../trade', async (importOriginal) => {
   return {
     ...real,
     useVenueMode: () => ({ mode: 'on', status: { enabled: true, available: true, chainId: 998 }, reload: () => undefined }),
-    // The venue's answer is not needed here: only that the tier is asked for.
     useVenueApi: () => ({
       feeTier: () => new Promise(() => undefined),
       publicFees: () => new Promise(() => undefined),

@@ -14,9 +14,6 @@ import {
 } from '@intafaced/contracts/identity-affiliates-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 
-// Become an affiliate partner (CM-referral-05, RC-campaigns-07; J-campaigns-07). Apply against the owner's qualified
-// invitee count, see the decision, and as an approved partner open the partner portal and my own sub-tree to the
-// programme depth. Blank owner values refuse by name and nothing is recorded.
 type Application = ProcedureOutput<typeof IDENTITY_AFFILIATES_APPLY_PARTNER>;
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 
@@ -77,7 +74,6 @@ function Programme() {
   async function submit() {
     setBusy(true);
     setRefusal(null);
-    // Pressing again is safe: the service returns the open application.
     const answer = await api.call(IDENTITY_AFFILIATES_APPLY_PARTNER, {});
     setBusy(false);
     if (answer.ok) {

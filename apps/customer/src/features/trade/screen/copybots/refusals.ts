@@ -1,6 +1,3 @@
-// Customer words for every refusal the Copy and Bots rooms can meet. A screen shows these, never the service's own
-// sentence (those carry internal desk-law wording). Codes not listed here fall to the shared table in data/refusals.ts.
-// The raw code is only offered as a small "Ref" line for support.
 import { LEAD_ORDER_REFUSALS } from '../../lead-mode';
 import { isVerifyFirst, type ApiResult } from '../../../../shared/api';
 import { refusalCopy } from '../../../../data';
@@ -9,7 +6,6 @@ import type { RefusalCopy } from '../../../../data';
 type Words = { title: string; body: string };
 
 const COPY: Readonly<Record<string, Words>> = {
-  // A listed lead's lead trades (J-copy-bots-otc-04 #5 to #7): the same words the order ticket shows.
   ...LEAD_ORDER_REFUSALS,
   'trade.copy_jurisdiction_blank': {
     title: 'Copy trading isn’t open for your country',
@@ -392,7 +388,6 @@ const BOTS: Readonly<Record<string, Words>> = {
   'trade.algo_principal_unavailable': { title: 'The schedule can’t act for you right now', body: 'Nothing was changed. Try again later.' },
 };
 
-/** Spot grid bot (svc-trade grid). A field the person left out or set out of range is named in the title. */
 const GRID: Readonly<Record<string, Words>> = {
   'trade.bots_paused_by_platform': {
     title: 'Paused by the platform',
@@ -604,7 +599,6 @@ const GRID: Readonly<Record<string, Words>> = {
     title: 'Earning on idle funds isn’t connected',
     body: 'A grid earns on its idle funds only through the bank’s earn service, which isn’t connected here. Nothing was moved.',
   },
-  // The recurring buy (J-copy-bots-otc-16). The editor adds which row or what total, from what the person typed.
   'trade.recurring_weights_not_100': {
     title: 'The weights must add up to 100%',
     body: 'Change the weights so they total exactly 100%. Nothing was saved.',
@@ -665,7 +659,6 @@ const GRID: Readonly<Record<string, Words>> = {
   },
 };
 
-/** Signal publishing (svc-market `signals.*`, J-copy-bots-otc-22). */
 const SIGNALS: Readonly<Record<string, Words>> = {
   'market.provider_criteria_not_set': {
     title: 'Signal provider criteria are not set',
@@ -713,7 +706,6 @@ const SIGNALS: Readonly<Record<string, Words>> = {
 };
 
 export function roomRefusal(failure: Extract<ApiResult<unknown>, { ok: false }>): RefusalCopy & { code: string | null } {
-  // A refusal for want of verification carries no code to show: its words and link are the app's one ask to verify.
   if (isVerifyFirst(failure)) return { ...refusalCopy('denied.kyc_required'), code: null };
   const code = failure.code ?? null;
   const words = code ? (COPY[code] ?? BOTS[code] ?? GRID[code] ?? DEVICE[code] ?? SIGNALS[code]) : undefined;

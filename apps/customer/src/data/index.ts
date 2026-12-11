@@ -1,4 +1,3 @@
-/** Data layer entry point: screens import from here, never from `api.rest`. */
 export * from './types';
 export * from './format';
 export * from './hooks';

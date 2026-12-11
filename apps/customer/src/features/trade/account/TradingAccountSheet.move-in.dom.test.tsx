@@ -7,10 +7,6 @@ import { BANK_SPACES_LIST } from '@intafaced/contracts/bank-spaces-list';
 import type { VenueUp } from '../venue-api';
 import { recordedVenueAccount } from '../../../shared/recorded-venue.testkit';
 
-// The trading account sheet's move in, its second leg: the wallet's own deposit to the venue is asked of the wallet
-// once per move, whether svc-bank's record of it fails, the button is pressed twice, or two tabs press it; and the room
-// says the venue credited it only when the venue's own deposit record for the sent hash says so.
-
 const OWNER = '0x1111111111111111111111111111111111111111';
 const HASH = `0x${'ab'.repeat(32)}`;
 const ROUTE = {
@@ -20,7 +16,6 @@ const ROUTE = {
   address: '0x3333333333333333333333333333333333333333',
   asset: 'USDC',
 };
-// One move whose partner leg is sent and whose deposit leg is not: the room offers its deposit.
 const MOVE = {
   id: 'move-1',
   direction: 'in' as const,
@@ -74,7 +69,6 @@ const api = {
     return refused('not.in.this.test');
   }),
 };
-// Every other venue read the room makes answers that the venue is down; the move in's balance read answers the world's.
 const venueApi = new Proxy(
   {},
   { get: (_, name) => (name === 'then' ? undefined : async () => (name === 'balances' ? world.balances : refused('venue_down'))) },
@@ -120,7 +114,6 @@ vi.mock('../../../shared/preferences', async (original) => {
 const { TradingAccountSheet } = await import('./TradingAccountSheet');
 const recorded = await recordedVenueAccount('J-derivatives-03-hl-venue');
 
-/** Web Locks across the tabs of one browser: a lock asked for "if available" while held answers null. */
 function installLocks() {
   const held = new Set<string>();
   const locks = {
@@ -168,7 +161,6 @@ async function openTab() {
   return host;
 }
 const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
-/** The room's button that finishes the unfinished move: its deposit, or its record when the deposit was sent. */
 const finish = (host: HTMLElement) =>
   [...host.querySelectorAll<HTMLButtonElement>('[data-testid="move-in"] button')].find((b) =>
     /^(Deposit to|Record it)/.test(b.textContent ?? ''),
@@ -264,7 +256,6 @@ describe('the move in: "credited" only from the venue', () => {
   });
 });
 
-/** The partner's main account in an asset, as svc-bank's spaces list reads it from the partner. */
 const held = (assetId: string, balance: string) => ({
   id: `space-${assetId}`,
   assetId,
@@ -286,7 +277,6 @@ const held = (assetId: string, balance: string) => ({
   },
 });
 
-/** Types an amount into the move in and presses Review move. */
 async function review(host: HTMLElement, amount: string) {
   const field = host.querySelector<HTMLInputElement>('[data-testid="move-in"] input[name="move-amount"]')!;
   const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
@@ -315,8 +305,6 @@ describe('the move in above what the partner reports free (J-derivatives-25 #3)'
     expect(world.sends).toBe(0);
   });
 
-  // The move carries USDC and the partner holds USDT only: the trader is told which asset in words, and is not sent to a
-  // Convert page that converts only what the venue holds and refuses USDT to USDC.
   it('the partner holds the person’s money in another asset only: says which asset, links to no page that refuses back, and shows no raw code', async () => {
     world.spaces = [held('USDT', '1000')];
     const tab = await openTab();

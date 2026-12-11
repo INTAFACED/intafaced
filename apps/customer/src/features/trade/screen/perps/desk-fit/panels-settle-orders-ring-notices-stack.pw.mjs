@@ -1,10 +1,3 @@
-// How the desk moves when a panel is moved and when an order is sent (issue 13037), read in Chromium: the drop target
-// glides from place to place over 100ms on the long curve; a panel moved or resized settles from its old place and size
-// over 100ms on the long curve, once it is let go; the key that sent an order runs a ring once round its border, up for a
-// buy and down for a sell (a form's submit 50ms and 150ms, a one-click key 100ms and 100ms); the order notices stack,
-// each one behind 8px lower and 5% smaller, open into a list with 4px gaps, and come in and go out over 200ms. Under the
-// system's reduced-motion setting every one of them is 0. Each is read from the stylesheets the app ships; the settle and
-// the glide also on the demo world's desk, in a production build.
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { node, useDemoNode } from '../testing/desk-fit.test-util.mjs';
@@ -21,7 +14,6 @@ const css = [
 
 const MEDIUM = 'cubic-bezier(0.05, 0.39, 0.42, 0.94)';
 const LONG = 'cubic-bezier(0, 0.55, 0.45, 1)';
-/** A curve as the production build writes it (`cubic-bezier(0,.55,.45,1)`), in the browser's own spelling. */
 const curveOf = (written) =>
   `cubic-bezier(${written
     .replace(/^cubic-bezier\(|\)$/g, '')
@@ -57,7 +49,6 @@ async function partsPage(browser, reducedMotion) {
   return page;
 }
 
-/** The ring a key runs: its ::after's animations, their durations, delays and curves, and its colour. */
 const ring = (page, id) =>
   page.getByTestId(id).evaluate((el) => {
     const s = getComputedStyle(el, '::after');
@@ -72,7 +63,6 @@ const ring = (page, id) =>
 
 const colourOf = (page, id) => page.getByTestId(id).evaluate((el) => getComputedStyle(el).color);
 
-/** A notice's place in its stack and the animation it is on. */
 const notice = (page, id) =>
   page.getByTestId(id).evaluate((el) => {
     const s = getComputedStyle(el);
@@ -99,7 +89,6 @@ test.describe('the desk moves as the redesign does when a panel moves and an ord
     expect(await ring(page, 'submit-sell')).toMatchObject({ duration: '0.05s, 0.15s', colour: down });
     expect(await ring(page, 'key-buy')).toMatchObject({ duration: '0.1s, 0.1s', delay: '0s, 0.1s', colour: up });
     expect(await ring(page, 'key-sell')).toMatchObject({ duration: '0.1s, 0.1s', colour: down });
-    // Once run, it is gone: the clear leaves it unseen.
     await expect.poll(() => page.getByTestId('submit-buy').evaluate((el) => getComputedStyle(el, '::after').opacity)).toBe('0');
   });
 
@@ -168,10 +157,6 @@ test.describe('the desk moves as the redesign does when a panel moves and an ord
 test.describe('on the desk', () => {
   useDemoNode();
 
-  /**
-   * The demo world's desk, every animation a panel's place plays and every transition the drop target runs written down
-   * as it starts (a 100ms move can be over before a read could catch it running).
-   */
   async function openDesk(browser, reducedMotion) {
     const context = await browser.newContext({ reducedMotion, viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
@@ -207,7 +192,6 @@ test.describe('on the desk', () => {
     return page;
   }
 
-  /** What has moved since the last call: the panels' settles and the drop target's glides. */
   const moves = async (page) => {
     const seen = await page.evaluate(() => {
       const held = window.__deskMoves;
@@ -216,7 +200,6 @@ test.describe('on the desk', () => {
     return { ...seen, settles: seen.settles.map((run) => ({ ...run, curve: curveOf(run.curve) })) };
   };
 
-  /** A border between two panels side by side: ArrowRight moves it. */
   const sideBorder = (page) => page.locator('.pd-room [role="separator"][aria-orientation="vertical"]').first();
 
   test('a border moved settles the panels beside it from their old sizes over 100ms on the long curve; none while held', async ({
@@ -226,14 +209,12 @@ test.describe('on the desk', () => {
     const border = sideBorder(page);
     const box = await border.boundingBox();
     await moves(page);
-    // Held and dragged: the panels follow the pointer, nothing settles until it is let go.
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
     await page.mouse.move(box.x + box.width / 2 - 60, box.y + box.height / 2, { steps: 4 });
     expect((await moves(page)).settles, 'nothing settles while the pointer is down').toEqual([]);
     await page.mouse.up();
     await moves(page);
-    // By a key: the layout changes at once and the panels beside the border settle into it.
     await border.focus();
     await page.keyboard.press('ArrowRight');
     const { settles } = await moves(page);
