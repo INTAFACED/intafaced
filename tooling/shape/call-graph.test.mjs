@@ -1,7 +1,3 @@
-/**
- * Tests for call-graph.mjs: tooling/shape/call-graph.json is the call graph of the code as it is.
- * No network. Run: node --test tooling/shape/call-graph.test.mjs
- */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';

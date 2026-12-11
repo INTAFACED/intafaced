@@ -1,7 +1,3 @@
-// garden/no-unlocked-read-modify-write on planted files: the past mistake fires (services/svc-trade/src/futures/
-// matched-orders.ts `settleLiquidationBook` at 4ab7bf4ad4: the position and its rung read without a lock, a release
-// posted from the read, the row written back after), and its message names claimRow; claimRow, a locked read, a read of
-// a table the function never writes, a function that posts nothing, other folders and tests stay quiet.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -16,7 +12,6 @@ const OXLINT = join(ROOT, 'node_modules', '.bin', 'oxlint');
 const skip = !existsSync(OXLINT) && 'no node_modules';
 const RULE = 'garden/no-unlocked-read-modify-write';
 
-/** oxlint's JSON diagnostics over planted files, linted with the root config. */
 function lint(files) {
   const config = JSON.parse(readFileSync(join(ROOT, '.oxlintrc.json'), 'utf8'));
   const dir = mkdtempSync(join(tmpdir(), 'garden-unlocked-read-'));

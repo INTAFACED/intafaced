@@ -1,22 +1,4 @@
 #!/usr/bin/env node
-/**
- * Codemod for garden/no-hand-typed-patch: a prototype patch's hand-written member type becomes the class's own,
- * `open: (input: OpenPositionInput) => Promise<unknown>` → `open: PositionService['open']`, as the rule asks.
- *
- *   node tooling/lint/hand-typed-patch-codemod.mjs <package dir>...            dry run: what it would rewrite
- *   node tooling/lint/hand-typed-patch-codemod.mjs <package dir>... --write    rewrites what tsc accepts
- *
- * A type is erased when TypeScript compiles, so the rewrite cannot change what runs. What it changes is what the
- * compiler checks: the patch now meets the real method's arguments and return. So each package is type-checked with
- * its test tsconfig (tsconfig.test.json, else tsconfig.json) before and after, and a member whose class type tsc
- * rejects (the member is not on the class, or the patch calls or replaces it in a way the real signature refuses, the
- * mismatch the rule exists to show) is put back as it was and listed: each is a judgement. An error that names no
- * rewritten member puts back every member of its file. The loop starts from the original files each round with fewer
- * members, until tsc reports nothing new. Rewritten files are formatted with prettier. TradeService patches are left:
- * the rule names TradeServiceInternal for them, which a boundary test keeps inside spot/trade-service, so each is a
- * judgement. tsc is the only check it runs; the package's tests prove the rest in CI. Needs the dependencies' dist/
- * built. Deleted once garden/no-hand-typed-patch is at zero on main (#8649).
- */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -27,7 +9,6 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const BIN = (name) => join(ROOT, 'node_modules', '.bin', name);
 const RULE = 'garden(no-hand-typed-patch)';
 
-/** `file(line,col): error TSnnnn: message` lines → [{ file, line, col, code, message }], file relative to the package. */
 export function parseTsc(out) {
   const errors = [];
   for (const line of out.split('\n')) {
@@ -37,7 +18,6 @@ export function parseTsc(out) {
   return errors;
 }
 const keyOf = (e) => `${e.file}|${e.code}|${e.message}`;
-/** Errors in `after` beyond those in `before`, counted by file, code and message (a line can move, a count cannot). */
 export function newErrors(before, after) {
   const left = new Map();
   for (const e of before) left.set(keyOf(e), (left.get(keyOf(e)) ?? 0) + 1);
@@ -118,7 +98,7 @@ function runPackage(pkgArg, write, dir) {
     for (const e of fresh) {
       const f = resolve(pkg, e.file);
       const list = targets[f] ?? [];
-      if (!list.length && originals.has(f)) continue; // its members were all put back earlier this round
+      if (!list.length && originals.has(f)) continue;
       if (!list.length) {
         for (const [g, text] of originals) writeFileSync(g, text);
         return { name, refused: `a new type error outside the rewritten files: ${e.file}(${e.line}) ${e.code} ${e.message}`, putBack };

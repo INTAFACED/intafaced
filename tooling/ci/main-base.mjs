@@ -63,7 +63,7 @@ export function pickBase({ self, head, runs, contains }) {
   return { sha: null, why: `no green run among main's newest ${runs.length} on this commit's line` };
 }
 
-async function mainRuns(repo) {
+export async function mainRuns(repo) {
   const path = `/repos/${repo}/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=${RUNS}`;
   const res = await githubFetch(`https://api.github.com${path}`, {
     headers: { authorization: `Bearer ${githubToken()}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' },
