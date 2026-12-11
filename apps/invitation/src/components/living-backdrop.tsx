@@ -1,15 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import '../backdrop.css';
 
-/**
- * Living backdrop for the invitation journey.
- *  - 'ribbons': one full-screen WebGL fragment shader (diagonal graphite light bands, lime only in the cores).
- *  - 'photo'  : the graphite-fins photo with a slow drift and one travelling light sweep (CSS only).
- * Falls back to 'photo' (a STILL photo: no drift, no sweep) when WebGL is unavailable, the shader fails, or the context is lost.
- *  ?bg=photo asks for the moving photo on purpose; only that one animates.
- * Entrance (first visit only): nothing shows until the first frame / decode, then it resolves from black in 1.4s.
- * Dim (question steps): settles to ~18% brightness (a black veil at 0.82) over 800ms, then the ribbons stop drawing (one still frame).
- */
 export type LivingBackdropProps = {
   variant: 'ribbons' | 'photo';
   photoSrc: string;
@@ -230,8 +221,7 @@ export function LivingBackdrop({ variant, photoSrc, dim = false, entrance = fals
     const releaseContext = () => {
       try {
         g.getExtension('WEBGL_lose_context')?.loseContext();
-      } catch {
-      }
+      } catch {}
     };
     const stage = host.querySelector('.lb__stage');
     if (!stage) {

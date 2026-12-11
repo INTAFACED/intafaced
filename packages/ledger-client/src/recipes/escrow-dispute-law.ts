@@ -1,16 +1,3 @@
-/**
- * P2P escrow × dispute law (ADR 2026-08-04 / D-S-08) — recipe-layer guards.
- *
- * Custodial escrow value moves only through `escrowLock` / `escrowRelease` /
- * `escrowRefund`. Service code already refuses machine adjudication; these
- * helpers make the same rule enforceable on the money post itself when a
- * caller marks the disposition as a dispute ruling.
- *
- * Escalate-and-hold is intentionally a ledger no-op: the timer may never
- * dispose of value. Disposition posts that claim a dispute outcome must name
- * a natural person (lowercase canonical UUID) — never `system:*` / timeout.
- */
-
 import { InvalidEntryError } from '../types.js';
 
 export const NATURAL_PERSON_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

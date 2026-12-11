@@ -1,30 +1,4 @@
 #!/usr/bin/env node
-/**
- * DEFINITION OF DONE GATE — §14, enforced.
- *
- *   "Never half done. A module ships when its Definition of Done passes — not
- *    before, and nothing 'temporary' survives to the next phase." (§0.1)
- *
- * Run: `pnpm gate [service-name]`
- *
- * Checks, per service:
- *   1. README with API contract, event subjects, and ledger recipes used
- *   2. Zero TODOs referencing "later" without a §13 socket entry
- *   3. Tests exist for every money path (a file that posts to the ledger or
- *      builds a recipe is reachable from some test in the service)
- *   4. Observability wired — the service registers a tracer
- *   5. Admin controls — the module has a kill-switch the operator can reach
- *
- * REPO-WIDE doctrine scans (brand, custody, secrets, dual-book, migrations,
- * kill-switch reachability, …) are NOT here. They live in one list —
- * `tooling/ci/gates.mjs` — which `pnpm verify` and CI's `gates` job both run.
- * Run them with `pnpm gates`. See the note in the run section below for why
- * they moved.
- *
- * Checks 1–6 are mechanical. The DoD items that cannot be automated (SLO
- * dashboard panel, e2e failure paths) are printed as a manual checklist so the
- * reviewer signs them explicitly rather than by silence.
- */
 import { readdirSync, readFileSync, existsSync, statSync } from 'node:fs';
 import { join, relative, basename, resolve } from 'node:path';
 
@@ -90,14 +64,6 @@ function checkService(serviceDir) {
     return [...source.matchAll(/from\s+'(\.[^']+)'/g)].map((m) => resolve(dir, m[1].replace(/\.js$/, '.ts')));
   }
 
-  /**
-   * Everything reachable from the tests, following imports transitively.
-   *
-   * Transitive on purpose. A test that drives `bank-service.ts`, which delegates
-   * to `earn/earn-service.ts`, genuinely exercises the earn money paths — and
-   * requiring a direct import would be checking the shape of the call graph
-   * rather than whether the code is covered.
-   */
   const reachable = new Set();
   const queue = [...testFiles];
   while (queue.length > 0) {

@@ -27,7 +27,5 @@ export function noteAutoTripAccountError(event: AutoTripAccountError): void {
   count += 1;
   try {
     sink(event);
-  } catch {
-    // swallowed on purpose
-  }
+  } catch {}
 }

@@ -108,7 +108,6 @@ export function readFit({ roots = ['body'], skip = null, desk = false } = {}) {
       // A bar fixed over a page that scrolls under it: the page brings what is under it out, except on the desk, which fits its window, so
       // what lies under its bars at rest stays there (#14753).
       if (!desk && layer(a) !== layer(b)) continue;
-      // One drawn wholly within the other is layered on purpose: a panel's drag handle behind its own header's keys.
       if (within(ra, rb) || within(rb, ra)) continue;
       const w = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left);
       const h = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);

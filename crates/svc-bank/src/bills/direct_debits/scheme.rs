@@ -1,13 +1,3 @@
-//! WHO SPEAKS FOR THE DIRECT DEBIT SCHEME (`direct-debits/scheme.ts`, BK-xfer-11).
-//!
-//! Which scheme the bank joins, its failure fees and its guarantee periods are the owner's call. `BANK_DD_SCHEME=none`
-//! (the default) is the unset scheme, and every customer control refuses `rail.bank`. `dd-sim` is the stand-in for the
-//! local test stack: a TEST catalogue (`BANK_DD_SIM_JSON`) names the TEST creditors and a TEST guarantee period. It
-//! calls no network and pays nobody: a collection posts once in the real book to the stand-in's rail boundary. Chosen
-//! outside an explicit dev or test process, or over a blank or unreadable catalogue, the service refuses to start.
-//!
-//! Not in the catalogue on purpose: the failure fee table (`bank.dd_failure_fee_unset`).
-
 use service_kit::json::{self, Json};
 
 pub const DD_SIM_RAIL: &str = "dd-sim";

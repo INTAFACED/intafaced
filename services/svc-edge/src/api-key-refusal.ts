@@ -2,54 +2,6 @@ import type { AuthorityRefusalCode } from './live-authority.js';
 import { AUTH_ERRORS_DOCS } from './reply-envelope.js';
 import { userCopy } from './user-copy.js';
 
-/**
- * A platform API key (`ifc_…`) the edge could not open (DV-errors-02).
- *
- * A refused interactive JWT still goes upstream as anonymous: that is what lets
- * an expired session reach `auth.refresh` (README, "A bad token lands as
- * anonymous"). A key has no refresh path. Forwarding a refused key as anonymous
- * only meant the service answered "authentication required", the same words
- * as sending no key at all, so a bot with a dead key could not tell it from a
- * missing header. The edge now refuses a presented key it cannot open, here,
- * and forwards nothing. That is stricter than before, never looser: no request
- * that was refused upstream is let through, and one less reaches a service.
- *
- * The codes say only what the key holder needs and no more:
- *
- *   · `edge.api_key_denied`: no live key matches, OR the key matched and a
- *     restriction on it refused this call (origin, IP, product, account).
- *     Identity deliberately answers those in one shape "so a caller never
- *     learns which half of the credential was right" (svc-identity
- *     `router.ts`, `auth.ip_allowlist_required`); the edge keeps that posture
- *     and does not split them.
- *   · `edge.request_*`: the key holder's own request signature (DV-auth-01).
- *     Identity checks it only for a live key that must sign, so naming why it
- *     failed tells the holder nothing about the key they did not already
- *     have, and a signer cannot fix a clock or a nonce it is not told about:
- *     `unsigned`, `stale` (older than the owner's window), `future` (ahead of
- *     it), `tampered` (the signature does not match what arrived), `replay` (a
- *     nonce already used). `edge.request_window_unset` is 503: the owner's
- *     window is blank, so no signed call is accepted (never a default window).
- *   · `edge.api_key_revoked` / `edge.api_key_expired`: only when identity says
- *     so for this exact key. Saying it to the person holding the key reveals
- *     nothing they could use: the key is dead either way. Identity's exchange
- *     names a dead key it found (svc-identity `auth-service.ts`,
- *     `deadApiKeyRefusal`: `auth.api_key_revoked`, `auth.api_key_expired`);
- *     the edge's own expiry check on an opened key and the current-authority
- *     read after an exchange name them too.
- *   · `account_frozen`: identity says the account behind the key is frozen
- *     (the exchange's `auth.account_frozen`, the opened key's status, or the
- *     current-authority read's denial). Identity's exchange checks the account
- *     before naming a dead key, so a frozen account's key reads
- *     `account_frozen` even though the freeze also revokes its keys.
- *     Not `edge.`-prefixed on purpose: the freeze is svc-identity's state, not
- *     a gateway policy, and the catalogue names it the same wherever it comes
- *     from. The edge only reports which state applies; it never invents one.
- *
- * The identity code each one came from stays in `intafacedCode`, so nothing
- * that branched on `auth.*` loses it.
- */
-
 export type ApiKeyRefusalCode =
   | 'edge.api_key_denied'
   | 'edge.api_key_revoked'
@@ -83,18 +35,6 @@ const REQUEST_WINDOW_UNSET: ApiKeyRefusal = {
   intafacedCode: 'auth.request_window_unset',
 };
 
-/**
- * The codes that are identity's verdict on the presented key: the key itself, the account behind it, or a
- * restriction on the key (origin, IP, product, account binding, the merchant's request signature). Only these
- * make a refused exchange a key refusal. Anything else identity refuses with (a 404 for a path, a 400 for a body
- * the edge built, no code at all) is the edge's own setup failing, and is answered 503, not "your key is bad".
- *
- * `auth.request_*` are here on purpose: identity raises them when it checks the caller's own request signature
- * (`x-intafaced-request-*`, DV-auth-01), so they are a verdict on what the key holder sent, and retrying a
- * tampered request cannot help. `auth.request_window_unset` is the owner's blank window: a typed refusal of its
- * own, not an identity outage. A failed service authentication of the edge itself does not reach these codes:
- * identity answers it `auth.invalid_credentials` (`assertEdgeSignedRequest`), which no edge can tell apart.
- */
 const IDENTITY_KEY_VERDICTS: ReadonlySet<string> = new Set([
   'auth.invalid_credentials',
   'auth.api_key_denied',

@@ -107,37 +107,6 @@ export interface KillSwitchAuditEntry {
   readonly changed: boolean;
 }
 
-/**
- * In-process kill-switch state.
- *
- * IN PROCESS, AND SAID OUT LOUD: this state does not survive a restart, and a
- * second edge replica does not see it. That is a real limitation and it is the
- * honest shape of what can be built without giving the edge a datastore — which
- * `env.ts` refuses it on purpose, because the internet-facing component should
- * hold the least in the fleet.
- *
- * Memory-only mode, with no state path configured, comes back with every
- * module ON. That is the deployment default when nothing was asked to
- * survive a restart. File mode is the other case: a missing, empty, or
- * unreadable state file halts every module, and a torn write must not
- * drop an incident halt.
- *
- * The durable half of the platform's operator surface is the ledger's, not this
- * one: `posting_freeze` is a row, carries its own actor, and is enforced by
- * `posting_freeze_attributed_ck`. `admin-api.ts` reaches it. So the switch that
- * moves money has a durable timeline; this one has an attributed in-memory
- * timeline with the same shape, waiting on the same store.
- *
- * SOCKET §13: multi-replica shared store still residual. Optional
- * `EDGE_KILL_STATE_PATH` file gives **single-process restart durability** so an
- * incident kill is not wiped by a bounce. Multi-edge still needs a shared store.
- *
- * File mode does not treat a missing, empty, or unreadable state file as every
- * module ON. Hydrate halts every module. The write replaces the file only after
- * a temp file is fsynced; if that write throws, `set` leaves memory where it
- * was and does not return the audit entry. An explicit `{ "killed": [] }` is
- * the recorded all-on state.
- */
 export interface SharedKillSnapshot {
   readonly killed: readonly { module: ModuleId; reason: string | null }[];
 }

@@ -46,16 +46,6 @@ function minBestLevelBpsOfNotional(policy: DepthQuotePolicy = DEFAULT_DEPTH_QUOT
   return raw;
 }
 
-/**
- * Resolve a policy and a position size into the requirement a best level faces.
- *
- * `authorisedSize` is the position, in base units, whose payout the resulting
- * mark would authorise — `null` for a read that authorises nothing. It is a
- * REQUIRED argument with no default on purpose: the header's rule is that the
- * unsafe reading must not be the one you get by leaving an argument off, and
- * here the unsafe reading is "no position in scope, absolute floor only". A
- * caller may still choose it; a caller may not fall into it.
- */
 export function depthRequirement(
   authorisedSize: Amount | null,
   policy: DepthQuotePolicy = DEFAULT_DEPTH_QUOTE_POLICY,

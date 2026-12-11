@@ -83,8 +83,6 @@ export function memoryMarkBook(): {
   source(policy?: MarkPolicy): QuotedMarkSource;
   quote(marketId: string, symbol?: string): FuturesQuotedMark | null;
 } {
-  // No clock here on purpose: `asOfMs` is when the feed OBSERVED the price, and
-  // stamping it at read time is how a stale mark passes a staleness check.
   const byMarket = new Map<string, FuturesQuotedMark>();
 
   function raw(marketId: string, symbol?: string): FuturesQuotedMark | null {

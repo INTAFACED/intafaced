@@ -1,10 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-/**
- * Authored copy for the wallet portfolio, its profit and loss, the token page and the address tracker
- * (D-portfolio-wallet-04, RC-dex-protocol-17, J-dex-protocol-06). English only for now. Every figure is read from the
- * chain; nothing here is a balance INTAFACED holds.
- */
 const en = {
   portfolioTitle: 'Portfolio',
   portfolioNote:
