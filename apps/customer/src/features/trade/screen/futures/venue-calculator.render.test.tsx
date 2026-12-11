@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-// The calculator shows a worked-out liquidation price at the market's own digits, and the return on margin at two decimals.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -32,6 +31,30 @@ afterEach(() => {
 });
 
 describe('Calculator', () => {
+  const calculate = async (fields: Record<string, string>) => {
+    await act(async () => root.render(<VenueCalculator market={ETH} venueName="TEST venue" builderFeeBps={null} test />));
+    for (const [label, value] of Object.entries(fields)) {
+      const input = [...host.querySelectorAll('label')].find((l) => l.textContent?.startsWith(label))!.control as HTMLInputElement;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    }
+    await act(async () => host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    const rows = [...host.querySelectorAll('[data-slot="key-value-row"]')];
+    return (label: string) => rows.find((r) => r.querySelector('dt')?.textContent === label)?.querySelector('dd')?.textContent;
+  };
+
+  it("shows the liquidation price at the market's digits", async () => {
+    const value = await calculate({ Size: '0.1', 'Entry price': '3899.5', Leverage: '17' });
+    expect(value('Liquidation price')).toBe('3,670.12 USDC');
+  });
+
+  it('shows the return on margin at two decimals', async () => {
+    const value = await calculate({ Size: '0.1', 'Entry price': '1560', 'Exit price': '1600', Leverage: '10' });
+    expect(value('Return on margin')).toBe('25.64%');
+  });
+
   it('waits for the venue’s rates before Calculate, and a rate read after Calculate is shown, never "not published"', async () => {
     const unread: VenueMarket = { ...ETH, takerFeeBps: { known: false } };
     const draw = (market: VenueMarket, reading: boolean) =>
@@ -52,7 +75,6 @@ describe('Calculator', () => {
     const fees = [...host.querySelectorAll('[data-slot="key-value-row"]')]
       .find((r) => r.querySelector('dt')?.textContent === 'Estimated fees (open and close)')
       ?.querySelector('dd')?.textContent;
-    // (1000 + 1100) * 10 / 10000 = 2.1
     expect(fees).toBe('2.1 USDC');
   });
 });

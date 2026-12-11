@@ -12,7 +12,6 @@ import { Checkbox as CheckboxPrimitive } from '@base-ui/react/checkbox';
 import { Check, Minus } from 'lucide-react';
 import { cn, focusRing } from './cn.js';
 
-/** 16 px box. Wrap it with its text in a `<label>` so the whole row is the hit area. */
 export function Checkbox({ className, ...props }: CheckboxPrimitive.Root.Props) {
   return (
     <CheckboxPrimitive.Root

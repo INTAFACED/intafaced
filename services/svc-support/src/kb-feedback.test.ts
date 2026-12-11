@@ -2,11 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { SupportService } from './support-service.js';
 import { SUPPORT_COMMENT_SECRET_REFUSED } from './comment-secrets.js';
 
-/**
- * SP-kb-03. An unhelpful vote with a comment opens one request that names the
- * article. A blank public rate stores nothing. J-support-public-01 steps 4 and 8.
- */
-
 const USER = '11111111-1111-4111-8111-111111111111';
 
 function clocked(kb: {
@@ -52,6 +47,7 @@ async function publish(support: SupportService, id: string, tags?: string[]) {
 }
 
 describe('article feedback and search logs (SP-kb-03)', () => {
+
   it('refuses a comment holding a card number or a recovery phrase, and stores no vote and no request (#10355)', async () => {
     const { support } = clocked({ feedbackRateLimit: 10, feedbackRateWindowSeconds: 3600 });
     await publish(support, 'kb-fb-secret');
@@ -73,4 +69,9 @@ describe('article feedback and search logs (SP-kb-03)', () => {
     expect(await support.listMyTickets({ userId: USER, limit: 10 })).toEqual([]);
     expect(await support.kbFeedbackSummary({ limit: 10 })).toEqual([]);
   });
+
+
+
+
+
 });

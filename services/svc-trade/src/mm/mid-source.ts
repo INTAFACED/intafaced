@@ -1,21 +1,3 @@
-/**
- * MM seed mid port (A-TRADE-MM-3).
- *
- * Mids are always **external**:
- *   1. Config map (`TRADE_MM_SEED_MIDS`) — ops-injected prices
- *   2. Optional venue public book mid (when enabled) — fabric snapshot, never invent
- *
- * Null at every layer → seed job skips the market (seed-jobs already refuses empty mid).
- * Never synthesizes a price from thin air.
- *
- * "NEVER INVENT" WAS TRUE AND WAS NOT ENOUGH. The venue mid below was faithfully
- * copied from a real external book — and copied a book's dust and a book's age
- * along with its price, because it read only the price at each best level. A
- * price you did not make up but also did not check is not a checked price. See
- * `createVenueMmMidSource` for the chain that made that matter and for the two
- * gates it now runs, both borrowed from the futures mark path rather than
- * reinvented here.
- */
 import type { MarketDataAdapter } from '@intafaced/venue-contracts';
 import { depthRequirement, type DepthQuotePolicy } from '../futures/mark-from-depth.js';
 import { midFromVenueBook, readObservedAt, type MaintainedVenueBookPort } from '../futures/mark-from-venue.js';
@@ -26,8 +8,7 @@ import { parseMmSeedMids } from './seed-jobs.js';
 
 export type MmMidSource = (marketId: string) => AcceptedMmMid | null | Promise<AcceptedMmMid | null>;
 
-/** Static ops map only. */
-function createConfigMmMidSource(mids: ReadonlyMap<string, string>): MmMidSource {
+export function createConfigMmMidSource(mids: ReadonlyMap<string, string>): MmMidSource {
   return (marketId) => {
     const mid = mids.get(marketId);
     if (mid == null || mid.trim() === '') return null;
@@ -132,49 +113,16 @@ function createConfigMmMidSource(mids: ReadonlyMap<string, string>): MmMidSource
  */
 export function createVenueMmMidSource(input: {
   adapter: Pick<MarketDataAdapter, 'snapshotBook'>;
-  /** marketId → venue unified symbol. Missing → null mid. */
   resolveSymbol: (marketId: string) => string | null;
-  /**
-   * When set, mids come from the sequenced MaintainedBook (same port as futures
-   * marks). Unset keeps snapshotBook poll. Desynced / missing or non-finite observedAt → null.
-   */
   bookForSymbol?: (symbol: string) => MaintainedVenueBookPort | null;
   depthLimit?: number;
-  /**
-   * Minimum resting notional at a best level. Omitted → D26-P0-14 sealed pair
-   * in `mark-from-depth.ts`. Unsafe reading must not be the one you get by
-   * leaving an argument off.
-   */
   depthPolicy?: DepthQuotePolicy;
-  /** Staleness bar for the snapshot. Omitted → `DEFAULT_FUTURES_MARK_POLICY`. */
   policy?: MarkPolicy;
-  /**
-   * Reading clock, injectable for tests. Our clock is legitimate as *now*; it was
-   * only ever wrong as `observedAt`, which is what this function used to imply.
-   */
   now?: () => Date;
 }): MmMidSource {
   const limit = input.depthLimit ?? 5;
   const policy = input.policy ?? DEFAULT_FUTURES_MARK_POLICY;
   const readNow = input.now ?? (() => new Date());
-  /**
-   * `authorisedSize: null` — "the read authorises nothing", the same reading
-   * `mark-from-depth.ts` gives a public quote or a ladder depth measurement.
-   *
-   * IT IS THE HONEST ANSWER HERE AND NOT A WAY ROUND THE RELATIVE HALF. The
-   * relative requirement asks whether a best level carries enough of the
-   * POSITION whose payout this mid would authorise. This mid authorises no
-   * payout on any position: it prices a quote we are about to POST, and there is
-   * no size in scope to take a percentage of. Passing a size would mean naming
-   * one, and the only size available — `TRADE_MM_SEED_QTY` — is our own order,
-   * not anybody's exposure; measuring the venue's book against our order size
-   * would be a number with no meaning attached.
-   *
-   * The ABSOLUTE floor still applies in full, which is exactly the case its own
-   * doc comment keeps it for: "what catches the femto-cent book when NO position
-   * is in scope." The relative requirement stays where it belongs — on the close
-   * path, against a size read under a row lock.
-   */
   const requirement = input.depthPolicy ? depthRequirement(null, input.depthPolicy) : depthRequirement(null);
   return async (marketId) => {
     const symbol = input.resolveSymbol(marketId);
@@ -184,9 +132,6 @@ export function createVenueMmMidSource(input: {
         const book = input.bookForSymbol(symbol);
         if (book == null || !book.servable) return null;
         const observedAt = book.observedAt();
-        // Invalid Date is not null. getTime() is NaN, toQuotedMark keeps it, and
-        // acceptableForMarking treats NaN age as inside the window. Same refusal
-        // as readObservedAt on the snapshot path: a non-finite stamp is no stamp.
         if (observedAt == null || !Number.isFinite(observedAt.getTime())) return null;
         const top = book.top();
         if (top == null) return null;
@@ -206,29 +151,12 @@ export function createVenueMmMidSource(input: {
 
       const snap = await input.adapter.snapshotBook(symbol, limit);
 
-      // A snapshot that cannot say when it was read cannot be aged, and an
-      // unageable price on a path with no downstream gate is a price with no
-      // age limit at all. `observedAt` is required by the contract, so this
-      // branch is a broken adapter — refuse, never substitute our clock.
-      //
-      // NOT REVERT-PROOF ON ITS OWN, and said here rather than left for someone
-      // to discover: deleting just this one line breaks no assertion in
-      // `mid-source.test.ts`. `observedAt.getTime()` below would throw on null
-      // and the blanket `catch` would turn that into the same `null`, so the test
-      // stays green while the refusal has become an accident. The line stays
-      // because a caught TypeError is not a decision — and reverting the
-      // observedAt handling as a WHOLE (this read plus the gate below, i.e. the
-      // original defect) does turn three tests red.
       const observedAt = readObservedAt(snap);
       if (observedAt == null) return null;
 
-      // Size gate lives in `midFromVenueBook`: a best level too thin to trade
-      // against is read as ABSENT, one absent side makes the book one-sided, and
-      // a one-sided book already had exactly one honest answer here.
       const mid = midFromVenueBook(snap, requirement);
       if (mid == null) return null;
 
-      // Age gate through the existing mark vocabulary rather than a second one.
       const quote = toQuotedMark({ marketId, symbol, price: mid, quality: 'mid', asOfMs: observedAt.getTime() });
       if (quote == null) return null;
       if (!acceptableForMarking(quote, readNow(), policy).ok) return null;
@@ -240,10 +168,7 @@ export function createVenueMmMidSource(input: {
   };
 }
 
-/**
- * First non-null mid wins. All null → null (never invent).
- */
-function chainMmMidSources(...sources: readonly MmMidSource[]): MmMidSource {
+export function chainMmMidSources(...sources: readonly MmMidSource[]): MmMidSource {
   return async (marketId) => {
     for (const src of sources) {
       const mid = await src(marketId);
@@ -253,25 +178,12 @@ function chainMmMidSources(...sources: readonly MmMidSource[]): MmMidSource {
   };
 }
 
-/**
- * Build the production mid chain from ops config.
- *
- * - Always: env mid map (may be empty)
- * - Optional: venue mid when `midFromVenue` and adapter present
- */
 export function createMmMidSourceFromConfig(input: {
-  /** Raw `marketId:mid,...` */
   midsEnv: string;
   midFromVenue: boolean;
   venueAdapter: Pick<MarketDataAdapter, 'snapshotBook'> | null;
-  /** marketId → venue symbol when midFromVenue */
   resolveVenueSymbol: (marketId: string) => string | null;
   bookForSymbol?: (symbol: string) => MaintainedVenueBookPort | null;
-  /**
-   * Both optional and both defaulting inside `createVenueMmMidSource`. They exist
-   * so the day the owner rules a different notional floor or a stricter seed-mid
-   * staleness bar, the answer lands here and `index.ts` does not move.
-   */
   depthPolicy?: DepthQuotePolicy;
   policy?: MarkPolicy;
   now?: () => Date;
@@ -291,4 +203,3 @@ export function createMmMidSourceFromConfig(input: {
   return chainMmMidSources(config, venue);
 }
 
-// ci: retrigger

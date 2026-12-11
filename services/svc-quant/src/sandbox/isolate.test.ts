@@ -15,6 +15,8 @@ function book() {
 }
 
 describe('strategy isolate', () => {
+
+
   it('does not place a paper order from a false python if, and runs a true body once', () => {
     const missedBuy = runIsolate(
       'python',
@@ -371,4 +373,7 @@ oms.buy("BTC-USD", "0.01")`,
       ),
     ).toThrow(QUANT_SANDBOX_SYNTAX);
   });
+
 });
+
+

@@ -1,8 +1,3 @@
-/**
- * Kill-parent matching cancel. Cancel is a request until matching sequence.
- * Matching never-saw (404) or ack without sequence is unknown — never killed
- * from silence. Does not invent a canceled order or a sequence. Does not ledger.
- */
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import { readMatchingUrl } from './oms-matching-venue-halt.js';
@@ -11,13 +6,11 @@ import type { OmsDrainChild } from './oms-drain.js';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const DEFAULT_TIMEOUT_MS = 5_000;
 const MIN_SERVICE_SECRET_LENGTH = 32;
-export const SERVICE_SECRET_ENV = 'INTERNAL_SERVICE_SECRET';
-const MATCHING_SERVICE_NAME = 'svc-execution';
+const SERVICE_SECRET_ENV = 'INTERNAL_SERVICE_SECRET';
+export const MATCHING_SERVICE_NAME = 'svc-execution';
 
-/** This service's own key and the mode it runs in. Absent leaves the matching calls on the shared secret alone. */
 export type OmsMatchingS2s = { readonly signer: ServiceSigner; readonly mode: ServiceAuthMode };
 
-/** Signs a call to svc-matching: with the shared secret as ever, or (once S2S is on) with svc-execution's own key. */
 export function matchingCallSigner(secret: string, s2s?: OmsMatchingS2s) {
   return serviceCallSigner({
     service: MATCHING_SERVICE_NAME,
@@ -27,8 +20,7 @@ export function matchingCallSigner(secret: string, s2s?: OmsMatchingS2s) {
   });
 }
 
-/** The secret a matching call needs. A keypair-only service sends no shared secret, so a blank one is not a refusal. */
-export function readMatchingCallSecret(
+function readMatchingCallSecret(
   raw: string | undefined,
   s2s?: OmsMatchingS2s,
 ): { ok: true; secret: string } | OmsKillParentMatchingRefusal {
@@ -41,7 +33,7 @@ export type OmsKillParentMatchingChild = {
   readonly orderId?: string | null;
 };
 
-type OmsKillParentMatchingRefuseReason =
+export type OmsKillParentMatchingRefuseReason =
   'matching_unconfigured' | 'matching_service_auth_unconfigured' | 'missing_market' | 'missing_order_id';
 
 export type OmsKillParentMatchingRefusal = {
@@ -50,7 +42,7 @@ export type OmsKillParentMatchingRefusal = {
   readonly detail: string;
 };
 
-type OmsKillParentMatchingOk = {
+export type OmsKillParentMatchingOk = {
   readonly ok: true;
   readonly killed: boolean;
   readonly children: readonly OmsDrainChild[];
@@ -62,7 +54,7 @@ function refuse(reason: OmsKillParentMatchingRefuseReason, detail: string): OmsK
   return { ok: false, reason, detail };
 }
 
-export function readInternalServiceSecret(raw: string | undefined): { ok: true; secret: string } | OmsKillParentMatchingRefusal {
+function readInternalServiceSecret(raw: string | undefined): { ok: true; secret: string } | OmsKillParentMatchingRefusal {
   const secret = raw ?? '';
   if (secret.length < MIN_SERVICE_SECRET_LENGTH) {
     return refuse(
@@ -135,18 +127,12 @@ async function deleteOne(
   }
 }
 
-/**
- * DELETE parent children on matching. 404 / no sequence is killed false.
- * Never treats silence as already_stopped.
- */
 export async function cancelKillParentMatching(input: {
   children?: readonly OmsKillParentMatchingChild[] | null;
   matchingUrl?: string | null;
   fetch?: typeof fetch;
   timeoutMs?: number;
-  /** INTERNAL_SERVICE_SECRET. Blank / short refuses before unsigned DELETE. */
   internalServiceSecret?: string;
-  /** svc-execution's own key. Absent leaves the cancel on the shared secret. */
   s2s?: OmsMatchingS2s;
 }): Promise<OmsKillParentMatchingResult> {
   const base = readMatchingUrl(input.matchingUrl);
@@ -161,7 +147,6 @@ export async function cancelKillParentMatching(input: {
   for (const row of raw) {
     const marketId = row.marketId?.trim() ?? '';
     const orderId = row.orderId?.trim() ?? '';
-    // encodeURIComponent leaves "." and ".." unchanged; the URL parser then resolves them as dot segments.
     if (!marketId || marketId === '.' || marketId === '..') {
       return refuse('missing_market', 'kill-parent child marketId is blank — refuse rather than invent a book');
     }

@@ -11,4 +11,9 @@ describe('loadEnv', () => {
   it.each(['', ' ', '\t\n'])('refuses an explicitly blank NATS_URL (%j)', (NATS_URL) => {
     expect(() => loadEnv(serviceEnvSchema, { ...validServiceEnv, NATS_URL })).toThrow(EnvError);
   });
+
+
+
+
 });
+

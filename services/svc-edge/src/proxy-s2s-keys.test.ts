@@ -17,17 +17,11 @@ import { prepareUpstreamRequestHeaders } from './refresh-cookie-proxy.js';
 import { REQUEST_ID_HEADER } from './reply-envelope.js';
 import { identityCallHeaders, type EdgeS2s } from './s2s.js';
 
-/** The proxy's upstream headers as `index.ts` builds them; the booted edge's forward is read in index-wiring.boot.e2e.test.ts. */
 const proxyForwardHeaders = (pathname: string, headers: Record<string, string>, requestId: string) => ({
   ...prepareUpstreamRequestHeaders(pathname, headers),
   [REQUEST_ID_HEADER]: requestId,
 });
 
-/**
- * The proxy forward carries no service identity, whatever the edge's S2S mode. The edge's own service calls are still
- * signed with its key. The receiver here is the contracts verifier and real tRPC service doors, fed the request as it
- * would go on the wire. Keys are generated per run.
- */
 function keys() {
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
   const pkcs8 = privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64url');
@@ -43,7 +37,6 @@ function keys() {
 const AWARD_XP = 'http://identity.test/trpc/rank.awardXp';
 const BODY = '{"userId":"u-victim","xp":"1000000"}';
 
-/** What a caller sends to the edge, including headers that try to pass as a service. */
 const callerHeaders = {
   'content-type': 'application/json',
   'x-intafaced-s2s-kid': 'svc-edge.a',
@@ -104,10 +97,10 @@ describe('the proxy forward carries no service identity', () => {
         body: BODY,
         contentType: 'application/json',
       });
-      // The caller sends the content type it signed alongside (`agent-key-hold.ts`).
       const verdict = judged(k, { ...headers, 'content-type': 'application/json' });
       expect(verdict).toMatchObject({ service: 'svc-edge', scheme: 'keypair', rejected: null });
       await expect(doors.createCaller(ctxFor(verdict.service)).edgeOnly()).resolves.toEqual({ ok: true });
     }
   });
+
 });

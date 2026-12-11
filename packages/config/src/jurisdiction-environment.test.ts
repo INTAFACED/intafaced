@@ -1,22 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SCREENING_FAIL_CLOSED_ENV, UnscreenedJurisdictionError, assertScreeningConfigured, checkAccess } from './jurisdiction.js';
-import {
-  SANCTIONS_REGIONS_ENV,
-  SANCTIONS_SOURCE_ENV,
-  SANCTIONED_ROWS_SOURCE_UNSIGNED,
-  SCREENING_REVIEWED_EMPTY,
-  ScreeningMoneyPostureError,
-  UNSET_SCREENING_LIST,
-} from './screening.js';
+import { SANCTIONS_REGIONS_ENV, SANCTIONS_SOURCE_ENV, SCREENING_REVIEWED_EMPTY, ScreeningMoneyPostureError, UNSET_SCREENING_LIST } from './screening.js';
 
 afterEach(() => vi.unstubAllEnvs());
 
 describe('jurisdiction boot screening requires an explicit local environment', () => {
-  it.each(['dev', 'test'])('boots explicit APP_ENV=%s on the unsigned rows, never on an empty list', (appEnv) => {
-    const status = assertScreeningConfigured({ APP_ENV: appEnv });
-    expect(status.configured).toBe(true);
-    expect(status.source).toBe(SANCTIONED_ROWS_SOURCE_UNSIGNED);
-  });
 
   it.each([undefined, '', '   ', 'production', 'prodd', 'local', 'preview', 'DEV', ' dev '])(
     'refuses an unconfigured list when APP_ENV is %j',

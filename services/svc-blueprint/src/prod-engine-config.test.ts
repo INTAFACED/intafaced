@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { PROD_ENGINE_CONFIG_CODE } from './prod-engine.js';
+import { PROD_ENGINE_CONFIG_CODE, ProdEngineConfigError, assertProdEngine, isLoopbackEngineUrl } from './prod-engine.js';
 
 const BASE_ENV = {
   DATABASE_URL: 'postgres://u:p@localhost:5432/db',
@@ -7,12 +7,10 @@ const BASE_ENV = {
   EDGE_PRINCIPAL_SECRET: 'an-edge-principal-secret-long-enough-for-the-schema',
 };
 
+
 async function loadEnvModule(overrides: Record<string, string | undefined>): Promise<unknown> {
   vi.resetModules();
   vi.unstubAllEnvs();
-  // The import sees only what this test sets. With APP_ENV=prod the production-posture guard reads every variable,
-  // so anything the runner holds (CI's local chain URLs, a branch name in GITHUB_HEAD_REF) would be refused
-  // before the engine check this file is about.
   for (const key of Object.keys(process.env)) vi.stubEnv(key, undefined);
   vi.stubEnv('NODE_ENV', 'test');
   for (const [key, value] of Object.entries({ ...BASE_ENV, ...overrides })) {
@@ -23,6 +21,50 @@ async function loadEnvModule(overrides: Record<string, string | undefined>): Pro
 
 afterEach(() => {
   vi.unstubAllEnvs();
+});
+
+describe('assertProdEngine — prod refuses mock and loopback', () => {
+
+
+
+
+
+  it('throws blueprint.prod_engine_config for every loopback engine URL in prod', () => {
+    const loopbacks = [
+      'http://127.0.0.2',
+      'http://127.0.0.0:4108',
+      'http://127.255.255.255:4108',
+      'http://localhost.',
+      'http://localhost.:4108',
+      'http://LOCALHOST.',
+      'http://[::ffff:127.0.0.1]',
+      'http://[::ffff:127.0.0.1]:4108',
+      'http://[::ffff:7f00:1]',
+      'http://[::ffff:7f00:2]:4108',
+      'http://[::ffff:7fff:ffff]',
+      'http://localhost:4108',
+      'http://127.0.0.1:4108',
+      'http://[::1]:4108',
+      'http://0.0.0.0:4108',
+    ];
+
+    for (const url of loopbacks) {
+      expect(isLoopbackEngineUrl(url), url).toBe(true);
+      try {
+        assertProdEngine({
+          APP_ENV: 'prod',
+          BLUEPRINT_ENGINE_MODE: 'http',
+          BLUEPRINT_ENGINE_URL: url,
+        });
+        expect.unreachable(`must throw for ${url}`);
+      } catch (err) {
+        expect(err, url).toBeInstanceOf(ProdEngineConfigError);
+        expect((err as ProdEngineConfigError).code, url).toBe(PROD_ENGINE_CONFIG_CODE);
+      }
+    }
+  });
+
+
 });
 
 describe('env load — prod refuses unpublished URL, not only an explicit mock', () => {
@@ -36,8 +78,8 @@ describe('env load — prod refuses unpublished URL, not only an explicit mock',
     ).rejects.toMatchObject({ name: 'ProdEngineConfigError', code: PROD_ENGINE_CONFIG_CODE });
   });
 
+
   it('refuses for the engine, not the runner, when the CI branch name holds a placeholder word (#11312)', async () => {
-    // A pull request's branch name reaches the runner as GITHUB_HEAD_REF; this file must not depend on it.
     const before = process.env.GITHUB_HEAD_REF;
     process.env.GITHUB_HEAD_REF = 't3/bug-test-base-test-only-fix';
     try {
@@ -47,4 +89,6 @@ describe('env load — prod refuses unpublished URL, not only an explicit mock',
       else process.env.GITHUB_HEAD_REF = before;
     }
   });
+
 });
+

@@ -23,11 +23,6 @@ import { notifyRefusal } from '../record-refusal.js';
 
 const REFUSED = new Set(['status.challenge_failed', 'status.webhook_target_refused', 'status.component_unknown', 'status.import_invalid']);
 
-/**
- * Status subscriptions (SP-status-04). Everything a visitor does is public and signed out: the signed link is the
- * credential. `find`, `channels`, `list`, `deliveries`, `resend` and `import` are the founders' subscriber desk, under the
- * notice board's scope.
- */
 export function statusSubscriptionsRouter(subscriptions?: StatusSubscriptions, notices?: NoticeBoard | null) {
   async function call<T>(run: (s: StatusSubscriptions) => Promise<T>): Promise<T> {
     if (!subscriptions) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'notify.status_subscriptions_unavailable' });
@@ -74,10 +69,8 @@ export function statusSubscriptionsRouter(subscriptions?: StatusSubscriptions, n
         }),
       ),
 
-    /** How each channel leaves this deployment: a channel with no sender is named by its code. */
     channels: mountRecord(NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_CHANNELS, () => call(async (s) => s.channels()), notifyRefusal),
 
-    /** Subscribers newest first, in one state or all, with how their deliveries stand. */
     list: mountRecord(
       NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_LIST,
       ({ input }) =>
@@ -91,17 +84,12 @@ export function statusSubscriptionsRouter(subscriptions?: StatusSubscriptions, n
       notifyRefusal,
     ),
 
-    /** The delivery rows of one published notice: one per subscriber and channel; `more` when there are more than shown. */
     deliveries: mountRecord(
       NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_DELIVERIES,
       ({ input }) => call(async (s) => rowsOf(await s.eventDeliveries(input.noticeId))),
       notifyRefusal,
     ),
 
-    /**
-     * Tries a published notice's pending and failed rows once more, for subscribers still active. Accepted and refused
-     * rows are left, and no row is made for anyone the notice did not reach when it was published.
-     */
     resend: mountRecord(
       NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_RESEND,
       ({ input }) =>
@@ -114,7 +102,6 @@ export function statusSubscriptionsRouter(subscriptions?: StatusSubscriptions, n
       notifyRefusal,
     ),
 
-    /** Founder import: addresses from another list, keyed by address and source; a duplicate makes one record. */
     import: mountRecord(
       NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_IMPORT,
       ({ input }) =>

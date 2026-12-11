@@ -18,14 +18,8 @@ import { POST_QUANTUM_PATH } from './signing-link';
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
-/** How often the list looks at the clock, so a waiting address turns usable on screen when its wait ends. */
 const TICK_MS = 5_000;
 
-/**
- * J-wallet-27 #5 in the post-quantum room: the account's withdrawal addresses, the only places money ever leaves to. Adding
- * one, or cancelling one, is approved by one of the person's passkeys on the signing page; the account keeps the list on
- * the chain and makes a new address wait before it is usable. Each address shows when its wait ends, read from the chain.
- */
 export function PqAddresses(props: { api: ApiClient; userId: string; account: ProtocolPqAccount; onRefusal: (r: Refusal | null) => void }) {
   const { api, userId, account, onRefusal } = props;
   const { t } = postQuantumCopy.useCopy();
@@ -57,7 +51,6 @@ export function PqAddresses(props: { api: ApiClient; userId: string; account: Pr
     setBusy(null);
   }
 
-  /** Add or cancel: the account's prepared fields, then the signing page, where one passkey approves them. */
   const ask = (action: 'add' | 'cancel', address: string) =>
     once(`${action}:${address.toLowerCase()}`, async () => {
       const title = action === 'add' ? t('addressRefusedTitle') : t('cancelAddressRefusedTitle');
@@ -69,7 +62,6 @@ export function PqAddresses(props: { api: ApiClient; userId: string; account: Pr
       leaveTo(addressApprovalLink(window.location.origin, visit, addressApprovalFrom(prepared.data, account)));
     });
 
-  /** Back from the signing page: the account checks the signature and updates its list on the chain. */
   useWhenSet(back, ({ trip, signed }) => {
     navigate(POST_QUANTUM_PATH, true);
     void once('approving', async () => {

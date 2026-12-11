@@ -46,7 +46,6 @@ export function TwapWizard({
   guard: WriteGuard;
   policy: AlgoPolicy | null;
   markets: Listing[];
-  /** What the customer can use of an asset, or null while it is unknown. */
   available: (asset: string) => string | null;
   onCreated: (algo: CreatedAlgo) => void;
 }) {
@@ -63,7 +62,6 @@ export function TwapWizard({
   const [algoId, setAlgoId] = useState(newAlgoId);
 
   const market = markets.find((m) => m.symbol === symbol) ?? null;
-  // An open wizard starts on BTC/USDT (else the first market), and moves there again if its market leaves the list.
   if (open && !market && markets[0]) setSymbol((markets.find((m) => m.symbol === 'BTC/USDT') ?? markets[0]).symbol);
 
   const ticker = useTicker(symbol || 'BTC/USDT', { intervalMs: 15_000 });

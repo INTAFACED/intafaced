@@ -1,13 +1,6 @@
 import { defineCopy, type UiLocale } from '../../shared/i18n';
 import type { ApiResult } from '../../shared/api';
 
-/**
- * Plain words for the typed refusals the card, team and transfer writes can come back with.
- *
- * Every code here is one the bank refuses with before anything is posted or changed, so each sentence says what
- * happened and what to do, and those requests are safe to correct and send again. A code that may have gone through
- * (for example a lost ledger answer) is deliberately not in this list: it stays an unconfirmed request.
- */
 const en = {
   cardNotFound: 'That card could not be found. Refresh your cards and try again.',
   cardNotActive: 'This card is not active. A closed card cannot be reopened.',
@@ -338,7 +331,7 @@ const fr = {
   cardControlGone: 'Ce blocage n’est plus sur cette carte. Actualisez la carte. Rien n’a été modifié.',
 } satisfies Record<keyof typeof en, string>;
 
-const moneyRefusalCopy = defineCopy('customer.money.refusals', en, { es, fr });
+export const moneyRefusalCopy = defineCopy('customer.money.refusals', en, { es, fr });
 
 type Key = keyof typeof en;
 const WORDS: Readonly<Record<string, Key>> = {
@@ -427,10 +420,6 @@ const WORDS: Readonly<Record<string, Key>> = {
   'bank.shared_pot_invalid': 'sharedPotInvalid',
 };
 
-/**
- * A conflict says the bank already holds a record under this reference, which proves something may have been committed:
- * the bank throws some of them after the ledger has posted. They get words, never a "nothing was sent" answer.
- */
 const CONFLICTS: ReadonlySet<string> = new Set([
   'bank.card_issue_conflict',
   'bank.card_command_conflict',
@@ -441,17 +430,11 @@ const CONFLICTS: ReadonlySet<string> = new Set([
   'bank.ramp_conflict',
 ]);
 
-/**
- * The writes whose refusal paths were read in svc-bank, code by code. Only on these is a typed refusal treated as
- * "nothing was posted or changed". Every other write (loans, earn, ramps, auto-invest, proposing a business payment...)
- * keeps the earlier rule: a refusal is an unconfirmed request, because some of them leave a stored claim behind.
- */
 export const REFUSAL_CHECKED_WRITES: ReadonlySet<string> = new Set([
   'cards.setLimits',
   'cards.setChannels',
   'cards.issue',
   'cards.setStatus',
-  // A card block is one insert and a lift one update, each after its checks: a refusal changes nothing.
   'cards.controls.block',
   'cards.controls.lift',
   'business.runPayroll',
@@ -459,74 +442,50 @@ export const REFUSAL_CHECKED_WRITES: ReadonlySet<string> = new Set([
   'business.removeMember',
   'transfers.create',
   'transfers.toUser',
-  // A single label UPDATE: every refusal comes before it changes anything.
   'ramps.destinations.rename',
-  // One UPDATE in a transaction, after every check: a refusal changes nothing.
   'transfers.updateSchedule',
-  // Shared pots (BK-acct-09): each change is one transaction that a refusal rolls back, and none moves money.
   'sharedPots.invite',
   'sharedPots.cancelInvite',
   'sharedPots.accept',
   'sharedPots.decline',
   'sharedPots.leave',
   'sharedPots.remove',
-  // A pot's card: the link is one transaction; a freeze is refused before the card is touched, or it is the card's own
-  // status change, which leaves the row as it was when the issuer refuses.
   'sharedPots.linkCard',
   'sharedPots.unlinkCard',
   'sharedPots.freezeCard',
-  // A new space: one transaction behind the customer's advisory lock; a refusal (limit, duplicate name) rolls it all back.
   'spaces.create',
 ]);
 
-/**
- * Refusals on a checked write whose service message is already the plain, specific sentence the person needs, so it is
- * shown as the bank wrote it: a space create at the owner's limit names that limit ("This account already has 5 spaces,
- * the most it can hold"), with the limit blank it says the limit is not set, and a partner transfer refusal names what
- * the partner reports in the account ("The partner reports … Nothing was moved."). Each is a definite "no" that changes
- * nothing, so none may leave the bank's writes paused as unconfirmed.
- */
 const SERVICE_WORDED_REFUSALS: Readonly<Record<string, readonly string[]>> = {
   'spaces.create': ['bank.space_limit_reached', 'bank.space_limit_unset'],
   'transfers.create': ['bank.partner_insufficient_funds'],
   'transfers.toUser': ['bank.partner_insufficient_funds'],
 };
 
-/** The code's sentence key. A few sentences depend on which write was refused. */
 function keyFor(code: string, procedure?: string): Key | undefined {
   const normal = code.trim().toLowerCase();
-  // Only a payroll can be refused this way for being over the limit; for a payment it means a different thing.
   if (normal === 'bank.business_self_approve')
     return procedure === undefined || procedure === 'business.runPayroll' ? 'payrollOverLimit' : undefined;
   if (normal === 'bank.card_not_found' && procedure === 'cards.issue') return 'cardNotIssued';
-  // A shared pot's card (BK-acct-09): the pot's own words, not the transfer's or the invite's.
   if (normal === 'bank.space_forbidden' && procedure === 'sharedPots.freezeCard') return 'potCardForbidden';
   if (normal === 'bank.card_not_found' && procedure === 'sharedPots.freezeCard') return 'potCardMissing';
   if (normal === 'bank.shared_pot_invalid' && procedure === 'sharedPots.linkCard') return 'potCardTaken';
   return WORDS[normal];
 }
 
-/** The plain sentence for a typed refusal, in the customer's language, or null when this file has none. */
+export const REFUSED_BEFORE_POSTING: ReadonlySet<string> = new Set(Object.keys(WORDS).filter((code) => !CONFLICTS.has(code)));
+
 export function moneyRefusalWords(code: string | undefined | null, locale?: UiLocale, procedure?: string): string | null {
   const key = code ? keyFor(code, procedure) : undefined;
   if (!key) return null;
   return locale ? moneyRefusalCopy.forLocale(locale).t(key) : moneyRefusalCopy.t(key);
 }
 
-/** A failed read with the bank's typed refusal put into plain words, when this file has words for it. */
 export function withPlainRefusal<T extends { code?: string; message: string; messageCopy?: unknown }>(failure: T): T {
   const words = moneyRefusalWords(failure.code);
   return words ? { ...failure, message: words, messageCopy: undefined } : failure;
 }
 
-/**
- * Read a failed write once it has come back.
- *
- * On a write whose refusals were checked (`REFUSAL_CHECKED_WRITES`), a typed refusal made before the bank posts or
- * changes anything is a definite "no": plain words, and the request may be corrected. A conflict gets plain words but
- * stays unconfirmed, because it proves the bank already holds something under that reference. Everything else, including
- * a refusal with no code, a lost answer, an unknown ledger answer, or any write outside the checked list, is unchanged.
- */
 export function settleRefusal(outcome: ApiResult<unknown>, procedure: string): { outcome: ApiResult<unknown>; refusedFirst: boolean } {
   if (outcome.ok || outcome.status === undefined || outcome.code === undefined) return { outcome, refusedFirst: false };
   const code = outcome.code.trim().toLowerCase();
@@ -537,7 +496,6 @@ export function settleRefusal(outcome: ApiResult<unknown>, procedure: string): {
   const checked = REFUSAL_CHECKED_WRITES.has(procedure);
   const clean = checked && !CONFLICTS.has(code) && keyFor(code, procedure) !== 'cardNotIssued';
   if (clean) return { outcome: { ...outcome, reason: 'error', message: words, messageCopy: undefined }, refusedFirst: true };
-  // Words, but the request stays unconfirmed. Only where the code proves something may exist, or on a checked write.
   if (CONFLICTS.has(code) || checked)
     return { outcome: { ...outcome, reason: 'uncertain', message: words, messageCopy: undefined }, refusedFirst: false };
   return { outcome, refusedFirst: false };

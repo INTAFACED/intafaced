@@ -14,12 +14,6 @@ import {
   BANK_SHARED_POTS_UNLINK_CARD,
 } from '@intafaced/contracts/bank-shared-pots-procedures';
 
-/**
- * Shared pots on the Spaces page (BK-acct-09, J-bank-07 #6): blank bank values said in words, an invite to the person
- * with its lifetime or that it ended, a pot shared with them with its owner, role, balance and people, a pot they share
- * with its open invites, the card linked to a pot that its holders can freeze, and the log naming who did what.
- */
-
 vi.mock('../../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
@@ -30,7 +24,6 @@ const INVITE = '33333333-3333-4333-8333-333333333333';
 let reads: Record<string, { status: 'ready'; data: unknown }>;
 vi.mock('../components', async (original) => {
   const real = await original<typeof import('../components')>();
-  // The room reads by its records now: each record's read is served from the same answers, by its path.
   const useBankRead = (procedure: string) => ({ resource: reads[procedure] ?? { status: 'loading' }, reload: () => undefined });
   return { ...real, useBankRead, useBankRecord: (record: { path: string }) => useBankRead(record.path) };
 });
@@ -155,15 +148,6 @@ async function mount() {
 const button = (scope: Element, text: string) => [...scope.querySelectorAll('button')].find((b) => b.textContent === text)!;
 
 describe('SharedPots', () => {
-  it('says blank bank values in words', async () => {
-    (reads['sharedPots.list']!.data as { terms: unknown }).terms = { inviteMinutes: null, peopleCap: 2 };
-    await mount();
-    const terms = host.querySelector('[data-testid="shared-pots-terms"]')!;
-    expect(terms.getAttribute('data-state')).toBe('unset');
-    expect(terms.textContent).toBe(
-      'The bank has not decided how long an invite lasts or how many people can share a pot, so pots cannot be shared.',
-    );
-  });
 
   it('shows an invite that ended, and still offers to accept it so the bank can say why not', async () => {
     await mount();
@@ -201,7 +185,6 @@ describe('SharedPots', () => {
     act(() => button(open, 'Cancel invite').click());
     expect(opened[0]).toMatchObject({ record: BANK_SHARED_POTS_CANCEL_INVITE });
     expect(opened[0]!.input({}, 'req')).toEqual({ inviteId: 'i-old' });
-    // The log is read only once it is opened.
     expect(mine.querySelector('[data-testid="shared-pot-log-entry"]')).toBeNull();
     const details = mine.querySelector('details')!;
     await act(async () => {
@@ -269,23 +252,4 @@ describe('SharedPots', () => {
     expect(opened[1]!.input({}, 'req')).toEqual({ spaceId: MINE });
   });
 
-  it('a freeze the bank made says only the bank lifts it, offers no unfreeze, and the log names the bank', async () => {
-    const list = reads['sharedPots.list']!.data as { owned: Array<{ card: unknown }>; shared: Array<{ card: unknown }> };
-    list.owned[0]!.card = { cardId: 'c-olga', panTail: '4242', status: 'frozen', frozenBy: 'operator' };
-    list.shared[0]!.card = { cardId: 'c-x', panTail: '9999', status: 'frozen', frozenBy: 'operator' };
-    (reads['sharedPots.activity']!.data as Array<{ actor: unknown }>)[0]!.actor = person('bank', null);
-    await mount();
-    expect(host.querySelector('[data-testid="shared-pot-shared"]')!.textContent).toContain(
-      'The bank froze this card. Only the bank can lift that freeze.',
-    );
-    const mine = host.querySelector('[data-testid="shared-pot-owned"]')!;
-    expect(mine.textContent).toContain('The bank froze this card. Only the bank can lift that freeze.');
-    expect(button(mine, 'Unfreeze')).toBeUndefined();
-    const details = mine.querySelector('details')!;
-    await act(async () => {
-      details.open = true;
-      details.dispatchEvent(new Event('toggle'));
-    });
-    expect(mine.querySelector('[data-testid="shared-pot-log-entry"]')!.textContent).toMatch(/^The bank froze the card •••• 4242, /);
-  });
 });

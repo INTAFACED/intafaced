@@ -1,9 +1,3 @@
-/**
- * Live HTTP doors hitch UNIT_ONLY MMP mill helpers (post / hedge / mqq).
- * Real MMP is Wave E in svc-matching — do not dual-implement. Do not invent
- * quantity, delta, or vega. Mill files are not recut. router.ts is not recut.
- * Never submit to matching. Never withdrawHold.
- */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { refuseLiveOmsMmp, type OmsMmpUnsupportedRefuse } from './oms-mmp-refuse.js';
 import { postBothSidesMmpQuote, type OmsMmpPostInput, type OmsMmpPostResult } from './oms-mmp-post.js';
@@ -11,7 +5,7 @@ import { hedgeRemainingAfterMmpFill, type OmsMmpHedgeResult } from './oms-mmp-he
 import { cancelBothSidesOnMqqBreach, type OmsMmpMqqInput, type OmsMmpMqqResult } from './oms-mmp-mqq.js';
 import { authorizeOmsWriteRequest, type OmsWriteS2s } from './oms-write-hmac.js';
 
-type OmsMmpDoorGreeks = {
+export type OmsMmpDoorGreeks = {
   readonly kind?: string | null;
   readonly mmp?: boolean;
   readonly massQuote?: boolean;
@@ -19,7 +13,7 @@ type OmsMmpDoorGreeks = {
   readonly vega?: unknown;
 };
 
-type OmsMmpPostDoorBody = OmsMmpDoorGreeks & {
+export type OmsMmpPostDoorBody = OmsMmpDoorGreeks & {
   readonly parentClientOrderId?: string;
   readonly quoteId?: string;
   readonly symbol?: string;
@@ -30,12 +24,12 @@ type OmsMmpPostDoorBody = OmsMmpDoorGreeks & {
   readonly askSize?: unknown;
 };
 
-type OmsMmpHedgeDoorBody = OmsMmpDoorGreeks & {
+export type OmsMmpHedgeDoorBody = OmsMmpDoorGreeks & {
   readonly parentClientOrderId?: string;
   readonly hedgeSize?: unknown;
 };
 
-type OmsMmpMqqDoorBody = OmsMmpDoorGreeks & {
+export type OmsMmpMqqDoorBody = OmsMmpDoorGreeks & {
   readonly mqq?: unknown;
   readonly quotes?: unknown;
 };
@@ -64,13 +58,11 @@ function refuseInventedGreeks(body: OmsMmpDoorGreeks): OmsMmpUnsupportedRefuse |
   });
 }
 
-/** Ledger amounts stay decimal strings. A number or object is not coerced into a size. */
 function isLedgerText(raw: unknown): raw is string | null | undefined {
   return raw === null || raw === undefined || typeof raw === 'string';
 }
 
-/** Pure door — tests call this. Delta/vega refuses before mill post. Never matching. */
-function handleOmsMmpPostDoor(body: OmsMmpPostDoorBody): OmsMmpPostResult | OmsMmpUnsupportedRefuse {
+export function handleOmsMmpPostDoor(body: OmsMmpPostDoorBody): OmsMmpPostResult | OmsMmpUnsupportedRefuse {
   const refused = refuseInventedGreeks(body);
   if (refused) return refused;
   if (!isLedgerText(body.mqq)) {
@@ -107,8 +99,7 @@ function handleOmsMmpPostDoor(body: OmsMmpPostDoorBody): OmsMmpPostResult | OmsM
   return postBothSidesMmpQuote(mill);
 }
 
-/** Pure door — never compute hedgeSize from fill/delta/vega. E6: do not start hedging. */
-function handleOmsMmpHedgeDoor(body: OmsMmpHedgeDoorBody): OmsMmpHedgeResult | OmsMmpUnsupportedRefuse {
+export function handleOmsMmpHedgeDoor(body: OmsMmpHedgeDoorBody): OmsMmpHedgeResult | OmsMmpUnsupportedRefuse {
   const refused = refuseInventedGreeks(body);
   if (refused) return refused;
   if (!isLedgerText(body.hedgeSize)) {
@@ -124,8 +115,7 @@ function handleOmsMmpHedgeDoor(body: OmsMmpHedgeDoorBody): OmsMmpHedgeResult | O
   });
 }
 
-/** Pure door — mill cancel-both-sides on MQQ breach. Never matching/flatten. */
-export function handleOmsMmpMqqDoor(body: OmsMmpMqqDoorBody): OmsMmpMqqResult | OmsMmpUnsupportedRefuse {
+function handleOmsMmpMqqDoor(body: OmsMmpMqqDoorBody): OmsMmpMqqResult | OmsMmpUnsupportedRefuse {
   const refused = refuseInventedGreeks(body);
   if (refused) return refused;
   if (!isLedgerText(body.mqq)) {

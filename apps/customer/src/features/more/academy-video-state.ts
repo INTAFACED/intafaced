@@ -1,8 +1,3 @@
-/**
- * The Academy video player, without its drawing (AC-videos-01): the reads of one video, the watch position saved one at a
- * time, the signed link's expiry, the keys and the captions. The Videos tab's player (AcademyVideoPlayer.tsx) draws it
- * with the old parts; the lesson reader's (academy-reader/LessonVideo.tsx) with the kit's. The logic is one.
- */
 import { useCallback, useId, useRef, useState, type KeyboardEvent, type SyntheticEvent } from 'react';
 import {
   type AcademyVideoCue,
@@ -21,7 +16,6 @@ type Saved = { positionSeconds: number; completedItems: string[] };
 
 export const VIDEO_SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
 
-/** Seconds as m:ss (h:mm:ss past an hour), the way a player shows time. */
 export function clock(seconds: number): string {
   const whole = Math.max(0, Math.floor(seconds));
   const h = Math.floor(whole / 3600),
@@ -30,7 +24,6 @@ export function clock(seconds: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
 }
 
-/** A WebVTT file from Academy's cues, for the browser's own caption rendering. */
 function cuesToVtt(cues: readonly AcademyVideoCue[]): string {
   const stamp = (ms: number) =>
     `${String(Math.floor(ms / 3_600_000)).padStart(2, '0')}:${String(Math.floor(ms / 60_000) % 60).padStart(2, '0')}:${String(
@@ -41,12 +34,10 @@ function cuesToVtt(cues: readonly AcademyVideoCue[]): string {
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', nbsp: '\u00a0', lrm: '\u200e', rlm: '\u200f' };
 
-/** A cue's words for the transcript: WebVTT tags (`<v Name>`, `<i>`, timestamps) dropped and its entities read. */
 export function cuePlainText(text: string): string {
   return text.replace(/<[^>]*>/g, '').replace(/&(amp|lt|gt|nbsp|lrm|rlm);/g, (_all, name: string) => ENTITIES[name]!);
 }
 
-/** The cue playing at `seconds`, or -1. */
 function activeCue(cues: readonly AcademyVideoCue[], seconds: number): number {
   const ms = seconds * 1000;
   return cues.findIndex((cue) => ms >= cue.startMs && ms < cue.endMs);
@@ -61,8 +52,6 @@ export type VideoPlayerProps = {
   onCompleted?: (items: string[]) => void;
 };
 
-/** One player's state and handlers (its words come from the caller's own `academyLmsCopy.useCopy()`, so the type stays
- * writable); `save` stores one position, and the player never sends two at once. */
 export function useVideoPlayer({ player, playback, resumeAt, save, renewLink, onCompleted }: VideoPlayerProps) {
   const { t } = copy.useCopy();
   const id = useId();
@@ -82,14 +71,10 @@ export function useVideoPlayer({ player, playback, resumeAt, save, renewLink, on
   const tracks = player.tracks;
   const transcript: AcademyVideoTrack | undefined = tracks.find((track) => track.language === captions) ?? tracks[0];
   const current = transcript ? activeCue(transcript.cues, time) : -1;
-  // Each track as a file the browser renders itself, revoked when the tracks are replaced or the player goes.
   const urls = useObjectUrls(tracks, (track) => new Blob([cuesToVtt(track.cues)], { type: 'text/vtt' }));
 
-  // One save at a time, in order; a position already stored is not sent again. The words and the completion callback are
-  // read when a save answers, so a new render never starts or drops a save.
   const queue = useRef(Promise.resolve());
   const lastSaved = useRef<number | null>(resumeAt);
-  // The last place the element reported: saves read it, so a save after the element is gone never stores 0.
   const at = useRef(resumeAt ?? 0);
   const reported = useRef(new Set<string>());
   const latest = useRef({ t, onCompleted });
@@ -102,7 +87,6 @@ export function useVideoPlayer({ player, playback, resumeAt, save, renewLink, on
         const { t, onCompleted } = latest.current;
         if (result.ok) {
           lastSaved.current = result.data.positionSeconds;
-          // Once complete, the player keeps saying so; the outline hears about each item once.
           const fresh = result.data.completedItems.filter((item) => !reported.current.has(item));
           fresh.forEach((item) => reported.current.add(item));
           setStatus((was) =>
@@ -121,14 +105,11 @@ export function useVideoPlayer({ player, playback, resumeAt, save, renewLink, on
   );
   const position = () => Math.floor(at.current);
 
-  // While playing, save every owner-set interval; with none set, only pause and leaving save.
   useInterval(() => store(position()), playing && player.saveEverySeconds !== null ? player.saveEverySeconds * 1000 : null);
-  // Hiding the page and leaving the player both store the last place reported.
   usePageLeave(() => {
     if (at.current > 0) store(Math.floor(at.current));
   });
 
-  // The signed link expires on Academy's clock; past it, the player says so and offers a new one.
   const now = useNow(5000);
   const expired = Date.parse(playback.expiresAt) <= now;
 
@@ -171,7 +152,6 @@ export function useVideoPlayer({ player, playback, resumeAt, save, renewLink, on
       c: () => tracks.length > 0 && setCaptions((value) => (value ? '' : tracks[0]!.language)),
     };
     const run = act[event.key];
-    // Space on a focused button presses that button; every other key acts on the player.
     if (!run || (event.key === ' ' && (event.target as HTMLElement).closest('button'))) return;
     event.preventDefault();
     run();
@@ -201,7 +181,6 @@ export function useVideoPlayer({ player, playback, resumeAt, save, renewLink, on
     onEnded: (event: SyntheticEvent<HTMLVideoElement>) => store(Math.floor(event.currentTarget.currentTime)),
     onError: () => setLoadFailed(true),
   };
-  /** The place is stored before the new link reads it back. */
   const renew = () => {
     store(position());
     void queue.current.then(() => {

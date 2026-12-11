@@ -1,8 +1,3 @@
-/**
- * Unenroll one of two passkeys without dropping the remaining cred's seats or keys.
- * Last remaining cred still revokes sessions and keys. Missing cred never revokes.
- * No ceremony. No invented challenge. No invented session/key ids.
- */
 import type { Sql } from 'postgres';
 import { unenrollPasskey } from './unenroll-passkey.js';
 import { revokeAllSessions } from './revoke-all-sessions.js';

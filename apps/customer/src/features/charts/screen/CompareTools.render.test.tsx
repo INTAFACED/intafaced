@@ -6,7 +6,6 @@ import type { Candle } from '../../../data/types';
 import type { DeskMarket } from '../../trade';
 import type { ChartHost } from './chart-host';
 
-// TEST candles and markets, not published figures.
 const world = vi.hoisted(() => ({
   candles: new Map<string, unknown>(),
   ownerReads: [] as Array<{ symbol: string | null; enabled: boolean }>,
@@ -53,7 +52,6 @@ interface FakeSeries {
   dataByIndex(index: number): unknown;
 }
 
-/** A host whose chart keeps every line it was asked to add, so a test can see what is drawn now. */
 function fakeHost() {
   const lines: FakeSeries[] = [];
   const chart = {
@@ -100,9 +98,80 @@ afterEach(() => {
   container.remove();
 });
 
+const button = (name: string) =>
+  [...container.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === name || b.textContent === name)!;
+const click = (name: string) => act(() => button(name).click());
+
+
+describe('the compare cap still being read (#14513)', () => {
+  it('holds Add until the cap is read, so a press is never lost to a refusal, then adds', () => {
+    const { host } = fakeHost();
+    const markets = ['BTC/USDT', 'ETH/USDT', 'SOL/USDT'].map(market);
+    const chart = () => (
+      <CompareTools
+        host={host}
+        market={markets[0]!}
+        markets={markets}
+        interval="1m"
+        style="candles"
+        bars={[]}
+        percent={false}
+        onPercent={() => undefined}
+      />
+    );
+    world.owner = { status: 'loading' };
+    act(() => {
+      root = createRoot(container);
+      root.render(chart());
+    });
+    expect(button('Add').disabled).toBe(true);
+    expect(button('Add').title).toBe('Reading the compare limit. Try again in a moment.');
+    click('Add');
+    expect(container.querySelectorAll('li')).toHaveLength(0);
+    expect(container.querySelector('[data-testid="compare-note"]')).toBeNull();
+
+    world.owner = { status: 'ready', data: { compareCap: 3 }, asOf: 0 };
+    act(() => root!.render(chart()));
+    expect(button('Add').disabled).toBe(false);
+    expect(button('Add').title).toBe('');
+    click('Add');
+    expect([...container.querySelectorAll('li')].map((li) => li.querySelector('span')?.textContent)).toEqual(['ETH/USDT']);
+  });
+
+  it('still refuses with a note, and keeps Add pressable, when the cap is blank or unreadable', () => {
+    const { host } = fakeHost();
+    const markets = ['BTC/USDT', 'ETH/USDT'].map(market);
+    for (const [owner, code] of [
+      [{ status: 'ready', data: { compareCap: null }, asOf: 0 }, 'trade.chart.owner_value_unset'],
+      [{ status: 'error', reason: 'TEST down' }, 'trade.chart.owner_value_unset'],
+    ] as const) {
+      world.owner = owner;
+      act(() => {
+        root?.unmount();
+        root = createRoot(container);
+        root.render(
+          <CompareTools
+            host={host}
+            market={markets[0]!}
+            markets={markets}
+            interval="1m"
+            style="candles"
+            bars={[]}
+            percent={false}
+            onPercent={() => undefined}
+          />,
+        );
+      });
+      expect(button('Add').disabled).toBe(false);
+      click('Add');
+      expect(container.querySelector('[data-testid="compare-note"]')?.getAttribute('data-code')).toBe(code);
+      expect(container.querySelectorAll('li')).toHaveLength(0);
+    }
+  });
+});
+
 describe('owner values on a venue chart (#12139)', () => {
   it('never asks the engine for the data class of a venue market, so BTC-PERP is no 404', () => {
-    // TEST venue: the venue's own markets, which our engine does not list.
     const venue: ChartSource = {
       kind: 'venue',
       venueId: 'test-venue',

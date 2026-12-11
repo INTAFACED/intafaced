@@ -3,10 +3,11 @@ import { createCipheriv } from 'node:crypto';
 import { MemoryVenueVaultStore, VenueVault, VenueVaultNotFoundError } from './vault.js';
 import { parseKek, VenueVaultKekUnconfiguredError, VenueVaultUnwrapFailedError } from './wrap.js';
 
-/** 32-byte test wrap only — never a production KEK. */
 const TEST_KEK = parseKek('11'.repeat(32));
 
 describe('S-L6 VenueVault', () => {
+
+
   it('does not return another user secret when that ciphertext is swapped onto the caller row', async () => {
     const store = new MemoryVenueVaultStore();
     const vault = new VenueVault(store, TEST_KEK);
@@ -119,4 +120,5 @@ describe('S-L6 VenueVault', () => {
     ).rejects.toBeInstanceOf(VenueVaultKekUnconfiguredError);
     expect(store.rows.size).toBe(0);
   });
+
 });

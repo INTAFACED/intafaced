@@ -45,8 +45,6 @@ afterAll(async () => {
 
 describe('limit / fee-tier concurrency and post-commit reload (#4546)', () => {
   it('concurrent fee and limit changes preserve both fields and reload committed perks', async () => {
-    // Synchronise both callers right after approval consumption so both enter the DB read/write together.
-    // Repeat across several ranks so a non-locking read-modify-write reliably collides.
     const ranks = [1, 2, 3, 4, 5];
     for (const r of ranks) {
       let arrived = 0;
@@ -93,9 +91,8 @@ describe('limit / fee-tier concurrency and post-commit reload (#4546)', () => {
       expect(stored.perks.p2pLimitMultiplier).toBe(nextMultiplier);
     }
 
-    // RankService cached tiers reflect the committed perks after concurrent updates.
-    expect(rank.feeDiscountBpsForXp(550n)).toBe(260); // rank 1
-    expect(rank.feeDiscountBpsForXp(4_500n)).toBe(280); // rank 3
+    expect(rank.feeDiscountBpsForXp(550n)).toBe(260);
+    expect(rank.feeDiscountBpsForXp(4_500n)).toBe(280);
   });
 
   it('completes on a max-one-connection pool and reloads committed perks after the transaction', async () => {
@@ -117,7 +114,6 @@ describe('limit / fee-tier concurrency and post-commit reload (#4546)', () => {
       let observedDuringReload: { feeDiscountBps: number; p2pLimitMultiplier: number } | null = null;
       const observedReload = {
         async loadTiers() {
-          // A separate connection can only see the new perks if the write transaction already committed.
           const rows = await separateReader<Array<{ perks: { feeDiscountBps: number; p2pLimitMultiplier: number } }>>`
             SELECT perks FROM rank_thresholds WHERE rank = 3
           `;

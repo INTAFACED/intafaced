@@ -1,38 +1,4 @@
 #!/usr/bin/env node
-// Rewrites each installer that swaps methods on another module's class at run time (garden/no-runtime-swap) into a
-// layer: a function that takes the class and returns a subclass carrying the same methods.
-//
-//   export function installFokPlace(ctor: typeof TradeService): void {      export function withFokPlace(Base: typeof TradeService): typeof TradeService {
-//     const proto = ctor.prototype as unknown as {…};                          return class FokPlace extends Base {
-//     if (proto[FLAG]) return;                                                     override async placeOrder(principal: Principal, input: PlaceOrderInput) {
-//     proto[FLAG] = true;                                                           …
-//     const origPlace = proto.placeOrder;                              →             const order = await super.placeOrder(principal, bound);
-//     proto.placeOrder = async function (this: TradeService, principal, input) {     …
-//       … await origPlace.call(this, principal, bound) …                           }
-//     };                                                                         };
-//   }                                                                          }
-//   installFokPlace(TradeService);                                            (the import-time call is deleted)
-//
-// What each part becomes, and why the behaviour is the same once the layers are applied in the order the installers ran:
-//   - `orig.call(this, …)` / `orig.apply(this, args)`, the method as it stood when the installer ran: `super.m(…)`, the
-//     method of the layers below this one.
-//   - `proto.n.call(this, …)`, read off the shared prototype when it runs, so the newest installed `n`: `this.n(…)`, the
-//     most derived `n`.
-//   - `if (proto[FLAG]) return; proto[FLAG] = true;`: dropped. A layer is applied once, where the service is put
-//     together, so nothing guards a second install.
-//   - `if (typeof proto.m === 'function') {…}` / `if (orig) {…}`: kept unconditionally when the base class declares `m`
-//     (so the condition was always true), else the installer is left.
-//   - a base-class `private` member a layer overrides becomes `protected` (a subclass may not override a private one).
-//   - the file's own top-level `installX(…)` call, a wrapper whose body only calls rewritten installers, and a
-//     side-effect `import './x.js'` of a rewritten file elsewhere: deleted. The layers are applied in one place,
-//     `assemble*()` beside the service (services/svc-trade/src/assemble.ts), which index.ts calls at start-up.
-// Anything else in an installer (a statement it does not know, `proto` or `orig` used another way, `super` that would
-// land inside a nested function) leaves that installer as it is, with its reason; it is then fixed by hand.
-// Safe to rerun: a rewritten file has no installer left, so a second run changes nothing.
-//
-//   node tooling/codemod/runtime-swap/rewrite.mjs [files…]          rewrite (default: every file count-rule lists), then
-//                                                                   prettier the files it changed; lists what it left
-//   node tooling/codemod/runtime-swap/rewrite.mjs --check [files…]  list what it would change and leave; exit 1 if any
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -75,7 +41,6 @@ const parse = (file, src) => {
   return r.program;
 };
 
-/** Member names and `private` members of class `name` in the file `from` imports it from. */
 function baseClass(file, program, name) {
   for (const s of program.body) {
     if (s.type !== 'ImportDeclaration' || !s.source.value.startsWith('.')) continue;
@@ -90,7 +55,7 @@ function baseClass(file, program, name) {
     });
     if (!found) return null;
     const members = new Map();
-    const overloads = new Map(); // every declaration of a name (an overloaded method has several)
+    const overloads = new Map();
     for (const m of found.body.body) {
       const key = m.key?.type === 'Identifier' ? m.key.name : undefined;
       if (key && (m.type === 'MethodDefinition' || m.type === 'PropertyDefinition')) {
@@ -103,14 +68,12 @@ function baseClass(file, program, name) {
   return null;
 }
 
-/** The parts of the comment text between `from` and `to` (the comments that lead a statement). */
 const leadingComments = (src, from, to) => {
   const text = src.slice(from, to);
   const lines = text.split('\n').map((l) => l.trim());
   return lines.filter((l) => l.startsWith('//') || l.startsWith('/*') || l.startsWith('*')).join('\n');
 };
 
-/** Turn one installer into a layer; returns { text, privates } or { left: reason }. */
 function layerOf(file, src, program, fn) {
   const params = fn.params;
   if (params.length !== 1 || (params[0].type !== 'Identifier' && params[0].type !== 'AssignmentPattern'))
@@ -124,7 +87,7 @@ function layerOf(file, src, program, fn) {
   if (!base) return { left: `class ${className} not found` };
 
   const protos = new Set();
-  const origs = new Map(); // orig name -> member
+  const origs = new Map();
   const methods = [];
   const privates = new Set();
   const needs = [];
@@ -139,7 +102,6 @@ function layerOf(file, src, program, fn) {
 
   const method = (member, fnNode, comment) => {
     if (fnNode?.type === 'Identifier') {
-      // `proto.m = namedFn`: a function declared in this file with a `this` parameter; the layer's method calls it.
       const decl = program.body
         .map((st) => (st.type === 'ExportNamedDeclaration' ? st.declaration : st))
         .find((st) => st?.type === 'FunctionDeclaration' && st.id?.name === fnNode.name);
@@ -160,8 +122,6 @@ function layerOf(file, src, program, fn) {
     const ps = fnNode.params.filter((p) => !(p.type === 'Identifier' && p.name === 'this'));
     const overrides = base.members.has(member);
     const ref = `${className}['${member}']`;
-    // The swapped-in function took its types from the prototype it was assigned to; a method takes them from the base
-    // class it overrides, so an unannotated parameter and the result keep the base method's types.
     const paramText = ps
       .map((p, i) =>
         overrides && p.type === 'Identifier' && !p.typeAnnotation ? `${p.name}: Parameters<${ref}>[${i}]` : src.slice(p.start, p.end),
@@ -236,8 +196,6 @@ function layerOf(file, src, program, fn) {
         return;
       }
       if (s.type === 'IfStatement' && !s.alternate && isFlag(s.test) && s.consequent.type === 'ReturnStatement') continue;
-      // `installY(ctor);`: this installer first installed another one beneath itself. The layer leaves that to where the
-      // service is put together, which applies `withY` below this layer (reported as `needs`).
       if (
         s.type === 'ExpressionStatement' &&
         s.expression.type === 'CallExpression' &&
@@ -287,7 +245,6 @@ function layerOf(file, src, program, fn) {
   return { text, privates, base, needs };
 }
 
-/** Rewrite one file. Returns { out, done: [names], left: [{name, reason}], privates: Map(path -> {src, names}) , removed: [names] }. */
 export function rewrite(file, src) {
   const program = parse(file, src);
   const edits = [];
@@ -322,8 +279,6 @@ export function rewrite(file, src) {
     }
   }
   const rewritten = new Set(done);
-  // A wrapper whose body only calls rewritten installers (installPositionMode) goes too: the layers are applied where
-  // the service is put together.
   const removed = [];
   const kept = [];
   for (const s of program.body) {
@@ -336,8 +291,6 @@ export function rewrite(file, src) {
       removed.push(fn.id.name);
       edits.push({ start: s.start, end: s.end, text: '' });
     } else if (calls.some((c) => c?.type === 'Identifier' && rewritten.has(c.name))) {
-      // A wrapper that also does something else (pretrade-credit.ts marks the production posture): its install calls
-      // go, the rest stays, and so do its calls.
       fn.body.body.forEach((st, i) => {
         if (calls[i]?.type === 'Identifier' && rewritten.has(calls[i].name)) edits.push({ start: st.start, end: st.end, text: '' });
       });
@@ -345,7 +298,6 @@ export function rewrite(file, src) {
     }
   }
   const gone = new Set([...rewritten, ...removed]);
-  // The file's own import-time install (`installX(C);`, or the `try { installX(); } catch { … }` that retries it).
   for (const s of program.body) {
     let call = s.type === 'ExpressionStatement' ? s.expression : null;
     if (s.type === 'TryStatement' && s.block.body.length === 1 && s.block.body[0].type === 'ExpressionStatement')
@@ -355,7 +307,6 @@ export function rewrite(file, src) {
   }
   let out = src;
   for (const e of edits.sort((a, b) => b.start - a.start)) out = out.slice(0, e.start) + e.text + out.slice(e.end);
-  // A FLAG symbol nothing reads any more.
   if (done.length) {
     const p2 = parse(file, out);
     const cut = [];
@@ -372,7 +323,6 @@ export function rewrite(file, src) {
   }
   out = dropDeadImports(file, out, /^install[A-Z]/u);
   if (done.length) {
-    // An import or a type the removed prototype shapes alone named (`EngineSubmitRequest`, bracket-place's `BracketAdds`).
     const count = (text, name) => text.match(new RegExp(`\\b${name}\\b`, 'gu'))?.length ?? 0;
     const p3 = parse(file, out);
     const locals = new Set();
@@ -396,7 +346,6 @@ export function rewrite(file, src) {
   return { out, done, left, removed, kept, privates, needs };
 }
 
-/** A top-level `const X = Symbol.for(…)` (an installer's flag) that nothing reads any more. */
 function dropUnreadSymbols(file, src) {
   let out = src;
   const cut = [];
@@ -415,7 +364,6 @@ function dropUnreadSymbols(file, src) {
   return out;
 }
 
-/** `private` → `protected` on the named members of a base class source. */
 function protect(src, overloads, names) {
   let out = src;
   const at = [...names]
@@ -429,7 +377,6 @@ function protect(src, overloads, names) {
   return out;
 }
 
-/** A side-effect-only `import './x.js';` of a file that no longer installs anything. */
 function dropBareImports(file, src, cleared) {
   if (!/^import '\./mu.test(src)) return src;
   const program = parse(file, src);
@@ -444,8 +391,6 @@ function dropBareImports(file, src, cleared) {
   return out;
 }
 
-// ── Where the layers go: the order each entry's imports used to install them in ──────────────────────────────────────
-
 const fnOf = (s) => (s.type === 'ExportNamedDeclaration' ? s.declaration : s.type === 'FunctionDeclaration' ? s : null);
 const isInstaller = (fn) =>
   fn?.type === 'FunctionDeclaration' &&
@@ -456,10 +401,9 @@ const isInstaller = (fn) =>
       st.declarations.some((d) => bare(d.init)?.type === 'MemberExpression' && propName(bare(d.init)) === 'prototype'),
   );
 
-/** Every installer and wrapper in `files`, and each file's top-level install calls, read before anything is rewritten. */
 export function scan(files) {
-  const installers = new Map(); // name -> { file, base }
-  const wrappers = new Map(); // name -> [installer names]
+  const installers = new Map();
+  const wrappers = new Map();
   const programs = new Map();
   for (const file of files) {
     const src = readFileSync(file, 'utf8');
@@ -484,7 +428,7 @@ export function scan(files) {
       const inst = calls.filter((c) => c?.type === 'Identifier' && installers.has(c.name)).map((c) => c.name);
       if (inst.length) wrappers.set(fn.id.name, { calls: inst, pure: inst.length === calls.length });
     }
-  const atImport = new Map(); // file -> [installer names], in the order its top level ran them
+  const atImport = new Map();
   for (const [file, { program }] of programs) {
     const list = [];
     for (const s of program.body) {
@@ -501,7 +445,6 @@ export function scan(files) {
 }
 
 const importCache = new Map();
-/** The relative modules `file` loads when it runs (type-only imports load nothing). */
 function loads(file) {
   if (importCache.has(file)) return importCache.get(file);
   const out = [];
@@ -519,7 +462,6 @@ function loads(file) {
   }
   return out;
 }
-/** Modules in the order they finish loading from `entry` (ES modules run depth-first, each once). */
 function loadOrder(entry) {
   const seen = new Set();
   const order = [];
@@ -532,7 +474,6 @@ function loadOrder(entry) {
   visit(entry);
   return order;
 }
-/** The installers that had run, in order, once `entry` and everything it imports had loaded. Each ran once (its flag). */
 export function stackAt(entry, atImport) {
   const stack = [];
   for (const f of loadOrder(entry)) for (const n of atImport.get(f) ?? []) if (!stack.includes(n)) stack.push(n);
@@ -546,7 +487,6 @@ const relImport = (from, to) => {
   return r;
 };
 
-/** Add `names` to an import from `spec` in `src` (merged into one that is there, else a new line after the imports). */
 function addImports(file, src, wanted) {
   let out = src;
   for (const [spec, names] of wanted) {
@@ -569,10 +509,6 @@ function addImports(file, src, wanted) {
   return out;
 }
 
-/**
- * Apply `stack` where `file` constructs a class the stack layers: `new TradeService(` becomes `new LayeredTradeService(`,
- * declared once after the imports. Returns { out, notes }.
- */
 export function applyStack(file, src, stack, installers, layeredAt) {
   const program = parse(file, src);
   const notes = [];
@@ -637,19 +573,12 @@ export function applyStack(file, src, stack, installers, layeredAt) {
   return { out, notes };
 }
 
-/**
- * Delete top-level calls of `gone` installers/wrappers in a file that is not their own, and their unused imports. Only a
- * call on the real class (no argument, or an imported class: the service's own or a test adapter's subclass of it) goes:
- * the installer's own module had already installed it on import, so its flag made the call change nothing. A call on a
- * class of the file's own (a test's stand-in) did install, and is left to fix by hand.
- */
 export function dropInstallCalls(file, src, gone) {
   const program = parse(file, src);
   const imported = new Set();
   for (const s of program.body)
     if (s.type === 'ImportDeclaration') for (const sp of s.specifiers) if (sp.local) imported.add(sp.local.name);
   const cut = [];
-  // At the top level, or inside a function (wire-replay.test.ts installs again where it assembles its copy of index.ts).
   const statements = [];
   walk(program, (n) => {
     if (n.type === 'Program' || n.type === 'BlockStatement') statements.push(...n.body);
@@ -667,7 +596,6 @@ export function dropInstallCalls(file, src, gone) {
   return dropDeadImports(file, out, gone);
 }
 
-/** Import specifiers matching `which` (a set of names or a pattern) that nothing in the file names any more. */
 function dropDeadImports(file, src, which) {
   let out = src;
   const p2 = parse(file, out);
@@ -694,13 +622,6 @@ function dropDeadImports(file, src, which) {
   return out;
 }
 
-/**
- * A test that installs a layer on a stand-in class of its own (`installX(Door as unknown as typeof TradeService);` then
- * `new Door()`): the installer changed `Door` itself. The layer makes a subclass instead, so the calls on one class in a
- * block become one `const LayeredDoor = layeredStandIn(Door, withX, withY);` (layered.testkit.ts) and each later
- * `new Door(` in that block builds `LayeredDoor`. A name that only aliases the class (`const ctor = Owner as unknown as
- * typeof PositionService;`) stands for the class it names, and goes once nothing reads it. Returns { out, notes, used }.
- */
 export function rewriteStandIns(file, src, rewritten) {
   const program = parse(file, src);
   const edits = [];
@@ -711,9 +632,9 @@ export function rewriteStandIns(file, src, rewritten) {
     if (n.type === 'BlockStatement' || n.type === 'Program') blocks.push(n);
   });
   for (const block of blocks) {
-    const aliasOf = new Map(); // `const ctor = Owner as …` -> Owner
+    const aliasOf = new Map();
     const aliasDecl = new Map();
-    const groups = new Map(); // class -> { first, rest, layers, names }
+    const groups = new Map();
     for (const st of block.body) {
       if (st.type === 'VariableDeclaration' && st.declarations.length === 1) {
         const d = st.declarations[0];
@@ -755,7 +676,6 @@ export function rewriteStandIns(file, src, rewritten) {
             `\`${n.name}\` is used after its install other than by \`new\` (line ${src.slice(0, n.start).split('\n').length}): check by hand`,
           );
       });
-      // An alias of the class that nothing reads now.
       for (const name of g.names) {
         const decl = aliasDecl.get(name);
         if (!decl) continue;
@@ -789,7 +709,6 @@ const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(imp
 if (isMain) {
   const args = process.argv.slice(2);
   const check = args.includes('--check');
-  // --root <dir>: a copy of the repo to rewrite (a dry run on a scratch copy); the default is this checkout.
   const rootAt = args.indexOf('--root');
   const ROOT = rootAt >= 0 ? resolve(args[rootAt + 1]) : REPO;
   let files = args.filter((a, i) => !a.startsWith('--') && (rootAt < 0 || i !== rootAt + 1)).map((f) => resolve(f));
@@ -805,7 +724,6 @@ if (isMain) {
       .filter(Boolean)
       .map((f) => join(ROOT, f));
   }
-  // Each service the listed files sit in: its src folder is scanned whole, tests included.
   const srcDirs = [...new Set(files.map((f) => relative(ROOT, f).split('/').slice(0, 3).join('/')))].map((d) => join(ROOT, d));
   const all = srcDirs.flatMap(tsFiles);
   const { installers, wrappers, atImport } = scan(all.filter((f) => !isTest(f)));
@@ -846,7 +764,6 @@ if (isMain) {
       console.log(`base   ${relative(ROOT, path)}: private → protected for ${[...q.names].join(', ')}`);
     }
   }
-  // Only installers rewritten in full are moved; a stack holding one that was left stays as it is.
   const gone = new Set([
     ...rewritten,
     ...[...wrappers].filter(([, w]) => w.pure && w.calls.every((n) => rewritten.has(n))).map(([w]) => w),
@@ -854,7 +771,6 @@ if (isMain) {
   for (const dir of srcDirs) {
     const layeredAt = join(dir, 'layered.ts');
     for (const file of tsFiles(dir)) {
-      // Where an entry constructs a layered class: index.ts (the service put together) and each test.
       const entry = isTest(file) || relative(dir, file) === 'index.ts';
       let src = read(file);
       if (/\binstall[A-Z]/u.test(src)) src = dropInstallCalls(file, src, gone);
@@ -903,7 +819,6 @@ if (isMain) {
       if (isTest(file) && new RegExp(`\\b(${[...gone].join('|')})\\(`, 'u').test(src))
         console.log(`note   ${relative(ROOT, file)}: calls an installer inside a test: fix by hand`);
       if (src !== read(file)) {
-        // An import the edits above left unread (a class a test only passed to an installer).
         const before = readFileSync(file, 'utf8');
         const count = (text, name) => text.match(new RegExp(`\\b${name}\\b`, 'gu'))?.length ?? 0;
         const locals = new Set();

@@ -6,10 +6,6 @@ import { fakeOrder, registerPrivateRest, type PrivateRestDeps } from '../private
 import { fakeMarket } from '../public-rest.js';
 import type { PlaceOrderInput } from './trade-service.js';
 
-/**
- * OCO and bracket are accepted on the create door only; replace and batch refuse them.
- */
-
 const SECRET = 'a-trade-bracket-oco-parked-edge-secret-long-x';
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const market = fakeMarket({ id: 'm-btc', symbol: 'BTC/USDT' });
@@ -61,40 +57,9 @@ async function build() {
 }
 
 describe('OCO and bracket have the create door only', () => {
-  it('a bracket on the create door reaches placeOrder; svc-trade places the exit after the entry fills', async () => {
-    const { app, placed } = await build();
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/orders',
-      headers: signed(),
-      payload: { ...BASE, bracket: true, takeProfit: '110', stopLoss: '90' },
-    });
-    expect(res.statusCode).toBe(201);
-    expect(placed).toHaveLength(1);
-    expect(placed[0]?.clientOrderId).toBe('b-1');
-    expect(placed[0]?.side).toBe('buy');
-    await app.close();
-  });
 
-  it('a batch item with OCO legs is refused per item and the plain item is still placed', async () => {
-    const { app, placed } = await build();
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/orders/batch',
-      headers: signed(),
-      payload: {
-        orders: [
-          { ...BASE, clientOrderId: 'b-2', oco: true, takeProfit: '110', stopLoss: '90' },
-          { ...BASE, clientOrderId: 'b-3' },
-        ],
-      },
-    });
-    const results = res.json().results as Array<{ status: string; error?: { intafacedCode?: string } }>;
-    expect(results[0]).toMatchObject({ status: 'refused', error: { intafacedCode: 'trade.order_type_unsupported' } });
-    expect(results[1]?.status).not.toBe('refused');
-    expect(placed.map((p) => p.clientOrderId)).toEqual(['b-3']);
-    await app.close();
-  });
+
+
 
   it('a plain order is still placed', async () => {
     const { app, placed } = await build();

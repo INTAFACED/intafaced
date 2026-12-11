@@ -1,5 +1,3 @@
-// The section tab bar lights the route's own tab (intafaced issue 10303): the beta lit Transfers on Direct debits,
-// Strategies on Shared with me and Execution on the terminal, because each room named its tab by hand.
 import { describe, expect, it } from 'vitest';
 import { currentTab } from './b2-basics.js';
 

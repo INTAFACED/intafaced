@@ -12,19 +12,6 @@ import { createStakeSource, type SlotEntitlementSource, type VendorEntitlement }
 import { CommerceService } from './commerce-service.js';
 import { marketLedgerOver } from '../ledger-client.js';
 
-/**
- * market.commerce — listings + one-time purchase + house commission.
- *
- * Proves: blank commission refuses; eligibility from vendors (no is_listed);
- * purchase posts marketPurchase once; suspended/unstaked refuse; money strings.
- * Recurring sub still refuse — no invented period / no subscription happy path.
- *
- * H8a PG-hard: this file never `describe.skip` / `postgresAvailable`. CI uses
- * TEST_DATABASE_URL (per-run database via `createTestDatabase` so schema-qualified
- * `market.*` SQL stays on `market`). Local without that env starts Testcontainers
- * `postgres:16-alpine`. Docker/PG down is a failed suite, not a green skip.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
 const migrations = readdirSync(drizzle)
@@ -72,6 +59,7 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
   }
 }
 
+
 describe('market.commerce', () => {
   let adminStop: () => Promise<void> = async () => undefined;
   let db: TestDatabase | undefined;
@@ -97,11 +85,24 @@ describe('market.commerce', () => {
     return v.id;
   }
 
-  /**
-   * A leftover `offer_type=subscription` row — the shape createListing used
-   * to write before this refuse. Schema still stores it (C3 later); the API
-   * must not. Tests that prove leftover honesty go through this, not create.
-   */
+  async function insertLegacySubscription(vendorId: string): Promise<{ id: string }> {
+    const [row] = await sql<Array<{ id: string }>>`
+      INSERT INTO market.listings (vendor_id, title, description, offer_type, asset_id, price, status)
+      VALUES (
+        ${vendorId},
+        'Legacy sub',
+        'pre-refuse leftover',
+        'subscription',
+        'USDT',
+        '10',
+        'active'
+      )
+      RETURNING id
+    `;
+    if (!row) throw new Error('legacy subscription insert returned no row');
+    await vendors.claimSlot({ userId: VENDOR_USER, ref: row.id });
+    return row;
+  }
 
   beforeAll(async () => {
     const admin = await openH8aAdmin();
@@ -127,15 +128,83 @@ describe('market.commerce', () => {
     await adminStop();
   }, 30_000);
 
-  /**
-   * Native delayed-request control around the second stake await
-   * (`entitledListingRefs` inside `assertListingSellable` and shopfront reads).
-   *
-   * Uses a real `node:http` stake server wired through `createStakeSource` so
-   * the paused request is a genuine outbound HTTP fetch, not a mocked service
-   * double. Every mutation commits against real Postgres while that request is
-   * held open.
-   */
+
+
+  describe('purchase — Class M money path', () => {
+    async function liveListing() {
+      await approvedVendor(VENDOR_USER);
+      return commerce.createListing({
+        userId: VENDOR_USER,
+        title: 'Bot pack',
+        description: 'A useful bot',
+        offerType: 'one_time',
+        assetId: 'USDT',
+        price: '100',
+      });
+    }
+
+
+
+
+
+
+
+    it('refuses purchase when the buyer has insufficient funds', async () => {
+      const listing = await liveListing();
+      await expect(commerce.purchase({ buyerId: BUYER, listingId: listing.id, purchaseId: randomUUID() })).rejects.toMatchObject({
+        code: 'market.insufficient_funds',
+      });
+      const [row] = await sql<Array<{ status: string; rejection_code: string | null }>>`
+        SELECT status, rejection_code FROM market.purchases WHERE buyer_id = ${BUYER}
+      `;
+      expect(row?.status).toBe('pending');
+      expect(row?.rejection_code).toBeNull();
+    });
+
+
+
+
+
+  });
+
+
+
+  describe('Class M re-drive snapshot', () => {
+
+    it('retains the same claim after insufficient funds and settles that key when funded', async () => {
+      const listing = await (async () => {
+        await approvedVendor(VENDOR_USER);
+        return commerce.createListing({
+          userId: VENDOR_USER,
+          title: 'Bot pack',
+          description: 'A useful bot',
+          offerType: 'one_time',
+          assetId: 'USDT',
+          price: '100',
+        });
+      })();
+      const purchaseId = randomUUID();
+      await expect(commerce.purchase({ buyerId: BUYER, listingId: listing.id, purchaseId })).rejects.toMatchObject({
+        code: 'market.insufficient_funds',
+      });
+      await ledger.post(
+        recipes.deposit({
+          userId: BUYER,
+          assetId: 'USDT',
+          amount: amt('1000'),
+          rail: 'test',
+          railRef: 'buyer-seed-after-insuf',
+        }),
+      );
+      const ok = await commerce.purchase({ buyerId: BUYER, listingId: listing.id, purchaseId });
+      expect(ok.status).toBe('settled');
+      expect(ok.id).toBe(purchaseId);
+      expect(formatAmount((await ledger.balance(userAvailable(BUYER, 'USDT'))).amount)).toBe('900');
+    });
+  });
+
+
+
   describe('second stake-await revalidation', () => {
     const STAKE_SECRET = 'market-second-stake-await-test-secret-32';
 
@@ -214,8 +283,6 @@ describe('market.commerce', () => {
       });
       await fundBuyer('buyer-seed-4530-revoke-prepost');
 
-      // purchase() runs assertListingSellable before claim (stake #1, #2) and
-      // again immediately before ledger post (stake #3, #4). Pause stake #4.
       const stakeServer = await startDelayedStakeServer(4);
       try {
         const delayedVendors = new VendorService(sql, createStakeSource(stakeServer.url, STAKE_SECRET));
@@ -228,7 +295,6 @@ describe('market.commerce', () => {
         });
         await stakeServer.paused;
 
-        // Revoke approval in Postgres while the open slot row remains intact.
         await sql`UPDATE market.vendors SET status = 'suspended'::market.vendor_status WHERE id = ${vendorId}`;
         stakeServer.resume();
 
@@ -426,7 +492,6 @@ describe('market.commerce', () => {
           purchaseId: firstId,
         });
         await firstServer.paused;
-        // Unchanged eligibility: resume without revoking approval or removing slot.
         firstServer.resume();
 
         firstSettled = await pendingFirst;
@@ -439,9 +504,6 @@ describe('market.commerce', () => {
         await firstServer.close();
       }
 
-      // Now revoke approval during a second new purchase's second stake await:
-      // the new purchase refuses with no second ledger post, and the confirmed
-      // prior payment keeps its immutable terms and replays cleanly.
       const secondServer = await startDelayedStakeServer(2);
       try {
         const delayedVendors = new VendorService(sql, createStakeSource(secondServer.url, STAKE_SECRET));
@@ -464,7 +526,6 @@ describe('market.commerce', () => {
 
         await expect(pendingSecond).rejects.toMatchObject({ code: 'market.vendor_not_approved' });
 
-        // Confirmed prior payment is preserved and replays with immutable terms.
         const replay = await delayedCommerce.purchase({
           buyerId: BUYER,
           listingId: listing.id,

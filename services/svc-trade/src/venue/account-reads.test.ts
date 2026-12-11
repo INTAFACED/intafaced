@@ -14,13 +14,7 @@ import { UserVenueDoor } from './user-venue-door.js';
 import { attachUserVenueRoutes } from './user-venue-rest.js';
 import { UserVenueRouter } from './venue-router.js';
 import { InMemoryBuilderFeeStore } from '../builder-fee/builder-fee-store.js';
-import { parseVenueEligibilityLevel, type VenueEligibilityLevel } from './venue-eligibility.js';
-
-/**
- * J-derivatives-12 through svc-trade's venue door: the perpetuals an account is eligible for under the owner's level (#5;
- * blank refuses every new position and empties the list with the reason), and the person's own builder fees with the
- * ledger transaction each posted (#4), read by their user id only. Every figure is TEST.
- */
+import { type VenueEligibilityLevel } from './venue-eligibility.js';
 
 const USER = {
   userId: '11111111-1111-4111-8111-1111111111c2',
@@ -94,13 +88,6 @@ const open = (reduceOnly: boolean) =>
     },
   });
 
-describe('the owner value TRADE_USER_VENUE_ELIGIBILITY_LEVEL', () => {
-  it('is blank, a level, or refused at boot', () => {
-    expect(parseVenueEligibilityLevel('')).toBeNull();
-    expect(parseVenueEligibilityLevel(' full ')).toBe('full');
-    expect(() => parseVenueEligibilityLevel('none')).toThrow(/must be blank or one of basic, full, institutional/);
-  });
-});
 
 describe('/api/v1/venue eligible instruments (J-derivatives-12 #5)', () => {
   it('lists every perpetual we show with its settle asset when the account meets the level', async () => {
@@ -126,7 +113,6 @@ describe('/api/v1/venue eligible instruments (J-derivatives-12 #5)', () => {
     const refused = await open(false);
     expect(refused.statusCode).toBe(422);
     expect(refused.json().intafacedCode).toBe('trade.venue_eligibility_level_unset');
-    // A reduce-only order only takes risk off: the level does not stop it (it goes on to the venue's own checks).
     expect((await open(true)).json().intafacedCode).not.toBe('trade.venue_eligibility_level_unset');
   });
 

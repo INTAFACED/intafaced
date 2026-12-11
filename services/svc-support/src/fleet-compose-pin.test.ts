@@ -1,8 +1,3 @@
-/**
- * ops.support Done-bar leftover was "no fleet container / INTERNAL_SERVICE_SECRET".
- * Both are on tip. This pin fails if compose drops the desk or the S2S secret,
- * which would make identity grounding 401 and look like "every account unread".
- */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -25,4 +20,5 @@ describe('ops.support fleet compose pin', () => {
     expect(block).not.toMatch(/^\s+LEDGER_URL:/m);
     expect(block).toMatch(/svc-identity:\s*\{\s*condition:\s*service_healthy\s*\}/);
   });
+
 });

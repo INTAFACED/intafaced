@@ -7,12 +7,6 @@ import { parseAmount } from '@intafaced/ledger-client/money';
 import { SqlLiveRunStore } from './sql-store.js';
 import { type LiveRunRecord } from './store.js';
 
-/**
- * The live run's rows on Postgres (J-algo-dev-07): an order takes the run's next number under its row lock, two orders
- * at once with the same number admit one, a key again answers the order already written, and a run moves only from the
- * states it is asked to move from.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', '..', 'drizzle');
 const migrations = readdirSync(drizzle)
@@ -61,6 +55,7 @@ const run = (): LiveRunRecord => ({
   stopSeq: null,
 });
 
+
 describe('the live run store on Postgres', () => {
   let db: TestDatabase | undefined;
   let store: SqlLiveRunStore;
@@ -72,6 +67,7 @@ describe('the live run store on Postgres', () => {
   afterAll(async () => {
     await db?.drop();
   }, 30_000);
+
 
   it('the same start sent many times at once stores one run and every call gets it back (#8880)', async () => {
     for (let round = 0; round < 25; round++) {
@@ -90,4 +86,6 @@ describe('the live run store on Postgres', () => {
     await expect(store.insertOnce(other)).rejects.toThrow(/was not stored/);
     expect(await store.find(USER, other.runId)).toBeNull();
   });
+
+
 });

@@ -127,73 +127,17 @@ import type { VenueSellQuotes } from './venue/venue-sell-quotes.js';
 import type { VenueConverts } from './venue/venue-convert.js';
 import type { GridService } from './grid/grid-service.js';
 
-/**
- * Private CCXT-style REST (trade.ccxt-api — authenticated).
- *
- * Paths match `REST_ROUTES` in `@intafaced/exchange-contract`:
- *   GET    /api/v1/orders/open     scope: trade:read  (?symbol=&limit=)
- *   GET    /api/v1/admin/orders/open scope: admin:read (canonical order rows)
- *   GET    /api/v1/admin/fees        scope: admin:read (fee schedule customers are charged, per market, with its source)
- *   GET    /api/v1/orders/closed   scope: trade:read  (?symbol=&limit=&since= ms&until= ms&side=&status=&type=)
- *   GET    /api/v1/orders/by-client-id/:clientOrderId  scope: trade:read   (?symbol= required; also /orders/by-client/:clientOrderId)
- *   DELETE /api/v1/orders/by-client-id/:clientOrderId  scope: trade:write  (?symbol= required)
- *   GET    /api/v1/orders/:id      scope: trade:read
- *   GET    /api/v1/orders/:id/amendments  scope: trade:read   (each amend and replace, oldest first)
- *   GET    /api/v1/orders/:id/queue       scope: trade:read   (my place in the native L3 queue; fill estimate only with the owner's window)
- *   POST   /api/v1/orders          scope: trade:write + jurisdiction(module=trade)
- *   POST   /api/v1/orders/batch    scope: trade:write + jurisdiction(module=trade)
- *   POST   /api/v1/orders/batch-amend scope: trade:write + jurisdiction(module=trade)  (sequential native amend)
- *   POST   /api/v1/orders/batch-cancel scope: trade:write + jurisdiction(module=trade)  (sequential cancel by order id list)
- *   POST   /api/v1/orders/cancel-all-after scope: trade:write + jurisdiction(module=trade)  (dead-man switch; timeout 0 disarms)
- *   POST   /api/v1/orders/:id/replace scope: trade:write + jurisdiction(module=trade)
- *   PATCH  /api/v1/orders/:id      scope: trade:write + jurisdiction(module=trade)  (native amend)
- *   DELETE /api/v1/orders/:id      scope: trade:write + jurisdiction(module=trade)
- *   DELETE /api/v1/orders          scope: trade:write + jurisdiction(module=trade)  (cancelAll; ?symbol= optional)
- *   POST   /api/v1/markets/:marketId/orders/mass-cancel scope: trade:write + jurisdiction  (matching mass-cancel; auth account only)
- *   GET    /api/v1/account/trades  scope: trade:read  (?symbol=&limit=&since= ms)
- *   GET    /api/v1/account/fees    scope: trade:read  (the caller's maker/taker: its tier, less its rank discount)
- *   GET    /api/v1/account/balance scope: trade:read  (ledger projection; self-only)
- *   GET    /api/v1/positions       scope: trade:read  (open futures rows; [] when none)
- *   GET    /api/v1/positions/closed scope: trade:read (closed/liquidated; [] when none; ?symbol=&limit=&since= ms)
- *   GET    /api/v1/positions/:id   scope: trade:read  (one owned row; 404 if missing)
- *   GET    /api/v1/positions/:id/margin-call  scope: trade:read  (delivered call or 404)
- *   GET    /api/v1/futures/adl-disclosure     scope: trade:read  (copy + ack — DIRECTION:34)
- *   POST   /api/v1/futures/adl-disclosure/ack scope: trade:write (voluntary ack; no open waits on it)
- *   GET    /api/v1/futures/adl-events         scope: trade:read  (disclosure-before-action; ?limit= 1..500)
- *   GET    /api/v1/account/gated-list         scope: trade:read  (each futures contract open or blocked for the caller, with every reason)
- *   GET    /api/v1/futures/liquidations      scope: trade:read  (caller's rungs; adlRank null until published)
- *   GET    /api/v1/futures/payouts           scope: trade:read  (caller's profit payouts: paid, or owed while the clearing pot is short)
- *   GET    /api/v1/positions/:id/funding-payments scope: trade:read (?cursor=)
- *   POST   /api/v1/positions       scope: trade:write (open funded position — F3)
- *   DELETE /api/v1/positions/:id   scope: trade:write (cancel-not-close — does not release margin)
- *
- * Auth is the mount boundary: edge terminates the bearer (JWT or API key) and
- * forwards a signed principal on every `/api/*` hop. This service never parses
- * the caller's token — it verifies the edge signature via `createEdgeContext`,
- * exactly like the tRPC mount. A self-asserted principal header is anonymous.
- *
- * Money path: create/cancel/cancelAll call TradeService only — no second hold
- * path, no balances outside the ledger. Balance is a read of ledger.balances
- * for principal.userId only (Doctrine §0.6 projection, not a second store).
- */
-
 const MAX_HISTORY = 500;
 const MAX_FILLS = 500;
 
-/** Blank / missing / non-integer / out of 1..max refuses. Never invent 100. */
 const TRADE_ADMIN_ORDERS_LIMIT_UNSET = 'trade.admin_orders_limit_unset' as const;
 const TRADE_ORDERS_CLOSED_LIMIT_UNSET = 'trade.orders_closed_limit_unset' as const;
 const TRADE_ORDERS_OPEN_LIMIT_UNSET = 'trade.orders_open_limit_unset' as const;
 const TRADE_ACCOUNT_TRADES_LIMIT_UNSET = 'trade.account_trades_limit_unset' as const;
 const TRADE_POSITIONS_CLOSED_LIMIT_UNSET = 'trade.positions_closed_limit_unset' as const;
 const TRADE_ADL_EVENTS_LIMIT_UNSET = 'trade.adl_events_limit_unset' as const;
-/** Batch size is deliberately finite: each item owns its own retry fence and money path. */
-export const MAX_BATCH_ORDERS = 100;
+const MAX_BATCH_ORDERS = 100;
 
-/**
- * A request deadline that has passed is waived for a replay of a booked clientOrderId. The lookup runs only then, so an
- * order without a spent deadline pays no extra read and has no new failure mode.
- */
 async function isDeadlineReplay(
   deps: PrivateRestDeps,
   principal: Principal,
@@ -205,7 +149,6 @@ async function isDeadlineReplay(
   return (await deps.findClientOrder(principal, { symbol: body.symbol, clientOrderId: body.clientOrderId })) !== null;
 }
 
-/** Spot-supported order types only (TradeService rejects stop-market and take-profit). */
 function isSpotOrderType(type: string): type is (typeof SPOT_ORDER_TYPES)[number] {
   return (SPOT_ORDER_TYPES as readonly string[]).includes(type);
 }
@@ -213,102 +156,53 @@ function isSpotOrderType(type: string): type is (typeof SPOT_ORDER_TYPES)[number
 const ORDER_ID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface PrivateRestDeps {
-  /**
-   * Whether our own spot order book runs (`TRADE_SPOT_ENABLED`, which follows the custody switch). Off, every order is
-   * placed on the venue and pays the venue's rates, so the public schedule says so and the fee page shows it as ours
-   * kept, not as what a fill pays. Unset reads on, as before.
-   */
   ownBookEnabled?: boolean;
-  /** A key's own rotation request, passed to identity (account/api-key-rotation-rest.ts, J-developer-07 #3). */
   apiKeyRotation?: ApiKeyRotationClient;
-  /** Shared EDGE_PRINCIPAL_SECRET — same value tRPC uses. */
   edgeSecret: string;
   edgeTrust?: EdgeTrust;
   serviceName: string;
   convertExport?(principal: Principal, query: { from?: string; to?: string }): Promise<string>;
-  /** The convert API (`/api/v1/convert/quote`, `/accept`; J-cex-spot-11 #12). Absent: both answer 503 `trade.convert_unmounted`. */
   convert?: ConvertRestPort;
-  /** Ledger history and statement export (J-cex-spot-07 #5, #6). Absent: those routes answer 503 `trade.statements_unmounted`. */
   statements?: StatementRestDeps;
-  /** Futures orders through the matching book, wired while TRADE_FUTURES_MATCHING_ENABLED is on. Absent: not mounted. */
   futuresOrders?: MatchedOrdersRestDeps;
-  /** D-ops-01 gated list. Absent: the route answers 503 `trade.gated_list_unmounted`. */
   gatedList?: (subject: GatedListSubject) => Promise<readonly GatedContract[]>;
   copyExport?(principal: Principal, query: { followId?: string; from?: string; to?: string }): Promise<string>;
-  /** The lead API's own check before the ordinary order path (`copy/lead-api.ts`). Absent: the lead API answers 503. */
   leadOrderGate?: LeadOrderGate;
-  /** A listed lead's web orders with the lead switch (copy/lead-trading.ts); absent: the switch refuses `trade.copy_unavailable`. */
   leadTrading?: Pick<LeadTrading, 'decide' | 'record'>;
-  /** The spot grid bot service behind `/api/v1/bots/grid` (J-copy-bots-otc-19). Omitted: every grid door answers 503. */
   grid?: GridService;
-  /** The recurring buy behind `/api/v1/recurring` (J-copy-bots-otc-19 #6); null with the user-venue door off: 503. */
   recurring?: RecurringBuys | null;
-  /** The B1 user-venue door; `null` or absent when TRADE_USER_VENUE_URL is unset (status answers `{ enabled: false }`). */
   userVenue?: UserVenueRouter | null;
-  /** The owner's market price protection, TRADE_MARKET_SLIPPAGE_CAP_BPS (null when blank), as `/venue/best-prices` answers it. */
   userVenueSlippageCapBps?: number | null;
-  /** The owner's spread limit for a venue spot market order, TRADE_MARKET_SPREAD_LIMIT_BPS (null when blank). */
   userVenueSpreadLimitBps?: number | null;
-  /** J-agents-21's agent account beside the door (src/venue/agent-account.ts); null when the door is off. */
   agentAccounts?: AgentAccounts | null;
-  /** The assistant's trade path on its agent account (J-agents-21 #6 #7 #10). Off with the door. */
   agentOrders?: AgentOrders | null;
-  /** The assistant connection's Activity (J-agents-21 #11). Off with the door. */
   agentActivity?: AgentActivity | null;
-  /** A person's own agent trading their venue sub-account under an allowance (J-agents-08 #3 to #7). Off with the door. */
   ownAgentTrading?: OwnAgentTrading | null;
-  /** The Portfolio planner's rebalance of that sub-account, proposed, approved or rejected (J-agents-18 #1 #2). Off with the door. */
   ownAgentRebalance?: OwnAgentRebalance | null;
-  /** A position's protections on the person's own venue account (J-derivatives-03); off with the door. */
   venueProtections?: VenueProtections | null;
-  /** Conditional spot orders on the person's own venue account (J-cex-spot-08); off with the door. */
   venueSpotConditionals?: VenueSpotConditionals | null;
-  /** A TWAP on the person's own venue account, run by our engine (J-cex-spot-15 #6); off with the door. */
   venueAlgo?: VenueAlgoOrders | null;
-  /** Live strategy runs (J-algo-dev-07); null with the user-venue door off. */
   liveRuns?: LiveRuns | null;
-  /** Convert's sell quotes priced by the venue (J-cex-spot-17 #8); absent with the door. */
   venueSellQuotes?: VenueSellQuotes | null;
-  /** Convert on the customer's own venue account (J-cex-spot-11); absent, its routes refuse `trade.venue_convert_unwired`. */
   venueConverts?: VenueConverts | null;
-  /** The statement export on the venue's own records (J-cex-spot-07 #5). Absent: its routes answer 503. */
   venueStatements?: VenueStatements | null;
-  /** The people on the venue desk now: each call to the user-venue door marks its person. */
   venueDeskUsers?: Pick<ActiveUsers, 'touch'> | null;
-  /** The venue's margin readings, kept for a founder's ratio history (J-derivatives-26 #8). */
   venueMarginSamples?: VenueMarginSamples | null;
-  /** Each person's acknowledged version of a venue's auto-deleveraging rules (J-derivatives-07 #5). */
   venueAdlAcks?: VenueAdlAcks | null;
-  /** One person's builder fees on one venue account with their ledger transactions (J-derivatives-12 #4). */
   venueBuilderFees?: UserVenueRestDeps['builderFeesOf'];
-  /** The algo engine's calls (CB-execution-08). Absent: every `/api/v1/algo` door answers 503 `trade.algo_unavailable`. */
   algo?: AlgoRestPort;
   rfqExport?(principal: Principal, query: { from?: string; to?: string }): Promise<string>;
   icebergDisplay?: IcebergDisplayStore;
-  /** Stop triggers of stop-limit orders. Absent: stop-limit is refused (fail closed). */
   stopTriggers?: StopTriggerStore;
-  /**
-   * The protection cap a stop-market on this market is placed at, the one its market orders are bounded by (the
-   * operator's per-market cap, else `TRADE_MARKET_SLIPPAGE_CAP_BPS`): its limit is the stop plus (buy) or minus (sell)
-   * this many basis points. Absent or null refuses a stop-market `trade.protection_unset`.
-   */
   stopMarketCapBps?: (marketId: string) => Promise<number | null>;
-  /** The stored legs for OCO parents (and bracket exits), by order id; absent when the store is not wired. */
   ocoExits?: (orderIds: readonly string[]) => Promise<ReadonlyMap<string, OcoExitLegs>>;
-  /** How OTO entries and their closes name each other, by order id; absent when not wired, and then no order is linked. */
   orderLinks?: (orderIds: readonly string[]) => Promise<ReadonlyMap<string, OrderLink>>;
-  /** What each live order still holds, by order id; absent when not wired, and then no order carries a hold. */
   orderHolds?: (orders: readonly OrderRecord[]) => Promise<ReadonlyMap<string, OrderHold>>;
-  /**
-   * Durable create-vs-replay signal for iceberg peaks. Looks up the caller's
-   * clientOrderId before placeOrder. Absent only in tests that mock placeOrder.
-   */
   findClientOrder?(
     principal: Principal,
     input: { symbol?: string; marketId?: string; clientOrderId?: string },
   ): Promise<OrderRecord | null>;
   openOrders(principal: Principal, marketId: string | undefined, limit: number): Promise<OrderRecord[]>;
-  /** Operator projection. Unset mounts a typed refuse, never a fallback book. Limit required — never invent 100. */
   adminOpenOrders?(principal: Principal, limit: number): Promise<OrderRecord[]>;
   orderHistory(
     principal: Principal,
@@ -320,80 +214,38 @@ export interface PrivateRestDeps {
       side?: 'buy' | 'sell';
       status?: 'filled' | 'cancelled' | 'rejected' | 'expired';
       type?: ClosedOrderType;
-      /** The last order of the previous page: the page holds only orders older than it (newest first, ties by id). */
       before?: string;
     },
   ): Promise<OrderRecord[]>;
   getOrder(principal: Principal, orderId: string): Promise<OrderRecord>;
-  /** One of the caller's orders' fills, oldest first; another person's order is not found. Unset mounts a typed 503. */
   orderFills?(principal: Principal, orderId: string, limit: number): Promise<FillRecord[]>;
-  /**
-   * Every fill of several of the caller's orders, keyed by order id, so an order's `cost`, `average` and `fee` are what
-   * its fills paid. Unset: the order wire keeps its price × filled estimate.
-   */
   ordersFills?(principal: Principal, orderIds: readonly string[]): Promise<ReadonlyMap<string, readonly FillRecord[]>>;
-  /** Every amend and replace of one order, oldest first. Unset mounts a typed 503, never an empty list. */
   orderAmendments?(principal: Principal, orderId: string): Promise<OrderAmendment[]>;
-  /** My place in the queue for one of my own resting orders (spot/queue-position.ts). Unwired: a typed 503. */
   orderQueue?(principal: Principal, orderId: string): Promise<QueuePositionView>;
   placeOrder(principal: Principal, input: PlaceOrderInput): Promise<OrderRecord>;
   cancelOrder(principal: Principal, orderId: string): Promise<OrderRecord>;
-  /** Two-step cancel → finalized release → replacement submit saga. Never native amend. */
   replaceOrder?(principal: Principal, orderId: string, input: PlaceOrderInput): Promise<ReplaceOrderOutcome>;
-  /** Native matching PATCH. Qty-down same price only. */
   amendOrder?(principal: Principal, orderId: string, input: AmendOrderInput): Promise<AmendOrderOutcome>;
-  /** Cancel every open/pending order (optional market). Sequential money path. */
   cancelAllOrders(principal: Principal, marketId?: string, kind?: 'spot' | 'futures' | 'options'): Promise<OrderRecord[]>;
-  /** Dead-man switch: arm (or with 0 disarm) the user's cancel-all-after countdown. Absent = door not mounted. */
   armCancelAllAfter?(principal: Principal, timeoutSec: number): Promise<{ armed: boolean; timeoutSec: number; deadline: Date | null }>;
-  /** The caller's countdown and the owner's published timeouts (null = not published). Absent = door not mounted. */
   readCancelAllAfter?(
     principal: Principal,
   ): Promise<{ armed: boolean; timeoutSec: number; deadline: Date | null; published: readonly number[] | null }>;
-  /** Matching mass-cancel for the authenticated account on one market. */
   massCancelOrders(principal: Principal, marketId: string): Promise<OrderRecord[]>;
-  /**
-   * Optional marketId filters fills in SQL (WHERE market_id = …).
-   * Optional sinceMs (unix ms) filters fills.ts >= since in SQL.
-   */
   myFills(principal: Principal, limit: number, marketId?: string, sinceMs?: number): Promise<FillRecord[]>;
   marketBySymbol(symbol: string): Promise<Market | null>;
-  /** Resolve symbol for an order's marketId (wire needs the unified form). */
   marketById(marketId: string): Promise<Market | null>;
-  /**
-   * Listed markets page — symbols for `GET /account/fees`. Rates come from
-   * `feeSchedule`, not from each row's maker_bps/taker_bps. Empty list → `{}`.
-   * Limit required — never invent 50.
-   */
   markets(limit: number): Promise<Market[]>;
-  /**
-   * Owner `TRADE_FEE_SCHEDULE`. Unpublished → `trade.fee_schedule_blank`.
-   * Listing-row bps are not a second schedule.
-   */
   feeSchedule?: OwnerFeeSchedule;
-  /** The schedule in force now (a later approved version, else `feeSchedule`). Absent: `feeSchedule` as booted. */
   feeScheduleNow?: () => Promise<OwnerFeeSchedule>;
-  /** The caller's fee tier for a new spot order under `schedule` (the last finished snapshot). Absent: regular. */
   feeTier?(userId: string, schedule: OwnerFeeSchedule): Promise<string>;
-  /** The caller's rank discount in bps of the published rate. Absent: none. */
   feeDiscountBps?(userId: string): Promise<number>;
-  /** Clock for `serverTime` on private reads. Default `new Date()`. */
   now?: () => Date;
-  /** Authenticated PX-S01 projection; missing publisher remains typed refusal. */
   lifecycleForMarket?(market: Market): MarketStateSnapshot | null | Promise<MarketStateSnapshot | null>;
-  /**
-   * Ledger balances for one user. Route MUST pass only `principal.userId` —
-   * never a client-supplied ownerId. S2S ledger client has no per-user gate;
-   * self-only is enforced here at the edge of this surface.
-   */
   userBalances(userId: string): Promise<readonly Balance[]>;
-  /** The ledger projection for one sub-account (`ownerType 'subaccount'`). Absent: a sub-account principal is refused. */
   subAccountBalances?(subAccountId: string): Promise<readonly Balance[]>;
-  /** Open futures positions for the principal (empty [] when none). Optional clientOpenId is the caller's own key. */
   listPositions(principal: Principal, symbol?: string, clientOpenId?: string): Promise<Position[]>;
-  /** Closed/liquidated rows for the principal (empty [] when none). */
   listClosedPositions(principal: Principal, input: { symbol?: string; limit: number; sinceMs?: number }): Promise<Position[]>;
-  /** One owned futures row. Missing / not theirs → 404, never another user's row. */
   getPosition(principal: Principal, positionId: string): Promise<Position>;
   /**
    * Open a futures position. NO PRICE PARAMETER, on purpose — the entry price is
@@ -406,25 +258,15 @@ export interface PrivateRestDeps {
       side: 'long' | 'short';
       size: string;
       leverage: string;
-      /**
-       * `'isolated'` is the only inhabitant, deliberately — see
-       * `crossMarginRefusal`. Named cash/cross/portfolio refuse; they are not
-       * a disabled flag.
-       */
       marginMode?: 'isolated';
-      /** Posted IM class. Omitted → cash. Yield/staked/lending-idle refuse. */
       collateralClass?: string;
-      /** Required retry key — same as spot clientOrderId; see positionIdFor. */
       clientOpenId: string;
       reduceOnly?: boolean;
       positionMode?: 'one_way' | 'hedge';
-      /** Edge region, handed to the derivatives gate to pick the jurisdiction text. Not part of the business payload. */
       region?: string;
     },
   ): Promise<Position>;
-  /** Close at the current mark. No price parameter, for the same reason. */
   closePosition(principal: Principal, positionId: string): Promise<Position>;
-  /** Partial close. Quantity equal to the size is a full close. */
   closePositionQuantity?(principal: Principal, positionId: string, input: { quantity: string; clientCloseId: string }): Promise<Position>;
   closeAllPositions?(
     principal: Principal,
@@ -436,56 +278,23 @@ export interface PrivateRestDeps {
     principal: Principal,
     input: { mode: unknown; clientModeId: string },
   ): Promise<{ mode: 'one_way' | 'hedge' | null; source: string; code?: string }>;
-  /**
-   * Isolated live re-leverage within the explicit owner/listing cap. Extra IM
-   * via ledger recipes; missing position 404; over-cap / would-be liquidation / insufficient
-   * margin refuse without writing.
-   */
   setLeverage(
     principal: Principal,
     input: { symbol: string; leverage: string; positionId?: string; clientAdjustmentId: string },
   ): Promise<Position>;
-  /**
-   * Append-only record of a refused margin-mode switch. The door never updates
-   * `margin_mode`. Production wires the SQL audit; tests may pass memory.
-   */
   marginModeAudit?: MarginModeSwitchAudit;
-  /**
-   * Isolated extra collateral via futuresMarginAdd. Does not change leverage or
-   * margin mode. Amount is a decimal string; JSON numbers refused.
-   */
   addIsolatedMargin(
     principal: Principal,
     input: { symbol: string; amount: string; positionId?: string; clientAdjustmentId: string; collateralClass?: string },
   ): Promise<Position>;
-  /**
-   * Isolated excess collateral out via futuresMarginRelease. Cannot pull below
-   * IM. Would-be liquidation at the current mark refuses without writing.
-   */
   reduceIsolatedMargin(
     principal: Principal,
     input: { symbol: string; amount: string; positionId?: string; clientAdjustmentId: string },
   ): Promise<Position>;
-  /**
-   * Open delivered margin call for a position owned by the principal.
-   * Null → 404 (no call, or not theirs). Never invents a call.
-   */
   getOpenMarginCall(principal: Principal, positionId: string): Promise<MarginCallWire | null>;
-  /**
-   * DIRECTION:34 — current ADL disclosure copy + whether this principal has ack'd.
-   */
   getAdlDisclosure(principal: Principal): Promise<AdlDisclosureWire>;
-  /** Record a voluntary ack for the current disclosure version. No open waits on it. */
   ackAdlDisclosure(principal: Principal): Promise<AdlDisclosureWire>;
-  /**
-   * Observable ADL disclosure-before-action events for this principal
-   * (candidate side). Empty [] when none — never invents events.
-   */
   listAdlDisclosureEvents(principal: Principal, limit: number): Promise<AdlActionDisclosureWire[]>;
-  /**
-   * Funding settlement postings for one position the caller owns.
-   * Empty payments means no funding yet. Another account's id is not found.
-   */
   listFundingPayments?(
     principal: Principal,
     positionId: string,
@@ -494,49 +303,23 @@ export interface PrivateRestDeps {
     payments: readonly { time: string; rate: string | null; rateReason: string | null; amount: string; direction: 'paid' | 'received' }[];
     nextCursor: string | null;
   }>;
-  /** The caller's liquidation rungs. adlRank stays null until a rank is actually computed. */
   listLiquidations?(principal: Principal): Promise<{ events: readonly unknown[] }>;
-  /** D-margin-06: one owned position's liquidation rung timeline. Absent: the door answers 503 unwired. */
   positionLiquidation?(principal: Principal, positionId: string): Promise<unknown>;
-  /** The caller's futures profit payouts, newest first: paid, or owed while the clearing pot is short. */
   listFuturesPayouts?(principal: Principal): Promise<{ payouts: readonly FuturesPayout[] }>;
 }
 
-/**
- * FIELDS A CALLER MAY NOT SET, BECAUSE THEY MOVE MONEY.
- *
- * `docs/adr/2026-08-05-futures-risk-and-mark-law.md`: a price that moves money
- * is never supplied by the party it pays. Were these read straight off the
- * request — `entryPrice` from the POST body, `exitPrice` from the DELETE query —
- * `exitPrice` alone would decide the realised PnL that `futuresRealizeProfit`
- * then pays out of a house pot.
- *
- * Presence is REFUSED, not ignored. Silently substituting the real mark would
- * give a caller different behaviour from the one they asked for and no way to
- * notice: a bot closing at its own favourable number would keep sending it,
- * keep getting 200s, and keep booking a PnL it never actually chose. The ADR's
- * refuse table puts this in its first row for exactly that reason.
- */
 const PRICE_FIELDS = ['entryPrice', 'exitPrice', 'price', 'markPrice'] as const;
 
-/**
- * The positions list deliberately does not perform a fresh valuation. Make
- * that provenance explicit on the wire: a null mark is accompanied by a null
- * source, never by an implied local last or house quote. Decimal strings pass
- * through byte-for-byte.
- */
-function presentOpenPositions(rows: readonly Position[]): Array<Position & { markSource: null }> {
+export function presentOpenPositions(rows: readonly Position[]): Array<Position & { markSource: null }> {
   return rows.map((row) => ({ ...row, markSource: null }));
 }
 
-/** Which forbidden price fields a request carries. Empty when it carries none. */
-function suppliedPriceFields(source: Record<string, unknown> | null | undefined): string[] {
+export function suppliedPriceFields(source: Record<string, unknown> | null | undefined): string[] {
   if (source == null) return [];
   return PRICE_FIELDS.filter((f) => source[f] !== undefined);
 }
 
-/** One refusal shape, so both routes say it identically. */
-export function priceNotAcceptedBody(fields: readonly string[]): { error: string; message: string } {
+function priceNotAcceptedBody(fields: readonly string[]): { error: string; message: string } {
   return {
     error: 'trade.price_not_accepted',
     message:
@@ -545,32 +328,14 @@ export function priceNotAcceptedBody(fields: readonly string[]): { error: string
   };
 }
 
-/**
- * CROSS / NAMED MODES ARE REFUSED, NOT COERCED.
- *
- * Isolated-only law stays. PTX-M08-R10 names cash/cross/portfolio so they
- * refuse as products, not as `trade.bad_request` typos. Law: `margin-mode.ts`.
- *
- * Returns the refusal body, or null when the value is acceptable.
- */
-function crossMarginRefusal(value: unknown): { error: string; message: string } | null {
+export function crossMarginRefusal(value: unknown): { error: string; message: string } | null {
   const check = checkMarginModeForFuturesOpen(value);
   if (check.ok) return null;
   return { error: check.code, message: check.reason };
 }
 
-/** Kinds that count as locked / not free under exchange-contract free/used/total. */
 const USED_KINDS: ReadonlySet<AccountKind> = new Set(['hold', 'escrow', 'stake', 'collateral']);
 
-/**
- * Project ledger Balance[] into CCXT `balancesSchema`:
- *   free  → `available`
- *   used  → hold + escrow + stake + collateral (all purposes summed per asset)
- *   total → free + used
- *
- * Empty ledger rows → honest empty `balances: {}`. No fabricated zero assets.
- * Unknown future kinds are ignored rather than guessed into free/used.
- */
 export function presentCcxtBalances(
   rows: readonly Balance[],
   now: Date = new Date(),
@@ -612,20 +377,14 @@ export function presentCcxtBalances(
   };
 }
 
-/** Map internal order status → CCXT `orderSchema.status`. */
 export function toCcxtOrderStatus(status: OrderStatus): 'open' | 'closed' | 'canceled' | 'expired' | 'rejected' {
   switch (status) {
     case 'pending':
     case 'open':
       return 'open';
     case 'recovery_required':
-      // CCXT has no unresolved state. The additive executionOutcome below is
-      // authoritative and prevents clients from treating this as ordinary
-      // OPEN; retaining the vocabulary keeps older adapters parseable.
       return 'open';
     case 'hold_unknown':
-      // Same constraint: no CCXT slot for "hold reply lost". Not canceled
-      // and not rejected — the order row is still hold_unknown.
       return 'open';
     case 'filled':
       return 'closed';
@@ -638,22 +397,8 @@ export function toCcxtOrderStatus(status: OrderStatus): 'open' | 'closed' | 'can
   }
 }
 
-/**
- * Quote notional for a CCXT order wire.
- *
- * Priority:
- *   1. Σ fill.quoteAmount when fills are loaded (true cost — audit ideal).
- *   2. limit price × filled, or market-buy protectionPrice × filled (R6).
- *   3. unfilled → `"0"` (nothing moved).
- *   4. filled but no basis and no fills → `null` (honest unknown).
- *
- * A sell's protectionPrice is the slippage floor, not the proceeds. Without a
- * limit price and without loaded fills the cost is unknown — return null.
- * Never invent a confident "0", and never price the sell at the floor.
- */
-function presentCcxtOrderCost(order: OrderRecord, fills?: readonly Pick<FillRecord, 'quoteAmount'>[] | null): string | null {
+export function presentCcxtOrderCost(order: OrderRecord, fills?: readonly Pick<FillRecord, 'quoteAmount'>[] | null): string | null {
   if (order.filledQty === 0n) return '0';
-  // The fills were to be read and the read failed: the paid amount is unknown, never the estimate below.
   if (fills === null) return null;
   if (fills !== undefined) {
     let total: Amount = ZERO;
@@ -665,11 +410,6 @@ function presentCcxtOrderCost(order: OrderRecord, fills?: readonly Pick<FillReco
   return formatAmount(mul(costBasis, order.filledQty));
 }
 
-/**
- * What an order's fills paid: `cost` Σ quote, `average` cost ÷ filled, `fee` Σ fee when every fill paid it in
- * one asset (else null, with each asset's sum in `fees`). Fills that do not add up to the order's filled quantity (a
- * fill not yet landed) state nothing: all null, never a partial sum. `null` fills (a failed read) state nothing too.
- */
 export function presentCcxtOrderPaid(
   order: OrderRecord,
   fills: readonly Pick<FillRecord, 'qty' | 'quoteAmount' | 'feeAsset' | 'feeAmount'>[] | null,
@@ -694,11 +434,6 @@ export function presentCcxtOrderPaid(
   return { cost: formatAmount(cost), average: formatAmount(div(cost, qty)), fee: fees.length === 1 ? fees[0]! : null, fees };
 }
 
-/**
- * The caller's fills of these orders, read once, so the wire states what each order paid. No reader: undefined
- * (the wire keeps its estimate). A failed read states nothing rather than failing the orders read: each filled order's
- * cost, average and fee read null.
- */
 async function withPaid(
   deps: PrivateRestDeps,
   principal: Principal,
@@ -719,16 +454,10 @@ async function withPaid(
   };
 }
 
-/**
- * CCXT `Order` shape (decimal strings). `trades` stays empty: bots read fills via orders/:id/trades. The order reads
- * lay what the fills paid over `cost`, `average` and `fee` (`withPaid`); without fills `cost` is the price × filled estimate.
- */
-/** A bare `stopPx` on a limit body would reach the engine with no stored trigger; the one door is `type: stop_limit`. */
 function hasRawStopPx(body: unknown): boolean {
   return !!body && typeof body === 'object' && !Array.isArray(body) && (body as { stopPx?: unknown }).stopPx !== undefined;
 }
 
-/** The stop-limit body a `type: stop` (stop-market) request is placed with, or null when the request is no stop-market. */
 async function stopMarketOf(deps: PrivateRestDeps, body: unknown): Promise<{ body: unknown } | null> {
   if (body === null || typeof body !== 'object' || Array.isArray(body) || (body as { type?: unknown }).type !== 'stop') return null;
   const symbol = (body as { symbol?: unknown }).symbol;
@@ -738,7 +467,6 @@ async function stopMarketOf(deps: PrivateRestDeps, body: unknown): Promise<{ bod
   return out.kind === 'stop' ? { body: out.body } : null;
 }
 
-/** A stop-limit rests as a limit; its stored trigger turns the wire order back into the stop-limit the caller placed. */
 async function withStopTriggers(deps: PrivateRestDeps, orders: readonly OrderRecord[]) {
   const ids = orders.map((o) => o.id);
   const triggers = deps.stopTriggers && orders.length > 0 ? await deps.stopTriggers.readMany(ids) : null;
@@ -747,20 +475,14 @@ async function withStopTriggers(deps: PrivateRestDeps, orders: readonly OrderRec
   return <W extends { type: string; stopPrice: string | null }>(order: OrderRecord, wire: W): W => {
     const trigger = triggers?.get(order.id);
     if (!trigger) return wire;
-    // `triggered`: when the stop fired and the price that reached it; null while it waits (or if no record was kept).
     const when = fired?.get(order.id);
     const triggered = when ? { at: when.at, by: when.by, referencePrice: when.referencePrice } : null;
-    // A stop-market rests as the stop-limit at its protection price; its `price` stays that bound.
     return { ...wire, type: markets?.has(order.id) ? 'stop' : 'stop_limit', stopPrice: trigger, triggered };
   };
 }
 
 export type OcoExitLegs = { readonly takeProfit: string; readonly stopLoss: string; readonly stopLossLimit: string | null };
 
-/**
- * An OCO parent (or a bracket's exit) carries its linked legs on the wire as `exit`, and an OTO entry or its close
- * carries `linked`; every other order is untouched.
- */
 async function withOcoExit(deps: PrivateRestDeps, orders: readonly OrderRecord[]) {
   const ids = orders.map((o) => o.id);
   const [legs, links] = await Promise.all([
@@ -777,10 +499,6 @@ async function withOcoExit(deps: PrivateRestDeps, orders: readonly OrderRecord[]
   };
 }
 
-/**
- * An open order carries what it still holds as `hold`; other orders carry `null` (nothing stated). The hold is shown
- * beside the order, never needed to act on it: a failed hold read states nothing rather than failing the orders read.
- */
 async function withHold(deps: PrivateRestDeps, orders: readonly OrderRecord[], log: { warn: (obj: object, msg: string) => void }) {
   const holds =
     deps.orderHolds && orders.length > 0
@@ -802,8 +520,6 @@ export function presentCcxtOrder(order: OrderRecord, symbol: string, opts?: { fi
 
   return {
     id: order.id,
-    // The reserved database key is an implementation detail. Clients receive
-    // the caller's replacement key back, so retries remain understandable.
     clientOrderId:
       order.replacementOf !== null && order.clientOrderId?.startsWith('replace:')
         ? order.clientOrderId.slice('replace:'.length)
@@ -827,9 +543,7 @@ export function presentCcxtOrder(order: OrderRecord, symbol: string, opts?: { fi
     status: toCcxtOrderStatus(order.status),
     rejectCode: order.rejectCode,
     tag: order.tag ?? null,
-    /** The rank fee discount this order trades with, as a rate ("0" when none). Its fills' fee rates already include it. */
     feeDiscount: Number.isInteger(order.feeDiscountBps) && order.feeDiscountBps >= 0 ? bpsToFeeRate(order.feeDiscountBps) : undefined,
-    /** Additive frozen-spine evidence; unresolved is never flattened to open/rejected. */
     recoveryReason: order.recoveryReason,
     reconciliationKey: order.reconciliationKey,
     executionOutcome:
@@ -849,8 +563,7 @@ export function presentCcxtOrder(order: OrderRecord, symbol: string, opts?: { fi
   };
 }
 
-/** Integer bps → decimal rate string for tradeSchema.fee.rate (10 bps → "0.001"). */
-export function bpsToFeeRate(bps: number): string {
+function bpsToFeeRate(bps: number): string {
   if (!Number.isInteger(bps) || bps < 0) return '0';
   const whole = Math.floor(bps / 10_000);
   const frac = bps % 10_000;
@@ -858,11 +571,6 @@ export function bpsToFeeRate(bps: number): string {
   return `${whole}.${String(frac).padStart(4, '0')}`.replace(/0+$/, '');
 }
 
-/**
- * CCXT `TradingFee` from a market's published maker/taker bps.
- * `percentage: true` — maker/taker are rate fractions (10 bps → "0.001").
- * Rank/IFC effective rates are not applied here; bots re-read after fills.
- */
 export function presentCcxtTradingFee(market: Market) {
   return {
     symbol: market.symbol,
@@ -872,17 +580,14 @@ export function presentCcxtTradingFee(market: Market) {
   };
 }
 
-/** Which published block the fill path charges a market from: spot rows, the futures `perpetual` block, none for options. */
-export function feeProductOf(market: Market): 'spot' | 'perpetual' | null {
+function feeProductOf(market: Market): 'spot' | 'perpetual' | null {
   return market.kind === 'spot' ? 'spot' : market.kind === 'futures' ? 'perpetual' : null;
 }
 
-/** Whether a market's rate depends on the caller's fee tier: live spot only (paper and futures are always regular). */
-export function tieredMarket(market: Market): boolean {
+function tieredMarket(market: Market): boolean {
   return market.kind === 'spot' && !market.paper;
 }
 
-/** Whose rates `presentAccountFees` answers: the caller's fee tier and rank discount, as the order check reads them. */
 export interface AccountFeeTerms {
   readonly tierId: string;
   readonly discountBps: number;
@@ -890,12 +595,6 @@ export interface AccountFeeTerms {
 
 const REGULAR_TERMS: AccountFeeTerms = { tierId: REGULAR_FEE_TIER, discountBps: 0 };
 
-/**
- * Customer fee card: once per symbol, the rates `terms` pays on the owner schedule in force, the way placement and the
- * order check resolve them. Spot reads the market's pair-group row at the tier (a paper market is regular), futures the
- * `perpetual` block, and both take the rank discount; options have no rate and are left out. Listing-row bps are not
- * copied onto this wire. With no terms, the regular tier before any discount (the public schedule).
- */
 export function presentAccountFees(
   markets: readonly Market[],
   schedule: Extract<OwnerFeeSchedule, { published: true }>,
@@ -919,7 +618,6 @@ export function presentAccountFees(
         };
       }
     } catch (err) {
-      // A market whose schedule row refuses shows no rate; the order path refuses it with the typed code.
       if (err instanceof FeeScheduleError) continue;
       throw err;
     }
@@ -939,8 +637,7 @@ export function presentAccountFees(
   return out;
 }
 
-/** Where the operator fee read gets its numbers. Listing-row bps are not charged and never appear on this wire. */
-export const ADMIN_FEE_SOURCE = 'TRADE_FEE_SCHEDULE' as const;
+const ADMIN_FEE_SOURCE = 'TRADE_FEE_SCHEDULE' as const;
 
 export type AdminFeeRefusal =
   'trade.fee_product_unpublished' | 'trade.fee_schedule_blank' | 'trade.rebate_recipe_unavailable' | 'trade.min_fee_recipe_unavailable';
@@ -948,9 +645,7 @@ export type AdminFeeRefusal =
 export interface AdminMarketFee {
   readonly symbol: string;
   readonly kind: Market['kind'];
-  /** Which published block the fill path reads for this market kind. Options have none. */
   readonly product: 'spot' | 'perpetual' | null;
-  /** Rates before any per-customer rank discount, as decimal strings. Null with a `refusal` when the block is unpublished. */
   readonly charged: {
     readonly makerBps: string;
     readonly takerBps: string;
@@ -960,12 +655,7 @@ export interface AdminMarketFee {
   readonly refusal: AdminFeeRefusal | null;
 }
 
-/**
- * Operator view of the fees customers are charged: the owner `TRADE_FEE_SCHEDULE`, resolved per market kind the way the
- * fill path does (spot → top-level rates, futures → `perpetual` block, options → unpublished). Bps and rates are decimal
- * strings. Rank discounts are per customer and are not applied here.
- */
-function presentAdminFees(markets: readonly Market[], schedule: Extract<OwnerFeeSchedule, { published: true }>) {
+export function presentAdminFees(markets: readonly Market[], schedule: Extract<OwnerFeeSchedule, { published: true }>) {
   const rows: AdminMarketFee[] = markets.map((market) => {
     const product = feeProductOf(market);
     let rates: { makerBps: number; takerBps: number } | null = null;
@@ -996,11 +686,7 @@ function presentAdminFees(markets: readonly Market[], schedule: Extract<OwnerFee
   return { source: ADMIN_FEE_SOURCE, version: schedule.version, markets: rows };
 }
 
-/**
- * CCXT private trade (my fill) — decimal strings; fee.rate from bps.
- * `order` is the caller's order id (not the counter). A maker rebate is its own `rebate` field, never a negative fee.
- */
-function presentCcxtMyTrade(fill: FillRecord, symbol: string) {
+export function presentCcxtMyTrade(fill: FillRecord, symbol: string) {
   const ts = fill.ts.getTime();
   return {
     id: fill.id,
@@ -1022,15 +708,10 @@ function presentCcxtMyTrade(fill: FillRecord, symbol: string) {
     ...(fill.rebate
       ? { rebate: { cost: formatAmount(fill.rebate.amount), currency: fill.rebate.asset, rate: bpsToFeeRate(fill.rebate.bps) } }
       : {}),
-    // The order chose to pay in the platform token and this fill took the fee in what it received instead: why.
     ...(fill.feeFallback ? { feeFallback: fill.feeFallback } : {}),
   };
 }
 
-/**
- * Owner/query-published history window. Missing / blank / non-integer / out of
- * 1..max is unpublished — never invent 100, never clamp a too-large window.
- */
 function parsePrivateRestLimit(raw: unknown, max: number): number | undefined {
   if (typeof raw !== 'string') return undefined;
   const trimmed = raw.trim();
@@ -1042,14 +723,9 @@ function parsePrivateRestLimit(raw: unknown, max: number): number | undefined {
 
 const MAX_DATE_MS = 8_640_000_000_000_000;
 
-/**
- * Optional CCXT `since` (unix ms). Absent/empty → no filter.
- * NaN, negative or past the last representable Date → invalid (caller returns 400). Zero is valid (epoch).
- */
 function parseSince(raw: unknown): { ok: true; sinceMs?: number } | { ok: false; message: string } {
   if (raw === undefined || raw === null || raw === '') return { ok: true, sinceMs: undefined };
   const n = Number(raw);
-  // 8.64e15 ms is the last instant a Date holds; past it the value would reach the database as an Invalid Date.
   if (!Number.isFinite(n) || n < 0 || n > MAX_DATE_MS) {
     return { ok: false, message: 'since must be a non-negative unix timestamp in milliseconds' };
   }
@@ -1073,11 +749,10 @@ const CLOSED_STATUS_WORDS: Record<string, 'filled' | 'cancelled' | 'rejected' | 
   expired: 'expired',
 };
 
-/** Optional `side` and `status` filters of orders/closed; CCXT status words, anything else is a 400. */
 export type ClosedOrderType = 'market' | 'limit' | 'stop_limit' | 'stop';
 const CLOSED_ORDER_TYPES: readonly string[] = ['market', 'limit', 'stop_limit', 'stop'];
 
-export function parseClosedFilters(query: {
+function parseClosedFilters(query: {
   side?: unknown;
   status?: unknown;
   type?: unknown;
@@ -1104,11 +779,6 @@ export function parseClosedFilters(query: {
   return { ok: true, ...out };
 }
 
-/**
- * Map CCXT create body → PlaceOrderInput (decimal strings → Amount).
- * Only market/limit; postOnly becomes tif PO when no other tif is set.
- */
-/** The create-body fields a plain market or limit order has. Any other field places through an installer. */
 const PLAIN_ORDER_FIELDS: ReadonlySet<string> = new Set([
   'symbol',
   'type',
@@ -1125,13 +795,6 @@ const PLAIN_ORDER_FIELDS: ReadonlySet<string> = new Set([
   'stpMode',
 ]);
 
-/**
- * Spot takes the fee in the asset the order receives (base on a buy, quote on a sell), or in the platform token when
- * the order asks for it (fee-ifc.ts: the service decides, from the owner's terms and the stake). The token is carried
- * only on a plain market or limit order: a stop, an OCO, a bracket, an iceberg or a reduce-only order is placed through
- * an installer that does not carry it, so it is refused here rather than dropped. A market that does not exist is left
- * to the place door. Returns what to carry, or undefined when the order pays in the asset it receives.
- */
 async function feeCurrencyFor(
   deps: Pick<PrivateRestDeps, 'marketBySymbol'>,
   body: { symbol: string; side: string; type: string; feeCurrency?: string },
@@ -1158,7 +821,7 @@ function withFeeCurrency(input: PlaceOrderInput, feeCurrency: string | undefined
   return feeCurrency === undefined ? input : { ...input, feeCurrency };
 }
 
-function mapCreateOrderBody(body: CreateOrderRequest, opts: { allowStopLimit?: boolean } = {}): PlaceOrderInput {
+export function mapCreateOrderBody(body: CreateOrderRequest, opts: { allowStopLimit?: boolean } = {}): PlaceOrderInput {
   if (!isSpotOrderType(body.type) || (body.type === 'stop_limit' && opts.allowStopLimit !== true)) {
     throw new TradeError(
       `order type "${body.type}" is not supported on this venue (spot supports market and limit)`,
@@ -1184,7 +847,6 @@ function mapCreateOrderBody(body: CreateOrderRequest, opts: { allowStopLimit?: b
   return {
     symbol: body.symbol,
     side: body.side,
-    // A stop-limit is placed (and held) as the limit it becomes; the trigger rides as stopPx.
     type: stopLimit ? 'limit' : body.type,
     qty: parseAmount(body.amount),
     price: body.price === undefined ? null : parseAmount(body.price),
@@ -1196,15 +858,6 @@ function mapCreateOrderBody(body: CreateOrderRequest, opts: { allowStopLimit?: b
   } as PlaceOrderInput;
 }
 
-/**
- * Attach the request's own placement options to its order input. Refuses a bracket or OCO the body cannot carry
- * here, before any hold. Called only once the caller is signed in and the body has passed the typed schema.
- */
-/**
- * OCO and bracket have one door, the create-order route (`allowOco`); replace and batch still refuse them,
- * because they would reach the engine without the single parent hold an OCO needs. A bracket there is an
- * entry plus one sell OCO placed by svc-trade after the entry fills (spot/bracket-place.ts).
- */
 function refuseExitLegs(body: unknown, allowOco = false): void {
   if (body === null || typeof body !== 'object' || Array.isArray(body)) return;
   const rec = body as Record<string, unknown>;
@@ -1216,10 +869,6 @@ function refuseExitLegs(body: unknown, allowOco = false): void {
   }
 }
 
-/**
- * A trailing stop walks with a mark the server supplies. A `mark` in a request body is refused before any hold: the
- * engine would trigger at a price the caller chose. The `trail` distance is the customer's and goes through.
- */
 function refuseClientTrailing(body: unknown): void {
   if (body === null || typeof body !== 'object' || Array.isArray(body)) return;
   if (Object.hasOwn(body, 'mark')) {
@@ -1235,11 +884,6 @@ function carryPlacement(input: PlaceOrderInput, body: unknown, allowOco = false)
 
 export type AmendBodyParse = { ok: true; input: AmendOrderInput } | { ok: false; message: string };
 
-/**
- * Map PATCH / batch-amend item body → AmendOrderInput (decimal strings → Amount).
- * Same honesty as native PATCH: qty is required; price/side/type/TIF/market are
- * passed through so TradeService can name CANCEL_REPLACE instead of silent replace.
- */
 export function parseAmendOrderBody(body: unknown): AmendBodyParse {
   const rec = body !== null && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : null;
   if (!rec) return { ok: false, message: 'qty must be a positive decimal string' };
@@ -1339,12 +983,10 @@ async function symbolForOrder(
   return symbol;
 }
 
-/** Send an already-mapped CCXT error. */
 function sendCcxt(reply: FastifyReply, res: CcxtErrorResponse): FastifyReply {
   return reply.code(res.status).send(res.body);
 }
 
-/** Unix ms for this private read. Header `x-server-time` is the same number. */
 function stampServerTime(reply: FastifyReply, deps: PrivateRestDeps): number {
   const serverTime = (deps.now ?? (() => new Date()))().getTime();
   reply.header('x-server-time', String(serverTime));
@@ -1384,27 +1026,6 @@ function presentReplaceOutcome(outcome: ReplaceOrderOutcome, originalSymbol: str
   };
 }
 
-/**
- * Domain → CCXT wire error for private REST.
- *
- * This used to publish our own internal codes (`trade.below_min_notional`,
- * `LedgerError`, `Unauthorized`) straight onto a surface whose entire purpose
- * is that an off-the-shelf CCXT client can read it. A client branches on the
- * error *class* to decide whether to retry, so an unrecognised code left it
- * with only the HTTP status — and the statuses alone cannot tell
- * `InsufficientFunds` (never retry) from `perks_unavailable` (retry) since both
- * arrived as 400/500 with an opaque label.
- *
- * The whole mapping, and the reasoning for each arm, is in `ccxt-errors.ts`.
- * `intafacedCode` still carries our finer-grained code for support and logs.
- *
- * Returns null when the error is not one we recognise, so the caller rethrows
- * and it surfaces as a real 500 rather than a relabelled retry instruction.
- */
-/**
- * The lead switch a listed lead's order carries (`lead: true` or `false`, J-copy-bots-otc-04): undefined when the body
- * has none, so every other order is untouched. Anything but a boolean reads as no switch.
- */
 function readLeadSwitch(body: unknown): boolean | undefined {
   if (body === null || typeof body !== 'object' || Array.isArray(body)) return undefined;
   const lead = (body as Record<string, unknown>).lead;
@@ -1421,12 +1042,6 @@ function sendDomainError(reply: FastifyReply, err: unknown): FastifyReply | null
   return sendCcxt(reply, mapped);
 }
 
-/**
- * A replayed clientOrderId is safe only when the request is the same command.
- * TradeService owns the durable retry fence and returns the existing row; this
- * comparison makes a conflicting reuse an explicit item refusal without ever
- * opening another hold or submitting another engine command.
- */
 function sameOrderRequest(input: PlaceOrderInput, order: OrderRecord, symbol: string): boolean {
   return (
     input.symbol === symbol &&
@@ -1440,10 +1055,6 @@ function sameOrderRequest(input: PlaceOrderInput, order: OrderRecord, symbol: st
   );
 }
 
-/**
- * Register private REST routes. Requires a real edge secret (≥32 chars) —
- * same boot bar as tRPC via `createEdgeContext`.
- */
 export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps): void {
   const edgeContext = createEdgeContext({ secret: deps.edgeSecret, ...deps.edgeTrust, serviceName: deps.serviceName });
 
@@ -1455,7 +1066,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     return edgeContext(edgeReq);
   }
 
-  /** Fail closed: missing / forged / expired edge principal → 401. */
   function requirePrincipal(req: FastifyRequest, reply: FastifyReply): Principal | null {
     const ctx = contextFrom(req);
     const principal = ctx.principal;
@@ -1479,10 +1089,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
   attachStatementRoutes(app, deps.statements, requirePrincipal);
   attachApiKeyRotationRoutes(app, deps.apiKeyRotation, requirePrincipal);
 
-  /**
-   * Jurisdiction gate for money writes — mirrors `scopedProcedure(..., { module: 'trade' })`.
-   * Scope is still enforced inside TradeService; this refuses a region that may not trade.
-   */
   function tradeAccessDecision(req: FastifyRequest, principal: Principal, kycTier = principal.tier) {
     const { region } = contextFrom(req);
     return checkAccess({ module: 'trade', plane: 'fiat', region, kycTier });
@@ -1491,9 +1097,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
   function requireTradeJurisdiction(req: FastifyRequest, reply: FastifyReply, principal: Principal, kycTier = principal.tier): boolean {
     const decision = tradeAccessDecision(req, principal, kycTier);
     if (!decision.allowed) {
-      // Credentials were fine; this principal may not trade from here. CCXT
-      // `PermissionDenied` — a bot must stop, not re-sign and retry. The tier
-      // requirement rides along so a client can tell the user what to do.
       void reply.code(403).send({
         ...permissionDenied(decision.reason, decision.code).body,
         ...(decision.requiredTier ? { requiredTier: decision.requiredTier } : {}),
@@ -1503,7 +1106,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     return true;
   }
 
-  /** The trade jurisdiction for the person's own venue account, where the trading checks' clear counts (`tradeTier`). */
   function requireVenueJurisdiction(req: FastifyRequest, reply: FastifyReply, principal: Principal): boolean {
     return requireTradeJurisdiction(req, reply, principal, tradeTier(principal));
   }
@@ -1517,10 +1119,7 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
   const agentOrders = deps.agentOrders ?? null;
   attachUserVenueRoutes(app, deps.userVenue ?? null, {
     requirePrincipal,
-    // The venue holds the person's own funds, not ours: the trading checks' clear (`trd`) opens it, as the owner
-    // decided. Every custodial route above keeps reading the approved level alone.
     requireTradeJurisdiction: requireVenueJurisdiction,
-    // J-derivatives-01 #2: the same region and level check, read as a reason on the gated list instead of a refusal.
     tradeAccessBlocker: (req, principal) => {
       const decision = tradeAccessDecision(req, principal, tradeTier(principal));
       return decision.allowed ? null : { code: decision.code, message: decision.reason };
@@ -1553,8 +1152,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     requireTradeJurisdiction,
     regionOf: (req) => contextFrom(req).region,
   });
-  // A position's take profit and stop loss, and a spot stop, are trigger orders on the person's own venue account: the
-  // trading checks' clear opens them as it opens the venue order they protect.
   attachProtectionRoutes(app, deps.venueProtections ?? null, {
     requirePrincipal,
     requireTradeJurisdiction: requireVenueJurisdiction,
@@ -1566,7 +1163,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     regionOf: (req) => contextFrom(req).region,
   });
 
-  // Mounted only while futures orders go through the book; otherwise the conditional-orders refusal answers the path.
   if (deps.futuresOrders) {
     attachMatchedOrderRoutes(app, deps.futuresOrders, {
       requirePrincipal,
@@ -1703,7 +1299,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     }
 
     try {
-      // since/until → SQL on orders.created_at (timestamptz); side and status filter in SQL too.
       const orders = await deps.orderHistory(principal, {
         marketId,
         limit,
@@ -1759,8 +1354,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
       }
 
       try {
-        // Symbol + since resolve in SQL via myFills (fills.market_id, fills.ts),
-        // not a post-filter of a user-wide page.
         const fills = await deps.myFills(principal, limit, filterMarketId, sinceParsed.sinceMs);
         const serverTime = stampServerTime(reply, deps);
         const symbolByMarket = new Map<string, string>();
@@ -1783,14 +1376,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     },
   );
 
-  /**
-   * The rates this caller pays, once per listed symbol: the owner schedule in force at the caller's fee tier (the last
-   * finished snapshot, as placement reads it) less its rank discount, the same bps the order check returns as `feeBps`
-   * for an order on the account itself (a sub-account's orders are charged the regular tier, as placement does).
-   * Listing-row maker_bps/taker_bps are not this schedule. Empty listing → `{}`. Unpublished schedule with symbols
-   * listed → `trade.fee_schedule_blank`; a tier or rank read that fails refuses rather than answer the regular rate.
-   * The volume behind the tier is `GET /api/v1/account/fee-tier`.
-   */
   app.get('/api/v1/account/fees', privateRead, async (req, reply) => {
     const principal = requirePrincipal(req, reply);
     if (!principal) return;
@@ -1807,8 +1392,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
           intafacedCode: 'trade.fee_schedule_blank',
         });
       }
-      // Read together. The tier is matched against the schedule just read, so the rows it names are the ones in force;
-      // it is read only when a live spot market is listed, since nothing else is tiered.
       const refuse = (message: string, intafacedCode: string) =>
         reply.code(503).send({ code: 'ExchangeNotAvailable', message, intafacedCode });
       const [tier, discount] = await Promise.allSettled([
@@ -1819,7 +1402,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
         req.log.warn({ err: tier.reason }, 'fee tier read failed; the fee read refuses');
         return refuse('fee tier is unavailable', 'trade.fee_tier_unavailable');
       }
-      // A discount outside 0..9999 bps is not one the fill path would take: refuse rather than drop every market.
       if (discount.status === 'rejected' || !Number.isInteger(discount.value) || discount.value < 0 || discount.value >= 10_000) {
         req.log.warn(
           { err: discount.status === 'rejected' ? discount.reason : discount.value },
@@ -1837,14 +1419,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     }
   });
 
-  /**
-   * The published schedule for anyone, signed in or not: per listed market the regular-tier rate before any rank
-   * discount (spot from its pair-group row, futures from the `perpetual` block, options left out), with the schedule
-   * version, and the whole
-   * schedule by pair group and tier (`groups`, `tiers`) for the public fee page. Strategy backtests in svc-quant price
-   * their simulated fills with `fees`. Unpublished refuses `trade.fee_schedule_blank`; a
-   * market whose row refuses is left out, never shown at zero. An empty listing answers an empty `fees` map.
-   */
   app.get('/api/v1/fees/published', publicRead, async (_req, reply) => {
     try {
       const schedule = deps.feeScheduleNow ? await deps.feeScheduleNow() : deps.feeSchedule;
@@ -1861,7 +1435,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
         fees[symbol] = { makerBps: row.makerBps, takerBps: row.takerBps };
       }
       const spotSymbols = listed.filter((market) => market.kind === 'spot').map((market) => market.symbol);
-      // Paying a spot fee in the platform token: the owner's terms as published, or null (the desk then says why not).
       const feeToken = schedule.ifcFee ? { asset: schedule.ifcFee.tokenAsset, perUnit: schedule.ifcFee.perUnit } : null;
       const ownBook = deps.ownBookEnabled !== false;
       return reply.code(200).send({ version: schedule.version, fees, ...publicFeeSchedule(schedule, spotSymbols), feeToken, ownBook });
@@ -1905,24 +1478,12 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     }
   });
 
-  /**
-   * Ledger projection for the authenticated user only.
-   *
-   * Owner is always `principal.userId` from the edge-signed principal — never a
-   * query or body field. That is the same self-only rule as openOrders/myFills;
-   * the S2S ledger client will answer for any ownerId, so the gate lives here.
-   * Read-only: no recipe, no post, no second balance store (Doctrine §0.6).
-   */
   app.get('/api/v1/account/balance', privateRead, async (req, reply) => {
     const principal = requirePrincipal(req, reply);
     if (!principal) return;
 
     try {
       requireScope(principal, 'trade:read');
-      // A sub-account-bound key's token names its key and its sub-account: it reads that account's balance and no other
-      // (DV-sub-accounts-01). A missing sub-account door refuses rather than answering with the person's own balance.
-      // A signed-in tab using a sub-account (no key) keeps reading the person's own balance, as before this journey:
-      // the copy wizard's free-balance check reads it (J-copy-bots-otc-01 #5).
       const keySubAccount = principal.kid ? principal.sub_account : undefined;
       if (keySubAccount && !deps.subAccountBalances) {
         return sendCcxt(reply, {
@@ -1941,13 +1502,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     }
   });
 
-  /**
-   * Derivatives positions — REST_ROUTES.fetchPositions.
-   *
-   * Lists open and closing rows from trade.positions (F2/F3). Empty [] when none —
-   * never invents leverage/mark. `closing` is a voluntary exit waiting on a mark
-   * (ADR 2026-08-07) and must not look like a normal open. Optional ?symbol= filters.
-   */
   app.get<{ Querystring: { symbol?: string; clientOpenId?: string } }>('/api/v1/positions', privateRead, async (req, reply) => {
     const principal = requirePrincipal(req, reply);
     if (!principal) return;
@@ -1963,10 +1517,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     }
   });
 
-  /**
-   * Settled futures history. Mounted as `/closed` (not `:id`) so it cannot be
-   * swallowed by GET /positions/:id. Empty [] when none — no invented mark.
-   */
   app.get<{ Querystring: { symbol?: string; limit?: string; since?: string } }>(
     '/api/v1/positions/closed',
     privateRead,
@@ -1999,12 +1549,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     },
   );
 
-  /**
-   * Open a funded futures position (margin via ledger recipes).
-   *
-   * The entry price is NOT a parameter. It is read from the mark source, and a
-   * body that carries one is refused before anything is locked.
-   */
   app.post('/api/v1/positions', privateWrite, async (req, reply) => {
     const principal = requirePrincipal(req, reply);
     if (!principal) return;
@@ -2014,8 +1558,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
       requireScope(principal, 'trade:write');
       const body = (req.body ?? {}) as Record<string, unknown>;
 
-      // Refused first, before any other validation: a caller who sent a price
-      // should hear about the price, not about a field they got right.
       const supplied = suppliedPriceFields(body);
       if (supplied.length > 0) {
         return reply.code(400).send(priceNotAcceptedBody(supplied));
@@ -2026,9 +1568,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
       const size = typeof body.size === 'string' ? body.size : typeof body.contracts === 'string' ? body.contracts : '';
       const leverageRaw = typeof body.leverage === 'string' ? body.leverage.trim() : '';
       if (!leverageRaw) {
-        // Isolated entry does not default to 1×. DIRECTION §1 states a ceiling
-        // (10×), not a silent substitute when the caller omitted the field.
-        // A JSON number here is also refused — parseAmount is for a named string.
         return reply.code(400).send({
           ...badRequest('leverage is required on open — isolated entry does not default to 1x', 'trade.leverage_required').body,
         });
@@ -2107,10 +1646,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     }
   });
 
-  /**
-   * DIRECTION:34 — in-product ADL disclosure (copy + ack state). Product information:
-   * no open waits on the ack (owner decision 2026-10-27, until launch prep).
-   */
   app.get('/api/v1/futures/adl-disclosure', privateRead, async (req, reply) => {
     const principal = requirePrincipal(req, reply);
     if (!principal) return;
@@ -2142,7 +1677,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     }
   });
 
-  /** D-ops-01: each futures contract open or blocked for this account, with every reason. A read; it opens nothing. */
   app.get('/api/v1/account/gated-list', privateRead, async (req, reply) => {
     const principal = requirePrincipal(req, reply);
     if (!principal) return;
@@ -2267,14 +1801,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     },
   );
 
-  /**
-   * Delivered margin call for one position (D26-P1-T1b / DIRECTION MVP-2).
-   *
-   * The liquidation tick raises + delivers into the durable store; this door
-   * is how the trader observes it. 404 when none is open (or not theirs) —
-   * never a fabricated healthy "no call" body that could be confused with a
-   * delivered warning. Undelivered attempts are not exposed here.
-   */
   app.get<{ Params: { id: string } }>('/api/v1/positions/:id/margin-call', privateRead, async (req, reply) => {
     const principal = requirePrincipal(req, reply);
     if (!principal) return;
@@ -2296,11 +1822,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     }
   });
 
-  /**
-   * One owned futures position. Closed is still a row — 404 only when missing
-   * or not theirs (same answer, no leak). Not a valuation: no invented mark.
-   * Registered after `/positions/:id/margin-call` so that door stays specific.
-   */
   app.get<{ Params: { id: string } }>('/api/v1/positions/:id', privateRead, async (req, reply) => {
     const principal = requirePrincipal(req, reply);
     if (!principal) return;
@@ -2319,12 +1840,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     }
   });
 
-  /**
-   * Close a position at the CURRENT MARK.
-   *
-   * `?exitPrice=` is refused: were it read, it would be the whole realised PnL —
-   * the trader would name the number the platform paid them.
-   */
   app.delete<{ Params: { id: string }; Querystring: Record<string, string | undefined> }>(
     '/api/v1/positions/:id',
     privateWrite,
@@ -2341,8 +1856,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
           return reply.code(400).send(priceNotAcceptedBody(supplied));
         }
 
-        // Cancel and close are different calls. DELETE does not run closeAtomically
-        // and does not release margin. The close routes do.
         return reply.code(400).send({
           error: CANCEL_NOT_CLOSE,
           message: 'DELETE /api/v1/positions/:id does not close a position or release margin. Close on POST /api/v1/positions/:id/close.',
@@ -2486,10 +1999,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     }
   });
 
-  /**
-   * POST leverage: isolated live re-leverage within the named cap (ledger delta).
-   * POST margin-mode stays 501: isolated-at-open only — never a live mode flip.
-   */
   const setMarginModeArm = refuseArmById('setMarginMode');
   if (!setMarginModeArm || setMarginModeArm.httpStatus !== 501 || setMarginModeArm.ccxtCode !== 'NotSupported') {
     throw new Error('ccxt matrix setMarginMode must stay 501 NotSupported — isolated-at-open only');
@@ -2543,8 +2052,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
           ...badRequest('positionId is required for a retry-safe margin mutation', 'trade.position_id_required').body,
         });
       }
-      // Both doors. Inventing `leverage:${raw}` replayed a stored adjustment
-      // when a later set used the same leverage (salvage F0337 / c8246a4b).
       const clientAdjustmentId = typeof body.clientAdjustmentId === 'string' ? body.clientAdjustmentId.trim() : '';
       if (!clientAdjustmentId) {
         return reply.code(400).send({
@@ -2710,8 +2217,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
       const body = (req.body ?? {}) as Record<string, unknown>;
       const to = typeof body.marginMode === 'string' ? body.marginMode.trim() : body.marginMode;
       if (deps.marginModeAudit) {
-        // Eligible plus a named preview lets the audit record the product refusal
-        // (cross / portfolio). The preview is not applied. The response stays 501.
         await attemptMarginModeSwitch(
           {
             from: 'isolated',
@@ -2730,25 +2235,11 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
   };
   app.post('/api/v1/positions/margin-mode', privateWrite, derivativesNotSupported('setMarginMode'));
 
-  /**
-   * POST /api/v1/orders/batch — bounded, sequential professional entry.
-   *
-   * Authorization and jurisdiction are checked before inspecting any item.
-   * Items then use the same schema, mapper, and TradeService.placeOrder path as
-   * the single-order route. Results are ordered and independent: a refusal or
-   * unresolved outcome never rewrites an earlier item's result and there is no
-   * batch hold, rollback, or atomicity promise.
-   *
-   * Both `{ orders: [...] }` and a bare `[...]` are accepted so clients can
-   * send the existing create-order shape as a list without a second item type.
-   */
   app.post('/api/v1/orders/batch', privateWrite, async (req, reply) => {
     const principal = requirePrincipal(req, reply);
     if (!principal) return;
     if (!requireTradeJurisdiction(req, reply, principal)) return;
 
-    // Unlike the single route, the batch gate checks scope before parsing any
-    // item: auth/scope/jurisdiction failure is request-wide by contract.
     try {
       requireScope(principal, 'trade:write');
     } catch (err) {
@@ -2798,7 +2289,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
         const mapped = toCcxtError(err);
         if (mapped) logMappedUpstreamError(reply.log, err, mapped);
         if (mapped?.body.intafacedCode === SETTLEMENT_PENDING) {
-          // The engine may have acted: never report it as refused.
           results.push({ ...base, status: 'unknown', error: mapped.body });
           continue;
         } else if (mapped) {
@@ -2818,8 +2308,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
       }
 
       try {
-        // Sequential by design: each item independently executes the ordinary
-        // TradeService hold → match → finalize path.
         const order = await deps.placeOrder(principal, input);
         const market = await deps.marketById(order.marketId);
         const symbol = market?.symbol ?? parsed.data.symbol;
@@ -2843,7 +2331,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
         const mapped = toCcxtError(err);
         if (mapped) logMappedUpstreamError(reply.log, err, mapped);
         if (mapped?.body.intafacedCode === SETTLEMENT_PENDING) {
-          // The engine may have acted: never report it as refused.
           results.push({ ...base, status: 'unknown', error: mapped.body });
         } else if (mapped) {
           results.push({ ...base, status: 'refused', error: mapped.body });
@@ -2864,17 +2351,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     return reply.code(200).send({ results });
   });
 
-  /**
-   * POST /api/v1/orders/batch-amend — bounded sequential native amend.
-   *
-   * Auth, scope, and jurisdiction are request-wide before any item. Each item
-   * then uses the same parser and TradeService.amendOrder path as PATCH
-   * /orders/:id. Results stay independent: mixed APPLIED / REFUSED /
-   * OUTCOME_UNKNOWN, no batch rollback, no atomicity claim. Price/side/type
-   * changes surface as named CANCEL_REPLACE (never a silent cancel-plus-new).
-   *
-   * `{ amends: [...] }`, `{ orders: [...] }`, and a bare `[...]` are accepted.
-   */
   app.post('/api/v1/orders/batch-amend', privateWrite, async (req, reply) => {
     const principal = requirePrincipal(req, reply);
     if (!principal) return;
@@ -2975,14 +2451,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     return reply.code(200).send({ atomic: false, results });
   });
 
-  /**
-   * POST /api/v1/orders/batch-cancel — bounded, sequential cancel of an id list.
-   *
-   * Auth, scope and jurisdiction are request-wide, checked before any item. Each id then takes the same
-   * TradeService.cancelOrder path as DELETE /orders/:id (engine first, hold release second). Results are ordered
-   * and independent: a refusal or unresolved cancel never rewrites an earlier item and there is no rollback or
-   * atomicity promise. Body: `{ ids: [...] }`, `{ orders: [{ id }|"id"] }`, or a bare array of ids.
-   */
   app.post('/api/v1/orders/batch-cancel', privateWrite, async (req, reply) => {
     const principal = requirePrincipal(req, reply);
     if (!principal) return;
@@ -3036,8 +2504,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
         results.push({ ...base, status: 'refused', error: invalidOrder('order id repeated in this batch', 'trade.batch_duplicate').body });
         continue;
       }
-      // Order ids are uuids. Anything else is no order of the caller's: refused as not found, never sent to the cancel
-      // path, where the database would refuse the id and the item would read as an unknown outcome.
       if (!ORDER_ID_SHAPE.test(orderId)) {
         const notFound = toCcxtError(new TradeError(`order ${orderId} not found`, 'trade.order_not_found'));
         results.push({ ...base, status: 'refused', error: notFound?.body });
@@ -3052,7 +2518,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
         if (wire.executionOutcome !== null) {
           results.push({ ...base, status: 'unknown', order: wire, evidence: wire.executionOutcome });
         } else if (order.status === 'open' || order.status === 'pending' || order.status === 'recovery_required') {
-          // The order stays with its hold until a fill the engine matched lands: not a success to re-place on.
           results.push({
             ...base,
             status: 'unknown',
@@ -3070,7 +2535,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
         const mapped = toCcxtError(err);
         if (mapped) logMappedUpstreamError(reply.log, err, mapped);
         if (mapped?.body.intafacedCode === SETTLEMENT_PENDING) {
-          // The engine may have acted: never report it as refused.
           results.push({ ...base, status: 'unknown', error: mapped.body });
         } else if (mapped) {
           results.push({ ...base, status: 'refused', error: mapped.body });
@@ -3096,7 +2560,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     if (!principal) return;
     if (!requireTradeJurisdiction(req, reply, principal)) return;
 
-    // A stop-market is placed as the stop-limit it becomes, at the owner's protection price from its stop.
     let rawBody: unknown = req.body;
     let stopKind: StopKind = 'stop_limit';
     try {
@@ -3113,9 +2576,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
 
     const parsed = createOrderRequestSchema.safeParse(schemaBodyOf(rawBody));
     if (!parsed.success) {
-      // CCXT `InvalidOrder`, not `BadRequest`: it is specifically the order
-      // that is wrong, and that is the branch a client's order-builder listens
-      // on. `errors` lists every bad field in one body (DV-errors-01).
       return reply.code(400).send(createBodyRefusal(parsed.error, 'invalid create order body'));
     }
 
@@ -3142,7 +2602,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
         throw new TradeError('a stop is placed as type stop_limit with a stopPrice', TRADE_STOP_TRIGGER_INVALID);
       }
       if (deps.stopTriggers && parsed.data.type !== 'stop_limit') {
-        // An id that already carries a trigger belongs to a stop; a plain order must not reuse it.
         const market = await deps.marketBySymbol(parsed.data.symbol);
         if (market && (await deps.stopTriggers.read(orderIdFor(principal.userId, market.id, parsed.data.clientOrderId)))) {
           throw new TradeError('this clientOrderId was already used for a stop-limit', TRADE_STOP_TRIGGER_INVALID);
@@ -3154,10 +2613,7 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
         if (!market) throw new TradeError(`market ${parsed.data.symbol} not found`, 'trade.market_not_found');
         const trigger = (input as PlaceOrderInput & { stopPx: Amount }).stopPx;
         assertStopTrigger(trigger, market.tickSize);
-        // Written before the hold: a crash after the hold must never leave a live
-        // order without its trigger. A replay keeps the first trigger.
         const orderId = orderIdFor(principal.userId, market.id, input.clientOrderId as string);
-        // An order already placed under this id without a trigger is not a stop; do not relabel it.
         if (deps.findClientOrder && !(await deps.stopTriggers.read(orderId))) {
           const existing = await deps.findClientOrder(principal, {
             symbol: input.symbol,
@@ -3177,13 +2633,10 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
       throw err;
     }
 
-    // A listed lead's order sent with the lead switch (J-copy-bots-otc-04 #5 to #7): decided and recorded under its own
-    // order id before it is placed, so a refusal places nothing and a not-lead order is never copied (copy/lead-trading.ts).
     const leadSwitch = readLeadSwitch(rawBody);
     if (leadSwitch !== undefined) {
       try {
         if (!deps.leadTrading) throw new CopyError('lead trading is not mounted', 'trade.copy_unavailable');
-        // A web order names its market by symbol; the order id is keyed by the market's id, as the stop path keys it.
         const marketId = input.marketId ?? icebergMarketId ?? (await deps.marketBySymbol(parsed.data.symbol))?.id;
         if (!marketId) throw new TradeError(`market ${parsed.data.symbol} not found`, 'trade.market_not_found');
         if (!input.clientOrderId) throw new CopyError('a lead trade needs its client order id', 'trade.copy_unavailable');
@@ -3199,7 +2652,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
         const decision = await deps.leadTrading.decide(principal, ask);
         if (decision) await deps.leadTrading.record(principal, ask, decision);
       } catch (err) {
-        // A lead refusal names its own code, as the order's other refusals do: nothing is held or placed.
         if (err instanceof CopyError) return sendCcxt(reply, badRequest(err.message, err.code));
         const sent = sendDomainError(reply, err);
         if (sent) return sent;
@@ -3209,7 +2661,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
 
     try {
       const place = async (): Promise<OrderRecord> => {
-        // Read inside the account's turn on the market, so a re-send racing its first request finds the order that won.
         const prior =
           displayQty && deps.findClientOrder
             ? await deps.findClientOrder(principal, { symbol: input.symbol, marketId: input.marketId, clientOrderId: input.clientOrderId })
@@ -3237,7 +2688,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
               });
               if (row) await deps.icebergDisplay.remember(row.id, principal.userId, displayQty);
             } catch {
-              // The customer's answer stays the original place error.
             }
           }
           throw placeErr;
@@ -3247,7 +2697,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
         }
         return order;
       };
-      // A new iceberg takes the account's one slot on its market; a re-send of the same request keeps the slot it holds.
       const order =
         displayQty && deps.icebergDisplay && icebergMarketId
           ? await deps.icebergDisplay.oneLivePerMarket(
@@ -3263,7 +2712,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
       const stored = deps.icebergDisplay ? await deps.icebergDisplay.read(order.id) : displayQty;
       const market = await deps.marketById(order.marketId);
       const symbol = market?.symbol ?? parsed.data.symbol;
-      // An OTO entry answers with its attached close, as every read of it does.
       const withPaidOf = await withPaid(deps, principal, [order], req.log);
       const wire = (await withOcoExit(deps, [order]))(order, withPaidOf(order, presentCcxtOrder(order, symbol)));
       if (stopTrigger) return reply.code(201).send({ ...wire, type: stopKind, stopPrice: stopTrigger, triggered: null });
@@ -3276,8 +2724,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
   };
   app.post('/api/v1/orders', privateWrite, placeOrderRoute);
 
-  // The lead API (J-copy-bots-otc-07 #4): a key carrying `copy:lead` places a lead order. It must still be a listed
-  // lead and the symbol must be on its listing; then it is the ordinary order path above, tier and region gate included.
   app.post('/api/v1/copy/lead/orders', privateWith('trade:write', 'copy:lead'), async (req, reply) => {
     const principal = requirePrincipal(req, reply);
     if (!principal) return;
@@ -3285,11 +2731,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     return placeOrderRoute(req, reply);
   });
 
-  /**
-   * POST /api/v1/markets/:marketId/orders/mass-cancel → matching mass-cancel.
-   * Owner is the authenticated account. Body accountId, if present, must match.
-   * Session id refuses. Unauthenticated refuses. Trade never invents a session.
-   */
   app.post<{ Params: { marketId: string } }>('/api/v1/markets/:marketId/orders/mass-cancel', privateWrite, async (req, reply) => {
     const principal = requirePrincipal(req, reply);
     if (!principal) return;
@@ -3345,18 +2786,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     }
   });
 
-  /**
-   * POST /api/v1/orders/cancel-all-after { timeout: <whole seconds> }.
-   *
-   * Arms the caller's countdown; calling again before the deadline pushes it out, and `timeout: 0` disarms it.
-   * When the deadline passes the sweep cancels every open order of the caller. The allowed timeouts are the
-   * owner's published set (blank = typed refusal); the credential must outlive the deadline.
-   */
-  /**
-   * GET /api/v1/orders/cancel-all-after: the caller's countdown (armed, timeout, triggerTime) and the timeouts the owner
-   * has published (`timeouts`, null while none are). The desk reads it to offer only published values and to show
-   * the trigger time after a reload.
-   */
   app.get('/api/v1/orders/cancel-all-after', privateRead, async (req, reply) => {
     const principal = requirePrincipal(req, reply);
     if (!principal) return;
@@ -3404,14 +2833,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     }
   });
 
-  // ── Cancel all (static path — before :id is fine; Fastify matches exact) ──
-
-  /**
-   * DELETE /api/v1/orders[?symbol=][&kind=spot|futures|options] → TradeService.cancelAllOrders.
-   * Same money path as single cancel (engine first, finalize second), sequential.
-   * trade:write is enforced inside TradeService; jurisdiction here matches create/cancel.
-   * `kind` keeps the cancel to one product ("spot only"); any other value is refused, never read as "all".
-   */
   app.delete<{ Querystring: { symbol?: string; kind?: string } }>('/api/v1/orders', privateWrite, async (req, reply) => {
     const principal = requirePrincipal(req, reply);
     if (!principal) return;
@@ -3449,12 +2870,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     }
   });
 
-  /**
-   * POST /api/v1/orders/:id/replace — CANCEL_REPLACE saga.
-   *
-   * Original cancel/finalized release is complete before a replacement is
-   * submitted. It is never advertised as native amend or queue-preserving.
-   */
   app.post<{ Params: { id: string } }>('/api/v1/orders/:id/replace', privateWrite, async (req, reply) => {
     const principal = requirePrincipal(req, reply);
     if (!principal) return;
@@ -3463,8 +2878,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
       return reply.code(503).send({ error: 'order replacement is not configured', code: 'trade.replace_unconfigured' });
     }
 
-    // A stop's trigger is changed by replacing the stop with one at the new trigger (J-cex-spot-08 #3): the original's
-    // hold is released before the replacement takes its own, sized at the new limit or protection price.
     let rawBody: unknown = req.body;
     let stopKind: StopKind = 'stop_limit';
     try {
@@ -3481,7 +2894,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
 
     const parsed = createOrderRequestSchema.safeParse(schemaBodyOf(rawBody));
     if (!parsed.success) {
-      // The same one body as create: every bad field listed (DV-errors-01).
       return reply.code(400).send(createBodyRefusal(parsed.error, 'invalid replacement order body'));
     }
 
@@ -3492,11 +2904,9 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
       if (hasSpentExpiry(parsed.data, (deps.now ?? (() => new Date()))())) {
         throw new TradeError('the order expiry is not in the future; nothing was replaced', 'trade.invalid_expiry');
       }
-      // Replace has no stop door: a raw stopPx would reach the engine with no stored trigger.
       if (hasRawStopPx(req.body)) {
         throw new TradeError('a stop cannot be set on an order replacement', TRADE_STOP_TRIGGER_INVALID);
       }
-      // An iceberg is placed only through the create door, which keeps its peak and its one slot per market.
       if (
         readRawDisplayQty(req.body) !== undefined ||
         (req.body !== null && typeof req.body === 'object' && Object.hasOwn(req.body, 'iceberg'))
@@ -3506,15 +2916,11 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
           TRADE_ICEBERG_DISPLAY_INVALID,
         );
       }
-      // The original is cancelled before the replacement is placed; a trailing stop that could then be refused for want
-      // of a mark would leave the customer with neither order.
       if (req.body !== null && typeof req.body === 'object' && Object.hasOwn(req.body, 'trail')) {
         throw new TradeError('a trailing stop cannot be set on an order replacement', 'trade.order_type_unsupported');
       }
       const stopReplacement = parsed.data.type === 'stop_limit' && deps.stopTriggers !== undefined;
       if (deps.stopTriggers) {
-        // Only a stop's trigger is changed this way, and only into the same kind of stop. A resting limit swapped for a
-        // dormant stop, or a stop for a live limit at its protection price, is a different order: cancel and place it.
         const originalId = req.params.id;
         const originalStop = (await deps.stopTriggers.readMany([originalId])).has(originalId);
         const originalKind: StopKind | null = !originalStop
@@ -3524,7 +2930,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
             : 'stop_limit';
         const replacementKind: StopKind | null = stopReplacement ? stopKind : null;
         if (originalKind !== replacementKind) {
-          // One wording either way: the refusal never says what kind of order an id is before the saga checks its owner.
           throw new TradeError(
             'a replacement keeps the kind of the order it replaces (only a stop changes its trigger this way); cancel it and place the new order',
             TRADE_STOP_TRIGGER_INVALID,
@@ -3537,7 +2942,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
         if (!market) throw new TradeError(`market ${parsed.data.symbol} not found`, 'trade.market_not_found');
         const trigger = (input as PlaceOrderInput & { stopPx: Amount }).stopPx;
         assertStopTrigger(trigger, market.tickSize);
-        // Written before the original is cancelled: the replacement must never reach the engine without its trigger.
         const replacementId = orderIdFor(principal.userId, market.id, replacementClientOrderId(parsed.data.clientOrderId));
         const stored = await deps.stopTriggers.remember(replacementId, principal.userId, formatAmount(trigger), stopKind);
         if (stored !== formatAmount(trigger)) {
@@ -3559,7 +2963,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
         originalMarket?.symbol ?? outcome.original.marketId,
         replacementMarket?.symbol ?? outcome.replacement?.marketId ?? outcome.original.marketId,
       );
-      // Both stops answer as the stops they are (kind, trigger, whether it fired), as every other read of them does.
       const asStop = await withStopTriggers(deps, outcome.replacement ? [outcome.original, outcome.replacement] : [outcome.original]);
       return reply.code(200).send({
         ...presented,
@@ -3574,12 +2977,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     }
   });
 
-  /**
-   * PATCH /api/v1/orders/:id — native matching amend.
-   *
-   * Qty-down at the same price keeps queue priority. Side/market/price change
-   * is named CANCEL_REPLACE and does not silently cancel-plus-new.
-   */
   app.patch<{ Params: { id: string } }>('/api/v1/orders/:id', privateWrite, async (req, reply) => {
     const principal = requirePrincipal(req, reply);
     if (!principal) return;
@@ -3604,8 +3001,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     }
   });
 
-  // A client id is unique per market (it keys the order id with the user and the market), so the symbol is required.
-
   async function orderByClientId(
     principal: Principal,
     req: { params: { clientOrderId: string }; query: { symbol?: string } },
@@ -3625,7 +3020,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     const order = deps.findClientOrder
       ? await deps.findClientOrder(principal, { marketId: market.id, symbol, clientOrderId: req.params.clientOrderId })
       : null;
-    // Not found throws: both callers answer it through sendDomainError as a 404 trade.order_not_found.
     if (!order) throw new TradeError('order not found', 'trade.order_not_found');
     return order;
   }
@@ -3682,7 +3076,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     if (!principal) return;
 
     try {
-      // A malformed id is no order of the caller's: the same answer as another person's order, before any read.
       if (!ORDER_ID_SHAPE.test(req.params.id)) throw new TradeError('order not found', 'trade.order_not_found');
       const order = await deps.getOrder(principal, req.params.id);
       const market = await deps.marketById(order.marketId);
@@ -3699,7 +3092,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     }
   });
 
-  /** CCXT fetchOrderTrades: one order's fills, oldest first, each with its role, fee, fee asset and fee rate. */
   app.get<{ Params: { id: string }; Querystring: { limit?: string } }>('/api/v1/orders/:id/trades', privateRead, async (req, reply) => {
     const principal = requirePrincipal(req, reply);
     if (!principal) return;
@@ -3711,7 +3103,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
       return sendCcxt(reply, badRequest('orders/:id/trades limit is unset — refuse to invent 100', TRADE_ACCOUNT_TRADES_LIMIT_UNSET));
     }
     try {
-      // A malformed id is no order of the caller's: the same answer as another person's order, before any read.
       if (!ORDER_ID_SHAPE.test(req.params.id)) throw new TradeError('order not found', 'trade.order_not_found');
       const fills = await deps.orderFills(principal, req.params.id, limit);
       const serverTime = stampServerTime(reply, deps);
@@ -3751,11 +3142,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     }
   });
 
-  /**
-   * My place in the queue (J-charts-desk-14 #8): orders and size ahead of one of my own resting orders at its price, from
-   * matching's native L3 queue, and the estimated chance of a fill only when the owner has set the window. Another
-   * person's order id is the same not-found as no order; L3 down is `trade.queue_unavailable`, never an L2 answer.
-   */
   app.get<{ Params: { id: string } }>('/api/v1/orders/:id/queue', privateRead, async (req, reply) => {
     const principal = requirePrincipal(req, reply);
     if (!principal) return;
@@ -3795,7 +3181,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
   });
 }
 
-/** Test helper — build a minimal open OrderRecord. */
 export function fakeOrder(partial: {
   id?: string;
   userId?: string;
@@ -3819,7 +3204,7 @@ export function fakeOrder(partial: {
   apiKeyId?: OrderRecord['apiKeyId'];
   createdAt?: Date;
 }): OrderRecord {
-  const qty = partial.qty ?? 1_000_000_000_000_000_000n; // 1.0
+  const qty = partial.qty ?? 1_000_000_000_000_000_000n;
   return {
     id: partial.id ?? 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
     userId: partial.userId ?? '11111111-1111-4111-8111-111111111111',
@@ -3828,7 +3213,7 @@ export function fakeOrder(partial: {
     clientOrderId: partial.clientOrderId === undefined ? 'cli-1' : partial.clientOrderId,
     side: partial.side ?? 'buy',
     type: partial.type ?? 'limit',
-    price: partial.price === undefined ? 100_000_000_000_000_000_000n : partial.price, // 100.0
+    price: partial.price === undefined ? 100_000_000_000_000_000_000n : partial.price,
     qty,
     filledQty: partial.filledQty ?? 0n,
     status: partial.status ?? 'open',
@@ -3855,7 +3240,6 @@ export function fakeOrder(partial: {
   };
 }
 
-/** Test helper — one fill for private trade wire. */
 export function fakeFill(partial: {
   id?: string;
   orderId?: string;
@@ -3883,7 +3267,7 @@ export function fakeFill(partial: {
     qty: partial.qty ?? 1_000_000_000_000_000_000n,
     quoteAmount: partial.quoteAmount ?? 100_000_000_000_000_000_000n,
     feeAsset: partial.feeAsset ?? 'USDT',
-    feeAmount: partial.feeAmount ?? 100_000_000_000_000_000n, // 0.1
+    feeAmount: partial.feeAmount ?? 100_000_000_000_000_000n,
     feeBps: partial.feeBps ?? 10,
     sequence: 1,
     ts: partial.ts ?? new Date('2023-11-14T22:13:20.000Z'),

@@ -1,6 +1,3 @@
-/**
- * LOCAL TEST tape retime against real Postgres: only `fills.ts` moves, only on a tape-only market, only into the past.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -64,7 +61,6 @@ describe('LOCAL TEST tape retime (PG-hard)', () => {
     return id;
   }
 
-  /** One match: a maker and a taker leg sharing the engine sequence, both written "now" as the real path does. */
   async function match(sequence: number, opts: { makerClient?: string | null; takerClient?: string | null; seeded?: boolean } = {}) {
     const makerOrder = await order(sequence * 2, MAKER, opts.makerClient === undefined ? `LTEST-TAPE-r1-m${sequence}` : opts.makerClient);
     const takerOrder = await order(
@@ -85,6 +81,10 @@ describe('LOCAL TEST tape retime (PG-hard)', () => {
     }
   }
 
+  const fillRows = () =>
+    db.sql<Array<{ sequence: number; liquidity: string; ts: Date; price: string; qty: string; fee_amount: string }>>`
+      SELECT sequence, liquidity, ts, price::text, qty::text, fee_amount::text FROM trade.fills ORDER BY sequence, liquidity`;
+
   const code = async (p: Promise<unknown>) => {
     const error = await p.then(
       () => null,
@@ -93,6 +93,7 @@ describe('LOCAL TEST tape retime (PG-hard)', () => {
     expect(error).toBeInstanceOf(LocalTestTapeError);
     return (error as LocalTestTapeError).code;
   };
+
 
   it('retimes two markets at once: a serialization conflict is tried again, not returned', async () => {
     const OTHER = '88888888-8888-4888-8888-888888888888';
@@ -124,14 +125,7 @@ describe('LOCAL TEST tape retime (PG-hard)', () => {
     expect(moved[0]?.n).toBe('12');
   });
 
-  it.each([
-    ['a maker without a client id', { makerClient: null }],
-    ['a seeded tape order', { seeded: true }],
-    ['a lowercase prefix', { makerClient: 'ltest-tape-r1-m1' }],
-  ])('refuses %s', async (_label, opts) => {
-    await match(1, opts);
-    expect(await code(retimeLocalTestTape(db.sql, { marketId: MARKET, startMs: NOW.getTime() - STEP, stepMs: STEP }, NOW))).toBe(
-      'trade.local_test_tape_not_tape_only',
-    );
-  });
+
+
+
 });

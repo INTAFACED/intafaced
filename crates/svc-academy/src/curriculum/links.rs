@@ -1,8 +1,3 @@
-//! What the curriculum calls derive from the spine besides the catalogue itself: Blueprint deep-links
-//! (`curriculum/deep-links.ts`), the locale fallback (`i18n-strategy.ts`), the coach's slug-and-title spine
-//! (`coach-spine.ts`), and the signed-out catalogue's search and course pages (`public-catalogue.ts`, with
-//! `course-enrolment.ts`'s `publishedCourse`).
-
 use std::collections::BTreeSet;
 
 use service_kit::json::Json;
@@ -11,10 +6,8 @@ use service_kit::schema::js_trim;
 use super::spine::{self, Item, PATHS};
 use crate::errors::{AcademyError, Refusal};
 
-/// `CURRICULUM_DEEP_LINK_PREFIX`.
 pub const DEEP_LINK_PREFIX: &str = "/academy/curriculum";
 
-/// `CurriculumDeepLink`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DeepLink {
     Ok {
@@ -29,7 +22,6 @@ pub enum DeepLink {
 }
 
 impl DeepLink {
-    /// `curriculumDeepLinkOut`.
     pub fn json(&self) -> Json {
         match self {
             DeepLink::Ok { path, slug, href } => Json::obj([
@@ -47,7 +39,6 @@ impl DeepLink {
     }
 }
 
-/// `resolveCurriculumDeepLink({ path, slug })`: a path index, or an item on that path; never an invented one.
 pub fn resolve_deep_link(path: &str, slug: Option<&str>) -> DeepLink {
     if !PATHS.contains(&path) {
         return DeepLink::Refused {
@@ -84,7 +75,6 @@ pub fn resolve_deep_link(path: &str, slug: Option<&str>) -> DeepLink {
     }
 }
 
-/// `deepLinkForSlug`: the item's own link, or none.
 pub fn deep_link_for_slug(slug: &str) -> Option<String> {
     let item = spine::get(js_trim(slug))?;
     match resolve_deep_link(&item.path, Some(&item.slug)) {
@@ -93,7 +83,6 @@ pub fn deep_link_for_slug(slug: &str) -> Option<String> {
     }
 }
 
-/// `listCurriculumPathDeepLinks`: path, href and item count, for each path with content, in Blueprint order.
 pub fn path_deep_links() -> Vec<(&'static str, String, usize)> {
     PATHS
         .iter()
@@ -108,7 +97,6 @@ pub fn path_deep_links() -> Vec<(&'static str, String, usize)> {
         .collect()
 }
 
-/// The path deep-links as the call answers them.
 pub fn path_deep_links_json() -> Json {
     Json::Array(
         path_deep_links()
@@ -124,7 +112,6 @@ pub fn path_deep_links_json() -> Json {
     )
 }
 
-/// `curriculumDeepLinksVerified`: every path with content resolves to its own index link.
 pub fn deep_links_verified() -> bool {
     let links = path_deep_links();
     !links.is_empty()
@@ -133,11 +120,9 @@ pub fn deep_links_verified() -> bool {
         })
 }
 
-/// `CURRICULUM_DEFAULT_LOCALE`, and `CURRICULUM_LOCALES_WITH_BODIES`.
 pub const DEFAULT_LOCALE: &str = "en";
 pub const LOCALES_WITH_BODIES: [&str; 1] = [DEFAULT_LOCALE];
 
-/// `CurriculumLocaleResolution`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LocaleResolution {
     pub requested: Option<String>,
@@ -145,7 +130,6 @@ pub struct LocaleResolution {
     pub fell_back: bool,
 }
 
-/// `LOCALE_RE`: `^[a-z]{2}(?:-[A-Z]{2})?$`.
 fn locale_shape(raw: &str) -> bool {
     let b = raw.as_bytes();
     let lang = |s: &[u8]| s.len() == 2 && s.iter().all(u8::is_ascii_lowercase);
@@ -161,7 +145,6 @@ fn locale_shape(raw: &str) -> bool {
     }
 }
 
-/// `resolveCurriculumLocale(requested)`: a shipped locale, or the default with `fellBack`.
 pub fn resolve_locale(requested: Option<&str>) -> LocaleResolution {
     let raw = requested.map_or("", js_trim);
     if raw.is_empty() {
@@ -181,7 +164,6 @@ pub fn resolve_locale(requested: Option<&str>) -> LocaleResolution {
     }
 }
 
-/// `curriculumI18nStrategyLine`.
 pub fn i18n_strategy_line() -> String {
     format!(
         "default={DEFAULT_LOCALE} withBodies={} fallback=default neverInvent=1",
@@ -189,7 +171,6 @@ pub fn i18n_strategy_line() -> String {
     )
 }
 
-/// `curriculumI18nStrategyHonest`.
 pub fn i18n_strategy_honest() -> bool {
     let line = i18n_strategy_line();
     line.contains(&format!("default={DEFAULT_LOCALE}"))
@@ -197,15 +178,12 @@ pub fn i18n_strategy_honest() -> bool {
         && LOCALES_WITH_BODIES.contains(&DEFAULT_LOCALE)
 }
 
-/// `LICENSED_LIBRARY_IMPORTED`: the licensed library is not in this repository.
 pub const LICENSED_LIBRARY_IMPORTED: bool = false;
 
-/// `resolveLicensedLibraryImported(flag)`: whatever the flag, false.
 pub fn resolve_licensed_library_imported(_flag: Option<bool>) -> bool {
     LICENSED_LIBRARY_IMPORTED
 }
 
-/// `coachSpinePayload()` as `ACADEMY_INTERNAL_CURRICULUM.output` writes it: slug and title only, never a body.
 pub fn coach_spine_json() -> Json {
     Json::obj([
         (
@@ -230,7 +208,6 @@ pub fn coach_spine_json() -> Json {
     ])
 }
 
-/// `PublicCatalogueSort`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Sort {
     Recommended,
@@ -249,8 +226,6 @@ impl Sort {
     }
 }
 
-/// `searchPublicCurriculum`: the published spine filtered by path and kind, the query matched in title or summary
-/// case-folded, sorted, then cut to the page size.
 pub fn search_public(
     q: Option<&str>,
     path: Option<&str>,
@@ -285,7 +260,6 @@ pub fn search_public(
     rows
 }
 
-/// `publishedCourse(slug)`: a path with published items, or `academy.course_not_found`.
 pub fn published_course(slug: &str) -> Result<&'static str, Refusal> {
     let trimmed = js_trim(slug);
     match PATHS.iter().find(|p| **p == trimmed) {
@@ -298,7 +272,6 @@ pub fn published_course(slug: &str) -> Result<&'static str, Refusal> {
     }
 }
 
-/// `listPublicCourses`: one card per path with published items, with its item count and reading minutes.
 pub fn public_courses() -> Vec<(&'static str, usize, i64)> {
     PATHS
         .iter()
@@ -314,8 +287,6 @@ pub fn public_courses() -> Vec<(&'static str, usize, i64)> {
         .collect()
 }
 
-/// `publicCourse(slug, certificateTitle, opensSignedOut, quizzes)`: the course page. Outcomes are the objectives of
-/// the items a visitor can open, once each, in syllabus order; every item stays in the syllabus with its type.
 pub fn public_course(
     slug: &str,
     certificate_title: impl Fn(&str) -> Option<String>,

@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
@@ -7,7 +7,7 @@ import { StepUpCheckError, type StepUpCheck, type StepUpCheckRequest } from '@in
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { type PlaceUserOrderIntent, type PreparedVenueAction, type VenueIntent } from '@intafaced/venue-contracts';
 import { creditDepositLogs, startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
-import { HttpUserVenue } from './http-user-venue.js';
+import { HttpUserVenue, readDepositRoute, readWalletReads } from './http-user-venue.js';
 import { listedTestStore, type MemoryVenueListingStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryPreparedActionStore, type PreparedActionStore } from './prepared-action-store.js';
@@ -25,7 +25,6 @@ const principal = {
   expiresAt: new Date(Date.now() + 600_000),
 } as Principal;
 
-/** A TEST wallet with a fixed key, so every run signs the same bytes. */
 const key = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade venue door')));
 const owner = key.address.toLowerCase();
 const signer = { role: 'owner' as const, address: owner };
@@ -37,7 +36,6 @@ async function sign(prepared: PreparedVenueAction) {
 
 const BUILDER: BuilderFeeValue = { address: '0x00000000000000000000000000000000000000b1', feeBps: a('1') };
 
-/** A step-up that records what it was asked and answers as told. */
 function stepUp(answer: 'approve' | 'required') {
   const calls: StepUpCheckRequest[] = [];
   const check: StepUpCheck = {
@@ -56,6 +54,10 @@ function closeServer(server: http.Server) {
     server.close(() => resolve());
   });
 }
+
+
+
+
 
 describe('UserVenueDoor against the TEST simulator over loopback HTTP', () => {
   let server: http.Server;
@@ -114,25 +116,84 @@ describe('UserVenueDoor against the TEST simulator over loopback HTTP', () => {
     ...over,
   });
 
+
+
+
+
+
+
+
+
+
+
+  it('a market the venue lists and we approved since the last list read is found at once, inside the 5s window (#11322)', async () => {
+    let t = Date.UTC(2026, 10, 9, 12);
+    const venueId = (await door().d.venue()).venue.id;
+    const { d } = door({
+      builder: null,
+      now: () => new Date(t),
+      listings: listedTestStore(['BTC-USDC', 'BTC-PERP', 'FRESH-USDC'], venueId),
+    });
+    const venue = await d.venue();
+    const listed = venue.markets.bind(venue);
+    const markets = vi.spyOn(venue, 'markets');
+    await d.preview(principal, owner, order(46, { price: a('50000') }));
+    expect(markets).toHaveBeenCalledTimes(1);
+    t += 1_000;
+    markets.mockImplementationOnce(async (account) => {
+      const list = await listed(account);
+      return { ...list, value: [...list.value, { ...list.value.find((m) => m.symbol === 'BTC-USDC')!, symbol: 'FRESH-USDC' }] };
+    });
+    const fresh = (n: number) => d.preview(principal, owner, order(n, { symbol: 'FRESH-USDC', side: 'sell' }));
+    await expect(fresh(47)).rejects.toMatchObject({ refusal: { code: 'builder_fee_not_published' } });
+    expect(markets).toHaveBeenCalledTimes(2);
+    await expect(d.preview(principal, owner, order(48, { symbol: 'NOPE-USDC', side: 'sell' }))).rejects.toMatchObject({
+      refusal: { code: 'unknown_market' },
+    });
+    expect(markets).toHaveBeenCalledTimes(2);
+  });
+
+  it('an approved listing the venue does not list re-reads the venue at most once per symbol every 5 seconds', async () => {
+    let t = Date.UTC(2026, 10, 9, 12);
+    const venueId = (await door().d.venue()).venue.id;
+    const { d } = door({ builder: null, now: () => new Date(t), listings: listedTestStore(['BTC-USDC', 'GONE-USDC'], venueId) });
+    const venue = await d.venue();
+    const markets = vi.spyOn(venue, 'markets');
+    await d.preview(principal, owner, order(49, { price: a('50000') }));
+    expect(markets).toHaveBeenCalledTimes(1);
+    const gone = (n: number) => d.preview(principal, owner, order(n, { symbol: 'GONE-USDC', side: 'sell' }));
+    t += 1_000;
+    await expect(gone(50)).rejects.toMatchObject({ refusal: { code: 'unknown_market' } });
+    expect(markets).toHaveBeenCalledTimes(2);
+    for (let n = 51; n < 60; n += 1) await expect(gone(n)).rejects.toMatchObject({ refusal: { code: 'unknown_market' } });
+    expect(markets).toHaveBeenCalledTimes(2);
+    t += 5_000;
+    await expect(gone(60)).rejects.toMatchObject({ refusal: { code: 'unknown_market' } });
+    expect(markets).toHaveBeenCalledTimes(3);
+  });
+
+
+
   it('an order below the trading level is refused tier.insufficient before anything is stored; a cancel and a withdrawal stay open (J-cex-spot-01 #3)', async () => {
     const { d, store, connects } = door();
     const unverified = { ...principal, tier: 'none' } as Principal;
     await expect(d.prepare(unverified, { owner, signer, intent: order(7) })).rejects.toMatchObject({ code: 'tier.insufficient' });
     expect(await store.find(USER, order(7).clientOrderKey)).toBeNull();
     expect(connects()).toBe(0);
-    // A cancel only takes risk off the venue, so a held account can still make one.
     const cancel = await d.prepare(unverified, {
       owner,
       signer,
       intent: { kind: 'cancel_order', symbol: 'BTC-USDC', clientOrderKey: order(7).clientOrderKey } as VenueIntent,
     });
     expect(cancel.actionKey).toBeTruthy();
-    // The same order at the trading level is prepared.
     expect((await d.prepare(principal, { owner, signer, intent: order(7) })).actionKey).toBe(order(7).clientOrderKey);
-    // The trading checks' clear (`trd`, no approved level) opens a venue order too (OWNER 258 (4)).
     const cleared = { ...principal, tier: 'none', trd: true } as Principal;
     expect((await d.prepare(cleared, { owner, signer, intent: order(8) })).actionKey).toBe(order(8).clientOrderKey);
   });
+
+
+
+
 });
 
 describe('the deposit route and a withdrawal read back through the door (J-wallet-09 #3, #5)', () => {
@@ -142,11 +203,9 @@ describe('the deposit route and a withdrawal read back through the door (J-walle
     tokenDecimals: 6,
     address: '0x00000000000000000000000000000000de905170',
     asset: 'USDC',
-    // The venue's published terms (J-dex-protocol-05 #1).
     minimum: '5',
     confirmations: 3,
     network: 'TEST chain',
-    // The venue's own warning for any other chain (J-wallet-24 #1).
     warning: 'TEST: send only TEST USDC on TEST chain.',
   };
   let server: http.Server;
@@ -168,6 +227,72 @@ describe('the deposit route and a withdrawal read back through the door (J-walle
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
       now: () => new Date(),
     });
+
+  it('status names the venue’s deposit route: where the customer’s own wallet sends the token', async () => {
+    expect(await door().status()).toMatchObject({ enabled: true, available: true, label: 'TEST', deposit: ROUTE, walletReads: null });
+  });
+
+  it('status names where the browser reads the person’s own wallet when the venue names it, and only a well-formed one', async () => {
+    const named = { baseUrl: 'https://api.hyperliquid-testnet.xyz', perpDexs: ['xyz'] };
+    const withReads = (walletReads: unknown) =>
+      new UserVenueDoor({
+        connect: () =>
+          HttpUserVenue.connect({
+            baseUrl: url,
+            timeoutMs: 2000,
+            fetch: async (input, init) => {
+              const res = await fetch(input, init);
+              if (new URL(String(input)).pathname !== '/venue') return res;
+              const body = (await res.json()) as Record<string, unknown>;
+              return new Response(JSON.stringify({ ...body, walletReads }), { status: res.status });
+            },
+          }),
+        appEnv: 'test',
+        store: new InMemoryPreparedActionStore(),
+        stepUp: stepUp('approve').check,
+        builder: BUILDER,
+        slippageCapBps: null,
+        closeSlippageBps: 1000,
+        listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
+        now: () => new Date(),
+      });
+    expect(await withReads(named).status()).toMatchObject({ available: true, walletReads: named });
+    expect(await withReads({ baseUrl: 'http://api.hyperliquid-testnet.xyz', perpDexs: [] }).status()).toMatchObject({ walletReads: null });
+    expect(readWalletReads(named)).toEqual(named);
+    expect(readWalletReads(null)).toBeNull();
+    expect(readWalletReads({ baseUrl: 'https://api.hyperliquid-testnet.xyz/info', perpDexs: [] })).toBeNull();
+    expect(readWalletReads({ baseUrl: 'https://api.hyperliquid-testnet.xyz' })).toBeNull();
+    expect(readWalletReads({ baseUrl: 'https://api.hyperliquid-testnet.xyz', perpDexs: ['XYZ'] })).toBeNull();
+    expect(readWalletReads({ baseUrl: 'https://a.b;connect-src *', perpDexs: [] })).toBeNull();
+  });
+
+  it('a withdrawal reads back over HTTP pending, then done, with the venue fee and the network fee or "not known"', async () => {
+    const d = door();
+    sim.deposit({ venueId: sim.venue.id, owner, subAccount: null }, 'USDC', a('25'), `84532:${'0x'.padEnd(66, '1')}:0`);
+    sim.switches.networkFee = { known: false };
+    const prepared = await d.prepare(principal, {
+      owner,
+      signer,
+      intent: { kind: 'withdraw', asset: 'USDC', amount: a('10'), destination: owner, withdrawalKey: `venue-withdraw:${owner}:route-1` },
+      stepUpApprovalId: 'approval-1',
+    });
+    const submitted = await d.submit(principal, prepared.actionKey, await sign(prepared.prepared));
+    expect(submitted.outcome).toMatchObject({ definite: true, accepted: true });
+    const venue = await d.venue();
+    const account = await d.account(owner);
+    expect((await venue.withdrawal(account, prepared.prepared.nonce)).value).toEqual({
+      nonce: prepared.prepared.nonce,
+      asset: 'USDC',
+      amount: a('10'),
+      destination: owner,
+      status: 'pending',
+      fee: { known: true, value: a('1') },
+      networkFee: { known: false },
+      requestedAt: expect.any(Date),
+    });
+    sim.settleWithdrawals();
+    expect((await venue.withdrawal(account, prepared.prepared.nonce)).value?.status).toBe('done');
+  });
 
   it('the deposits the venue has seen read back over HTTP: confirming, credited, or below the minimum (J-dex-protocol-05 #2)', async () => {
     const d = door();
@@ -194,11 +319,34 @@ describe('the deposit route and a withdrawal read back through the door (J-walle
     expect(read.value[0]!.seenAt).toBeInstanceOf(Date);
   });
 
+  it('a route that is named but malformed is not used: no deposit is offered rather than a wrong address', () => {
+    expect(readDepositRoute(ROUTE)).toEqual(ROUTE);
+    const bare = {
+      chainId: ROUTE.chainId,
+      token: ROUTE.token,
+      tokenDecimals: ROUTE.tokenDecimals,
+      address: ROUTE.address,
+      asset: ROUTE.asset,
+    };
+    expect(readDepositRoute(bare)).toEqual({ ...bare, minimum: null, confirmations: null, network: null, warning: null });
+    expect(readDepositRoute({ ...ROUTE, minimum: 5, confirmations: 0, network: ' ', warning: 7 })).toEqual({
+      ...bare,
+      minimum: null,
+      confirmations: null,
+      network: null,
+      warning: null,
+    });
+    expect(readDepositRoute(null)).toBeNull();
+    expect(readDepositRoute({ ...ROUTE, address: 'nowhere' })).toBeNull();
+    expect(readDepositRoute({ ...ROUTE, tokenDecimals: 19 })).toBeNull();
+    expect(readDepositRoute({ ...ROUTE, chainId: '84532' })).toBeNull();
+    expect(readDepositRoute({ ...ROUTE, asset: ' ' })).toBeNull();
+  });
+
   it('stores and enriches order labels per person, filters history by origin and label, and refuses invalid labels (J-derivatives-04 #1 #2)', async () => {
     const d = door();
     const account = await d.account(owner);
     sim.deposit(account, 'USDC', a('100'), `84532:${'0x'.padEnd(66, '9')}:0`);
-    // An invalid label is refused before anything is prepared or stored.
     await expect(
       d.prepare(principal, {
         owner,
@@ -219,7 +367,6 @@ describe('the deposit route and a withdrawal read back through the door (J-walle
       }),
     ).rejects.toMatchObject({ code: 'trade.order_label_invalid', status: 400 });
 
-    // A valid labelled order is stored, signed and enriched on openOrders, orderHistory, orderByClientId and orderRecord.
     const prepared = await d.prepare(principal, {
       owner,
       signer,
@@ -246,8 +393,6 @@ describe('the deposit route and a withdrawal read back through the door (J-walle
     expect(open).toMatchObject({ origin: 'user', originRef: null, label: 'grid-7' });
     const byId = (await d.orderByClientId(principal, account, cloid)).value;
     expect(byId).toMatchObject({ origin: 'user', originRef: null, label: 'grid-7' });
-    // The labels alone, from our record (a browser reading its own orders from the venue adds them): only this
-    // person's own; another person asking for the same wallet gets none.
     expect(await d.orderLabelsOf(principal, owner)).toEqual({
       labels: [{ venueClientOrderId: cloid.toLowerCase(), label: 'grid-7' }],
       types: [{ venueClientOrderId: cloid.toLowerCase(), type: 'limit' }],

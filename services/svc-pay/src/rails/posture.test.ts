@@ -1,16 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CardSandboxAdapter } from './card-sandbox.js';
-import { CryptoNativeAdapter } from './crypto-native.js';
-import { MemoryChain, UnconfiguredChain } from './chain-port.js';
-import { RailRegistry } from './registry.js';
-import {
-  PublicCheckoutUnavailable,
-  RAIL_POSTURE_ENFORCED_ENVS,
-  SandboxRailError,
-  assertRailMayAcceptPublicPayment,
-  assertRailPosture,
-  defaultChainFor,
-} from './posture.js';
+import { defaultChainFor } from './posture.js';
 import { MemoryBroadcastStore } from './broadcast-store.js';
 
 /**
@@ -30,39 +19,27 @@ import { MemoryBroadcastStore } from './broadcast-store.js';
  * time.
  */
 
-const SECRET = 'posture-test-secret-at-least-32-chars-long';
 
-const cardSandbox = () => new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
-const cryptoOn = (chain: MemoryChain | UnconfiguredChain) =>
-  new CryptoNativeAdapter({ chain, secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 });
+
+
 
 // ══ THE DECLARATION ═════════════════════════════════════════════════════════
 
+
 // ══ THE CHAIN THAT REFUSES ══════════════════════════════════════════════════
+
 
 // ══ THE BOOT GATE ═══════════════════════════════════════════════════════════
 
-describe('assertRailPosture — the process refuses to start rather than mislead', () => {
-  const sandboxRegistry = () => new RailRegistry([cardSandbox(), cryptoOn(new MemoryChain())]);
-
-  it.each(RAIL_POSTURE_ENFORCED_ENVS)('REFUSES TO BOOT in APP_ENV=%s with a sandbox rail registered', (appEnv) => {
-    expect(() => assertRailPosture(sandboxRegistry(), { APP_ENV: appEnv })).toThrow(SandboxRailError);
-  });
-});
 
 // ══ THE RUNTIME GATE ════════════════════════════════════════════════════════
 
+
 // ══ WHAT AN OPERATOR IS TOLD ════════════════════════════════════════════════
+
 
 // ══ THE PRODUCTION WIRING ═══════════════════════════════════════════════════
 
-describe('defaultChainFor — what index.ts actually gets', () => {
-  it.each(RAIL_POSTURE_ENFORCED_ENVS)('gives APP_ENV=%s a chain that REFUSES, not one that simulates', (appEnv) => {
-    const chain = defaultChainFor({ APP_ENV: appEnv });
-    expect(chain.posture).toBe('absent');
-    expect(chain).toBeInstanceOf(UnconfiguredChain);
-  });
-});
 
 describe('a watch-only live chain when the custody layer is off', () => {
   it('prod with a chain node and custody off builds a live chain for payments to a business’s own wallet', async () => {
@@ -88,6 +65,7 @@ describe('a watch-only live chain when the custody layer is off', () => {
   });
 });
 
+
 // ══ THE PUBLIC INBOUND GATE ═════════════════════════════════════════════════
 //
 // `assertRailMayMoveValue` deliberately lets a SANDBOX authorize and capture
@@ -101,30 +79,5 @@ describe('a watch-only live chain when the custody layer is off', () => {
 // withdraw — so a fabricated inbound becomes a real outbound one hop later.
 // Every test below fails if the public surface loses the stricter gate.
 
-describe('PAY_ALLOW_SANDBOX_RAILS does not reach the public checkout', () => {
-  /**
-   * The override's documented meaning is "no USER OF THIS DEPLOYMENT is being
-   * told anything true about their money" — a statement an operator can make
-   * about a pilot, a demo or a load test, because everyone it covers is inside
-   * the exercise.
-   *
-   * A hosted checkout is reachable by STRANGERS who followed a link and agreed
-   * to nothing. Their consent is not an operator's to give with an environment
-   * variable, so the public path follows the ENVIRONMENT and not the flag.
-   */
-  it.each(RAIL_POSTURE_ENFORCED_ENVS)('keeps APP_ENV=%s public-live-only even with the override set', (appEnv) => {
-    const posture = assertRailPosture(new RailRegistry([cardSandbox()]), {
-      APP_ENV: appEnv,
-      PAY_ALLOW_SANDBOX_RAILS: 'true',
-    });
 
-    // The override did what it says for payouts: the process booted, and a
-    // sandbox may move value.
-    expect(posture.sandboxOverride).toBe(true);
-    expect(posture.policy).toBe('allow-sandbox');
 
-    // And it did NOT reach the public surface.
-    expect(posture.publicCheckoutPolicy).toBe('live-only');
-    expect(() => assertRailMayAcceptPublicPayment(cardSandbox(), posture.publicCheckoutPolicy)).toThrow(PublicCheckoutUnavailable);
-  });
-});

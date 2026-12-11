@@ -2,16 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { add, parseAmount, sub } from '@intafaced/ledger-client/money';
-import {
-  type PlaceUserOrderIntent,
-  type PreparedVenueAction,
-  type UserVenueAccount,
-  type VenueIntent,
-  venueClientOrderId,
-} from '@intafaced/venue-contracts';
+import { decodeVenueWire, encodeVenueWire, type PlaceUserOrderIntent, type PreparedVenueAction, type UserVenueAccount, type VenueIntent, venueClientOrderId } from '@intafaced/venue-contracts';
 import { TestVenueSimulator } from './simulator.js';
 import { type TestVenueTypedData } from './signing.js';
-import { TEST_VENUE_MARKETS, seedTestVenue } from './http-server.js';
+import { TEST_VENUE_MARKETS, answerTestVenue, seedTestVenue } from './http-server.js';
 
 const a = parseAmount;
 
@@ -54,7 +48,12 @@ const order = (over: Partial<PlaceUserOrderIntent>): PlaceUserOrderIntent => ({
   ...over,
 });
 
+
 describe('preview', () => {
+
+
+
+
   it('an order against the position held: only the part that opens needs margin, in the preview and in the lock (#13022)', async () => {
     const { sim, account, run } = world();
     const other = wallet('preview-counterparty');
@@ -73,14 +72,12 @@ describe('preview', () => {
     }
     const perp = (n: number, over: Partial<PlaceUserOrderIntent>) =>
       order({ symbol: 'BTC-PERP', price: a('60000'), clientOrderKey: `order:preview-trader:close-${n}`, ...over });
-    // A 0.5 long at 10x, bought from the counterparty's resting sell.
     await runOther(perp(1, { side: 'sell', clientOrderKey: 'order:counterparty:1' }));
     await run(perp(2, { side: 'buy' }));
     expect((await sim.positions(account)).value[0]).toMatchObject({ side: 'long', size: a('0.5'), margin: a('3000') });
     const usdc = async () => (await sim.balances(account)).value.find((b) => b.asset === 'USDC')!;
     const lockedBefore = (await usdc()).locked;
 
-    // Sold in full, and in half, not reduce-only: no margin, only the fee reserve, 60,000 × 4.5 bps = 27 a unit.
     for (const [n, amount, fees] of [
       [3, '0.5', '13.5'],
       [4, '0.25', '6.75'],
@@ -89,7 +86,6 @@ describe('preview', () => {
       const p = (await sim.preview(account, sell)).value;
       expect(p.perpetual?.initialMargin).toEqual({ known: true, value: a('0') });
       expect(p.lock).toEqual({ asset: 'USDC', amount: a(fees) });
-      // What the position would be after: smaller or gone, never larger.
       if (amount === '0.5') expect(p.perpetual?.liquidationPrice).toEqual({ known: false });
       const placed = await run(sell);
       if (!placed.definite || !placed.accepted) throw new Error('expected the sell to rest');
@@ -99,7 +95,6 @@ describe('preview', () => {
       expect((await usdc()).locked).toBe(lockedBefore);
     }
 
-    // A sell of 0.75: the 0.25 that opens a short needs 0.25 × 60,000 / 10 = 1,500, plus fees on all of it.
     const big = perp(5, { side: 'sell', amount: a('0.75') });
     const p = (await sim.preview(account, big)).value;
     expect(p.perpetual?.initialMargin).toEqual({ known: true, value: a('1500') });
@@ -108,18 +103,15 @@ describe('preview', () => {
     if (!placed.definite || !placed.accepted) throw new Error('expected the sell to rest');
     expect(placed.order?.locked).toBe(a('1520.25'));
     expect((await usdc()).locked).toBe(add(lockedBefore, a('1520.25')));
-    // A second sell finds the long already spoken for: all of it opens, at full margin.
     const second = (await sim.preview(account, perp(6, { side: 'sell', amount: a('0.25') }))).value;
     expect(second.perpetual?.initialMargin).toEqual({ known: true, value: a('1500') });
 
-    // It fills: the long closes and a 0.25 short opens on its 1,500; nothing else stays locked.
     const before = await usdc();
     await runOther(perp(7, { side: 'buy', amount: a('0.75'), clientOrderKey: 'order:counterparty:2' }));
     const [short] = (await sim.positions(account)).value;
     expect(short).toMatchObject({ side: 'short', size: a('0.25'), margin: a('1500') });
     const after = await usdc();
     expect(after.locked).toBe(a('1500'));
-    // Nothing made or lost but the fees charged: 0.75 × 60,000 at the maker rate.
     const total = (b: { free: bigint; locked: bigint }) => add(b.free, b.locked);
     const fills = (await sim.fills(account, new Date(0))).value.filter((f) => f.side === 'sell');
     const fees = fills.reduce((sum, f) => add(sum, add(f.venueFee, f.builderFee)), 0n);
@@ -150,7 +142,6 @@ describe('preview', () => {
     const placed = await run(big);
     if (!placed.definite || !placed.accepted) throw new Error('expected the sell to rest');
     sim.declareAmendsInPlace(true);
-    // 0.25 × (6,100 + 27.45) + 0.5 × 27.45.
     expect(placed.order?.locked).toBe(a('1545.5875'));
     const cut = await run({
       kind: 'amend_order',
@@ -160,7 +151,6 @@ describe('preview', () => {
       price: a('61000'),
     });
     if (!cut.definite || !cut.accepted) throw new Error('expected the cut to land');
-    // What is left only closes the long: its fees alone.
     expect(cut.order?.locked).toBe(a('13.725'));
   });
 
@@ -183,21 +173,17 @@ describe('preview', () => {
       }
       const perp = (key: string, over: Partial<PlaceUserOrderIntent>) =>
         order({ symbol: 'BTC-PERP', price: a('60000'), clientOrderKey: key, ...over });
-      // A 0.5 long at 10x.
       await runOther(perp('order:counterparty:1', { side: 'sell' }));
       await run(perp('order:preview-trader:long', { side: 'buy' }));
-      // A resting sell of 0.5 at 61,000, placed against the long: it closes, so it locks its fees alone, 13.725.
       const close = perp('order:preview-trader:close', { side: 'sell', price: a('61000') });
       const placed = await run(close);
       if (!placed.definite || !placed.accepted) throw new Error('expected the sell to rest');
       expect(placed.order?.locked).toBe(a('13.725'));
-      // The long then closes another way, reduce-only, so the resting sell would now open a 0.5 short.
       await runOther(perp('order:counterparty:2', { side: 'buy' }));
       await run(perp('order:preview-trader:reduce', { side: 'sell', reduceOnly: true, timeInForce: 'IOC' }));
       expect((await sim.positions(account)).value.filter((p) => p.size !== 0n)).toEqual([]);
       const usdc = async () => (await sim.balances(account)).value.find((b) => b.asset === 'USDC')!;
       if (freeLeft === '100') {
-        // Free cut to 100 USDC (the withdrawal's fee is 1).
         const free = (await usdc()).free;
         await run({
           kind: 'withdraw',
@@ -209,31 +195,28 @@ describe('preview', () => {
         expect((await usdc()).free).toBe(a('100'));
       }
 
-      // It is met: opening a 0.5 short needs 0.5 × 61,000 / 10 = 3,050 of margin, the fees on top.
       await runOther(perp('order:counterparty:3', { side: 'buy', price: a('61000') }));
       const resting = (await sim.orderByClientId(account, venueClientOrderId(sim.venue.id, close.clientOrderKey))).value;
       const positions = (await sim.positions(account)).value.filter((p) => p.size !== 0n);
       if (freeLeft === 'all') {
-        // Free covers it: the short opens on its whole margin, and that margin is all that stays locked.
         expect(resting?.status).toBe('filled');
         expect(positions).toEqual([expect.objectContaining({ side: 'short', size: a('0.5'), margin: a('3050') })]);
         expect((await usdc()).locked).toBe(a('3050'));
       } else {
-        // Free does not: nothing trades, the order is cancelled for margin, and its fee lock is back in free.
         expect(resting).toMatchObject({ status: 'canceled', cancelReason: 'margin', locked: 0n, filled: 0n });
         expect(positions).toEqual([]);
         expect(await usdc()).toMatchObject({ free: a('113.725'), locked: 0n });
-        // The counterparty's buy found nothing to meet and rests.
         expect((await sim.openOrders(otherAccount)).value.map((o) => o.status)).toEqual(['open']);
       }
     }
   });
 
+
+
   it('shows no immediate fill for a post-only order that would cross, which submit refuses on the same book (#9965)', async () => {
     const { sim, account, run } = world();
     await seedTestVenue(sim);
     sim.deposit(account, 'USDC', a('100000'), 'dep:post-only');
-    // At 60020 a GTC buy meets the seeded asks now; the same order post-only takes nothing.
     expect((await sim.preview(account, order({}))).value).toMatchObject({
       role: 'taker',
       fill: { known: true, value: { amount: a('0.5') } },
@@ -255,13 +238,68 @@ describe('preview', () => {
     const outcome = await run(crossing);
     expect(outcome).toMatchObject({ accepted: false });
     if (!outcome.definite || outcome.accepted) throw new Error('the crossing post-only order was placed');
-    // The refusal preview names is the one submit gives; an order that never rests pays nothing.
     expect(preview.refusal).toEqual(outcome.refusal);
     expect(preview.venueFee).toEqual({ known: true, value: { asset: 'BTC', amount: 0n } });
     expect(preview.builderFee).toEqual({ known: true, value: { asset: 'BTC', amount: 0n } });
-    // A post-only order that rests (under the best ask) is not refused, and pays the maker rate on its full amount.
     const resting = (await sim.preview(account, order({ timeInForce: 'ALO', price: a('59000') }))).value;
     expect(resting.refusal ?? null).toBeNull();
     expect(resting.venueFee.known && resting.venueFee.value.amount > 0n).toBe(true);
   });
+
+});
+
+describe('HTTP answers', () => {
+  it('runs prepare → sign → submit → read with every Amount as a decimal string on the wire', async () => {
+    const { sim, w, account } = world(84532);
+    const call = async (path: string, body: unknown) => {
+      const [status, out] = await answerTestVenue(sim, 'POST', path, JSON.stringify(encodeVenueWire(body)));
+      return { status, out: decodeVenueWire<any>(JSON.parse(JSON.stringify(out))), raw: out as any };
+    };
+    expect((await call('/test/seed', {})).out.orders).toBe(170);
+    expect((await call('/test/seed', {})).out.orders).toBe(0);
+    expect((await call('/test/deposit', { account, asset: 'USDC', amount: a('70000'), depositRef: 'dep:http' })).out.credited).toBe(true);
+    expect((await call('/test/deposit', { account, asset: 'USDC', amount: a('70000'), depositRef: 'dep:http' })).out.credited).toBe(false);
+
+    const best = await call('/best-prices', { symbol: 'BTC-USDC' });
+    expect(best.status).toBe(200);
+    expect(typeof best.raw.value.bid).toBe('string');
+    expect(typeof best.raw.value.ask).toBe('string');
+    expect(best.out.value.bid < best.out.value.ask).toBe(true);
+    expect((await call('/best-prices', { symbol: 'XRP-USDC' })).raw.refusal.code).toBe('unknown_market');
+
+    const intent = order({ amount: a('1'), price: a('60010'), clientOrderKey: 'order:preview-trader:http' });
+    const preview = await call('/preview', { account, intent });
+    expect(preview.raw.value.lock.amount).toBe('60010');
+    expect(preview.raw.value.fill).toEqual({ known: true, value: { amount: '1', averagePrice: '60010' } });
+    expect(preview.out.value.fill).toEqual({ known: true, value: { amount: a('1'), averagePrice: a('60010') } });
+    const resting = await call('/preview', { account, intent: { ...intent, price: a('59000') } });
+    expect(resting.out.value.fill).toEqual({ known: true, value: { amount: 0n, averagePrice: null } });
+    const prepared = await call('/prepare', { account, signer: w.signer, intent });
+    expect(prepared.status).toBe(200);
+    expect(typeof prepared.raw.intent.amount).toBe('string');
+    const signature = await w.sign(prepared.out);
+    const submitted = await call('/submit', { prepared: prepared.out, signature });
+    expect(submitted.out).toMatchObject({ definite: true, accepted: true });
+    const again = await call('/submit', { prepared: prepared.out, signature });
+    expect(again.out.order.venueOrderId).toBe(submitted.out.order.venueOrderId);
+    const balances = await call('/balances', { account });
+    expect(balances.raw.value.find((b: any) => b.asset === 'BTC').free).toBe('0.99965');
+
+    const [status, body] = await answerTestVenue(
+      sim,
+      'POST',
+      '/prepare',
+      JSON.stringify({ account, signer: w.signer, intent: { ...(encodeVenueWire(intent) as object), amount: 1 } }),
+    );
+    expect(status).toBe(400);
+    expect(JSON.stringify(body)).toMatch(/decimal string/);
+
+    await call('/test/switches', { venueDown: true });
+    const down = await call('/balances', { account });
+    expect(down.status).toBe(422);
+    expect(down.raw.refusal.code).toBe('venue_down');
+  });
+
+
+
 });

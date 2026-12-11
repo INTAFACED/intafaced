@@ -10,7 +10,6 @@ vi.mock('../shared/preferences', async (original) => {
 
 import { ANSWER_PATH, BetaMoveQuestion } from './BetaMoveQuestion';
 
-/** The beta front's answer path as a double: one kept answer, read back by GET, replaced by POST. */
 let kept: Record<string, unknown> = { answer: null };
 let refuse = false;
 const sent: unknown[] = [];
@@ -55,6 +54,8 @@ afterEach(() => {
 });
 
 describe('the beta closing question', () => {
+
+
   it('is put away with Not now, and stays away on the next draw of this visit (#12928)', async () => {
     await mount();
     await click(button('Not now'));

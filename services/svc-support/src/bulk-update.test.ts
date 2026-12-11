@@ -4,11 +4,6 @@ import type { Context, SupportBulkInput } from '@intafaced/contracts';
 import { createSupportRouter } from './router.js';
 import { SupportService } from './support-service.js';
 
-/**
- * SP-tickets-07 — one change for several requests: each request is changed on its own and answers its own outcome, a
- * replayed batch changes nothing twice, and a blank or exceeded cap touches nothing.
- */
-
 const authConfig = {
   secret: 'a-support-bulk-update-test-secret-long-enough',
   issuer: 'intafaced',
@@ -52,6 +47,9 @@ async function desk(cap: number | null = 5) {
   return { support, router, lead, agent, make };
 }
 
+
+
+
 describe('a refused request in a replayed batch (#10357)', () => {
   it('answers the same typed refusal on replay, never support.idempotency_conflict', async () => {
     const { support, lead, make } = await desk();
@@ -71,7 +69,6 @@ describe('a refused request in a replayed batch (#10357)', () => {
     const { support, make } = await desk();
     const a = await make(1);
     const NEWCOMER = '77777777-7777-4777-8777-777777777777';
-    // The assignee is not staff yet: refused, and the key is left free.
     await expect(
       support.assignTo({ operatorId: LEAD, assigneeId: NEWCOMER, ticketId: a, idempotencyKey: 'assign-retry-1' }),
     ).rejects.toMatchObject({ code: 'support.not_staff' });
@@ -83,3 +80,4 @@ describe('a refused request in a replayed batch (#10357)', () => {
     expect(assigned.assigneeId).toBe(NEWCOMER);
   });
 });
+

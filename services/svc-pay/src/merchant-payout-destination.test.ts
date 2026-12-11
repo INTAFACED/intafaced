@@ -1,12 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import {
-  destinationLifecycle,
-  memoryPayoutDestinations,
-  PayoutDestinationHeldError,
-  PayoutDestinationMissingError,
-} from './merchant-payout-destination.js';
+import { destinationLifecycle, memoryPayoutDestinations, PayoutDestinationHeldError, PayoutDestinationMissingError } from './merchant-payout-destination.js';
 
 const EVM = '0x000000000000000000000000000000000000dEaD';
+
+
+
+describe('memoryPayoutDestinations', () => {
+  it('require refuses an unverified persist and returns a verified seed', async () => {
+    const dests = memoryPayoutDestinations();
+    await expect(dests.require({ merchantId: 'm', railId: 'crypto-native' })).rejects.toMatchObject({
+      code: 'pay.payout_destination_missing',
+    });
+    await dests.persist({ merchantId: 'm', railId: 'crypto-native', kind: 'crypto', ref: EVM });
+    await expect(dests.require({ merchantId: 'm', railId: 'crypto-native' })).rejects.toMatchObject({
+      code: 'pay.payout_destination_unverified',
+    });
+    await dests.seedVerified({ merchantId: 'm', railId: 'crypto-native', kind: 'crypto', ref: EVM });
+    await expect(dests.require({ merchantId: 'm', railId: 'crypto-native' })).resolves.toEqual({
+      kind: 'crypto',
+      ref: EVM,
+    });
+  });
+});
 
 describe('destination states (J-merchant-02 #5)', () => {
   const at = (iso: string) => new Date(iso);
@@ -22,7 +37,6 @@ describe('destination states (J-merchant-02 #5)', () => {
       state: 'held',
       activatesAt: at('2026-10-30T12:00:00.001Z'),
     });
-    // Exactly at activatesAt it is active.
     expect(destinationLifecycle({ verified: true, activatesAt: now }, now)).toEqual({ state: 'active', activatesAt: null });
     expect(destinationLifecycle({ verified: true, activatesAt: null }, now)).toEqual({ state: 'active', activatesAt: null });
   });

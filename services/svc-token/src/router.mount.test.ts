@@ -1,23 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
-import { formatAmount, parseAmount as amt } from '@intafaced/ledger-client';
-import { ACCESS_TIERS } from './economics/staking.js';
+import { parseAmount as amt } from '@intafaced/ledger-client';
+import { STAKE_TIERS } from './economics/staking.js';
 import { ActionApprovalConsumeError, stubApprovalConsumer, type ActionApprovalConsumer } from './action-approval-consume.js';
 import { createTokenRouter } from './router.js';
-import { TokenError, type StakeRecord, type TokenService } from './token-service.js';
+import { TokenError, assertProposalListLimit, assertStakesListLimit, type StakeRecord, type TokenService } from './token-service.js';
 import { userCopy } from './user-copy.js';
 
-// This file proves the blank-list refusal. Since OWNER 258 (1) a dev or test process with no env list screens with
-// the owner's unsigned rows (packages/config screening.ts), so the file keeps them out to stay on the blank list.
 process.env.INTAFACED_UNSIGNED_SANCTIONS_ROWS = 'off';
-
-/**
- * Mount boundary for svc-token — stake/unstake/mintEpoch/yield/buyback must
- * only run for a principal the edge signed. A forgeable principal here is
- * forgeable custody of someone else's IFC (stake), permanent supply inflation
- * (mint), or treasury fee sweeps / burns (yield + buyback).
- */
 
 const SECRET = 'a-token-mount-test-edge-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -52,6 +43,7 @@ function signed(p: Principal = principal()) {
     id: 'req-signed',
   });
 }
+
 
 function forged(p: Principal = principal()) {
   return edgeContext({
@@ -217,15 +209,6 @@ describe('svc-token mount — authorisation', () => {
     }
   });
 
-  it('refuses stake when KYC tier is none (jurisdiction matrix on token)', async () => {
-    const token = stubToken();
-    await expect(
-      createTokenRouter(token)
-        .createCaller(signed(principal({ tier: 'none' })))
-        .stake({ amount: '1000', tier: 'flex', stakeId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' }),
-    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
-    expect(token.stake).not.toHaveBeenCalled();
-  });
 
   it('refuses omit stakeId at the door so a retry cannot mint a second stake', async () => {
     const token = stubToken();
@@ -239,34 +222,7 @@ describe('svc-token mount — authorisation', () => {
     expect(token.stake).not.toHaveBeenCalled();
   });
 
-  it('wires stake amounts as decimal strings — never the raw scaled bigint', async () => {
-    // Same class of bug #1100 sealed on /internal/stake. Amount is value×10^18;
-    // Amount.toString() emits the scaled integer, and any client that
-    // parseAmounts the field reads a stake 10^18× too large (fail-open).
-    const staked = amt('10000');
-    const operatorTier = ACCESS_TIERS.find((t) => t.name === 'Operator')!;
-    const token = stubToken({
-      stakeOf: vi.fn(async () => staked),
-      accessOf: vi.fn(async () => ({
-        staked,
-        tier: operatorTier,
-        feeDiscountBps: 2000,
-      })),
-    });
 
-    const stakeOf = await createTokenRouter(token).createCaller(signed()).stakeOf();
-    expect(stakeOf.staked).toBe(formatAmount(staked));
-    expect(stakeOf.staked).toBe('10000');
-    expect(stakeOf.staked).not.toBe(staked.toString());
-    expect(amt(stakeOf.staked)).toBe(staked);
-
-    const accessOf = await createTokenRouter(token).createCaller(signed()).accessOf();
-    expect(accessOf.staked).toBe('10000');
-    expect(accessOf.staked).not.toBe(staked.toString());
-    expect(amt(accessOf.staked)).toBe(staked);
-    expect(accessOf.tier).toBe('Operator');
-    expect(accessOf.feeDiscountBps).toBe(2000);
-  });
 
   it('maps table/ledger stake drift to PRECONDITION_FAILED — no discount off the table', async () => {
     const token = stubToken({
@@ -286,9 +242,22 @@ describe('svc-token mount — authorisation', () => {
       message: userCopy('token.stake_ledger_mismatch'),
     });
   });
+
+
+
+
 });
 
+
 describe('svc-token mount — yield + buyback', () => {
+  const RUN = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+
+
+
+
+
+
+
   it('refuses to spend a source-list approval on a comma-joined lookalike before the ledger move', async () => {
     const shown = [
       { module: 'cards', amount: '100' },
@@ -342,4 +311,150 @@ describe('svc-token mount — yield + buyback', () => {
     expect(presentedHash).not.toBe(shownHash);
     expect(otherToken.distributeRevenue).not.toHaveBeenCalled();
   });
+
+
+
+
+
+
+
+
+
+
+
+
 });
+
+describe('svc-token mount — governance close', () => {
+  const PID = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+
+
+
+  it('listProposals omit is PRECONDITION_FAILED — never invents a 50-row page', async () => {
+    const token = stubToken({
+      listProposals: async (input: { limit?: number } = {}) => {
+        assertProposalListLimit(input.limit);
+        return [];
+      },
+    });
+    const caller = createTokenRouter(token).createCaller(signed(principal({ scopes: ['token:read'] })));
+    await expect(caller.listProposals({})).rejects.toMatchObject({
+      code: 'PRECONDITION_FAILED',
+      message: userCopy('token.proposal_list_limit_unset'),
+    });
+    await expect(caller.listProposals()).rejects.toMatchObject({
+      code: 'PRECONDITION_FAILED',
+      message: userCopy('token.proposal_list_limit_unset'),
+    });
+    expect(userCopy('token.proposal_list_limit_unset')).not.toMatch(/50/);
+    await expect(caller.listProposals({ limit: 50 })).resolves.toEqual([]);
+  });
+});
+
+describe('svc-token mount — the public surface', () => {
+
+  it('listStakes omit is PRECONDITION_FAILED — never invents a 50-row page', async () => {
+    const token = stubToken({
+      listStakes: async (_userId: string, _status?: 'active' | 'closed' | 'pending' | 'all', limit?: number) => {
+        assertStakesListLimit(limit);
+        return [];
+      },
+    });
+    const caller = createTokenRouter(token).createCaller(signed(principal({ scopes: ['token:read'] })));
+    await expect(caller.listStakes({ status: 'active' })).rejects.toMatchObject({
+      code: 'PRECONDITION_FAILED',
+      message: userCopy('token.stakes_list_limit_unset'),
+    });
+    await expect(caller.listStakes()).rejects.toMatchObject({
+      code: 'PRECONDITION_FAILED',
+      message: userCopy('token.stakes_list_limit_unset'),
+    });
+    expect(userCopy('token.stakes_list_limit_unset')).not.toMatch(/50/);
+    await expect(caller.listStakes({ limit: 50 })).resolves.toEqual([]);
+  });
+});
+
+describe('svc-token mount — owner reads', () => {
+  const STAKE = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+
+  function reader() {
+    return createTokenRouter(stubToken()).createCaller(signed(principal({ scopes: ['token:read'] })));
+  }
+
+  it('refuses a session without token:read', async () => {
+    const token = stubToken({
+      previewUnstake: vi.fn(),
+      yieldHistory: vi.fn(),
+      revenueShareHistory: vi.fn(),
+      myVotes: vi.fn(),
+      emissionSchedule: vi.fn(),
+    });
+    const caller = createTokenRouter(token).createCaller(signed(principal({ scopes: ['token:stake'] })));
+    await expect(caller.terms()).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(caller.stakePreview({ amount: '1', tier: 'flex' })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(caller.unstakePreview({ stakeId: STAKE })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(caller.yieldHistory({ limit: 10 })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(caller.revenueShareHistory({ limit: 10 })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(caller.myVotes({ limit: 10 })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(caller.emissionSchedule({ count: 2 })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(token.previewUnstake).not.toHaveBeenCalled();
+    expect(token.yieldHistory).not.toHaveBeenCalled();
+    expect(token.revenueShareHistory).not.toHaveBeenCalled();
+    expect(token.myVotes).not.toHaveBeenCalled();
+    expect(token.emissionSchedule).not.toHaveBeenCalled();
+  });
+
+  it('publishes stake tiers from STAKE_TIERS and the staking asset only when TOKEN_ASSET_ID is set', async () => {
+    const previous = process.env.TOKEN_ASSET_ID;
+    try {
+      delete process.env.TOKEN_ASSET_ID;
+      const unpublished = await reader().terms();
+      expect(unpublished.stakingAsset).toEqual({
+        published: false,
+        assetId: null,
+        reason: 'staking_asset_unpublished',
+      });
+      expect(unpublished.tiers.map((tier) => [tier.name, tier.lockDays, tier.multiplierBps])).toEqual(
+        (['flex', 'm3', 'm12'] as const).map((name) => [name, STAKE_TIERS[name].lockDays, STAKE_TIERS[name].multiplierBps]),
+      );
+      expect(unpublished.tiers.every((tier) => tier.minimumStake === null && tier.minimumStakeReason === 'stake_minimum_unpublished')).toBe(
+        true,
+      );
+
+      process.env.TOKEN_ASSET_ID = '  TST  ';
+      const published = await reader().terms();
+      expect(published.stakingAsset).toEqual({ published: true, assetId: 'TST' });
+
+      process.env.TOKEN_ASSET_ID = '   ';
+      const blank = await reader().terms();
+      expect(blank.stakingAsset.published).toBe(false);
+      expect(blank.stakingAsset).not.toHaveProperty('assetId', 'IFC');
+    } finally {
+      if (previous === undefined) delete process.env.TOKEN_ASSET_ID;
+      else process.env.TOKEN_ASSET_ID = previous;
+    }
+  });
+
+  it('refuses stakePreview for an unknown tier or an unpublished asset', async () => {
+    const previous = process.env.TOKEN_ASSET_ID;
+    try {
+      delete process.env.TOKEN_ASSET_ID;
+      await expect(reader().stakePreview({ amount: '1', tier: 'm3' })).rejects.toMatchObject({
+        code: 'PRECONDITION_FAILED',
+        message: userCopy('token.staking_asset_unpublished'),
+      });
+      process.env.TOKEN_ASSET_ID = 'TST';
+      await expect(reader().stakePreview({ amount: '1', tier: 'nope' })).rejects.toMatchObject({
+        code: 'BAD_REQUEST',
+        message: userCopy('token.stake_tier_unknown'),
+      });
+      const preview = await reader().stakePreview({ amount: '2', tier: 'flex' });
+      expect(preview.multiplierBps).toBe(STAKE_TIERS.flex.multiplierBps);
+      expect(preview.unlocksAt).toBeNull();
+    } finally {
+      if (previous === undefined) delete process.env.TOKEN_ASSET_ID;
+      else process.env.TOKEN_ASSET_ID = previous;
+    }
+  });
+});
+

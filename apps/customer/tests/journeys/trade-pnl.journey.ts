@@ -13,10 +13,6 @@ type LotBook = {
   assets: Array<{ assetId: string; openQty: string; openCostUsd: string | null; held: string }>;
 };
 
-/**
- * Profit and loss: a customer buys at one price and sells at a higher one, and tax's lot book, read as that customer, says what the
- * trades made. Every figure is TEST money worked by hand: bought 0.1 at 77 (cost 7.7), sold 0.1 at 133 (proceeds 13.3), realised 5.6.
- */
 describe('pro trader: profit and loss', () => {
   it('reads a bought lot as open, then realises the gain once it is sold', async () => {
     const seller = await newCustomer();
@@ -30,7 +26,6 @@ describe('pro trader: profit and loss', () => {
         .accessToken,
     );
 
-    // Buy: the subject crosses a resting sell at 77.
     orderOf((await reviewAndPlace(seller.trade, draft({ side: 'sell', price: '77', amount: '0.1' }))).placed);
     const bought = orderOf((await reviewAndPlace(subject.trade, draft({ side: 'buy', price: '77', amount: '0.1' }))).placed);
     await until('buy filled', async () => {
@@ -51,7 +46,6 @@ describe('pro trader: profit and loss', () => {
     expect(open.sales).toEqual([]);
     expect(open.realizedUsd).toBeNull();
 
-    // Sell: a resting buy at 133 takes it.
     orderOf((await reviewAndPlace(buyer.trade, draft({ side: 'buy', price: '133', amount: '0.1' }))).placed);
     const sold = orderOf((await reviewAndPlace(subject.trade, draft({ side: 'sell', price: '133', amount: '0.1' }))).placed);
     await until('sell filled', async () => {
@@ -68,7 +62,6 @@ describe('pro trader: profit and loss', () => {
     expect(closed.realizedUsd).toBe('5.6');
     expect(closed.residuals).toEqual([]);
 
-    // A method is only a switch: LIFO on one lot gives the same answer, and an unknown name is refused, not guessed.
     const lifo = (await taxCall('lotBook', { method: 'LIFO' }, claims)).data as LotBook;
     expect(lifo).toMatchObject({ method: 'LIFO', realizedUsd: '5.6' });
     expect((await taxCall('lotBook', { method: 'NOPE' }, claims)).status).toBeGreaterThanOrEqual(400);

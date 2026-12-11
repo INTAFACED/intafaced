@@ -5,12 +5,6 @@ import { createSupportRouter } from './router.js';
 import { MemorySupportStore } from './store.js';
 import { withTestCommentCap } from './comment-cap.fixture.js';
 
-/**
- * SP-tickets-07 — merge a duplicate request into the one that stays: messages and files move, the source ends closed with
- * its link, both trails get a merge row, a replay moves nothing twice, and a resolved, closed, foreign or same request is
- * refused with its typed code.
- */
-
 const authConfig = {
   secret: 'a-support-merge-test-secret-long-enough-12345',
   issuer: 'intafaced',
@@ -38,6 +32,10 @@ async function desk() {
 }
 
 describe('merge duplicate requests', () => {
+
+
+
+
   it('refuses merging a request with a money_request case file with support.settle.refused, and leaves it open (#10353)', async () => {
     const { store, support, lead, make } = await desk();
     const [src, win] = [await make(USER, 1), await make(USER, 2)] as [string, string];
@@ -58,4 +56,7 @@ describe('merge duplicate requests', () => {
     expect(await store.listEvents(src)).toHaveLength(before);
     expect(await store.listEvents(win)).toHaveLength(1);
   });
+
+
 });
+

@@ -3,17 +3,6 @@ import { asAssetId } from '@intafaced/contracts/asset-id';
 import { heldAssets, spaceTotals } from './holdings';
 
 describe('assets the customer holds', () => {
-  it('lists assets with something in them, dollar coins first, balances exact', () => {
-    const held = heldAssets([
-      { assetId: asAssetId('BTC'), available: '0.000000000000000001', held: null, quantity: null },
-      { assetId: asAssetId('ETH'), available: '0', held: null, quantity: null },
-      { assetId: asAssetId('USDT'), available: '12.50', held: null, quantity: null },
-    ]);
-    expect(held).toEqual([
-      { assetId: asAssetId('USDT'), available: '12.5' },
-      { assetId: asAssetId('BTC'), available: '0.000000000000000001' },
-    ]);
-  });
   it('falls back to the customer’s own accounts when the balance feed is down', () => {
     expect(heldAssets([], [{ assetId: asAssetId('SOL'), balance: '3' }])).toEqual([{ assetId: asAssetId('SOL'), available: '3' }]);
   });

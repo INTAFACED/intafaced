@@ -8,7 +8,6 @@ vi.mock('../../../shared/preferences', async (original) => {
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
 
-// Each test chooses who is signed in and what the reads and the one write answer.
 const world = vi.hoisted(() => ({
   userId: 'u1' as string | null,
   rest: undefined as unknown as (path: string, options: { method?: string; query?: Record<string, unknown> }) => Promise<unknown>,
@@ -22,7 +21,6 @@ vi.mock('../../session/session', () => ({
     api: { rest: (path: string, _schema: unknown, options: never) => world.rest(path, options) },
   }),
 }));
-// The user-venue door is off unless a test says otherwise: the room reads our own book (the venue room is J-home-ia-12's, in the running app).
 vi.mock('../use-venue-mode', () => ({ useVenueMode: () => world.mode }));
 vi.mock('../../../data/hooks', () => ({ useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }) }));
 vi.mock('../screen/futures/data', async (original) => {
@@ -70,11 +68,12 @@ async function show() {
 const wait = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
 const button = (text: string) => [...document.body.querySelectorAll('button')].find((candidate) => candidate.textContent?.includes(text));
 
-// TEST orders in two markets.
 const order = (id: string, symbol: string, status = 'open') => ({ id, symbol, status, recoveryRequired: false });
 const open = [order('o1', 'TEST-A/USDT'), order('o2', 'TEST-A/USDT'), order('o3', 'TEST-B/USDT')];
 
 describe('risk control room', () => {
+
+
   it('keeps cancel-all in reach while an unreachable venue status is retried', async () => {
     world.mode = { mode: 'checking', retrying: true };
     world.rest = async () => ({ ok: true, data: open });
@@ -82,4 +81,8 @@ describe('risk control room', () => {
     await wait();
     expect(button('Cancel all orders')).toBeDefined();
   });
+
+
+
+
 });

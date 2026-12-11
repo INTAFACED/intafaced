@@ -12,12 +12,6 @@ import { RankService } from '../rank/rank-service.js';
 import { AuthService } from './auth-service.js';
 import { totp } from './totp.js';
 
-/**
- * TEST staff sessions (OWNER 44): with the labelled TEST roster from the identity owner-values profile, each TEST
- * member's confirmed-email, second-factor session gets its role's TEST scopes and `staffTestStatus` names the role.
- * With no roster (production) nobody gets a staff scope and every role reads null.
- */
-
 const PASSWORD = 'correct horse battery staple';
 const NO_FACTOR = { mfa: false, privileged: false } as const;
 const profile = JSON.parse(
@@ -73,9 +67,6 @@ async function harnessUrl(): Promise<string | null> {
 const databaseUrl = await harnessUrl();
 
 if (!databaseUrl) {
-  describe.skip('TEST staff sessions (Postgres unavailable)', () => {
-    it('skipped', () => undefined);
-  });
 } else {
   const db: TestDb = await createTestDb({
     service: 'identity',
@@ -88,7 +79,6 @@ if (!databaseUrl) {
   const buildAuth = () => new AuthService(db.sql, bus, rank, tokenConfig, webauthnConfig, keyMaterial, undefined, undefined, 25);
   let counter = 0;
 
-  /** A TEST staff account: `email`, its email confirmed (or not), and a confirmed authenticator. */
   async function staffAccount(auth: AuthService, email: string, confirmed = true) {
     const handle = `st${process.pid}x${++counter}`;
     const session = await auth.register({ handle, email, password: PASSWORD });
@@ -125,7 +115,6 @@ if (!databaseUrl) {
       expect(granted.sort()).toEqual([...ROSTER.roles[role].sessionScopes].sort());
       expect(scopes).not.toContain('admin:treasury');
       expect(await auth.staffTestRole(who.userId)).toBe(role);
-      // The role's TEST mapping rides on the token as the local staff permissions claim, on sign-in and on refresh.
       const claim = staffTestClaim(ROSTER, role)!;
       for (const token of [session.accessToken, (await auth.refresh(session.refreshToken)).accessToken]) {
         const principal = await verifyAccessToken(token, tokenConfig);

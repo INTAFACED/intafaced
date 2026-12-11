@@ -1,13 +1,7 @@
-/**
- * Identity session ownership at the HTTP session door (#3343 / #3346 / #3348).
- * A revoked session cannot open. An active session proceeds.
- * Consume GET /internal/sessions/:id — no second store. Never invent live.
- */
-
 import { sessionOwnershipSchema } from '@intafaced/contracts/identity';
 import { identityCallHeaders, type EdgeS2s } from './s2s.js';
 
-class SessionRevokedError extends Error {
+export class SessionRevokedError extends Error {
   constructor(
     message: string,
     readonly code: 'auth.session_revoked' | 'auth.session_denied',
@@ -17,12 +11,29 @@ class SessionRevokedError extends Error {
   }
 }
 
-/** Revoked cannot open a session. Missing stays open (no invented live-check). */
-function sessionIsRevoked(revoked: boolean | null | undefined): boolean {
+export function optionalSessionRevoked(body: unknown): boolean | undefined {
+  if (!body || typeof body !== 'object') return undefined;
+  const rec = body as Record<string, unknown>;
+  const raw = rec.revoked;
+  if (typeof raw !== 'boolean') return undefined;
+  return raw;
+}
+
+export function optionalSessionRevokedFromExchange(body: unknown): boolean | undefined {
+  if (!body || typeof body !== 'object') return undefined;
+  const envelope = body as {
+    result?: { data?: { json?: unknown; revoked?: unknown } };
+    revoked?: unknown;
+  };
+  const data = envelope.result?.data?.json ?? envelope.result?.data ?? body;
+  return optionalSessionRevoked(data);
+}
+
+export function sessionIsRevoked(revoked: boolean | null | undefined): boolean {
   return revoked === true;
 }
 
-function assertSessionNotRevoked(revoked: boolean | null | undefined): void {
+export function assertSessionNotRevoked(revoked: boolean | null | undefined): void {
   if (sessionIsRevoked(revoked)) {
     throw new SessionRevokedError('Session is revoked', 'auth.session_revoked');
   }
@@ -33,16 +44,10 @@ export interface LoadSessionOwnershipOptions {
   readonly sessionId: string;
   readonly userId: string;
   readonly identityOwnershipSecret: string;
-  /** The edge's own key. Absent leaves the call on `identityOwnershipSecret` alone. */
   readonly s2s?: EdgeS2s | undefined;
   readonly fetch?: typeof globalThis.fetch;
 }
 
-/**
- * Identity GET /internal/sessions/:id. 404 / mismatch → denied.
- * Transport / non-OK (including 401) / parse → denied (fail-closed, not live).
- * `revoked: true` → revoked. Never invent live.
- */
 export async function assertIdentitySessionLive(options: LoadSessionOwnershipOptions): Promise<void> {
   const id = typeof options.sessionId === 'string' ? options.sessionId.trim() : '';
   if (!id) {

@@ -3,15 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-/**
- * Unit card — the perp desk's tape is live
- *
- * 1. Promise: the desk's tape comes from svc-ws's live stream of the venue's trades: a print the stream sends is on
- *    screen at once, and while the venue's push is live (a quiet market too) the desk stops reading the tape every 2 s;
- *    when the push is unavailable or the stream drops it reads again at once.
- * 2. Break: the tape was read every 2 s and nothing was live, so the last trade lagged the venue by up to 2 s.
- * 3. Done bar: the cases below, on the desk's own book column with only the socket and the door stood in for.
- */
 const rest = vi.hoisted(() => ({ calls: [] as string[], ask: '60010', last: '60000' }));
 vi.mock('../../../session', () => {
   const api = {

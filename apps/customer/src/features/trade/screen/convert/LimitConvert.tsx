@@ -13,15 +13,9 @@ import { convertCopy } from './copy';
 
 type Tools = ReturnType<typeof createToolApi>;
 
-/** "99512.340" -> "99512.34": the exact decimal, no grouping, so the rate reads as the customer typed it. */
 const plain = (value: string) => (value.includes('.') ? value.replace(/0+$/, '').replace(/\.$/, '') : value);
 const LIVE = new Set(['placing', 'waiting', 'triggered', 'cancelling']);
 
-/**
- * Limit convert (J-cex-spot-11 #8): the amount is set aside on the ledger until a firm price, our spread included,
- * reaches the target, then it converts once and anything unused is free again. The service does the holding and the
- * watching; this form only asks for it and lists what is waiting.
- */
 export function LimitConvert({
   tools,
   market,
@@ -48,13 +42,10 @@ export function LimitConvert({
   const [message, setMessage] = useState<string | null>(null);
   const requestId = useRef<string | null>(null);
 
-  // The limits, read on arrival and again after each place or cancel; the last list stays on screen while the next loads,
-  // and a failed read keeps it, marked unread.
   const limits = useResource((signal) => tools.convertLimits(signal), keyOf(tools));
   const refresh = limits.reload;
   const rows: LimitRow[] | null = useKept(limits.resource.status === 'ready' ? limits.resource.data : null);
   const unread = useKept(limits.resource.status === 'loading' ? null : limits.resource)?.status === 'failed';
-  // Read again only while something is live and the page is in view: a waiting limit can fill at any tick.
   const live = (rows ?? []).some((r) => LIVE.has(r.status));
   useInterval(
     () => {
@@ -70,7 +61,6 @@ export function LimitConvert({
 
   async function place() {
     if (!ready) return;
-    // One request id per attempt: a retry of the same click places the same limit, never a second hold.
     requestId.current ??= `limit:${crypto.randomUUID()}`;
     setPlacing(true);
     setMessage(null);
@@ -88,7 +78,6 @@ export function LimitConvert({
       setMessage(t('Limit held', { amount: plain(result.data.amount), asset: result.data.fromAsset }));
       refresh();
     } else if (result.reason === 'uncertain') {
-      // The same request id is kept: pressing again answers the limit it may have placed, never a second hold.
       setMessage(t('Limit uncertain'));
     } else {
       requestId.current = null;
@@ -103,7 +92,6 @@ export function LimitConvert({
     refresh();
   }
 
-  // Every pair's limits: money set aside on another pair stays visible and cancellable here.
   const mine = rows ?? [];
   const waiting = mine.filter((r) => LIVE.has(r.status));
   const recent = mine.filter((r) => !LIVE.has(r.status)).slice(0, 5);

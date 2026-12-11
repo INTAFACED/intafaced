@@ -19,11 +19,6 @@ import { useMounted } from '../../shared/outside';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
-/**
- * Close account in Security (slice I-account-lifecycle-10): what is still open, a confirmation with a fresh factor, then the waiting
- * period with a cancel button. The list comes from the service's own checks and an unreadable one is shown as such, never as
- * "nothing open". Closing moves no money. The page states plainly that closure is permanent.
- */
 export function CloseAccount() {
   const { t, languageFor } = copy.useCopy();
   const { api, userId } = useSession();
@@ -67,7 +62,6 @@ export function CloseAccount() {
             })
           : await api.call(IDENTITY_ACCOUNT_CLOSURE_CANCEL, { stepUpApprovalId: approved.data.stepUpApprovalId });
       if (!mounted.current) return;
-      // The service spends the approval first, so after any refusal the next try starts a new confirmation.
       if (!answer.ok) return setFailure(answer);
       setAsking(null);
       setNote(intent === 'cancel' ? t('cancelled') : null);

@@ -7,7 +7,6 @@ import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { CustodyTxService, type TxChainReader } from './service.js';
 
-/** Custody transaction history, lifecycle, reasons and confirmation policy against a real Postgres. TEST figures only. */
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)
@@ -28,6 +27,7 @@ async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> 
 
 const NET = 'evm-test';
 const OUTSIDE = '0x0000000000000000000000000000000000000dEa';
+
 
 describe('custody transactions (real Postgres)', () => {
   let adminStop: () => Promise<void> = async () => undefined;
@@ -74,7 +74,21 @@ describe('custody transactions (real Postgres)', () => {
     return row!.id;
   }
 
-  /** A travel-rule transfer with the given transitions, so the lifecycle can read its latest status. */
+  async function travel(withdrawalId: string, statuses: string[], actor = 'system'): Promise<void> {
+    const [rule] = await db.sql<Array<{ seq: string }>>`
+      INSERT INTO pay.travel_rule_rule_events (region, entity, asset_id, applies, threshold, fields, reason, set_by)
+      VALUES ('*', 'individual', 'USDT', true, 0, ${db.sql.json(['name'])}, 'TEST', 'seed') RETURNING seq::text`;
+    const [t] = await db.sql<Array<{ id: string }>>`
+      INSERT INTO pay.travel_rule_transfers (withdrawal_id, user_id, asset_id, network_id, amount, region, entity, assessment, rule_seq, required_fields, opened_by)
+      VALUES (${withdrawalId}::uuid, 'user-1', 'USDT', ${NET}, 12.5, 'DE', 'individual', 'required', ${rule!.seq}::bigint, ${db.sql.json(['name'])}, 'seed')
+      RETURNING id`;
+    let from: string | null = null;
+    for (const to of statuses) {
+      await db.sql`INSERT INTO pay.travel_rule_transitions (transfer_id, from_status, to_status, source, actor, reason)
+        VALUES (${t!.id}::uuid, ${from}, ${to}, 'system', ${actor}, 'TEST')`;
+      from = to;
+    }
+  }
 
   beforeEach(async () => {
     clock = new Date('2026-01-01T10:00:00.000Z');
@@ -85,7 +99,9 @@ describe('custody transactions (real Postgres)', () => {
     svc = new CustodyTxService({ sql: db.sql, chain, now: () => clock });
   });
 
-  /** The current attempt's journal row of a held withdrawal: what the customer reads splits `held` by it. */
+
+
+
   async function journal(withdrawalId: string, outcome: 'requested' | 'accepted' | 'refused', confirmations: number | null = null) {
     await db.sql`INSERT INTO pay.withdrawal_rail_attempts (withdrawal_id, attempt, outcome, rail_ref, confirmations)
       VALUES (${withdrawalId}::uuid, 0, ${outcome}, ${outcome === 'accepted' ? '0xhash-' + withdrawalId : null}, ${confirmations})`;
@@ -122,7 +138,6 @@ describe('custody transactions (real Postgres)', () => {
     expect(await ids('broadcast')).toEqual([broadcast]);
     expect(await ids('confirming')).toEqual([confirming]);
 
-    // The owner's timeout is the one for the state it is in now, not the QUEUED one.
     await svc.setTimeout('founder-a', { state: 'QUEUED', seconds: 3600, reason: 'TEST' });
     await svc.setTimeout('founder-a', { state: 'CONFIRMING', seconds: 60, reason: 'TEST' });
     clock = new Date(clock.getTime() + 61_000);
@@ -130,4 +145,15 @@ describe('custody transactions (real Postgres)', () => {
     expect((await svc.get(queued)).timeout).toEqual({ seconds: 3600, overdue: false });
     expect((await svc.get(broadcast)).timeout).toBeNull();
   });
+
+
+
+
+
+
+
+
+
+
 });
+

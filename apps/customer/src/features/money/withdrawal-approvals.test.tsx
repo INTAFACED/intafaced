@@ -50,6 +50,15 @@ beforeEach(() => {
 });
 
 describe('the withdrawal approvals room', () => {
+  it('lists the caller’s requests with status, tally and expiry', () => {
+    const html = page();
+    expect(html).toContain('Withdrawal approvals');
+    expect(html).toContain('Waiting for approvals');
+    expect(html).toContain('1 of 2 approvals');
+    expect(html).toContain(`requestId=${id}`);
+    expect(html).toContain('The withdrawals you sent for approval, newest first.');
+    expect(html).not.toContain('shown · up to');
+  });
   it('shows the network a send goes out on beside its destination', () => {
     resource = { status: 'ready', data: { ...base, rail: 'crypto-native', networkId: 'base-sepolia' } };
     expect(page(`?requestId=${id}`)).toMatch(/Destination.*Network<\/dt><dd[^>]*><span lang="und">base-sepolia<\/span>/s);

@@ -4,7 +4,6 @@ import { prepareDemoPage } from '../../../../../../tests/demo-world/page.mjs';
 
 useDemoNode();
 
-// The desk's watchlist and indicator panes at the two computer sizes the beta is used at.
 for (const [width, height] of [
   [1710, 985],
   [1440, 900],
@@ -39,7 +38,7 @@ for (const [width, height] of [
     await panel.getByRole('button', { name: 'Save' }).click();
     await expect(title).toHaveText('TEST Core');
     await title.click();
-    await expect(page.getByRole('menuitemradio')).toHaveText(['Perpetuals', 'Majors', 'TEST Core']);
+    await expect(page.getByRole('menuitemradio')).toHaveText(['Perpetuals', 'Gainers', 'Losers', 'Majors', 'TEST Core']);
     await page.getByRole('menuitemradio', { name: 'Perpetuals' }).click();
 
     const row = panel.locator('tbody tr[data-symbol="BTC-PERP"]');
@@ -72,12 +71,10 @@ for (const [width, height] of [
     await page.getByRole('button', { name: 'Add Relative Strength Index' }).click();
     await page.keyboard.press('Escape');
 
-    // The only pane: the desk's chart draws its own volume.
     await expect(chart.locator('.st-pane-label .st-pane-label-name')).toHaveText(['RSI 14']);
     const label = chart.locator('.st-pane-label').filter({ hasText: 'RSI 14' });
     if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/pane-labels-${width}.png` });
     await expect(label.locator('.st-pane-label-value')).toHaveText(/^\d+(\.\d+)?$/);
-    // The label sits at the top of the indicator's own pane, under the price pane, inside the chart.
     const at = await label.evaluate((el) => {
       const host = el.closest('.st-pane-labels').parentElement.getBoundingClientRect();
       const r = el.getBoundingClientRect();

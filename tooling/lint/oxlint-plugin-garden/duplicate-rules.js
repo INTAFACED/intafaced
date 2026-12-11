@@ -1,9 +1,3 @@
-// garden/use-shared-helper: one rule for every hand-written copy of a helper that lives in one shared place. Each kind's
-// message names the shared helper to import. Four kinds are the regex DUPLICATE RATCHET's of tooling/ci/boundary-scan.mjs
-// (R-scale, R-unwrap, R-parse, R-fetch), with its patterns and its scope, counted on the text with comments blanked as the
-// scan counted; `compose-slice` is a hand-written slice of one docker compose service, in tests and apps too; `local-helper`
-// is a local isRecord, sleep or unreachable, anywhere. Every message starts with its `[kind]`, and the lint ratchet counts each
-// kind on its own (tooling/ci/lint-ratchet.mjs ruleOf), so a removed copy of one kind never pays for an added copy of another.
 const repoPath = (context) => {
   const file = String(context.filename ?? context.getFilename())
     .split('\\')
@@ -11,12 +5,10 @@ const repoPath = (context) => {
   const m = /\/((?:services|packages|apps)\/.*)$/u.exec(file);
   return m ? m[1] : null;
 };
-// The scan's walk: services and packages (apps were never counted), no test files, none of its skipped folders.
 const SKIP_DIRS = /\/(?:node_modules|dist|\.next|\.turbo|coverage|build|target|\.git|drizzle|testing|tests|vendored)\//u;
 const TEST = /\.(?:test|spec|fixture)\.(?:[cm]?[jt]sx?)$/u;
 const inDuplicateScope = (path) => !!path && /^(?:services|packages)\//u.test(path) && !SKIP_DIRS.test(`/${path}`) && !TEST.test(path);
 
-/** boundary-scan's stripComments, keeping every offset (comments become spaces), so a count has a line to report. */
 function blankComments(src) {
   const blank = (m) => m.replace(/[^\n]/gu, ' ');
   return src.replace(/\/\*[\s\S]*?\*\//gu, blank).replace(/(^|[^:'"`\\])(\/\/[^\n]*)/gu, (_, a, b) => a + blank(b));
@@ -25,7 +17,6 @@ function blankComments(src) {
 const KIND = {
   'compose-slice': {
     scope: (p) => !!p && !SKIP_DIRS.test(`/${p}`),
-    // `/^  svc-x:\n(?:.*\n)*?(?=^  [a-z]|\Z)/m` and its kin; JavaScript has no `\Z`, so a copy never ended a last service.
     pattern: /\^(?: {2}| \{2\})(?:[\w-]+|\$\{\w+\}):(?:\\{1,2}n|\[\\s\\S\])/gu,
     message: "hand-written compose service slice: use `composeServiceBlock(composeText, 'svc-x')` from '@intafaced/config/compose'",
   },
@@ -52,7 +43,6 @@ const KIND = {
   },
 };
 
-/** The offsets each kind counts in one file, as the regex scan counted them. */
 export function duplicateHits(path, text) {
   const out = {};
   const code = blankComments(text);
@@ -64,7 +54,6 @@ export function duplicateHits(path, text) {
   return out;
 }
 
-// Local copies of helpers that live in @intafaced/contracts, found on the syntax tree.
 const HELPER_NAMES = new Set(['isRecord', 'isObject', 'isPlainObject', 'asRecord', 'sleep', 'wait', 'delay', 'unreachable']);
 const LOCAL_HELPER =
   "[local-helper] local helper '%s': import the shared one (isRecord from @intafaced/contracts/guards, sleep from @intafaced/contracts/sleep)";

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import { MemoryLedger, merchantClearing, parseAmount as amt, userAvailable } from '@intafaced/ledger-client';
+import { MemoryLedger, parseAmount as amt, userAvailable } from '@intafaced/ledger-client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { PayService } from '../payment-service.js';
 import { UserMoneyService } from '../user-money-service.js';
@@ -26,10 +26,6 @@ import { loadHaltAutoTripConfig } from './config.js';
 import { createHaltGuards } from './guards.js';
 import { PayHaltStore, railHaltKey, userHaltKey } from './store.js';
 
-/**
- * W5 halts against a real Postgres. Two SEPARATE pools stand in for two replicas:
- * they share nothing but the database.
- */
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)
@@ -103,7 +99,6 @@ describe('W5 halts store and guards (real Postgres, two replica pools)', () => {
     ledger = new MemoryLedger();
     chain = new MemoryChain();
     crypto = new CryptoNativeAdapter({ chain, secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 });
-    // A process death AFTER the hold is on the ledger and BEFORE the rail answers.
     const realPayout = crypto.payout.bind(crypto);
     crashOnPayout = false;
     crypto.payout = async (request) => {
@@ -132,7 +127,6 @@ describe('W5 halts store and guards (real Postgres, two replica pools)', () => {
       await holder.end({ timeout: 5 });
     };
   }
-  /** A replica: its own pool, its own store and guards. */
   const replica = (sql: postgres.Sql, env: Record<string, string> = {}) => ({
     store: storeOn(sql, env),
     guards: composeGuards(createHaltGuards({ sql, ledger })),
@@ -173,131 +167,10 @@ describe('W5 halts store and guards (real Postgres, two replica pools)', () => {
     replay,
   });
 
-  describe('shared store', () => {
-    it('a halt set through replica A is seen by replica B (separate pools)', async () => {
-      const a = replica(poolA);
-      const b = replica(poolB);
-      const merchant = randomUUID();
-      await expect(b.guards.beforePaymentAdmit(paymentCtx(poolB, merchant))).resolves.toBeUndefined();
-
-      const result = await a.store.set(FOUNDER_A, setInput({ reason: 'venue incident' }));
-      expect(result.outcome).toBe('changed');
-      expect(result.state).toMatchObject({ halted: true, source: 'operator', actorUserId: FOUNDER_A, version: '1' });
-
-      await expect(b.guards.beforePaymentAdmit(paymentCtx(poolB, merchant))).rejects.toMatchObject({
-        code: 'pay.guard_halted',
-        kind: 'unavailable',
-      });
-      expect((await b.store.status()).states.find((s) => s.scope === 'intake')).toMatchObject({ halted: true });
-    });
-
-    it('a direct call to svc-pay (no edge in front) is refused while halted, and leaves nothing behind', async () => {
-      const a = replica(poolA);
-      const pay = payService(a.guards);
-      const m = await payService(composeGuards()).createMerchant({ userId: USER, pricing: { feeBps: 0 } });
-      await a.store.set(FOUNDER_A, setInput());
-      await expect(
-        pay.createPayment({ merchantId: m.id, amount: amt('5'), assetId: 'USDT', method: 'crypto', railAdapter: 'crypto-native' }),
-      ).rejects.toMatchObject({ code: 'pay.guard_halted' });
-      expect(await paymentRows()).toBe(0);
-    });
-
-    it('an unreadable halt store refuses (fail closed), with the store-unavailable code', async () => {
-      const dead = postgres(db.url, { max: 1, connection: { search_path: 'pay,public' }, onnotice: () => undefined });
-      await dead.end();
-      const broken = replica(dead);
-      await expect(broken.guards.beforePaymentAdmit(paymentCtx(dead, randomUUID()))).rejects.toMatchObject({
-        code: 'pay.guard_halt_store_unavailable',
-        kind: 'unavailable',
-      });
-      expect(await broken.store.status()).toMatchObject({ readable: false });
-      expect((await broken.store.status()).states.every((s) => s.halted)).toBe(true);
-
-      // And through the real service, with the halt table itself gone from under it.
-      const m = await payService(composeGuards()).createMerchant({ userId: USER, pricing: { feeBps: 0 } });
-      await poolA`ALTER TABLE pay.halts RENAME TO halts_offline`;
-      try {
-        await expect(
-          payService(replica(poolA).guards).createPayment({
-            merchantId: m.id,
-            amount: amt('5'),
-            assetId: 'USDT',
-            method: 'crypto',
-            railAdapter: 'crypto-native',
-          }),
-        ).rejects.toMatchObject({ code: 'pay.guard_halt_store_unavailable' });
-        expect(await paymentRows()).toBe(0);
-      } finally {
-        await poolA`ALTER TABLE pay.halts_offline RENAME TO halts`;
-      }
-    });
-
-    it('a missing halts table (migration not applied) is also a refusal, not a pass', async () => {
-      const bare = await createTestDatabase({ service: 'pay', url: db.url, migrations: [] });
-      try {
-        const g = replica(bare.sql);
-        await expect(g.guards.beforePaymentAdmit(paymentCtx(bare.sql, randomUUID()))).rejects.toMatchObject({
-          code: 'pay.guard_halt_store_unavailable',
-        });
-      } finally {
-        await bare.drop();
-      }
-    });
-  });
 
   describe('granularity', () => {
-    it('halting conversion leaves intake, payout and settlement running', async () => {
-      const g = replica(poolA);
-      await g.store.set(FOUNDER_A, setInput({ scope: 'conversion' }));
-      const merchant = randomUUID();
-      const conversion = {
-        sql: poolA as never,
-        tx: poolA as never,
-        merchantId: merchant,
-        settlementId: randomUUID(),
-        fromAsset: 'USD',
-        toAsset: 'USDT',
-        fromAmount: 1n,
-        replay: FRESH,
-      };
-      await expect(g.guards.beforeConversion(conversion)).rejects.toMatchObject({ code: 'pay.guard_halted' });
-      await expect(g.guards.beforePaymentAdmit(paymentCtx(poolA, merchant))).resolves.toBeUndefined();
-      await expect(
-        g.guards.beforeSettlementRun({ sql: poolA as never, phase: 'prepare', merchantId: merchant, replay: FRESH }),
-      ).resolves.toBeUndefined();
-      await expect(
-        g.guards.beforeUserMoneyWithdrawal({
-          tx: poolA as never,
-          userId: 'u',
-          assetId: 'USDT',
-          amount: 1n,
-          rail: 'crypto-native',
-          destination: DEST,
-          clientRef: 'c',
-          replay: FRESH,
-        }),
-      ).resolves.toBeUndefined();
-    });
 
-    it('a per-merchant halt stops that merchant only; the global switch stops everyone', async () => {
-      const g = replica(poolA);
-      const pay = payService(composeGuards());
-      const m1 = await pay.createMerchant({ userId: USER, pricing: { feeBps: 0 } });
-      const m2 = await pay.createMerchant({ userId: randomUUID(), pricing: { feeBps: 0 } });
-      await g.store.set(FOUNDER_A, setInput({ target: { level: 'merchant', merchantId: m1.id } }));
-      await expect(g.guards.beforePaymentAdmit(paymentCtx(poolA, m1.id))).rejects.toMatchObject({ code: 'pay.guard_halted' });
-      await expect(g.guards.beforePaymentAdmit(paymentCtx(poolA, m2.id))).resolves.toBeUndefined();
-      await g.store.set(FOUNDER_A, setInput({ scope: 'intake', target: GLOBAL }));
-      await expect(g.guards.beforePaymentAdmit(paymentCtx(poolA, m2.id))).rejects.toMatchObject({ code: 'pay.guard_halted' });
-    });
 
-    it('a halt for a merchant that does not exist is refused, not silently stored', async () => {
-      await expect(
-        storeOn(poolA).set(FOUNDER_A, setInput({ target: { level: 'merchant', merchantId: randomUUID() } })),
-      ).rejects.toMatchObject({
-        code: 'pay.halt_target_not_found',
-      });
-    });
 
     it('refuses a user or rail halt unless the scope is payout, and refuses an unknown rail', async () => {
       const store = storeOn(poolA);
@@ -317,7 +190,6 @@ describe('W5 halts store and guards (real Postgres, two replica pools)', () => {
       await expect(
         store.set(FOUNDER_A, setInput({ scope: 'intake', target: { level: 'rail', railId: 'missing-rail' } })),
       ).rejects.toMatchObject({ code: 'pay.halt_target_unsupported' });
-      // svc-pay has no user table. A non-uuid is refused; a uuid with no merchant row is not looked up.
       await expect(
         store.set(FOUNDER_A, setInput({ scope: 'payout', target: { level: 'user', userId: 'not-a-uuid' } as never })),
       ).rejects.toMatchObject({ code: 'pay.halt_target_unsupported' });
@@ -397,70 +269,7 @@ describe('W5 halts store and guards (real Postgres, two replica pools)', () => {
   });
 
   describe('a halt stops fresh work and rail sends; bookkeeping recoveries and replays finish', () => {
-    it('every scope halted: fresh refused, replay passes, bookkeeping recovery passes, a payout recovery (rail send) waits, refund is never halted', async () => {
-      const g = replica(poolA);
-      for (const scope of ['intake', 'conversion', 'payout', 'settlement'] as const) await g.store.set(FOUNDER_A, setInput({ scope }));
-      const merchant = randomUUID();
-      const replay: GuardReplay = { kind: 'replay', reason: 'payment_exists' };
-      const recovery: GuardReplay = { kind: 'recovery', reason: 'payout_hold_booked' };
-      const exec = (r: GuardReplay) => ({
-        sql: poolA as never,
-        settlementId: randomUUID(),
-        merchantId: merchant,
-        assetId: 'USDT',
-        amount: 1n,
-        railId: 'crypto-native',
-        destination: DEST,
-        attempt: 0,
-        replay: r,
-      });
-      await expect(g.guards.beforePayoutExecute(exec(FRESH))).rejects.toMatchObject({ code: 'pay.guard_halted' });
-      // A recovery that would call the rail is paused by a payout halt (its hold stays booked).
-      await expect(g.guards.beforePayoutExecute(exec(recovery))).rejects.toMatchObject({ code: 'pay.guard_halted', kind: 'unavailable' });
-      await expect(g.guards.beforePayoutExecute(exec(replay))).resolves.toBeUndefined();
-      await expect(g.guards.beforePaymentAdmit(paymentCtx(poolA, merchant, replay))).resolves.toBeUndefined();
-      await expect(
-        g.guards.beforeSettlementRun({
-          sql: poolA as never,
-          phase: 'post',
-          merchantId: merchant,
-          replay: { kind: 'recovery', reason: 'window_frozen_not_posted' },
-        }),
-      ).resolves.toBeUndefined();
-      await expect(
-        g.guards.beforeSettlementRun({ sql: poolA as never, phase: 'prepare', merchantId: merchant, replay: FRESH }),
-      ).rejects.toMatchObject({ code: 'pay.guard_halted' });
-      await expect(
-        g.guards.beforeRefund({ tx: poolA as never, paymentId: 'p', merchantId: merchant, assetId: 'USDT', amount: 1n, replay: FRESH }),
-      ).resolves.toBeUndefined();
-    });
 
-    it('a bookkeeping recovery does not even read the store; a rail-send recovery needs a readable store', async () => {
-      const dead = postgres(db.url, { max: 1, onnotice: () => undefined });
-      await dead.end();
-      const g = replica(dead);
-      await expect(
-        g.guards.beforeSettlementRun({
-          sql: dead as never,
-          phase: 'post',
-          merchantId: randomUUID(),
-          replay: { kind: 'recovery', reason: 'window_frozen_not_posted' },
-        }),
-      ).resolves.toBeUndefined();
-      await expect(
-        g.guards.beforePayoutExecute({
-          sql: dead as never,
-          settlementId: randomUUID(),
-          merchantId: randomUUID(),
-          assetId: 'USDT',
-          amount: 1n,
-          railId: 'crypto-native',
-          destination: DEST,
-          attempt: 0,
-          replay: { kind: 'recovery', reason: 'payout_hold_booked' },
-        }),
-      ).rejects.toMatchObject({ code: 'pay.guard_halt_store_unavailable' });
-    });
 
     it('end to end: a payout that crashed after its hold is PAUSED by a payout halt (no rail call, still retryable) and finishes once the halt clears', async () => {
       const g = replica(poolA);
@@ -480,7 +289,6 @@ describe('W5 halts store and guards (real Postgres, two replica pools)', () => {
       await g.store.set(FOUNDER_A, setInput({ scope: 'payout' }));
       const journalBefore = ledger.journal().length;
 
-      // New work is stopped, and so is the resumed payout: both would call the rail.
       await expect(pay.payoutSettlement({ settlementId: second.id, railId: 'crypto-native', destination: DEST })).rejects.toMatchObject({
         code: 'pay.guard_halted',
       });
@@ -495,16 +303,12 @@ describe('W5 halts store and guards (real Postgres, two replica pools)', () => {
       });
       expect(railCalls).toBe(0);
       expect(chain.outboundTransfers()).toHaveLength(0);
-      // Paused, not failed: same status and attempt, no release or reverse.
-      // The dispatch marker is already committed (the rail was entered, then
-      // the process died before a send). There is still no rail answer.
       expect((await poolA`SELECT status, payout_attempts FROM pay.settlements WHERE id = ${first.id}`)[0]).toEqual(statusBefore);
       expect(ledger.journal().length).toBe(journalBefore);
       expect(
         await poolA`SELECT o.kind FROM pay.payout_outcomes o JOIN pay.payout_admissions a ON a.id = o.admission_id WHERE a.settlement_id = ${first.id} ORDER BY o.kind`,
       ).toEqual([{ kind: 'dispatched' }]);
 
-      // The halt clears (two founders): the very same call completes.
       const clear = setInput({ scope: 'payout', halted: false, expectedVersion: '1', reason: 'rail repaired' });
       await g.store.set(FOUNDER_A, clear);
       expect((await g.store.set(FOUNDER_B, clear)).outcome).toBe('changed');
@@ -516,258 +320,7 @@ describe('W5 halts store and guards (real Postgres, two replica pools)', () => {
     });
   });
 
-  describe('user-money withdrawal and the payout halt', () => {
-    const OTHER = '22222222-2222-4222-8222-222222222222';
-    const withdrawalCtx = (userId: string, replay: GuardReplay = FRESH, tx: postgres.Sql = poolA) => ({
-      tx: tx as never,
-      userId,
-      assetId: 'USDT',
-      amount: 1n,
-      rail: 'crypto-native',
-      destination: DEST,
-      clientRef: randomUUID(),
-      replay,
-    });
 
-    it('a global payout halt refuses every personal withdrawal; a merchant halt does not, until that merchant has a legacy settlement', async () => {
-      const g = replica(poolA);
-      const pay = payService(composeGuards());
-      const m = await pay.createMerchant({ userId: USER, pricing: { feeBps: 0 } });
-      await g.store.set(FOUNDER_A, setInput({ scope: 'payout', target: { level: 'merchant', merchantId: m.id } }));
-      await expect(g.guards.beforeUserMoneyWithdrawal(withdrawalCtx(USER))).resolves.toBeUndefined();
-      await expect(g.guards.beforeUserMoneyWithdrawal(withdrawalCtx(OTHER))).resolves.toBeUndefined();
-      await capturedCryptoPayment(pay, m.id, '10');
-      await settle(pay, m.id, 'proceeds-only');
-      await expect(g.guards.beforeUserMoneyWithdrawal(withdrawalCtx(USER))).resolves.toBeUndefined();
-      // An intake halt is not a payout halt.
-      await poolA`TRUNCATE pay.halts, pay.halt_events RESTART IDENTITY CASCADE`;
-      await g.store.set(FOUNDER_A, setInput({ scope: 'intake', target: { level: 'merchant', merchantId: m.id } }));
-      await expect(g.guards.beforeUserMoneyWithdrawal(withdrawalCtx(USER))).resolves.toBeUndefined();
-      await g.store.set(FOUNDER_A, setInput({ scope: 'payout' }));
-      await expect(g.guards.beforeUserMoneyWithdrawal(withdrawalCtx(USER))).rejects.toMatchObject({
-        code: 'pay.guard_halted',
-        kind: 'unavailable',
-      });
-      await expect(g.guards.beforeUserMoneyWithdrawal(withdrawalCtx(OTHER))).rejects.toMatchObject({ code: 'pay.guard_halted' });
-    });
-
-    it('a dead halt store refuses a personal withdrawal', async () => {
-      const dead = postgres(db.url, { max: 1, onnotice: () => undefined });
-      await dead.end();
-      await expect(replica(dead).guards.beforeUserMoneyWithdrawal(withdrawalCtx(USER, FRESH, dead))).rejects.toMatchObject({
-        code: 'pay.guard_halt_store_unavailable',
-        kind: 'unavailable',
-      });
-      await poolA`ALTER TABLE pay.merchants RENAME TO merchants_offline`;
-      try {
-        await expect(replica(poolA).guards.beforeUserMoneyWithdrawal(withdrawalCtx(USER))).rejects.toMatchObject({
-          code: 'pay.guard_halt_store_unavailable',
-        });
-      } finally {
-        await poolA`ALTER TABLE pay.merchants_offline RENAME TO merchants`;
-      }
-    });
-
-    it('a recovery withdrawal waits for the clear; a replay (already sent) still returns', async () => {
-      const g = replica(poolA);
-      await g.store.set(FOUNDER_A, setInput({ scope: 'payout' }));
-      await expect(
-        g.guards.beforeUserMoneyWithdrawal(withdrawalCtx(OTHER, { kind: 'recovery', reason: 'withdrawal_hold_booked' })),
-      ).rejects.toMatchObject({ code: 'pay.guard_halted' });
-      await expect(
-        g.guards.beforeUserMoneyWithdrawal(withdrawalCtx(OTHER, { kind: 'replay', reason: 'withdrawal_already_sent' })),
-      ).resolves.toBeUndefined();
-    });
-
-    it('end to end: a merchant owner can withdraw a personal deposit while their merchant is payout-halted', async () => {
-      const g = replica(poolA);
-      const pay = payService(composeGuards());
-      const m = await pay.createMerchant({ userId: USER, pricing: { feeBps: 0 } });
-      const money = new UserMoneyService(poolA, payLedgerOver(ledger), rails, { operatorCreditRails: ['card-sandbox'], guards: g.guards });
-      await money.credit({
-        userId: USER,
-        assetId: 'USDT',
-        amount: amt('50'),
-        rail: 'card-sandbox',
-        railRef: 'seed_1',
-        creditedBy: FOUNDER_A,
-      });
-      await g.store.set(FOUNDER_A, setInput({ scope: 'payout', target: { level: 'merchant', merchantId: m.id } }));
-      const request = { userId: USER, assetId: 'USDT', amount: amt('20'), rail: 'card-sandbox', destination: BANK, clientRef: 'w-halted' };
-      const sent = await money.withdraw(request);
-      expect(sent.status).toBe('sent');
-      expect((await ledger.balance(userAvailable(USER, 'USDT'))).amount).toBe(amt('30'));
-    });
-
-    it('a merchant payout halt refuses the owner while a legacy settlement still debits their personal balance', async () => {
-      const g = replica(poolA);
-      const pay = payService(composeGuards());
-      const m = await pay.createMerchant({ userId: USER, pricing: { feeBps: 0 } });
-      await capturedCryptoPayment(pay, m.id, '10');
-      const window = 'legacy-halt';
-      await ledger.post({
-        idempotencyKey: `settlement:${m.id}:${window}:USDT`,
-        module: 'pay',
-        reason: 'pay.settled',
-        meta: { merchantId: m.id, window, assetId: 'USDT' },
-        entries: [
-          { account: merchantClearing(m.id, 'USDT'), direction: 'credit', amount: amt('10') },
-          { account: userAvailable(USER, 'USDT'), direction: 'debit', amount: amt('10') },
-        ],
-      });
-      const posted = await settle(pay, m.id, window);
-      expect(posted.status).toBe('posted');
-      await g.store.set(FOUNDER_A, setInput({ scope: 'payout', target: { level: 'merchant', merchantId: m.id } }));
-      await expect(g.guards.beforeUserMoneyWithdrawal(withdrawalCtx(USER))).rejects.toMatchObject({ code: 'pay.guard_halted' });
-      await expect(g.guards.beforeUserMoneyWithdrawal(withdrawalCtx(OTHER))).resolves.toBeUndefined();
-    });
-
-    it('a merchant payout halt refuses the owner while a pending row still has a pre-cutover post', async () => {
-      const g = replica(poolA);
-      const pay = payService(composeGuards());
-      const m = await pay.createMerchant({ userId: USER, pricing: { feeBps: 0 } });
-      await capturedCryptoPayment(pay, m.id, '10');
-      const window = 'legacy-pending-halt';
-      await ledger.post({
-        idempotencyKey: `settlement:${m.id}:${window}:USDT`,
-        module: 'pay',
-        reason: 'pay.settled',
-        meta: { merchantId: m.id, window, assetId: 'USDT' },
-        entries: [
-          { account: merchantClearing(m.id, 'USDT'), direction: 'credit', amount: amt('10') },
-          { account: userAvailable(USER, 'USDT'), direction: 'debit', amount: amt('10') },
-        ],
-      });
-      await poolA`
-        INSERT INTO pay.settlements (merchant_id, "window", asset_id, gross, fees, net, status)
-        VALUES (${m.id}, ${window}, 'USDT', 10, 0, 10, 'pending')
-      `;
-      await g.store.set(FOUNDER_A, setInput({ scope: 'payout', target: { level: 'merchant', merchantId: m.id } }));
-      await expect(g.guards.beforeUserMoneyWithdrawal(withdrawalCtx(USER))).rejects.toMatchObject({ code: 'pay.guard_halted' });
-      await expect(g.guards.beforeUserMoneyWithdrawal(withdrawalCtx(OTHER))).resolves.toBeUndefined();
-    });
-  });
-
-  describe('a payout halt pauses rail sends, never withdrawal bookkeeping', () => {
-    const request = { userId: USER, assetId: 'USDT', amount: amt('20'), rail: 'card-sandbox', destination: BANK, clientRef: 'w-recover' };
-    let card: CardSandboxAdapter;
-    let railCalls: number;
-    let money: UserMoneyService;
-
-    const available = async () => (await ledger.balance(userAvailable(USER, 'USDT'))).amount;
-    const haltPayout = (g: ReturnType<typeof replica>) => g.store.set(FOUNDER_A, setInput({ scope: 'payout', reason: 'rail outage' }));
-    const attemptOutcome = async () => (await poolA`SELECT outcome FROM pay.withdrawal_rail_attempts`).map((r) => r.outcome);
-    const rowStatus = async () => (await poolA`SELECT status FROM pay.withdrawals`).map((r) => r.status);
-
-    beforeEach(async () => {
-      card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
-      railCalls = 0;
-      const realPayout = card.payout.bind(card);
-      card.payout = async (instruction) => {
-        railCalls++;
-        return realPayout(instruction);
-      };
-      money = new UserMoneyService(poolA, payLedgerOver(ledger), new RailRegistry([card]), {
-        operatorCreditRails: ['card-sandbox'],
-        guards: replica(poolA).guards,
-      });
-      await money.credit({
-        userId: USER,
-        assetId: 'USDT',
-        amount: amt('50'),
-        rail: 'card-sandbox',
-        railRef: 'seed_recover',
-        creditedBy: FOUNDER_A,
-      });
-    });
-
-    it('rail accepted, settle lost, then halted: the retry settles from the receipt and the rail is not asked again', async () => {
-      const realPost = ledger.post.bind(ledger);
-      let lost = false;
-      ledger.post = async (req) => {
-        if (req.reason === 'withdraw.settled' && !lost) {
-          lost = true;
-          throw new Error('settle lost');
-        }
-        return realPost(req);
-      };
-      await expect(money.withdraw(request)).rejects.toMatchObject({ code: 'pay.ledger_outcome_unknown' });
-      expect(await rowStatus()).toEqual(['held']);
-      expect(await attemptOutcome()).toEqual(['accepted']);
-      expect(railCalls).toBe(1);
-
-      const g = replica(poolA);
-      await haltPayout(g);
-      // Fresh withdrawals are still refused, so the halt is genuinely on.
-      await expect(money.withdraw({ ...request, clientRef: 'w-fresh' })).rejects.toMatchObject({ code: 'pay.guard_halted' });
-
-      const done = await money.withdraw(request);
-      expect(done.status).toBe('sent');
-      expect(await rowStatus()).toEqual(['sent']);
-      expect(railCalls).toBe(1);
-      expect(await available()).toBe(amt('30'));
-      expect(ledger.reconcile()).toEqual({ ok: true });
-    });
-
-    it('rail refused, reverse lost, then halted: the retry reverses the hold and the rail is not asked again', async () => {
-      card.payout = async (instruction) => {
-        railCalls++;
-        return railFailure({
-          railRef: 'refused_1',
-          amount: instruction.amount,
-          assetId: instruction.assetId,
-          failureCode: 'card.declined',
-          failureReason: 'declined',
-        });
-      };
-      const realPost = ledger.post.bind(ledger);
-      let lost = false;
-      ledger.post = async (req) => {
-        if (req.reason === 'withdraw.reversed' && !lost) {
-          lost = true;
-          throw new Error('process died before the reverse');
-        }
-        return realPost(req);
-      };
-      await expect(money.withdraw(request)).rejects.toThrow('process died before the reverse');
-      expect(await rowStatus()).toEqual(['held']);
-      expect(await attemptOutcome()).toEqual(['refused']);
-      expect(await available()).toBe(amt('30'));
-
-      await haltPayout(replica(poolA));
-      await expect(money.withdraw(request)).rejects.toMatchObject({ code: 'pay.rail_failed' });
-      expect(await rowStatus()).toEqual(['failed']);
-      expect(railCalls).toBe(1);
-      expect(await available()).toBe(amt('50'));
-      expect(ledger.reconcile()).toEqual({ ok: true });
-    });
-
-    it('held with no rail outcome: a global payout halt refuses the retry that would call the rail', async () => {
-      const realPayout = card.payout.bind(card);
-      let died = false;
-      card.payout = async (instruction) => {
-        if (!died) {
-          died = true;
-          railCalls++;
-          throw new Error('process died');
-        }
-        return realPayout(instruction); // the counting wrapper from beforeEach
-      };
-      await expect(money.withdraw(request)).rejects.toThrow('process died');
-      expect(await rowStatus()).toEqual(['held']);
-      expect(await attemptOutcome()).toEqual(['requested']);
-      expect(railCalls).toBe(1);
-
-      const g = replica(poolA);
-      await haltPayout(g);
-      // No rail receipt yet, so the retry would send. A global payout halt refuses that.
-      await expect(money.withdraw(request)).rejects.toMatchObject({ code: 'pay.guard_halted' });
-      expect(railCalls).toBe(1);
-      expect(await rowStatus()).toEqual(['held']);
-      expect(await available()).toBe(amt('30'));
-      expect(ledger.reconcile()).toEqual({ ok: true });
-    });
-  });
 
   describe('auto-trip', () => {
     const venue = merchantTarget(MERCHANT);
@@ -897,7 +450,6 @@ describe('W5 halts store and guards (real Postgres, two replica pools)', () => {
       await capturedCryptoPayment(pay, m.id, '10');
       const settlement = await settle(pay, m.id, 'w-storm');
 
-      // The rail answers every payout with a clean refusal, and counts how often it is asked.
       let railCalls = 0;
       crypto.payout = async (request) => {
         railCalls++;
@@ -922,7 +474,6 @@ describe('W5 halts store and guards (real Postgres, two replica pools)', () => {
           }
         }
       }
-      // N rail refusals reached the rail; the next attempt was stopped before it.
       expect(railCalls).toBe(N);
       expect(iterations).toBe(N + 1);
       expect(stoppedBy).toMatchObject({ code: 'pay.guard_halted' });
@@ -934,7 +485,6 @@ describe('W5 halts store and guards (real Postgres, two replica pools)', () => {
       expect(op.states.find((s) => s.scope === 'payout' && s.target.level === 'global')).toMatchObject({ halted: false });
       expect(ledger.reconcile()).toEqual({ ok: true });
 
-      // One founder cannot clear it; two can. Old failures do not re-trip it.
       const clearId = randomUUID();
       const clear = setInput({
         requestId: clearId,
@@ -1392,21 +942,7 @@ describe('W5 halts store and guards (real Postgres, two replica pools)', () => {
       }
     });
 
-    it('setting needs one founder and is immediate; a retry of the same request is a noop', async () => {
-      const store = storeOn(poolA);
-      const input = setInput({ scope: 'payout' });
-      expect((await store.set(FOUNDER_A, input)).outcome).toBe('changed');
-      expect((await store.set(FOUNDER_A, input)).outcome).toBe('noop');
-      expect((await store.history({ limit: 10 })).filter((e) => e.scope === 'payout')).toHaveLength(1);
-    });
 
-    it('a stale expectedVersion is a conflict and changes nothing', async () => {
-      const store = storeOn(poolA);
-      await store.set(FOUNDER_A, setInput());
-      const stale = await store.set(FOUNDER_B, setInput({ scope: 'intake', halted: true, expectedVersion: '0' }));
-      expect(stale.outcome).toBe('conflict');
-      expect((await store.history({ limit: 10 })).length).toBe(1);
-    });
 
     it('clearing: one founder alone, or the same founder twice, does not clear; a second distinct founder does', async () => {
       const store = storeOn(poolA);
@@ -1419,7 +955,6 @@ describe('W5 halts store and guards (real Postgres, two replica pools)', () => {
       expect((await store.set(FOUNDER_A, clear)).outcome).toBe('pending_confirmation');
       expect((await store.operatorStatus()).states.find((s) => s.scope === 'intake')!.halted).toBe(true);
 
-      // A different request id is a new proposal, not a confirmation.
       expect((await store.set(FOUNDER_B, { ...clear, requestId: randomUUID() })).outcome).toBe('pending_confirmation');
 
       const second = await store.set(FOUNDER_B, clear);

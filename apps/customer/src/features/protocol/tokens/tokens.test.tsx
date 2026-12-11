@@ -29,6 +29,7 @@ const session = {
 vi.mock('../../session/session', () => ({ useSession: () => session, useApi: () => session.api }));
 import { STABLECOINS_UNSET, STOCKS_BLOCKER, TokensRoom } from './TokensRoom';
 
+
 function memoryStorage(): Storage {
   const data = new Map<string, string>();
   return {
@@ -45,6 +46,7 @@ function memoryStorage(): Storage {
 
 afterEach(() => vi.unstubAllGlobals());
 
+
 describe('Tokens room', () => {
   it('opens on Trending with every tab, the window, the formula and a token table that is reading, with no figure before data', () => {
     vi.stubGlobal('window', { localStorage: memoryStorage() });
@@ -55,7 +57,6 @@ describe('Tokens room', () => {
     expect(html).toContain('aria-selected="true"');
     expect(html).toContain('href="#how-trending"');
     expect(html).toMatch(/id="how-trending"[\s\S]*data-testid="trending-formula"/);
-    // The link and the section it jumps to never repeat the same words.
     expect(html.match(/How trending is worked out/g)).toHaveLength(1);
     expect(html).toMatch(/<h3>The growth formula<\/h3>/);
     expect(html).toContain('aria-label="Tokens"');
@@ -68,3 +69,7 @@ describe('Tokens room', () => {
     expect(STOCKS_BLOCKER).toBe('licence');
   });
 });
+
+
+
+

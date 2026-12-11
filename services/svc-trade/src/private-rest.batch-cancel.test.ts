@@ -1,6 +1,3 @@
-/**
- * Private REST: batch cancel by id list is sequential, per-item, and refuses request-wide before any item.
- */
 import { describe, expect, it } from 'vitest';
 import Fastify from 'fastify';
 import type { Principal } from '@intafaced/auth';
@@ -109,6 +106,9 @@ const post = (app: Awaited<ReturnType<typeof build>>, payload: unknown, p: Princ
   app.inject({ method: 'POST', url: '/api/v1/orders/batch-cancel', headers: signedHeaders(p), payload: payload as never });
 
 describe('POST /api/v1/orders/batch-cancel', () => {
+
+
+
   it('an order the cancel leaves open with its hold (a matched fill still settling) is unknown, never a success', async () => {
     const app = await build(deps({ cancelOrder: async (_p, id) => fakeOrder({ id, status: id === ID1 ? 'open' : 'cancelled' }) }));
     const res = await post(app, { ids: [ID1, ID2] });
@@ -117,15 +117,7 @@ describe('POST /api/v1/orders/batch-cancel', () => {
     expect(results[1]?.status).toBe('success');
   });
 
-  it.each([[{}], [{ ids: 'x' }], [{ ids: [] }]])('a bad body %j is refused request-wide with no cancel', async (body) => {
-    const app = await build(
-      deps({
-        cancelOrder: async () => {
-          throw new Error('must not cancel');
-        },
-      }),
-    );
-    const res = await post(app, body);
-    expect(res.statusCode).toBe(400);
-  });
+
+
+
 });

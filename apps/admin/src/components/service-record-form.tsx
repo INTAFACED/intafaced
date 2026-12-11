@@ -9,12 +9,6 @@ import { formatAsOf } from '@/lib/as-of';
 import { postConsoleChange, type ConsoleChangeReply } from '@/lib/console-announcements/browser';
 import './desk.css';
 
-/**
- * The owner-set part of a module's service record: the owning team, the modules it depends on, and its runbook. A save
- * names the revision this page read, so another founder's change is never overwritten unseen; after any outcome the page
- * reads again rather than repeating the save.
- */
-
 function Outcome({ reply }: { reply: ConsoleChangeReply | null }) {
   if (!reply) return null;
   if (reply.ok)
@@ -123,7 +117,6 @@ export function ServiceRecordForm({ module, record, blocker }: { module: ModuleI
   const [reply, setReply] = useState<ConsoleChangeReply | null>(null);
   const onDone = (r: ConsoleChangeReply) => {
     setReply(r);
-    // Saved, saved first by someone else, or not known: read what is stored now. The fields reset from the new revision.
     if (r.ok || r.code === SERVICE_RECORD_STALE || r.changed === 'unknown') router.refresh();
   };
   return (

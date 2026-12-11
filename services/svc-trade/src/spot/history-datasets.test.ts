@@ -13,7 +13,6 @@ describe('historical market data datasets (RC-cex-spot-05)', () => {
   });
 
   it('reads no gap in the numbers between recorded trades: the engine numbers accepts and cancels too', () => {
-    // Trades on every third number, as when two accepts come before each fill.
     const expected = Array.from({ length: 40 }, (_, i) => 1123 + i * 3);
     expect(computeSequenceCompleteness(expected, { expected })).toEqual({
       firstSequence: 1123,
@@ -21,7 +20,6 @@ describe('historical market data datasets (RC-cex-spot-05)', () => {
       completenessPct: '100.00',
       gaps: [],
     });
-    // A missing recorded trade is a gap of that trade's number alone; two missing in a row are one run.
     const held = expected.filter((s) => s !== 1126 && s !== 1150 && s !== 1153);
     const stats = computeSequenceCompleteness(held, { expected });
     expect(stats.gaps).toEqual([
@@ -45,4 +43,7 @@ describe('historical market data datasets (RC-cex-spot-05)', () => {
       gaps: [],
     });
   });
+
+
+
 });

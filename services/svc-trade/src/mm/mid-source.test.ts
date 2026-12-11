@@ -6,19 +6,6 @@ import { AcceptedMmMid } from './accepted-mid.js';
 
 const priceOf = (mid: AcceptedMmMid | null): string | null => mid?.price ?? null;
 
-/**
- * A venue snapshot AS THE CONTRACT DEFINES IT — `observedAt` included.
- *
- * Every double in this file used to omit that field, and that is how the discard
- * it hides survived here: a double that drops a required field cannot fail when
- * the code under test drops it too. `observedAt` is not optional in
- * `VenueBookSnapshot`, so a double without one describes an adapter that cannot
- * exist, and a test built on it proves nothing about the real path.
- *
- * Quantities are deliberately well clear of `DEFAULT_MIN_BEST_LEVEL_NOTIONAL`
- * rather than sitting exactly on it, so a test about symbol resolution or source
- * chaining does not quietly double as a test of the floor's boundary.
- */
 const NOW = new Date('2026-08-08T12:00:00.000Z');
 const readNow = () => NOW;
 
@@ -40,8 +27,12 @@ function venueBook(input: {
   };
 }
 
-/** Real size on both sides, read a second ago. The book a mid SHOULD come from. */
+
 const healthyBook = () => venueBook({ bid: ['100', '5'], ask: ['102', '5'] });
+
+
+
+
 
 describe('createVenueMmMidSource from MaintainedBook port', () => {
   const twoSided = {
@@ -54,12 +45,8 @@ describe('createVenueMmMidSource from MaintainedBook port', () => {
   };
   const observedAt = new Date(NOW.getTime() - 1_000);
 
-  /**
-   * An Invalid Date is not null. `getTime()` is NaN, `toQuotedMark` keeps that
-   * stamp, and `acceptableForMarking` treats NaN age as inside the window
-   * (`NaN > maxAgeSeconds` is false). The snapshot path already refuses this
-   * through `readObservedAt`. A finite stamp on the same book still mids.
-   */
+
+
   it('refuses an Invalid Date observedAt and still mids a finite one', async () => {
     const maintained = (at: Date) =>
       createVenueMmMidSource({

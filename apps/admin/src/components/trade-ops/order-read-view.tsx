@@ -1,10 +1,6 @@
 import type { OrderRead } from '@/lib/trade-ops/order-read';
 import { customerStatusOf, rejectText, statusLabel } from '@/lib/trade-ops/order-read';
 
-/**
- * One order as the service's operator read gives it (J-cex-spot-18 #1, #2): its state in the customer's own words and
- * the service's, what filled, the reject reason as recorded, and every fill. Nothing is added or estimated.
- */
 export function OrderReadView({ read }: { read: OrderRead }) {
   const rows: Array<{ label: string; value: string; testId?: string; mono?: boolean }> = [
     { label: 'Status', value: statusLabel(read.status), testId: 'order-read-status' },

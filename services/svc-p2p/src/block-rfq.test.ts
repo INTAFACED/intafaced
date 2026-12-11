@@ -1,7 +1,3 @@
-/**
- * P2P block/RFQ: firm quote/accept/expire. Not a book fill. Never invent a mid
- * or the house capacity model. Last look refuses with a named code.
- */
 import { describe, expect, it } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { BlockRfqError, BlockRfqService } from './block-rfq.js';
@@ -35,7 +31,14 @@ function quoteBody(over: Record<string, unknown> = {}) {
   };
 }
 
+
+
+
 describe('block/RFQ — quote / accept / expire', () => {
+
+
+
+
   it('a stranger accept matches a missing quote; the maker still gets the party refusal', async () => {
     const svc = service();
     const quoted = await svc.quote(maker, quoteBody());
@@ -85,4 +88,8 @@ describe('block/RFQ — quote / accept / expire', () => {
     });
     await expect(svc.expire(maker, { quoteId: quoted.quoteId })).resolves.toMatchObject({ lifecycle: 'expired' });
   });
+
+
 });
+
+

@@ -1,17 +1,3 @@
-/**
- * A follower's close of one copied position (CB-copy-10).
- *
- * The close is an ordinary limit sell at the protection floor below the best bid (the same floor a flatten uses), as
- * the follower, of the follower's own coin. It runs once per close key: the key's row in `copy_close_orders` is written
- * before the order is placed and names the order's client id, its derived order id, its quantity and its price. A
- * retry under the same key finds that row: an order still live is returned as it is, and an order that never reached
- * the book is placed again with the same client id, quantity and price, so the spot path's own once-per-client-id
- * holds and no second sell can exist. Once that order has settled (filled, cancelled, expired or rejected) the key's
- * close is done, and a later close of what is open again is the next attempt, `<key>#<n>`. A typed refusal of the
- * place removes the row, since nothing was placed; any other failure keeps it, and the position reads as closing until
- * a retry settles it. A key already recorded by a close this follow cannot read back (its copied buy no longer joins)
- * is refused with `trade.copy_close_conflict`: nothing is placed under a record that is not this close's.
- */
 import { createHash } from 'node:crypto';
 import type { Principal } from '@intafaced/auth';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
@@ -22,13 +8,11 @@ import { protectionFloor, type FollowerFlattenPortDeps } from './follower-flatte
 import { isCopySkipRefusal } from './skip-log.js';
 import { orderIdFor } from '../spot/ids.js';
 
-/** The close key: a whole close of one copied position, or a part of it by amount. */
 export function copyCloseKey(followId: string, leaderFillId: string, partialQty: Amount | null): string {
   const whole = `copy.close:${followId}:${leaderFillId}`;
   return partialQty === null ? whole : `${whole}:${formatAmount(partialQty)}`;
 }
 
-/** The key of the n-th close under one close key: the first is the key itself. */
 export function copyCloseAttemptKey(closeKey: string, attempt: number): string {
   return attempt <= 1 ? closeKey : `${closeKey}#${attempt}`;
 }
@@ -50,7 +34,6 @@ export type CopyCloseRecord = {
   readonly price: Amount;
 };
 
-/** The latest close under one close key: how many attempts it has had, and whether its order has settled. */
 export type CopyCloseLatest = {
   readonly record: CopyCloseRecord;
   readonly attempts: number;
@@ -68,15 +51,11 @@ export type CopyClosePlaceInput = {
 };
 
 export type CopyClosePort = {
-  /** The latest close under this key on this follow, if a close was asked for under it before. */
   latest(followId: string, closeKey: string): Promise<CopyCloseLatest | null>;
-  /** Places again a recorded close whose order is not on the book; returns the order id. */
   resume(principal: Principal, record: CopyCloseRecord): Promise<{ orderId: string }>;
-  /** Prices, records and places a new close. */
   place(principal: Principal, input: CopyClosePlaceInput): Promise<{ orderId: string }>;
 };
 
-/** Order states that may still sell; any other state is settled. Matches copied-positions' live set. */
 const LIVE_ORDER_STATES = ['pending', 'open', 'recovery_required', 'hold_unknown'];
 
 type CloseRow = {
@@ -132,7 +111,6 @@ export function createCopyClosePort(
     return {
       record: recordOf(row),
       attempts: row.attempts,
-      // No order yet: the outcome is unknown, so the close is not settled and a retry resends it.
       settled: row.order_status !== null && !LIVE_ORDER_STATES.includes(row.order_status),
     };
   }
@@ -157,7 +135,6 @@ export function createCopyClosePort(
       });
       return { orderId: placed.orderId };
     } catch (err) {
-      // A typed refusal placed nothing: the key is free again. Anything else may have placed; keep the record.
       if (isCopySkipRefusal(err) && !(await orderExists(record))) {
         await sql`DELETE FROM trade.copy_close_orders WHERE close_key = ${record.closeKey}`;
       }
@@ -197,8 +174,6 @@ export function createCopyClosePort(
       if (inserted.length === 0) {
         const prior = await latest(input.followId, input.closeKey);
         if (prior?.record.closeKey === input.closeKey) return resume(principal, prior.record);
-        // The key is recorded, but not as a close this follow reads back (its copied buy no longer joins): sending would
-        // place a sell whose quantity and price are not the recorded ones. Refuse; nothing is placed and the row stays.
         throw new CopyCloseError('This position cannot be closed right now. Nothing was sold.', 'trade.copy_close_conflict');
       }
       return send(principal, record);

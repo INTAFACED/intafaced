@@ -3,6 +3,7 @@ import { MemoryBroadcastStore } from './broadcast-store.js';
 import { tryLiveChainFromEnv } from './posture.js';
 import { DepositSourceUnsetError } from './deposit-source.js';
 
+
 // Public anvil dev phrase. A test fixture, never a real value.
 const FIXTURE_PHRASE = 'test test test test test test test test test test test junk';
 
@@ -16,6 +17,10 @@ const LIVE_ENV = {
 };
 
 describe('the plaintext deposit seed phrase path is gone', () => {
+
+
+
+
   it('a phrase left in the environment is ignored: with custody on and no source chosen the live rail refuses', () => {
     expect(() =>
       tryLiveChainFromEnv(
@@ -39,4 +44,8 @@ describe('the plaintext deposit seed phrase path is gone', () => {
       }),
     ).rejects.toThrow(/pay\.deposit_source_unset/);
   });
+
+
+
+
 });

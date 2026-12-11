@@ -53,10 +53,8 @@ const BOB: &str = "22222222-2222-4222-8222-222222222222";
 const ALICE_SPACE: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const STRANGER_SPACE: &str = "44444444-4444-4444-8444-444444444444";
 const RW: &[&str] = &["bank:read", "bank:write"];
-/// 2026-10-13T00:00:00Z.
 const OCT13: i64 = 1_791_849_600_000;
 
-/// One posting in the stand-in book.
 #[derive(Clone)]
 struct Posted {
     owner_type: &'static str,
@@ -95,7 +93,6 @@ fn post(
     }
 }
 
-/// svc-ledger's `historyPage` as the TypeScript suites fake it; `down` fails every read.
 #[derive(Clone, Default)]
 struct Ledger {
     rows: Arc<Mutex<Vec<Posted>>>,
@@ -335,8 +332,6 @@ fn txs(page: &Json) -> Vec<String> {
     items(page).iter().map(|i| s(i, "txId")).collect()
 }
 
-// ── activity.list through the door (activity-service.test.ts) ───────────────────
-
 fn feed_rows() -> Vec<Posted> {
     vec![
         post(
@@ -573,8 +568,6 @@ fn is_optional_on_the_wire_the_router_returns_order_id_when_present_and_omits_th
     assert!(by("tx-dep").get("orderId").is_none());
 }
 
-// ── Browse, filters and notes over the router ───────────────────────────────────
-
 #[test]
 fn names_the_typed_code_when_a_tax_year_is_asked_for() {
     let Some(db) = db() else { return };
@@ -713,7 +706,6 @@ fn links_a_purchase_to_the_asset_history_and_a_sale_to_nothing() {
     };
     assert_eq!(page_of("tx-buy"), "/coin/BTC");
     assert_eq!(page_of("tx-sell"), "null");
-    // never builds a link from an asset id that is not a plain code
     assert_eq!(page_of("tx-odd"), "null");
 }
 
@@ -857,10 +849,8 @@ fn takes_a_description_alone_and_refuses_a_write_with_neither_a_note_nor_a_descr
         db.count("SELECT count(*) FROM bank.activity_note_commands"),
         1
     );
-    // The line now carries it in the feed.
     let listed = call(&b, ALICE, "activity.list", "{}").ok();
     assert_eq!(s(&items(&listed)[0], "reportDescription"), "Office rent");
-    // A line that is not in the person's activity takes no note.
     let stranger = call(
         &b,
         ALICE,
@@ -933,8 +923,6 @@ fn opens_one_dispute_on_a_line_through_the_router_and_shows_it_on_the_line() {
         format!(r#"{{"id":"{id}","status":"open","reason":"I did not send this"}}"#)
     );
 }
-
-// ── activity-records.db.test.ts ─────────────────────────────────────────────────
 
 fn code(e: feed::FeedError) -> String {
     match e {
@@ -1113,7 +1101,6 @@ fn a_personal_send_answers_the_fees_recorded_with_it_to_both_people_and_null_whe
     let wanted = ["tx-fee-known".to_owned(), "tx-fee-unknown".to_owned()];
     for who in [ALICE, BOB] {
         let facts = StoreFeed(&store).for_transfers(who, &wanted).unwrap();
-        // Both people see the payment's fees, written as the wire writes an amount.
         assert_eq!(
             facts["tx-fee-known"].fees,
             Fees {
@@ -1121,7 +1108,6 @@ fn a_personal_send_answers_the_fees_recorded_with_it_to_both_people_and_null_whe
                 network_fee: Some("0.5".to_owned())
             }
         );
-        // A network fee the partner did not state stays unknown, never 0.
         assert_eq!(
             facts["tx-fee-unknown"].fees,
             Fees {
@@ -1169,8 +1155,6 @@ fn names_the_crypto_address_of_a_withdrawal_by_each_of_its_ledger_transactions_f
             .is_empty()
     );
 }
-
-// ── saved-filters.db.test.ts ────────────────────────────────────────────────────
 
 const FILTER: &str = r#"{"kind":["deposit"],"direction":"in","minAmount":"10"}"#;
 const OWNER: &str = ALICE;
@@ -1402,8 +1386,6 @@ fn a_statement_totals_the_persons_own_feed_lines_and_refuses_when_the_ledger_is_
     );
 }
 
-/// `transfers.list` (`router/transfers.router.ts`) is this feed narrowed to transfers and space moves: a deposit is
-/// not in it, each line says `completed`, and it is the person's own.
 #[test]
 fn transfers_list_is_the_feed_narrowed_to_transfers_each_line_completed() {
     let Some(db) = db() else { return };

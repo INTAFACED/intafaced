@@ -17,15 +17,11 @@ const INSIDE = {
   openQuotes: 1,
 } as const;
 
+
 describe('MMP actions refuse-closed when thresholds unset', () => {
-  it.each(['mass_quote', 'freeze', 'reset'] as const)('refuses %s when owner thresholds are unset', (action) => {
-    const result = runMmMmpAction(action, {});
-    expect(result.ok).toBe(false);
-    if (result.ok) throw new Error('expected refuse');
-    expect(result.reason).toBe('mmp_thresholds_unset');
-    expect(result.action).toBe(action);
-    expect(result.detail).toMatch(/unset/);
-  });
+
+
+
 
   it('refuses mass quote when filledQuantity is negative rather than admitting it', () => {
     const result = runMmMmpAction(

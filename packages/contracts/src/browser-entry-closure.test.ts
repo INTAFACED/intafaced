@@ -28,4 +28,5 @@ describe('browser entry closure', () => {
     expect(report.pure.find((graph) => graph.id === 'contracts-identity-dist')?.forbidden).toEqual([]);
     expect(report.pure.map((graph) => graph.id).join(' ')).not.toContain('exchange');
   }, 30_000);
+
 });

@@ -64,22 +64,17 @@ import {
 } from '@intafaced/contracts/agents-own-procedures';
 import { callAs } from '../../../shared/api';
 import { localeDateTime } from '@intafaced/i18n/display';
+import { Stamp } from '../../../shared/Stamp';
 
 type ToolEntry = OwnAgentCatalogue['tools'][number];
 
 const OWN_AGENT_PATH = /^\/agents\/([^/]{1,64})$/;
-/** The agent pages of their own under /agents/, which never name an agent. */
 const AGENT_ROOMS = new Set(['new', 'team', 'approvals', 'connect']);
-/**
- * The id an address names under /agents/, or null. Any id opens the agent's page, so one that is not the person's,
- * or not an id at all, shows the service's own "not one of yours" refusal there, never a missing route.
- */
 export const ownAgentId = (path: string): string | null => {
   const id = OWN_AGENT_PATH.exec(path)?.[1];
   return id && !AGENT_ROOMS.has(id) ? id : null;
 };
 
-/** Each refusal and finding code the service sends, with the words for it (the reserved name takes the name). */
 const CODE_WORDS = {
   'agents.spend.per_call_above_session': 'code_spend_per_call_above_session',
   'agents.own.money_tool': 'code_own_money_tool',
@@ -127,18 +122,12 @@ const CODE_WORDS = {
 const wordsKey = (code: string) => (Object.hasOwn(CODE_WORDS, code) ? CODE_WORDS[code as keyof typeof CODE_WORDS] : null);
 
 export type Failed = Extract<ApiResult<unknown>, { ok: false }>;
-/**
- * The service's own refusals arrive as an `agents.` code, whatever the status (a run's refusal is 403, a session of
- * someone else's is 404); anything else (a timeout, a gateway answer, a write that may have gone through) is not one.
- */
 const REFUSAL_REASONS: ReadonlySet<Failed['reason']> = new Set(['error', 'forbidden', 'not_mounted']);
 export const refusalCode = (failed: Failed): string | null =>
   REFUSAL_REASONS.has(failed.reason) && /^agents\.[a-z_.]+$/.test(failed.message) ? failed.message : null;
 
-/** The words' parameters a refused run's row carries (`own.runs`): a funds refusal names its method, figure and source. */
 type RefusalParams = Readonly<Record<string, string | number>>;
 type BuilderT = ReturnType<typeof agentBuilderCopy.useCopy>['t'];
-/** The test networks a TEST stack's chain stands in for: their figures are labelled TEST. */
 const TEST_CHAIN_IDS: ReadonlySet<string> = new Set(['84532', '31337', '11155111']);
 const FUNDS_WHY = {
   payment_token_unset: 'fundsWhy_payment_token_unset',
@@ -152,10 +141,6 @@ const FUNDS_WHY = {
 const shortAddress = (address: string) => (address.length > 12 ? `${address.slice(0, 6)}…${address.slice(-4)}` : address);
 const text = (params: RefusalParams, key: string) => (params[key] === undefined ? '' : String(params[key]));
 
-/**
- * A funds refusal of a run paid from a wallet: the wallet, its figure with its source and as-of time, or why its amount
- * could not be read (J-agents-02 #4). Null when the refusal names no wallet, so today's words stand.
- */
 function walletFundsWords(t: BuilderT, code: string, params: RefusalParams): string | null {
   if (params.method !== 'wallet' || typeof params.address !== 'string') return null;
   const address = shortAddress(params.address);
@@ -181,7 +166,6 @@ function walletFundsWords(t: BuilderT, code: string, params: RefusalParams): str
   return null;
 }
 
-/** A refusal as words, with its code beside them so support can find it. */
 export function Refusal({
   code,
   name = '',
@@ -195,11 +179,8 @@ export function Refusal({
   name?: string;
   cap?: string;
   asset?: string;
-  /** The routing task svc-agents logged the refused run under: a blank rate is named by it, never by the copy. */
   task?: string;
-  /** The refused run's own parameters, as its row carries them: a wallet's figure and source, or why it was unread. */
   params?: RefusalParams;
-  /** In a table row: the words without announcing them, since the row is a record, not a fresh refusal. */
   inline?: boolean;
 }) {
   const { t } = agentBuilderCopy.useCopy();
@@ -219,7 +200,6 @@ export function Refusal({
             : key
               ? t(key)
               : t('code_other');
-  // A wallet is named short in the words and in full on the element, with its figure's block and time as the chain gave them.
   const named =
     wallet !== null
       ? {
@@ -239,7 +219,6 @@ export function Refusal({
     </p>
   );
 }
-/** What a failed write says: the service's refusal in words, or the app's own account of a write it could not confirm. */
 function Answer({
   failed,
   ...params
@@ -254,11 +233,9 @@ function Answer({
   const code = refusalCode(failed);
   return code ? <Refusal code={code} {...params} /> : <Failure result={failed} />;
 }
-/** Tells the page title a draft was saved under a new name. */
 const SAVED_EVENT = 'intafaced:own-agent-saved';
 const BACKGROUND_REREAD_MS = 1000;
 
-/** The builder form for one draft, and what blocks publishing it. */
 function Builder({ agent, onSaved }: { agent: OwnAgent; onSaved: (agent: OwnAgent) => void }) {
   const api = useApi();
   const { t } = agentBuilderCopy.useCopy();
@@ -276,7 +253,6 @@ function Builder({ agent, onSaved }: { agent: OwnAgent; onSaved: (agent: OwnAgen
   function add(tool: ToolEntry) {
     setPicking(false);
     setSaved(false);
-    // The service refuses it on save too; saying so now spares a round trip.
     setMoneyTool(tool.movesMoney);
     if (tool.movesMoney) return;
     setRefused(null);
@@ -368,7 +344,6 @@ function Builder({ agent, onSaved }: { agent: OwnAgent; onSaved: (agent: OwnAgen
             <p className="lt-muted">{t('noTools')}</p>
           )}
           {tools.length ? (
-            // Each attached tool's declared shape and refusals, as the service's registry holds them (AG-tools-01).
             <section role="group" aria-label={t('toolShapesTitle')}>
               <Text as="h3" variant="label">
                 {t('toolShapesTitle')}
@@ -454,14 +429,12 @@ function Builder({ agent, onSaved }: { agent: OwnAgent; onSaved: (agent: OwnAgen
   );
 }
 
-/** A declared shape's fields as one line: each field name with its type in words. */
 function fieldsOf(fields: Readonly<Record<string, string>>): string {
   return Object.entries(fields)
     .map(([field, type]) => `${field}: ${type}`)
     .join('; ');
 }
 
-/** What blocks publishing this draft, from the service's own check of what was last saved. */
 function ProtectionCheck({ agent }: { agent: OwnAgent }) {
   const { t } = agentBuilderCopy.useCopy();
   return (
@@ -508,20 +481,16 @@ const PAGES = [
 ] as const;
 type Page = (typeof PAGES)[number];
 
-/** /agents/<id>: one of the person's own agents, on its pages. */
 export function OwnAgentPage({ id }: { id: string }) {
   const api = useApi();
   const { t } = agentBuilderCopy.useCopy();
   const [page, setPage] = useState<Page>('Build');
-  // A run a Memory item names as its source: the Runs page opens on the test runs with that run marked.
   const [focusRun, setFocusRun] = useState<string | null>(null);
-  // The open session belongs to the agent's page, not to one tab of it: moving to Usage and back keeps it.
   const session = useState<string | null>(null);
   const [usageRuns, setUsageRuns] = useState(0);
   const countRun = useCallback(() => setUsageRuns((n) => n + 1), []);
   const loaded = useResource((signal) => api.call(AGENTS_OWN_GET, { id }, { signal }), `own-agent:${id}`);
   const [latest, setLatest] = useState<OwnAgent | null>(null);
-  // An agent that is not the person's, or an address that names none, is the service's refusal, not a retry.
   if (loaded.resource.status === 'failed' && refusalCode(loaded.resource.failure) === 'agents.own.not_found')
     return (
       <Panel title={t('ownAgent')}>
@@ -617,10 +586,6 @@ export function OwnAgentPage({ id }: { id: string }) {
   );
 }
 
-/**
- * Whether the agent may start new work (AG-control-02). Switched off by an operator, the page says so on every tab, with
- * the service's refusal code and the open button off; only an operator switches it off and only two founders restore it.
- */
 function AgentStatus({ id }: { id: string }) {
   const api = useApi();
   const { t } = agentBuilderCopy.useCopy();
@@ -643,13 +608,8 @@ function AgentStatus({ id }: { id: string }) {
   );
 }
 
-/** The amount with its asset, as the service sent it: a decimal string, never re-rounded. */
 const money = (amount: string, asset: string) => `${amount} ${asset}`;
 
-/**
- * The Limits page: the person's cap per call, per session and per month for this agent (AG-spend-01). All three or
- * none; a blank stays blank and the agent opens no session. A value above the agent's own cap is refused, not lowered.
- */
 function Limits({ agent }: { agent: OwnAgent }) {
   const api = useApi();
   const loaded = useResource((signal) => api.call(AGENTS_OWN_LIMITS_GET, { id: agent.id }, { signal }), `own-limits:${agent.id}`);
@@ -724,11 +684,6 @@ function LimitsForm({ agent, view }: { agent: OwnAgent; view: OwnAgentLimits }) 
   );
 }
 
-/**
- * The alert and the hard limit for the month (J-agents-02 #6). Blank is not set. The alert is recorded once a month
- * when this agent's spend reaches it, and runs go on; at the hard limit a new run is refused and a run already started
- * finishes. Email is the person's choice, shown with the channel's real state: no email provider is connected.
- */
 function UsageLimits({ agent, runs }: { agent: OwnAgent; runs: number }) {
   const api = useApi();
   const loaded = useResource(
@@ -746,8 +701,6 @@ function UsageLimitsForm({ agent, view, runs }: { agent: OwnAgent; view: OwnAgen
   const api = useApi();
   const { t } = agentBuilderCopy.useCopy();
   const [current, setCurrent] = useState(view);
-  // A run on this page moves the month's spend: read it again after each one. The fresh read replaces what the form
-  // shows as spent and reached, never what the person is typing.
   useResource(
     (signal) =>
       runs === 0
@@ -827,12 +780,7 @@ function UsageLimitsForm({ agent, view, runs }: { agent: OwnAgent; view: OwnAgen
   );
 }
 
-/**
- * The payment method of this agent's runs (J-agents-02 #4): one of the wallets the person linked by their own signature,
- * or none (the available balance). svc-agents lists the linked wallets through its own door to identity; with none
- * linked the page says so and links to where wallets are linked.
- */
-export function PaymentMethod({ agent }: { agent: OwnAgent }) {
+function PaymentMethod({ agent }: { agent: OwnAgent }) {
   const api = useApi();
   const loaded = useResource(
     (signal) => api.call(AGENTS_OWN_PAYMENT_METHOD_GET, { id: agent.id }, { signal }),
@@ -923,14 +871,8 @@ function PaymentMethodForm({ agent, view }: { agent: OwnAgent; view: OwnAgentPay
   );
 }
 
-/** One run's answer: the reply and what it cost. */
 type Ran = OwnAgentRunResult;
 
-/**
- * A session of the agent and its runs. Each run is held against the agent's caps and the person's balance before the
- * engine is called; a refused one shows why and costs 0. On the Test page, "Run twice at once" sends two runs together
- * so the caps can be seen to admit only what fits.
- */
 function Sessions({
   agent,
   session: [sessionId, setSessionId],
@@ -940,7 +882,6 @@ function Sessions({
   agent: OwnAgent;
   session: [string | null, (id: string | null) => void];
   twice?: boolean;
-  /** Told after each run or refusal, so a panel beside it can read the month's spend again. */
   onRun?: () => void;
 }) {
   const api = useApi();
@@ -953,8 +894,6 @@ function Sessions({
   const [refusedParams, setRefusedParams] = useState<RefusalParams>({});
   const [busy, setBusy] = useState(false);
   const [runsVersion, setRunsVersion] = useState(0);
-  // Each press is its own request: a business key from this visit, the session and a count, so a retried request
-  // (the same key) is one run and one charge, and a new press is a new run.
   const presses = useRef(0);
   const visit = useRef(`${Date.now().toString(36)}`);
   async function open(): Promise<string | null> {
@@ -977,13 +916,11 @@ function Sessions({
       ask,
     });
   };
-  /** This session's newest run refused with `code`, as svc-agents logged it, or null when it cannot be read. */
   async function refusedRow(session: string, code: string) {
     const res = await api.call(AGENTS_OWN_RUNS, { id: agent.id, limit: 10 });
     if (!res.ok) return null;
     return res.data.find((row) => row.sessionId === session && row.refusalCode === code) ?? null;
   }
-  /** Closes the session once its usage is paid; a window the ledger refused for funds keeps it open, and says so. */
   async function close(session: string) {
     setBusy(true);
     setRan(null);
@@ -1009,7 +946,6 @@ function Sessions({
       const failed = results.find((res) => !res.ok);
       if (admitted?.ok) setRan(admitted.data);
       if (failed && !failed.ok) {
-        // A blank rate is named by the task it was logged under; a funds refusal by its method, figure and source.
         const code = refusalCode(failed);
         const row =
           code === 'agents.price_unset' || code === 'agents.funds_insufficient' || code === 'agents.funds_unread'
@@ -1078,10 +1014,6 @@ function Sessions({
   );
 }
 
-/**
- * Every run asked of this agent, newest first: admitted with its exact cost, refused with its reason and 0, or a tool call
- * a rule holds for the person, waiting for approval, which has not run and cost 0 (AG-approvals-01).
- */
 function Runs({ agent, version = 0 }: { agent: OwnAgent; version?: number }) {
   const api = useApi();
   const { t } = agentBuilderCopy.useCopy();
@@ -1090,7 +1022,6 @@ function Runs({ agent, version = 0 }: { agent: OwnAgent; version?: number }) {
     (signal) => api.call(AGENTS_OWN_RUNS, { id: agent.id, limit: 50 }, { signal }),
     `own-runs:${agent.id}:${version}`,
   );
-  // Background test runs first, newest first: each says how far it got, or what stopped it at its next step.
   const backgroundKey = `own-background-runs:${agent.id}:${version}`;
   const background = useResource((signal) => api.call(AGENTS_OWN_BACKGROUND_RUNS, { id: agent.id, limit: 20 }, { signal }), backgroundKey);
   const [reread, setReread] = useState<{ key: string; seq: number; rows: z.infer<typeof AGENTS_OWN_BACKGROUND_RUNS.output> } | null>(null);
@@ -1165,10 +1096,6 @@ function Runs({ agent, version = 0 }: { agent: OwnAgent; version?: number }) {
   );
 }
 
-/**
- * The Usage page: each usage window of this agent's sessions, newest first. A window seals when its session closes and
- * is charged on its own key; one the ledger refused for funds shows as unpaid, with that key, until it is retried.
- */
 function Usage({ agent }: { agent: OwnAgent }) {
   const api = useApi();
   const { t } = agentBuilderCopy.useCopy();
@@ -1224,10 +1151,6 @@ function Usage({ agent }: { agent: OwnAgent }) {
   );
 }
 
-/**
- * Usage by agent, day and task: every agent the person built, each row the exact sum of that agent's sealed windows on
- * one UTC day, so an agent's rows add up to its sealed windows above.
- */
 function UsageByDay() {
   const api = useApi();
   const { t } = agentBuilderCopy.useCopy();
@@ -1270,12 +1193,6 @@ function UsageByDay() {
   );
 }
 
-/** Publishing refuses while the protection check blocks it; the publish flow itself is a later slice and says so. */
-/**
- * Publishing (AG-builder-03; J-agents-03 #7): a finding that blocks publishing refuses at once with its code. Otherwise
- * the person chooses surfaces; one the policy forbids is offered but disabled, with its reason. Only the chosen
- * surfaces move to this version; the rest keep theirs, and a published version never changes.
- */
 function Publish({ agent, onPublished }: { agent: OwnAgent; onPublished: (agent: OwnAgent) => void }) {
   const api = useApi();
   const { t } = agentBuilderCopy.useCopy();
@@ -1404,13 +1321,11 @@ function PublishDialog({
   );
 }
 
-/** The words for a surface the policy forbids, from the same catalogue as every refusal. */
 function surfaceReason(t: ReturnType<typeof agentBuilderCopy.useCopy>['t'], code: string): string {
   const key = wordsKey(code);
   return key ? t(key) : t('code_other');
 }
 
-/** What is published where, as svc-agents holds it: each surface's version, every published version, open sessions. */
 function PublicationView({ publication }: { publication: OwnAgentPublication }) {
   const { t } = agentBuilderCopy.useCopy();
   return (
@@ -1438,8 +1353,10 @@ function PublicationView({ publication }: { publication: OwnAgentPublication }) 
             {publication.versions.map((version) => (
               <li key={version.version}>
                 <strong>{t('surfaceCarries', { version: String(version.version) })}</strong> ·{' '}
-                <time dateTime={version.publishedAt}>{version.publishedAt}</time> ·{' '}
-                <q data-testid="version-instructions">{version.instructions}</q>
+                <time dateTime={version.publishedAt}>
+                  <Stamp at={version.publishedAt} />
+                </time>{' '}
+                · <q data-testid="version-instructions">{version.instructions}</q>
               </li>
             ))}
           </ul>
@@ -1468,10 +1385,6 @@ function PublicationView({ publication }: { publication: OwnAgentPublication }) 
   );
 }
 
-/**
- * The Sharing page (AG-builder-03; J-agents-03 #8): the agent's co-owners, each one person by account id. A group is
- * refused by svc-agents with its code, and nothing is added.
- */
 function SharingPage({ agent }: { agent: OwnAgent }) {
   const api = useApi();
   const { t } = agentBuilderCopy.useCopy();
@@ -1548,7 +1461,6 @@ function SharingPage({ agent }: { agent: OwnAgent }) {
   );
 }
 
-/** The words of that title, for a room that takes its title as text. */
 export function useOwnAgentTitle(id: string): string {
   const api = useApi();
   const { t } = agentBuilderCopy.useCopy();
@@ -1563,15 +1475,6 @@ export function useOwnAgentTitle(id: string): string {
   return name || t('untitled');
 }
 
-/**
- * The person's own agents, listed in the Agents room with a way to make one. A draft can be deleted for good, only
- * after an irreversible confirmation (J-agents-03 #8). Agents others share with the person are listed apart.
- */
-/**
- * One of the person's agents in the catalogue (AG-catalogue-01, AG-control-02): whether it may start new work, as
- * svc-agents reads its switches, and its open button. Switched off by an operator, it reads Disabled and the button is
- * off; on, the button opens a session, which the agent's page then lists.
- */
 function MadeAgentOpen({ agent, children }: { agent: OwnAgent; children?: ReactNode }) {
   const api = useApi();
   const { t } = agentBuilderCopy.useCopy();
@@ -1657,7 +1560,6 @@ export function MadeAgents() {
                   </td>
                   <td>{t(row.state === 'published' ? 'versionPublished' : 'versionDraft', { version: String(row.version) })}</td>
                   <MadeAgentOpen agent={row}>
-                    {/* Only a draft never published can be deleted; one with a published version is kept. */}
                     {row.state === 'draft' && row.version === 1 ? (
                       <Button
                         tone="quiet"

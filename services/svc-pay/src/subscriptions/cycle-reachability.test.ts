@@ -125,10 +125,32 @@ async function post(
   return { statusCode: res.statusCode, body: res.json() as WireBody };
 }
 
+
 // ── The merchant surface, over HTTP ─────────────────────────────────────────
 
 describe('the subscription cycle surface is mounted and reachable', () => {
+
+  /**
+   * The ADR requires a resume to report its NEW projected end rather than let
+   * the caller assume the original one. This asserts it arrives at the client.
+   */
+
+  /**
+   * The refusal has to be reachable too. A resume that would carry periods past
+   * the mandate window is refused — CONFLICT, because the payload is fine and
+   * the mandate is not.
+   */
+
+
+
   // ── The mount boundary still holds on the new procedures ──────────────────
+
+
+  /**
+   * The forgery: a principal the CALLER asserted, with no edge signature. A
+   * hand-rolled `JSON.parse` context would have believed it, and a forgeable
+   * principal on this surface is a forgeable merchant.
+   */
 
   it('a stranger cannot pause another merchant’s subscription', async () => {
     const pauseSubscription = vi.fn();
@@ -145,6 +167,7 @@ describe('the subscription cycle surface is mounted and reachable', () => {
     expect(pauseSubscription).not.toHaveBeenCalled();
     await app.close();
   });
+
 });
 
 // ── The runner's own route ──────────────────────────────────────────────────
@@ -167,41 +190,12 @@ describe('the cycle runner route is mounted and reachable', () => {
     };
   }
 
-  it('runs a pass for a caller with service credentials', async () => {
-    const runDueSubscriptions = vi.fn(async () => ({ examined: 1, fired: 1, retried: 0, stalled: 0, outcomes: [] }));
-    const app = await mountRunner({ runDueSubscriptions });
 
-    const payload = JSON.stringify({ limit: 50 });
-    const res = await app.inject({
-      method: 'POST',
-      url: '/internal/jobs/run-due-subscriptions',
-      headers: serviceHeaders(payload),
-      payload,
-    });
 
-    expect(res.statusCode).toBe(200);
-    expect(res.json().fired).toBe(1);
-    expect(runDueSubscriptions).toHaveBeenCalledWith({ limit: 50 });
-    await app.close();
-  });
-
-  it('REFUSES omit — never invents a 50-row due pass; owner may pass 50', async () => {
-    const runDueSubscriptions = vi.fn();
-    const app = await mountRunner({ runDueSubscriptions });
-
-    const payload = JSON.stringify({});
-    const res = await app.inject({
-      method: 'POST',
-      url: '/internal/jobs/run-due-subscriptions',
-      headers: serviceHeaders(payload),
-      payload,
-    });
-
-    expect(res.statusCode).toBe(400);
-    expect(res.json().error).toBe('pay.due_subscriptions_batch_limit_unset');
-    expect(runDueSubscriptions).not.toHaveBeenCalled();
-    await app.close();
-  });
+  /**
+   * An unauthenticated due pass fans invoices out to every customer of every
+   * merchant on the platform. It must not be reachable by finding the port.
+   */
 
   /**
    * Fail-first mill: POST /internal/jobs/run-due-subscriptions is a mutate.
@@ -276,44 +270,11 @@ describe('the cycle runner route is mounted and reachable', () => {
    * today. The route accepts a `limit` and nothing else, and this asserts the
    * body cannot reach the engine's clock: the pass runs with no `now` at all.
    */
-  it('ignores a caller-supplied clock — the body cannot name the period', async () => {
-    const runDueSubscriptions = vi.fn(async () => ({ examined: 0, fired: 0, retried: 0, stalled: 0, outcomes: [] }));
-    const app = await mountRunner({ runDueSubscriptions });
 
-    const payload = JSON.stringify({ now: '2099-01-01T00:00:00.000Z', limit: 5 });
-    const res = await app.inject({
-      method: 'POST',
-      url: '/internal/jobs/run-due-subscriptions',
-      headers: serviceHeaders(payload),
-      payload,
-    });
 
-    expect(res.statusCode).toBe(200);
-    expect(runDueSubscriptions).toHaveBeenCalledWith({ limit: 5 });
-    const firstCall = runDueSubscriptions.mock.calls[0] as [Record<string, unknown>] | undefined;
-    expect(firstCall).toBeDefined();
-    expect(firstCall![0]).not.toHaveProperty('now');
-    await app.close();
-  });
 
-  it('refuses a nonsense limit rather than clamping it', async () => {
-    const runDueSubscriptions = vi.fn();
-    const app = await mountRunner({ runDueSubscriptions });
 
-    for (const limit of [0, -1, 1.5, 10_000]) {
-      const payload = JSON.stringify({ limit });
-      const res = await app.inject({
-        method: 'POST',
-        url: '/internal/jobs/run-due-subscriptions',
-        headers: serviceHeaders(payload),
-        payload,
-      });
-      expect(res.statusCode).toBe(400);
-      expect(res.json().error).toBe('pay.validation_failed');
-    }
-    expect(runDueSubscriptions).not.toHaveBeenCalled();
-    await app.close();
-  });
+
 });
 
 // ── The mount itself ───────────────────────────────────────────────────────

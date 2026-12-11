@@ -89,11 +89,6 @@ import './chart.css';
 const NO_MARKETS: readonly DeskMarket[] = [];
 const NO_BARS: readonly never[] = [];
 
-/**
- * The candles to draw: the read's own, or, while a new range or interval is read with nothing in it yet, the last ones drawn
- * on this market with the interval and view they were drawn at, marked `reading`, so the plot never goes empty in between.
- * A refused read keeps nothing, and another market's candles are never kept.
- */
 function useKeptCandles<B extends readonly unknown[]>(
   read: B | null,
   refused: boolean,
@@ -109,7 +104,6 @@ function useKeptCandles<B extends readonly unknown[]>(
   return { reading: false, chart: read, interval, key };
 }
 
-/** The perp market as the chart workbench's parts name it: the venue's chart listing when it has one, else its own. */
 function deskMarketOf(market: VenueMarket, listed: readonly DeskMarket[]): DeskMarket {
   return (
     listed.find((one) => one.symbol === market.symbol) ?? {
@@ -126,19 +120,13 @@ function deskMarketOf(market: VenueMarket, listed: readonly DeskMarket[]): DeskM
   );
 }
 
-/** The chart's interval as picked and the range, when one is picked, that reads its own interval. */
 export interface ChartView {
   range: ChartRange | null;
   picked: ChartInterval;
-  /** False once the person folds the volume away; absent, it shows. */
   volume?: boolean;
 }
 export type ChartViewState = readonly [ChartView, (next: ChartView) => void];
 const FIRST_VIEW: ChartView = { range: null, picked: '5m' };
-/**
- * The space between candles the chart opens at, as the redesign's workspace picture draws them (S01, issue 12921: 72 candles
- * from 15:00 to 21:00 over 516px), so a plot narrowed by the book shows fewer candles, not thinner ones; a range shows its whole span.
- */
 const OPENS_AT = 7.2;
 const VIEW_KEY = 'intafaced.customer.perps.chart-view.v1:';
 
@@ -149,22 +137,16 @@ const isChartView = (value: unknown): value is ChartView =>
   [undefined, true, false].includes((value as Partial<ChartView>).volume) &&
   ((value as Partial<ChartView>).range === null || (CHART_RANGES as readonly unknown[]).includes((value as Partial<ChartView>).range));
 
-/**
- * A chart's view, held where it is called (the layout panel holds it across the markets its chart shows) and kept on
- * this device under `place`, the chart panel's own id, so the next visit opens at the interval picked (J-charts-desk-01).
- */
 export function useChartView(place: string): ChartViewState {
   return useDeviceSetting<ChartView>(VIEW_KEY + place, FIRST_VIEW, isChartView);
 }
 
-/** A chart's view as its layout keeps it, in its panel's settings. */
 export const settingsOfView = ({ range, picked, volume }: ChartView): DeskPanel['settings'] => ({
   interval: picked,
   range,
   ...(volume === false ? { volume: false } : {}),
 });
 
-/** The view a layout keeps for a chart panel, or null when it names none. */
 export function viewOfSettings(settings: DeskPanel['settings']): ChartView | null {
   const view: unknown = {
     range: settings.range ?? null,
@@ -174,7 +156,6 @@ export function viewOfSettings(settings: DeskPanel['settings']): ChartView | nul
   return isChartView(view) ? view : null;
 }
 
-/** What this device shows a chart panel at, as settings; none when nobody picked one here. */
 export function deviceChartSettings(place: string): DeskPanel['settings'] {
   try {
     const stored: unknown = JSON.parse(localStorage.getItem(VIEW_KEY + place) ?? 'null');
@@ -184,13 +165,6 @@ export function deviceChartSettings(place: string): DeskPanel['settings'] {
   }
 }
 
-/**
- * The perp desk's chart panel, the redesign's own markup and styles (`redesign/`) around our chart: the header with the
- * market, its last price, the change over the chart and the tools; the bar with Long, Short and the candle's readout; the
- * candles; the footer with the ranges, the interval and auto-scale. Long and Short set the ticket's side and bring it up;
- * they send nothing. Beside it, a book and trades column that collapses. Every figure is the venue's own, read through svc-trade's user-venue door; the stop and
- * target lines are today's (ExitLines), which move a resting order only in place and never cancel one to replace it.
- */
 export function PerpsChart({
   market,
   test,
@@ -214,29 +188,16 @@ export function PerpsChart({
   venueId?: string;
   venueName: string;
   layers: ChartLayers;
-  /** The panel header's market search and menu, shared with the desk's other panels. */
   head: PanelHead;
-  /** The frame's own items in the panel's menu (a price alert on this market). */
   alertItems?: readonly MenuItemSpec[];
-  /** Opens the alert form at a price: the bell on the last price's label. Without it the chart draws no bell. */
   onAlertAt?: (price: string) => void;
-  /** The panel's name, when the layout has two charts ("Chart 2"); absent, "Chart". */
   name?: string;
   testId?: string;
-  /** Whether the book and trades column is open until the person opens or closes it: not while the panel can't hold both. */
   bookStartsOpen?: boolean;
-  /**
-   * The interval and range, held by the panel around the chart: the chart mounts afresh on each market, and a market
-   * picked keeps the interval the panel already has. Absent, the chart holds its own.
-   */
   view?: ChartViewState;
-  /** The spot desk's chart (`SpotChart`); absent, the futures desk's, exactly as before. */
   spot?: SpotChart;
-  /** The chart's own indicators, comparisons and drawings (a layout panel's); absent, the desk's shared ones, as before. */
   own?: ChartOwn;
-  /** Told the drawn chart whenever it changes (null when it goes): a layout's charts follow each other through it. */
   onHost?: (host: ChartHost | null) => void;
-  /** The Options layout's shared contract choice: the foot then carries the redesign's Option ⇕ picker before Auto-scale (S02). */
   chartOf?: DeskOptions;
 }) {
   const p = perpsCopy.useCopy().t;
@@ -252,6 +213,7 @@ export function PerpsChart({
   const [host, setHost] = useState<ChartHost | null>(null);
   const [menu, setMenu] = useState<{ id: DeskChartMenu; at: CSSProperties } | null>(null);
   const [readout, setReadout] = useState<HTMLDivElement | null>(null);
+  const [volumeValue, setVolumeValue] = useState<HTMLSpanElement | null>(null);
   const panelItems = usePanelItems(head);
   const menus = useRef<HTMLDivElement>(null);
   const { switches, favourites, setFavourite } = useDeskChartSwitches();
@@ -284,8 +246,6 @@ export function PerpsChart({
   const compareMarkets = chartMarkets.status === 'ready' ? chartMarkets.data.deskMarkets : NO_MARKETS;
   const symbol = market.symbol;
   const servedIntervals = menuIntervals(source.kind === 'venue' ? source.intervals : CHART_INTERVALS);
-  // A Chart focus address naming an interval this feed does not offer (`&interval=3d`) is refused by name, and the chart
-  // stays at its own interval (J-charts-desk-01 #8), as `/charts/:symbol?interval=` was.
   const unoffered = unofferedChartInterval(useLocation(), servedIntervals);
   const { interval, limit } = range ? rangeRead(range, Date.now()) : { interval: picked, limit: CANDLE_LIMIT };
   const candleKey = `venue-candles:${symbol}:${interval}${limit === CANDLE_LIMIT ? '' : `:${limit}`}`;
@@ -310,7 +270,6 @@ export function PerpsChart({
     interval: chartInterval,
     key: chartKey,
   } = useKeptCandles(read, candles.failure !== null, interval, readKey, symbol);
-  // The data status (J-charts-desk-02): the room's chip and banner, judged on the venue's candles and the market's state.
   const now = useNow(2_000);
   const seenAt = useSeenAt(useFreshAsOf(candles.data));
   const feed = useMemo(
@@ -342,13 +301,10 @@ export function PerpsChart({
   });
   const priceSource = useDeskPriceSource(symbol, chartInterval, limit);
   const onMark = priceSource.basis === 'mark';
-  // The bars held: the venue's candles (last trade), or its mark history while Mark is the source.
   const loaded = onMark ? priceSource.bars : older.bars;
-  // The bars drawn: those held, or a bar replay's frozen copy of them up to its cut (J-charts-desk-08 #5).
   const replay = useDeskReplay(`${chartKey}:${priceSource.basis}`);
   const replaying = replay.active !== null;
   const chart = replay.drawn(loaded);
-  // A replay's newest bar is the one it has reached: its price is labelled, not the venue's newest.
   const behind = onMark || replaying ? false : older.behind;
   const labels = useMemo(
     () => ({
@@ -454,9 +410,6 @@ export function PerpsChart({
           <ChartSearch head={head} />
         </span>
         <span className="chart-figures">
-          {/* The header names the market and the interval it draws, as `/charts/:symbol`'s title did (J-charts-desk-01 #1).
-              First here, so on a phone, where the row wraps, it sits after the name from the first paint and nothing
-              arriving later moves it; drawn last of the figures on a wider panel (chart.css), so it gives way first. */}
           <span className="chart-head-interval" data-testid="perps-chart-head-interval">
             {intervalLabel(interval)}
           </span>
@@ -476,7 +429,6 @@ export function PerpsChart({
               <span className="chart-since">{t('Day window')}</span>
             </span>
           ) : null}
-          {/* The data status, last but for the interval (drawn after it): with no room it gives way whole; the banner below still names a stop. */}
           <StatusChip status={data.status} />
         </span>
         <TestMark test={test} />
@@ -502,7 +454,7 @@ export function PerpsChart({
           <Menu
             align="end"
             triggerLabel={p('Panel menu')}
-            label={<RdIcon name="gear" />}
+            label={<DeskIcon name="kebab" />}
             tone="bare"
             className="icon-btn chart-tool"
             container={menus}
@@ -598,7 +550,6 @@ export function PerpsChart({
               </div>
             ) : null}
             <ReadProblem failure={candles.failure ?? (unverified ? null : tape.failure)} venueName={venueName} />
-            {/* A failed candle read is already named just above, with the venue's reason: the chip says Down, no second line. */}
             {candles.failure ? null : <StatusBanner status={data.status} format={statusTime} />}
             {unoffered ? (
               <p className="lt-note" role="status" data-testid="perps-chart-interval-note" data-code="trade.datafeed.interval_unsupported">
@@ -639,6 +590,7 @@ export function PerpsChart({
                   symbol={symbol}
                   view={switches}
                   legendAt={readout}
+                  volumeAt={volumeValue}
                   showVolume={volume && !onMark}
                   bare
                   opensAt={range ? undefined : OPENS_AT}
@@ -649,7 +601,10 @@ export function PerpsChart({
               )}
               {chart !== null && chart.length > 0 && !onMark ? (
                 <div className="volume-line" data-testid="perps-chart-volume">
-                  <span>{t('Volume')}</span>
+                  <span className="volume-head">
+                    <span>{t('Volume')}</span>
+                    <span ref={setVolumeValue} aria-hidden="true" />
+                  </span>
                   <Button
                     tone="bare"
                     className="volume-fold"
@@ -673,9 +628,6 @@ export function PerpsChart({
                 (older.state !== 'idle' || older.readBack) &&
                 loaded !== null &&
                 loaded.length > 0 ? (
-                // At the oldest candle, once older candles were asked for, the chart states its depth: how many bars it
-                // holds and from when, and whether the venue has more (J-charts-desk-01 #4); while a read is out or
-                // failed, it says that instead. A chart that opens on its whole history says nothing until it is moved.
                 <p
                   className="older-note"
                   role="status"
@@ -741,7 +693,6 @@ export function PerpsChart({
               onClose={closeMenu}
               own={own}
             />
-            {/* A replay shows past bars, not the market now: the chart's order entry and alerts are off while it runs. */}
             {layers.orders?.(chart !== null && chart.length > 0 && !replaying ? host : null)}
             <DeskChartAlerts
               host={chart !== null && chart.length > 0 && !replaying ? host : null}
@@ -922,10 +873,6 @@ export function PerpsChart({
 
 const autoScaleOf = (host: ChartHost | null) => (host ? host.chart.priceScale('right').options().autoScale !== false : true);
 
-/**
- * Whether the price axis fits itself to the candles in view: on at first, off once the person drags or scrolls the axis
- * (the library turns it off itself), read again after each press, drag or scroll anywhere, and on again from the switch.
- */
 function useAutoScale(host: ChartHost | null): [boolean, (on: boolean) => void] {
   const [held, setHeld] = useState({ host, on: autoScaleOf(host) });
   if (held.host !== host) setHeld({ host, on: autoScaleOf(host) });
@@ -940,21 +887,15 @@ function useAutoScale(host: ChartHost | null): [boolean, (on: boolean) => void] 
   return [held.host === host ? held.on : autoScaleOf(host), (on) => setHeld({ host, on })];
 }
 
-/** The intervals the chart's menu offers: the venue's own, shortest first, the short six and the longer ones together. */
 function menuIntervals(served: readonly string[]): ChartInterval[] {
   return [...CHART_INTERVALS, ...MORE_INTERVALS].filter((id) => served.includes(id)).sort((a, b) => TIMEFRAME_MS[a] - TIMEFRAME_MS[b]);
 }
 
-/** The favourite intervals this chart's venue serves, in the order the person chose them. */
 const servedFavourites = (favourites: readonly string[], served: readonly ChartInterval[]): ChartInterval[] =>
   favourites.filter((id): id is ChartInterval => (served as readonly string[]).includes(id));
 
 const decimalsOf = (step: string) => step.split('.')[1]?.length ?? 0;
 
-/**
- * The book and trades column: the P&L head, the side keys, the book or the tape, and the zoom keys at its foot. `only`
- * draws one of the two in a panel of its own: the ladder keeps the column's head, keys and foot, the trades stand alone.
- */
 export function BookColumn({
   id,
   market,
@@ -964,23 +905,17 @@ export function BookColumn({
   only,
   spot,
 }: {
-  /** The column's own id, which the panel's toggle names: each panel on the desk makes its own. */
   id: string;
   market: VenueMarket;
   venueName: string;
   layers: ChartLayers;
   hidden?: boolean;
   only?: 'book' | 'tape';
-  /**
-   * The spot desk's column: Buy and Sell, no position figures (a spot desk holds none), its rows marked as the spot
-   * journeys read them, and a level or a print clicked puts its price on the limit tickets (`onPickPrice`), nothing sent.
-   */
   spot?: Pick<SpotChart, 'onPickPrice'>;
 }) {
   const { t } = perpsChartCopy.useCopy();
   const { timeZone } = usePreferences();
   const [tab, setTab] = useState<'book' | 'tape'>(only ?? 'book');
-  // The futures book opens one step in; the spot desk's opens at every level it reads, as its journeys read them.
   const [zoom, setZoom] = useState<number>(spot ? BOOK_ZOOM.length - 1 : BOOK_ZOOM_OPEN);
   const symbol = market.symbol;
   const [ownSize, setSize] = useState<string | null>(null);
@@ -1002,7 +937,6 @@ export function BookColumn({
   };
   const pick = (price: string, side: 'ask' | 'bid') =>
     side === 'ask' ? layers.toTicket('buy', { price, size }) : layers.toTicket('sell', { price, size: ownSize ?? smallestAt(price) });
-  // The last price, on the side the ticket is on: a buy takes the book's size as an ask does, a sell as a bid does.
   const pickLast = (price: string) => pick(price, (layers.ticketSide ?? 'buy') === 'buy' ? 'ask' : 'bid');
   const unverified = useUnverified();
   const tape = useVenueTape(symbol, TAPE_ROWS);
@@ -1237,12 +1171,6 @@ export function BookColumn({
   );
 }
 
-/**
- * The position's open P&L on this market, its open orders, and the account's P&L over the day, each the venue's own.
- * The day figure is the whole account's, labelled so, and shown only beside a position in this market: with none it
- * reads "—", never the account's day as this market's. A per-market day figure needs each market's price at
- * the day's start, which the desk does not read yet.
- */
 function PnlHead({ market, layers }: { market: VenueMarket; layers: ChartLayers }) {
   const { t } = perpsChartCopy.useCopy();
   const { hideBalances } = useDeskView();
@@ -1307,7 +1235,6 @@ function PnlHead({ market, layers }: { market: VenueMarket; layers: ChartLayers 
   );
 }
 
-/** The venue's own last price, best bid and ask, and the book's as-of time on the person's clock (J-cex-spot-01 #5). */
 function SpotFigures({ market, last }: { market: VenueMarket; last: VenuePrint | undefined }) {
   const { t } = spotVenueCopy.useCopy();
   const venue = useVenueApi();
@@ -1354,13 +1281,6 @@ function SpotFigures({ market, last }: { market: VenueMarket; last: VenuePrint |
   );
 }
 
-/**
- * The ladder's Flatten: held 0.65 s, its market's position is closed and its open orders cancelled, the F key's hold on
- * this market alone (FlattenHold, whose lines and verdict show with the account's totals); letting go earlier sends
- * nothing. Off with nothing on this market to flatten, or while its position is not read. `head` draws it as the
- * redesign ladder's head key (issue 13829): a 32px square after the position and order lines, its icon saying whether
- * there is anything to flatten, and off with the redesign's words when there is nothing; the foot's Flatten stays.
- */
 function LadderFlatten({
   market,
   layers,

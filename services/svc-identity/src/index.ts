@@ -224,11 +224,6 @@ import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 import { registerTestAgeDoor, testAgeDoorOpen } from '@intafaced/service-kit';
 import { ageEmailConfirmation } from './test-age-door.js';
 
-// §9 — register the TracerProvider before the first span is created.
-// `@opentelemetry/api` alone is a no-op: without this call every span in
-// ./tracing.ts is built, tagged and then discarded before it reaches the
-// collector. Tracers grabbed at module scope resolve lazily through the proxy
-// provider, so registering here still captures them.
 registerProcessHooks(
   startTelemetry({
     serviceName: env.SERVICE_NAME,
@@ -238,34 +233,18 @@ registerProcessHooks(
   }),
 );
 
-/**
- * svc-identity — one account, one verification, one rank (§4.1).
- *
- * Graph W1-C: mount tRPC; verify edge-signed principal.
- * Blueprint cascade: subscribe to blueprintCreated/Deleted so profiles.blueprint_id
- * tracks svc-blueprint without writing across service tables (§2 / §7.2).
- * XP: subscribe to xpEarned, so awards published by svc-p2p and svc-trade reach
- * rank_state. Until this consumer existed they reached nothing — see ./events.ts.
- */
-
 if (env.APP_ENV === 'prod') {
   await assertArgon2Available();
-  // TOTP secrets must not sit base32-plaintext in prod; refuse boot without key.
   assertProdTotpKey(env);
 }
-// The owner's breached-password list: read once; a set path that cannot be read or parsed stops the boot. A relative
-// path is read from the svc-identity folder, whatever directory the process was started in.
 if (env.IDENTITY_BREACHED_PASSWORDS_FILE) {
   const listPath = resolvePath(fileURLToPath(new URL('..', import.meta.url)), env.IDENTITY_BREACHED_PASSWORDS_FILE);
   useBreachedPasswords(parseBreachedPasswords(readFileSync(listPath, 'utf8')));
 }
 const testAgeDoor = testAgeDoorOpen(process.env);
-// Request-signing secrets must not sit plaintext in prod or staging.
 assertSigningEncKey(env);
 const signingEncKey = parseTotpSecretKey(env.API_KEY_SIGNING_ENC_KEY);
-// The owner's signing window (DV-auth-01). Blank stays null: every signed request refuses `auth.request_window_unset`.
 const requestSignWindowSeconds = parseRequestSignWindow(env.IDENTITY_REQUEST_SIGN_WINDOW_SECONDS);
-// The owner's stream-token lifetime (J-developer-09 #2). Blank stays null: every mint refuses `identity.stream_token_ttl_unset`.
 const streamTokenTtlSeconds = parseStreamTokenTtl(env.IDENTITY_STREAM_TOKEN_TTL_SECONDS);
 
 const sql = postgres(env.DATABASE_URL, {
@@ -278,14 +257,12 @@ const sql = postgres(env.DATABASE_URL, {
 await sql`SELECT 1 FROM users LIMIT 1`.catch(() => {
   throw new Error('identity schema is missing — run migrations before starting svc-identity');
 });
-// Code-before-migration must fail here, not on the first login (0027 per-account lockout counters).
 await sql`SELECT consecutive_failures FROM auth_attempts LIMIT 0`.catch(() => {
   throw new Error(
     'identity schema is out of date: auth_attempts (with consecutive_failures) is missing — apply drizzle/0027_auth_attempt_lockouts.sql before starting svc-identity',
   );
 });
 
-// The shared people-lookup budget (#4689): without its table every lookup would fail, not the start.
 await sql`SELECT hits FROM handle_lookup_budget LIMIT 0`.catch(() => {
   throw new Error(
     'identity schema is out of date: handle_lookup_budget is missing — apply drizzle/20261113152845_handle_lookup_budget.sql before starting svc-identity',
@@ -297,7 +274,6 @@ await sql`SELECT source_hash FROM mail_source_attempts LIMIT 0`.catch(() => {
   );
 });
 
-// Same for 0028: registerFounder would otherwise fail on the first invite, not at boot.
 await sql`SELECT hash FROM founder_invites_used LIMIT 0`.catch(() => {
   throw new Error(
     'identity schema is out of date: founder_invites_used is missing — apply drizzle/0028_founder_invites_used.sql before starting svc-identity',
@@ -374,21 +350,10 @@ const bus = await JetStreamEventBus.connect({
 const rank = new RankService(sql, bus);
 await rank.seedTiers();
 
-/** §7.2 cascade — must be wired before traffic; durable consumers catch up on restart. */
 const blueprintSubs = await subscribeBlueprintProfileEvents(bus, sql);
 
-/**
- * XP from every other module. Wired here rather than inside `RankService`
- * because the service is also called directly by our own auth flows and by
- * `awardXp` over tRPC — the bus is a fourth caller of the same method, not a
- * different way of writing rank_state.
- *
- * `identity` is our own stream, so this cannot fail on a stream that does not
- * exist yet; svc-p2p and svc-trade publish into it.
- */
 const xpSub = await subscribeXpEvents(bus, rank);
 
-// Signing keys with rotation overlap: the ring is read live by the token config below.
 const authKeyRing = new AuthKeyRing(sql, env.JWT_ACCESS_SECRET, parseAuthKeys(env.IDENTITY_AUTH_KEYS), {
   consume: (service, input) => actionApprovals.consume(service, input),
 });
@@ -422,16 +387,11 @@ const auth = new AuthService(
   env.REFRESH_RECOVERY_SECONDS,
   env.IDENTITY_SUB_ACCOUNT_KINDS,
 );
-// The owner's idle sign-out and device limit (I-signin-sessions-06); a value that is not a whole number stops the start.
 const sessionLimits = parseSessionLimits(env, { accessTtlSeconds: env.JWT_ACCESS_TTL_SECONDS });
 auth.setSessionLimits(sessionLimits);
-// While the owner's blocked-countries list is not set, no sign-in door opens a session (J-identity-22 #1).
 auth.setCountryListGate(countryListUnset);
-// Per-service keys (S2S v3): unset S2S_AUTH_MODE leaves the ledger, pay and closure calls on the shared secret alone.
 const s2s = s2sFromEnv(env, 'svc-identity');
-/** The same keys on the inbound doors: a key-signed caller is named by its own key. */
 const doorS2s = s2s.serviceVerifier && s2s.s2sMode ? { verifier: s2s.serviceVerifier, mode: s2s.s2sMode } : undefined;
-/** Own-key signing for the outgoing calls; undefined leaves them on the shared secret. */
 const outS2s = s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined;
 if (env.PAY_URL) {
   const payUrl = env.PAY_URL;
@@ -459,10 +419,6 @@ if (env.PAY_URL) {
     };
   });
 }
-// Lifetime can be published without a mail port. With either one missing, every
-// reset request refuses auth.reset_unwired. The local-outbox file runs only when
-// APP_ENV is exactly dev or test; a hosted stack names its mail gateway, and a
-// staging or prod start without a transport refuses. No provider is configured here.
 const transportMail = openIdentityMail({
   appEnv: process.env.APP_ENV,
   transport: env.IDENTITY_MAIL_TRANSPORT,
@@ -475,15 +431,12 @@ const transportMail = openIdentityMail({
     consoleLinkBase: env.IDENTITY_MAIL_CONSOLE_LINK_BASE,
   },
 });
-// Texted codes: the LOCAL-TEST outbox file in dev and test only, as for mail; unset, a phone link answers vendor.sms.
 const sms = openIdentitySms({
   appEnv: process.env.APP_ENV,
   transport: env.IDENTITY_SMS_TRANSPORT,
   outboxPath: env.IDENTITY_LOCAL_SMS_OUTBOX,
 });
-// Mails to an account's own address carry the anti-phishing code its owner set.
 const antiPhishingMailKey = antiPhishingKey(parseTotpSecretKey(env.IDENTITY_TOTP_SECRET_KEY));
-// Security notices carry a one-time freeze link (freeze-link.ts); the anti-phishing code goes on last.
 const mail =
   transportMail &&
   withAntiPhishingCode(withFreezeLink(transportMail, sql, { warn: (obj, msg) => app.log.warn(obj, msg) }), sql, antiPhishingMailKey);
@@ -500,9 +453,6 @@ auth.usePasswordResetPolicy({
   subjectKey: env.IDENTITY_FLOW_SUBJECT_KEY,
   notifyUnknown: env.IDENTITY_RESET_NOTIFY_UNKNOWN,
 });
-// Recovery mail leaves from the outbox, not from the request. A request starts a drain right after it
-// commits; the timer picks up anything a crash or a failed start left pending. A drain claims each row
-// once, so the two never send the same mail.
 let mailDrainRunning = false;
 const drainRecoveryMail = () => {
   if (mailDrainRunning) return;
@@ -535,14 +485,11 @@ auth.useEmailConfirmation({
   codeMaxAttempts: env.IDENTITY_EMAIL_CONFIRM_CODE_MAX_ATTEMPTS,
   subjectKey: env.IDENTITY_FLOW_SUBJECT_KEY,
 });
-// Sign-up sends its code through the same outbox and relay. Any blank number refuses every sign-up the same way.
 auth.useSignUpPolicy({
   minAgeYears: env.IDENTITY_SIGNUP_MIN_AGE_YEARS,
   closedCountries: env.IDENTITY_SIGNUP_CLOSED_COUNTRIES,
-  // The date of birth is kept sealed under the KYC document key for the trading checks; unset, it is not kept.
   birthDateKey: parseKycDocKey(env.IDENTITY_KYC_DOC_KEY),
 });
-// Sign-in by a mailed code uses the same outbox and relay. Any blank number refuses every code sign-in the same way.
 auth.useLoginCodePolicy({
   codeTtlSeconds: env.IDENTITY_LOGIN_CODE_TTL_SECONDS,
   maxAttempts: env.IDENTITY_LOGIN_CODE_MAX_ATTEMPTS,
@@ -551,7 +498,6 @@ auth.useLoginCodePolicy({
   requestWindowSeconds: env.IDENTITY_LOGIN_CODE_REQUEST_WINDOW_SECONDS,
   sourceRequestMax: env.IDENTITY_LOGIN_CODE_SOURCE_REQUEST_MAX,
 });
-// The locked-out second-factor reset waits the owner's time; blank refuses and the sign-in page points to Support.
 auth.useMfaResetWait(env.IDENTITY_MFA_RESET_WAIT_SECONDS);
 auth.useSupportRecoveryLinkTtl(env.IDENTITY_SUPPORT_RECOVERY_LINK_TTL_SECONDS);
 auth.useNewDevicePolicy({
@@ -576,14 +522,8 @@ const appeals = new AccountAppeals(sql, {
 });
 auth.useFounderDirectory({ isFounder: (userId, query) => founderControls.isLiveFounder(userId, query) });
 auth.useFounderSessionScopes(env.IDENTITY_FOUNDER_SESSION_SCOPES);
-// Local and test stacks only: the labelled TEST staff roster, read with the raw APP_ENV (never the schema's default), so a
-// non-blank roster refuses boot anywhere else (identity.staff_test_roster_refused). Blank is no roster: no staff scopes.
 auth.useStaffTestRoster(parseStaffTestRoster(env.IDENTITY_STAFF_TEST_ROSTER, process.env.APP_ENV));
 
-/**
- * Each referral edge is announced once it commits (`identity.referral.created`, keyed by the invitee): svc-campaigns
- * tracks the invitee's progress from it (CM-referral-02). A failed announcement never undoes the attach; it is logged.
- */
 const referral = new ReferralService(sql, undefined, async (edge) => {
   try {
     await bus.publish(
@@ -595,12 +535,10 @@ const referral = new ReferralService(sql, undefined, async (edge) => {
     app.log.error({ err, userId: edge.userId }, 'identity.referral.created could not be announced');
   }
 });
-/** One-tap share tags (RC-campaigns-06): a blank key or visit limit refuses by name; malformed ones stop the service. */
 const share = new ShareService(sql, {
   tagKey: parseShareTagKey(env.IDENTITY_SHARE_TAG_KEY),
   hitsPerIpMinute: parseShareTagHitsPerIpMinute(env.IDENTITY_SHARE_TAG_HITS_PER_IP_MINUTE),
 });
-/** The owner's sign-in challenge settings (I-signin-sessions-30); blank ones stay blank and refuse or require. */
 const signInChallenge = new SignInChallengeService(sql, parseSignInChallengePolicy(env));
 const referralCodes = new ReferralCodeService(sql, parseReferralCodeLength(env.IDENTITY_REFERRAL_CODE_LENGTH));
 const referralAttachWindowSeconds = parseAttachWindowSeconds(env.IDENTITY_REFERRAL_ATTACH_WINDOW_SECONDS);
@@ -615,25 +553,12 @@ const referralLapseSweepSeconds = parseLapseSweepSeconds(env.IDENTITY_REFERRAL_L
 const referralLapse = new ReferralLapseService(sql, { periodSeconds: referralLapsePeriodSeconds });
 const freeze = new FreezeService(sql);
 const accruals = new SqlAccrualStore(sql);
-/** Fail boot on malformed owner rates — never invent commission percentages. */
 const accrualTierLaw = parseAccrualTierLawJson(env.IDENTITY_AFFILIATE_ACCRUAL_TIERS_JSON);
-/** Fail boot on malformed owner DMA law — never invent a broker tree. */
 const dmaHierarchyLaw = parseDmaHierarchyLawJson(env.IDENTITY_DMA_HIERARCHY_LAW_JSON);
 
-/**
- * The affiliate payout rail. Compose sets LEDGER_URL to in-network svc-ledger.
- * Absent (non-compose / omitted) → payout refuses `affiliate.payout.ledger_unwired`
- * rather than reporting a payment it could not make. No localhost default.
- */
 const ledger = env.LEDGER_URL ? createLedgerClient(env.LEDGER_URL, env.INTERNAL_SERVICE_SECRET, outS2s) : undefined;
 
-/**
- * §10 KYC encrypted vault. Unset IDENTITY_KYC_DOC_KEY → vault null (procedures
- * named-refuse `[kyc_doc.unwired]`). Set but invalid → boot throws `kyc_doc.key_missing`
- * (not a silent missing store). Never invent a key. Live vendor webhook remains Class X.
- */
 const vault = bootKycVault(sql, env.IDENTITY_KYC_DOC_KEY);
-// Guided verification (I-kyc-compliance-08): drafts sealed under the same key; the photo goes to the vault.
 const kycUploadCaps = parseKycUploadCaps(env);
 const kycProfile = new KycProfileDesk(sql, parseKycDocKey(env.IDENTITY_KYC_DOC_KEY), {
   documentTypes: parseKycDocumentTypes(env.IDENTITY_KYC_DOCUMENT_TYPES_BY_COUNTRY),
@@ -641,30 +566,25 @@ const kycProfile = new KycProfileDesk(sql, parseKycDocKey(env.IDENTITY_KYC_DOC_K
   vault: vault?.kycDocs,
   submit: (input) => auth.submitKyc(input),
 });
-// The trading checks (J-cex-spot-01 #3, OWNER 258 (4)): legal name, country and the sanctions screen; no ID document.
 const tradingChecks = new TradingChecksDesk(sql, {
   key: parseKycDocKey(env.IDENTITY_KYC_DOC_KEY),
   list: parseSanctionsPersonsList(env.IDENTITY_SANCTIONS_PERSONS_LIST, process.env.APP_ENV),
   capabilities: kycCapabilityMap,
   kycTier: (userId, tx) => auth.kycTier(userId, tx),
 });
-// Proof of address (I-kyc-compliance-11): the owner's rule and lists; the file goes to the vault under the same caps.
 const kycPoa = new KycPoaDesk(sql, {
   maxAgeDays: parseKycPoaMaxAgeDays(env.IDENTITY_KYC_POA_MAX_AGE_DAYS),
   types: parseKycPoaTypes(env.IDENTITY_KYC_POA_TYPES_BY_COUNTRY),
   uploadCaps: kycUploadCaps,
   vault: vault?.kycDocs,
 });
-// Selfie (I-kyc-compliance-09): the frame goes to the vault under the same caps; the face match is not connected.
 const kycSelfie = new KycSelfieDesk(sql, {
   handoffTtlSeconds: parseKycHandoffTtlSeconds(env.IDENTITY_KYC_HANDOFF_TTL_SECONDS),
   recheckFor: parseKycLivenessRecheckFor(env.IDENTITY_KYC_LIVENESS_RECHECK_FOR),
   uploadCaps: kycUploadCaps,
   vault: vault?.kycDocs,
 });
-// Staff-edited customer details (J-ops-console-04 #9) are encrypted under the same key; unset, every details door refuses.
 const customerDetails = new CustomerDetailsDesk(sql, founderControls, parseKycDocKey(env.IDENTITY_KYC_DOC_KEY));
-// Customer limit overrides (J-ops-console-04 #12) under the owner's IDENTITY_LIMIT_OVERRIDE_POLICY; unset, every set refuses.
 const accountLimits = new AccountLimitsDesk(sql, founderControls, parseLimitPolicy(env.IDENTITY_LIMIT_OVERRIDE_POLICY));
 
 const waitlist = new WaitlistService(
@@ -679,7 +599,6 @@ const waitlist = new WaitlistService(
   parseWaveSize(env.IDENTITY_WAITLIST_WAVE_SIZE),
 );
 
-// The owner's API rate tiers (blank: none set). Every key exchange carries the key's limit for the edge.
 const ratePolicy = parseRatePolicy(env.IDENTITY_API_RATE_LIMITS);
 installApiKeyRateExchange(auth, sql, ratePolicy);
 installApiKeyIpExchange(auth, sql);
@@ -701,11 +620,7 @@ const actionApprovals = new ActionApprovalService(
   new SqlActionApprovalStore(sql),
   {
     ttlSeconds: env.IDENTITY_ACTION_APPROVAL_TTL_SECONDS,
-    // Founder-only action types (pay, matching, ledger, bank, token, ...) re-check both parties against the live founder
-    // entitlement at approve and again at consume. Unconfigured founder controls answer false, so those types refuse closed.
     founders: { isFounder: (userId) => founderControls.isLiveFounder(userId) },
-    // Governed types (OPS-change-control-01 CR-1): the owner rows, read again on every propose, approve and consume.
-    // A row two founders set in the console stands in for the deployment's row of that type (J-ops-console-09 #1).
     policies: consolePolicyRows.source,
   },
   () => new Date(),
@@ -720,7 +635,6 @@ const actionApprovals = new ActionApprovalService(
 );
 const customerStepUp = new CustomerStepUpService(sql, stepUpStore, auth);
 const securityStepUp = new SecurityStepUp({ sql, approvals: actionApprovals, secondFactor: requireEnrolledSecondFactor(sql) });
-/** The owner's capability reason list, read once: the review doors and the account status share it. */
 const kycCapabilityReasons = parseKycRejectReasons(env.IDENTITY_KYC_CAPABILITY_REASONS, 'IDENTITY_KYC_CAPABILITY_REASONS');
 const selfFreezeLift = new SelfFreezeLift(sql, env.IDENTITY_SELF_FREEZE_LIFT_WAIT_SECONDS);
 const securityLock = new SecurityLock(sql, env.IDENTITY_SECURITY_LOCK_UNLOCK_WAIT_SECONDS);
@@ -740,8 +654,6 @@ await sql`SELECT id FROM account_closures LIMIT 0`.catch(() => {
   );
 });
 const profile = new ProfileService(sql);
-// Phone codes have no provider. account.phone.begin refuses auth.change_unwired
-// until an owner installs a PhoneCodeSender. This process does not send SMS.
 const account = new AccountChange({
   sql,
   approvals: actionApprovals,
@@ -770,7 +682,6 @@ const p2pClosureCheck = httpClosureChecker({
 });
 founderControls.useAccountTiers(parseAccountTiers(env.IDENTITY_ACCOUNT_TIERS));
 founderControls.useDormancyDays(parseDormancyDays(env.IDENTITY_DORMANCY_DAYS));
-// A staff close (J-ops-console-04 #7) runs the same checks as a customer closure before the approval is spent.
 founderControls.useClosureChecks(async (input) => {
   const results = await Promise.all([bankClosureCheck.check(input), tradeClosureCheck.check(input), p2pClosureCheck.check(input)]);
   if (results.some((result) => !result.ok)) return { ok: false };
@@ -800,10 +711,8 @@ installPrivilegedDualControl(auth, actionApprovals);
 installFreezeDualControl(freeze, actionApprovals);
 installLimitFeeTierDualControl(rank, sql, actionApprovals);
 
-// No provider is built in: every start answers the allowlisted `idp.social` until one is registered here.
 const social = new SocialSignin(sql, { providers: new Map(), flowTtlSeconds: env.IDENTITY_SOCIAL_FLOW_TTL_SECONDS });
 
-// The owner's embedded-wallet provider (J-wallet-22): all blank is unset; a half-set or malformed key refuses to boot.
 const embeddedWalletMaker = turnkeyFromSettings({
   organizationId: env.TURNKEY_ORGANIZATION_ID,
   apiPublicKey: env.TURNKEY_API_PUBLIC_KEY,
@@ -823,14 +732,11 @@ export const appRouter = mergeRouters(
     registrationOpen: env.REGISTRATION_OPEN,
     ...(env.REGISTRATION_EMAIL_ALLOWLIST ? { registrationAllowlist: env.REGISTRATION_EMAIL_ALLOWLIST } : {}),
     extraControlsMin: env.IDENTITY_EXTRA_CONTROLS_MIN,
-    // One budget per person across every replica and restart (#4689).
     handleLookupLimiter: new PgHandleLookupLimiter(sql),
-    // The code-less register door is for the dev and test stacks' own tools only.
     directRegister: isExplicitDevOrTest(process.env.APP_ENV),
     signInChallenge,
     founderEnrolment: { invites: founderEnrolmentConfig(env.IDENTITY_FOUNDER_INVITE_HASHES, env.IDENTITY_FOUNDER_INVITE_EXPIRES_AT) },
     webauthnEnabled: env.WEBAUTHN_ENABLED,
-    // Parsed at start: a malformed published list or review time stops the service rather than showing a wrong one.
     kycLadder: {
       requirements: parseKycRequirementsByLevel(env.IDENTITY_KYC_REQUIREMENTS_BY_LEVEL),
       reviewHours: parseKycReviewHoursByLevel(env.IDENTITY_KYC_REVIEW_HOURS_BY_LEVEL),
@@ -890,7 +796,6 @@ export const appRouter = mergeRouters(
     mayMint: passkeyMintRule(sql),
     signingEncKey,
     signingWindowSeconds: requestSignWindowSeconds,
-    // svc-trade's base URL, the same one the closure check uses: trade answers both questions.
     leadCheck: httpLeadCheck({
       url: env.IDENTITY_CLOSURE_TRADE_URL,
       secret: closureSecret,
@@ -964,7 +869,6 @@ export const appRouter = mergeRouters(
     new ReceiveContactService({
       sql,
       mail,
-      // No text provider is built in: adding a phone refuses `identity.receive_contact_sms_off` until one is installed.
       text: undefined,
       settings: receiveContactSettings({
         max: env.IDENTITY_RECEIVE_CONTACT_MAX,
@@ -1025,7 +929,6 @@ export const appRouter = mergeRouters(
   createDeathNoticesRouter(() => ({ sql, now: () => new Date() })),
   createActionApprovalRouter(actionApprovals, {
     privilegedUserIds: founderPair ?? [],
-    // Fresh factor for money-out step-up: the same verification as `auth.stepUp`, token discarded.
     verifyFactor: async (input) => {
       await auth.stepUp(input);
     },
@@ -1055,11 +958,6 @@ const identityRequestContext = createIdentityRequestContext({
   serviceName: env.SERVICE_NAME,
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   ...(doorS2s ? { serviceVerifier: doorS2s.verifier, s2sMode: doorS2s.mode } : {}),
-  // The tRPC door has no v1 callers (every outbound client signs v2), so it is
-  // `require` whatever INTERNAL_SERVICE_BODY_BIND says: that fleet knob exists
-  // for the raw /internal routes that still need a migration window, and letting
-  // it downgrade this door would re-open unbound-signature replay on
-  // rank.awardXp and the other serviceProcedures.
   bodyBindMode: 'require',
 });
 
@@ -1153,8 +1051,6 @@ app.get('/ready', async () => ({
   }),
   argon2: await argon2Available(),
   founderControls: founderControls.readiness(),
-  // Not ready while any sign-in challenge setting is blank (I-signin-sessions-30): a blank difficulty, lifetime or key
-  // closes every sign-in that needs a challenge, and a blank failure count means every sign-in needs one.
   signInChallenge: ((unset) => ({ ready: unset.length === 0, unset }))(signInChallenge.unset()),
   operationAdmission: configuredIdentityOperationOwners({
     privateAuthoritySecret: env.IDENTITY_WS_AUTHORITY_SECRET,
@@ -1166,10 +1062,6 @@ app.get('/ready', async () => ({
   }),
 }));
 
-/**
- * D26-P1-O2: fee producers (svc-trade / svc-pay) accrue under owner rate law.
- * Same durable store as affiliates.accrue — no ledger post. Body-bound S2S.
- */
 registerAffiliateProducerAccrue(app, {
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   s2s: doorS2s,
@@ -1188,7 +1080,6 @@ registerBusinessDirectoryRoutes(app, {
   installRawBody: false,
 });
 
-// The own-name rule for svc-p2p's payout destinations (P-ads-merchant-18): only the outcome leaves identity.
 registerHolderNameCheck(app, { internalSecret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s, details: customerDetails });
 
 registerClosureFinalize(app, { secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s, closure });
@@ -1202,7 +1093,6 @@ registerAffiliateProducerPayout(app, {
   accrualTierLaw,
   programmeDepth,
   ledger,
-  // Accrue already installed retainRawBody on this instance.
   installRawBody: false,
 });
 
@@ -1215,8 +1105,6 @@ registerTestAgeDoor(app, {
 });
 
 const navigatorSessionStore = createNavigatorSessionStore(sql);
-// GET ownership/session follow compose. Navigator POST publish/refresh
-// hardcode require — do not mill the fleet INTERNAL_SERVICE_BODY_BIND default.
 registerNavigatorSessionRoutes(app, {
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   s2s: doorS2s,
@@ -1225,15 +1113,6 @@ registerNavigatorSessionRoutes(app, {
   installRawBody: false,
 });
 
-/**
- * Service-to-service rank perks (svc-trade reads at order accept).
- * Authenticated by the shared service secret — same control as bank jobs (#62).
- * Previously unauthenticated (full audit L2-3).
- */
-/**
- * A short-lived stream token for an API key (J-developer-09 #2). svc-edge forwards `POST /api/v1/stream/token` here
- * with the key's exchanged principal; the token is cut from that principal and grants no more (`stream-token.ts`).
- */
 app.post('/api/v1/stream/token', async (req, reply) => {
   const { principal } = identityRequestContext(req);
   try {
@@ -1244,9 +1123,6 @@ app.post('/api/v1/stream/token', async (req, reply) => {
   }
 });
 
-/**
- * The joint-restore position (OPS-ledger-desk-05). A read for svc-ops alone; any other service, or none, is refused.
- */
 app.get('/internal/restore/watermark', async (req, reply) => {
   const caller = serviceOfRequest(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s).service;
   if (caller === null) return reply.code(401).send({ error: 'service credentials required', code: 'identity.unauthenticated' });
@@ -1261,12 +1137,6 @@ app.get<{ Params: { userId: string } }>('/internal/rank/:userId/perks', async (r
   return rank.perks(req.params.userId);
 });
 
-/**
- * Service-to-service sub-account ownership (svc-trade placeOrder gate).
- * Fail-closed at the caller: missing credentials → 401; unknown id → 404;
- * frozen → 423. A freeze read that throws answers 5xx, never 200.
- * Body is the published `subAccountOwnershipSchema` contract.
- */
 app.get<{ Params: { subAccountId: string } }>('/internal/sub-accounts/:subAccountId', async (req, reply) => {
   if (serviceOfRequest(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s).service === null) {
     return reply.code(401).send({ error: 'service credentials required', code: 'identity.unauthenticated' });
@@ -1280,7 +1150,6 @@ app.get<{ Params: { subAccountId: string } }>('/internal/sub-accounts/:subAccoun
   return gated.body;
 });
 
-/** A key's own rotation request, through svc-trade's REST door (key-rotation-requests.ts, J-developer-07 #3). */
 registerRotationRequestRoutes(app, {
   sql,
   internalSecret: env.INTERNAL_SERVICE_SECRET,
@@ -1288,7 +1157,6 @@ registerRotationRequestRoutes(app, {
   ...(doorS2s ? { s2s: doorS2s } : {}),
 });
 
-/** Mail another service asks identity to send to a customer's own proved address (service-mail.ts). */
 registerServiceMailRoute(app, {
   queue: (input) => auth.queueServiceMail(input),
   internalSecret: env.INTERNAL_SERVICE_SECRET,
@@ -1296,7 +1164,6 @@ registerServiceMailRoute(app, {
   ...(doorS2s ? { s2s: doorS2s } : {}),
 });
 
-/** Whether a message was signed by one of a customer's linked wallets, for svc-token's signed votes (wallet-signature-verify.ts). */
 registerWalletSignatureVerifyRoute(app, {
   verify: (input) => verifyWalletSignature((userId) => signingAccount(sql, userId), input),
   internalSecret: env.INTERNAL_SERVICE_SECRET,
@@ -1304,7 +1171,6 @@ registerWalletSignatureVerifyRoute(app, {
   ...(doorS2s ? { s2s: doorS2s } : {}),
 });
 
-/** The wallets a customer linked, for svc-agents' payment method (linked-wallets.ts). */
 registerLinkedWalletsRoute(app, {
   read: (userId) => linkedWallets(sql, userId),
   internalSecret: env.INTERNAL_SERVICE_SECRET,
@@ -1312,7 +1178,6 @@ registerLinkedWalletsRoute(app, {
   ...(doorS2s ? { s2s: doorS2s } : {}),
 });
 
-/** One account's saved desk layouts, for svc-support's ticket lookup (desk-layouts-support-read.ts, J-charts-desk-19 #1). */
 registerSupportDeskLayoutsRoute(app, {
   read: (userId) => deskLayoutsFor(sql, userId),
   internalSecret: env.INTERNAL_SERVICE_SECRET,
@@ -1320,7 +1185,6 @@ registerSupportDeskLayoutsRoute(app, {
   ...(doorS2s ? { s2s: doorS2s } : {}),
 });
 
-/** One of a person's own API keys, for svc-trade's agent-account binding (agent-key-read.ts, J-agents-21 #6). */
 registerAgentKeyReadRoute(app, {
   read: (userId, keyId) => readAgentKey(sql, userId, keyId),
   internalSecret: env.INTERNAL_SERVICE_SECRET,
@@ -1328,7 +1192,6 @@ registerAgentKeyReadRoute(app, {
   ...(doorS2s ? { s2s: doorS2s } : {}),
 });
 
-/** One of a person's own API keys' call log, for svc-trade's assistant Activity (agent-key-read.ts, J-agents-21 #11). */
 registerAgentKeyCallsRoute(app, {
   read: (userId, keyId, limit) => readAgentKeyCalls(sql, userId, keyId, limit),
   internalSecret: env.INTERNAL_SERVICE_SECRET,
@@ -1336,7 +1199,6 @@ registerAgentKeyCallsRoute(app, {
   ...(doorS2s ? { s2s: doorS2s } : {}),
 });
 
-/** Whether a customer's trusted device can still be relied on, for a service that lets one device approve another's request. */
 registerTrustedDeviceReadRoute(app, {
   read: (userId, deviceId) => auth.trustedDeviceState(userId, deviceId),
   internalSecret: env.INTERNAL_SERVICE_SECRET,
@@ -1344,7 +1206,6 @@ registerTrustedDeviceReadRoute(app, {
   ...(doorS2s ? { s2s: doorS2s } : {}),
 });
 
-/** Whether a recovery claim holds, for svc-bank before it sweeps a dead owner's trading balances to the heir (RC-identity-08). */
 registerRecoveryClaimVerifyRoute(app, {
   verify: (input) => verifyRecoveryClaim(sql, input),
   estates: (heirUserId) => listRecoveryEstates(sql, heirUserId),
@@ -1353,12 +1214,6 @@ registerRecoveryClaimVerifyRoute(app, {
   ...(doorS2s ? { s2s: doorS2s } : {}),
 });
 
-/**
- * Service-to-service API key ownership (place gate).
- * Fail-closed at the caller: missing credentials → 401; unknown id → 404.
- * Body is the published `apiKeyOwnershipSchema` contract (no permission scopes).
- * Bind lists ride as extra JSON fields so WS/edge live-check can read them.
- */
 registerApiKeyOwnershipRoute(app, {
   privateAuthoritySecret: env.IDENTITY_WS_AUTHORITY_SECRET,
   edgeAuthoritySecret: env.IDENTITY_EDGE_AUTHORITY_SECRET,
@@ -1370,11 +1225,6 @@ registerApiKeyOwnershipRoute(app, {
   installRawBody: false,
 });
 
-/**
- * Service-to-service session ownership (place gate).
- * Fail-closed at the caller: missing credentials → 401; unknown id → 404.
- * Body is the published `sessionOwnershipSchema` contract (includes revoked:true).
- */
 app.get<{ Params: { sessionId: string } }>('/internal/sessions/:sessionId', async (req, reply) => {
   if (serviceOfRequest(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s).service === null) {
     return reply.code(401).send({ error: 'service credentials required', code: 'identity.unauthenticated' });
@@ -1386,19 +1236,6 @@ app.get<{ Params: { sessionId: string } }>('/internal/sessions/:sessionId', asyn
   return row;
 });
 
-/**
- * Service-to-service account state (svc-support's grounding read).
- *
- * Four fields — the user id, status, KYC tier and whether the record is archived — published as `accountStateSchema`. It is
- * an S2S route and not a `scopedProcedure` for the same reason `/internal/rank`
- * is: the caller is svc-support acting for an operator who is NOT the account
- * holder, and the tRPC surface would need a user principal svc-support does not
- * hold. Making identity accept "trust me, this is a support person" instead
- * would be granting an authority no scope defines.
- *
- * Unknown user → 404, which the caller renders as "not read". It must never
- * render as an account in good standing.
- */
 app.get<{ Params: { userId: string } }>('/internal/account/:userId', async (req, reply) => {
   if (serviceOfRequest(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s).service === null) {
     return reply.code(401).send({ error: 'service credentials required', code: 'identity.unauthenticated' });
@@ -1410,11 +1247,6 @@ app.get<{ Params: { userId: string } }>('/internal/account/:userId', async (req,
   return state;
 });
 
-/**
- * Who an account is for a campaign's participation rules (CM-eligibility-rules-01), `campaignParticipantSchema`:
- * account type, region, status and KYC tier. svc-campaigns reads it per check and keeps no copy. Service credentials
- * only. Unknown user → 404, which the caller refuses on, never reads as eligible.
- */
 app.get<{ Params: { userId: string } }>('/internal/campaign-participant/:userId', async (req, reply) => {
   if (serviceOfRequest(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s).service === null) {
     return reply.code(401).send({ error: 'service credentials required', code: 'identity.unauthenticated' });
@@ -1426,11 +1258,6 @@ app.get<{ Params: { userId: string } }>('/internal/campaign-participant/:userId'
   return participant;
 });
 
-/**
- * Whether a user's current email is proved (RC-identity-01), `emailProofSchema`. svc-trade reads it per order and
- * refuses a new custodial order while it is `missing`. Service credentials only; no address in the answer.
- * Unknown user → 404, which the caller refuses on.
- */
 app.get<{ Params: { userId: string } }>('/internal/email-proof/:userId', async (req, reply) => {
   if (serviceOfRequest(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s).service === null) {
     return reply.code(401).send({ error: 'service credentials required', code: 'identity.unauthenticated' });
@@ -1442,11 +1269,6 @@ app.get<{ Params: { userId: string } }>('/internal/email-proof/:userId', async (
   return proof;
 });
 
-/**
- * The customer security lock (W-withdraw-09), `securityLockSchema`. A service that moves money out or changes a
- * withdrawal address reads it per request and refuses while `locked` is true; it keeps no copy. Service credentials only.
- * Unknown user → 404, which the caller refuses on. A read error is a 500, which the caller also refuses on.
- */
 app.get<{ Params: { userId: string } }>('/internal/security-lock/:userId', async (req, reply) => {
   if (serviceOfRequest(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s).service === null) {
     return reply.code(401).send({ error: 'service credentials required', code: 'identity.unauthenticated' });
@@ -1462,11 +1284,6 @@ app.get<{ Params: { userId: string } }>('/internal/security-lock/:userId', async
   return view;
 });
 
-/**
- * A person's step-up extras (BK-safe-01, J-bank-18 #4), `extraControlsForSchema`. svc-bank reads it on every send to
- * another person and holds a send above the allowance; it keeps no copy. Service credentials only. A malformed id is a
- * 404, which the caller refuses on; a read error is a 500, which it also refuses on.
- */
 app.get<{ Params: { userId: string } }>('/internal/extra-controls/:userId', async (req, reply) => {
   if (serviceOfRequest(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s).service === null) {
     return reply.code(401).send({ error: 'service credentials required', code: 'identity.unauthenticated' });
@@ -1478,7 +1295,6 @@ app.get<{ Params: { userId: string } }>('/internal/extra-controls/:userId', asyn
   return extraControlsFor(sql, userId);
 });
 
-/** A support agent's withdrawal freeze from a customer's request (J-support-public-20 #7): svc-support only. */
 registerSupportWithdrawalFreezeRoute(app, {
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   s2s: doorS2s,
@@ -1487,10 +1303,8 @@ registerSupportWithdrawalFreezeRoute(app, {
   records: (input) => supportWithdrawalFreezeRecords(sql, input),
 });
 
-/** A support agent's account freeze from a customer's request (J-support-public-20 #7): svc-support only. */
 registerSupportAccountFreezeRoutes(app, { sql, internalSecret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
 
-/** Whether identity refuses a new order for one person now (J-support-public-20 #7): svc-trade's user-venue door only. */
 registerTradingRestrictionRoute(app, {
   sql,
   internalSecret: env.INTERNAL_SERVICE_SECRET,
@@ -1499,11 +1313,6 @@ registerTradingRestrictionRoute(app, {
   rank,
 });
 
-/**
- * The owner's self-freeze (I-account-lifecycle-08), `selfFreezeStateSchema`. A service that moves money out or changes a
- * withdrawal address reads it per request and refuses while `frozen` is true; it keeps no copy. Service credentials only.
- * Unknown user → 404, which the caller refuses on. A read error is a 500, which the caller also refuses on.
- */
 app.get<{ Params: { userId: string } }>('/internal/self-freeze/:userId', async (req, reply) => {
   if (serviceOfRequest(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s).service === null) {
     return reply.code(401).send({ error: 'service credentials required', code: 'identity.unauthenticated' });
@@ -1519,12 +1328,6 @@ app.get<{ Params: { userId: string } }>('/internal/self-freeze/:userId', async (
   return state;
 });
 
-/**
- * The limit override in force now for one customer, rail and asset (J-ops-console-04 #12), `accountLimitOverrideReadSchema`.
- * The service that enforces the limit reads it per request and keeps no copy; `override: null` means the base limit
- * applies. Service credentials only. A rail or asset identity does not recognise → 400 `identity.limit_query_invalid`; an
- * unknown user → 404. The caller refuses on either, never reads it as "none".
- */
 app.get<{ Params: { userId: string }; Querystring: { rail?: string; assetId?: string } }>(
   '/internal/limit-override/:userId',
   async (req, reply) => {
@@ -1542,11 +1345,6 @@ app.get<{ Params: { userId: string }; Querystring: { rail?: string; assetId?: st
   },
 );
 
-/**
- * Public handle for a user id. svc-bank snapshots it onto a personal-send receipt.
- * Service credentials only. 404 for an unknown id. Frozen and closed still have
- * a handle; the caller does not learn the status from this route.
- */
 app.get<{ Params: { userId: string } }>('/internal/handle/:userId', async (req, reply) => {
   if (serviceOfRequest(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s).service === null) {
     return reply.code(401).send({ error: 'service credentials required', code: 'identity.unauthenticated' });
@@ -1566,10 +1364,7 @@ const trpcCreateContext = (
   refreshCookieOf: (req: object) => ReturnType<ReturnType<typeof installRefreshCookieHooks>>,
 ): FastifyTRPCPluginOptions<AppRouter>['trpcOptions']['createContext'] => {
   return ({ req }) => {
-    // New POST authority reads require exact retained body bytes. Preserve the
-    // full request for both factories; copying headers discards rawBodyOf.
     const base = identityRequestContext(req);
-    // Origin for apiKeys.exchange domain_whitelist (edge-forwarded; not body).
     const raw = req.headers.origin ?? req.headers['x-forwarded-origin'];
     const clientOrigin = Array.isArray(raw) ? raw[0] : raw;
     const refreshCookie = refreshCookieOf(req) ?? null;
@@ -1627,9 +1422,6 @@ await app.register(async (trpcApp) => {
   });
 });
 
-// Each change to a sign-in factor leaves an outbox row in its own transaction (I-signin-sessions-08). The relay
-// publishes them for the inbox notice, at least once; one run at a time, so the changes of an account keep their
-// order. The factor-changed mails ride the mail outbox, drained after any run that found work, published or not.
 let factorRelayRunning = false;
 const relayFactorChanges = () => {
   if (factorRelayRunning) return;
@@ -1647,7 +1439,6 @@ const relayFactorChanges = () => {
     });
 };
 setInterval(relayFactorChanges, 3_000).unref();
-// Death notices (RC-identity-02) are published from their own rows, at least once; one run at a time.
 let deathNoticeRelayRunning = false;
 setInterval(() => {
   if (deathNoticeRelayRunning) return;
@@ -1658,7 +1449,6 @@ setInterval(() => {
       deathNoticeRelayRunning = false;
     });
 }, 3_000).unref();
-// The owner's own freeze (J-wallet-13 #1): announced from its own row once it commits, at least once; one run at a time.
 let selfFreezeRelayRunning = false;
 setInterval(() => {
   if (selfFreezeRelayRunning) return;
@@ -1669,7 +1459,6 @@ setInterval(() => {
       selfFreezeRelayRunning = false;
     });
 }, 1_000).unref();
-// A support agent's account freeze (J-support-public-20 #7): announced from its own row once it commits, at least once.
 let supportFreezeRelayRunning = false;
 setInterval(() => {
   if (supportFreezeRelayRunning) return;
@@ -1690,7 +1479,6 @@ setInterval(() => {
       staffFreezeRelayRunning = false;
     });
 }, 1_000).unref();
-// KYC case history (I-kyc-compliance-01): kycSubmitted and kycRejected from their own rows, at least once; one run at a time.
 let kycCaseRelayRunning = false;
 setInterval(() => {
   if (kycCaseRelayRunning) return;
@@ -1707,7 +1495,6 @@ app.log.info(
   'svc-identity ready',
 );
 
-// Referral lapse sweep (CM-referral-01 RF-4). Off, with a status line saying why, while either owner value is blank.
 app.log.info(lapseSweepStatusLine(referralLapsePeriodSeconds, referralLapseSweepSeconds));
 let lapseSweep: Promise<unknown> | null = null;
 let lapseTimer: NodeJS.Timeout | undefined;

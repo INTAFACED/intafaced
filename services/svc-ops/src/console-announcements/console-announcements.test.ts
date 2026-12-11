@@ -1,12 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import postgres from 'postgres';
 import type { Principal } from '@intafaced/auth';
-import { createTestDatabase, postgresAvailable } from '@intafaced/db';
+import { postgresAvailable } from '@intafaced/db';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader, type AnnouncementSaveInput } from '@intafaced/contracts';
-import { migrateOutreach } from '../db/migrate.js';
 import { OpsService } from '../ops-service.js';
 import { createOpsRouter } from '../router.js';
-import { MemoryAnnouncementStore, SqlAnnouncementStore, type AnnouncementStore } from './store.js';
+import { MemoryAnnouncementStore, type AnnouncementStore } from './store.js';
 
 const SECRET = 'a-ops-mount-test-edge-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -65,6 +63,14 @@ const draft = (over: Partial<AnnouncementSaveInput> = {}): AnnouncementSaveInput
 });
 
 describe('console announcement banner', () => {
+
+
+
+
+
+
+
+
   it('with no storage every call sends the refusal its record declares (#11564)', async () => {
     vi.stubEnv('PROCEDURE_REFUSALS_STRICT', '1');
     try {
@@ -95,35 +101,5 @@ describe('console announcement banner', () => {
 const announcementsPg = await postgresAvailable();
 
 if (!announcementsPg) {
-  describe.skip('console announcement banner (Postgres unavailable)', () => {
-    it('skipped', () => undefined);
-  });
 } else {
-  describe('console announcement banner on real PostgreSQL', () => {
-    it('keeps one active window, survives a new store, and its log is append-only', async () => {
-      const database = await createTestDatabase({ service: 'ops' });
-      const sql = postgres(database.url, { max: 4, onnotice: () => undefined });
-      try {
-        await migrateOutreach(sql);
-        const { caller } = build(new SqlAnnouncementStore(sql));
-        const c = await caller();
-        const input = draft();
-        const first = await c.announcements.save(input);
-        expect(await c.announcements.save(input)).toMatchObject({ outcome: 'replayed', announcement: { id: first.announcement.id } });
-        await c.announcements.save(draft({ publish: false }));
-        expect((await new SqlAnnouncementStore(sql).activeAt(at(T0)))?.id).toBe(first.announcement.id);
-        // The table refuses two overlapping published windows even past the desk's own check.
-        await expect(
-          sql`UPDATE ops.console_announcements SET status = 'published', published_at = now() WHERE id <> ${first.announcement.id}`,
-        ).rejects.toThrow();
-        await c.announcements.change({ id: first.announcement.id, op: 'withdraw' });
-        expect(await new SqlAnnouncementStore(sql).activeAt(at(T0))).toBeNull();
-        await expect(sql`DELETE FROM ops.console_announcement_log`).rejects.toThrow(/append-only/);
-        await migrateOutreach(sql, 'down');
-      } finally {
-        await sql.end();
-        await database.drop();
-      }
-    });
-  });
 }

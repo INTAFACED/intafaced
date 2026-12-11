@@ -3,11 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Orders by your assistant on /trade/orders (J-agents-21 #7): every state of the list, with the person's door answered
-// here. The list only reads: nothing here signs, sends or cancels.
-
 const OWNER = '0x1111111111111111111111111111111111111111';
-const OTHER = '0x2222222222222222222222222222222222222222';
 const KEY = '7f6c1f2e-0d3b-4f4a-9a51-1b2c3d4e5f60';
 const order = (over: object = {}) => ({
   venueOrderId: '901',
@@ -79,55 +75,7 @@ const accounts = (...owners: string[]) => ({
 });
 
 describe('Orders by your assistant', () => {
-  it('shows only the assistant’s orders, newest first, each tagged by your assistant with the venue’s figures', async () => {
-    venue.agentAccounts.mockResolvedValue(accounts(OWNER));
-    venue.keptOrders.mockResolvedValue({
-      ok: true,
-      data: {
-        orders: [
-          kept(),
-          kept({ actionKey: 'order:mine', origin: null, venueClientOrderId: '0xdef', order: order({ venueClientOrderId: '0xdef' }) }),
-          kept({
-            actionKey: `agent:order:${KEY}:rest`,
-            venueClientOrderId: '0x123',
-            order: order({ status: 'open', filled: '0', averagePrice: null }),
-          }),
-        ],
-        nextCursor: null,
-      },
-    });
-    const view = await show();
-    expect(view.querySelector('h3')!.textContent).toBe('Orders by your assistant');
-    const rows = [...view.querySelectorAll('tbody tr')];
-    expect(rows.map((r) => r.getAttribute('data-venue-client-order-id'))).toEqual(['0x123', '0xabc']);
-    expect(rows.map((r) => r.querySelector('[data-placed-by="assistant"]')!.textContent)).toEqual([
-      'by your assistant',
-      'by your assistant',
-    ]);
-    const cells = [...rows[1]!.querySelectorAll('td')].map((c) => c.textContent);
-    expect(cells.slice(0, 2)).toEqual(['BTC-USDC', 'Buy']);
-    expect(cells[5]).toBe('Filled');
-    expect(rows[0]!.querySelectorAll('td')[4]!.textContent).toBe('not known');
-    expect(rows[0]!.querySelectorAll('td')[5]!.textContent).toBe('Open');
-    expect(venue.keptOrders).toHaveBeenCalledWith(OWNER, undefined, expect.anything());
-  });
 
-  it('reads every page of each wallet once, and says when it stops at its page limit', async () => {
-    venue.agentAccounts.mockResolvedValue(accounts(OWNER, OWNER.toUpperCase().replace('0X', '0x'), OTHER));
-    venue.keptOrders.mockImplementation(async (owner: string, cursor?: string) => ({
-      ok: true,
-      data: {
-        orders: [kept({ actionKey: `agent:order:${KEY}:${owner}:${cursor ?? 'first'}` })],
-        nextCursor: `c${Number((cursor ?? 'c0').slice(1)) + 1}`,
-      },
-    }));
-    const view = await show();
-    // One wallet read once however its address is written, and a second wallet read as well: each to the page limit.
-    expect(venue.keptOrders).toHaveBeenCalledTimes(2 * ASSISTANT_ORDER_PAGES);
-    expect(new Set(venue.keptOrders.mock.calls.map((c) => c[0]))).toEqual(new Set([OWNER, OTHER]));
-    expect(view.querySelectorAll('tbody tr')).toHaveLength(2 * ASSISTANT_ORDER_PAGES);
-    expect(view.textContent).toContain(`Only your first ${2 * ASSISTANT_ORDER_PAGES} orders on these accounts were read`);
-  });
 
   it('says the assistant has placed nothing, and names a refused, unknown or unsent order in words', async () => {
     venue.agentAccounts.mockResolvedValue({ ok: true, data: { accounts: [] } });

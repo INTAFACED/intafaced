@@ -9,7 +9,15 @@ function obs(over: Partial<ObserveArbLegInput> & Pick<ObserveArbLegInput, 'signa
   };
 }
 
+
+
+
 describe('recordArbVenueLegs — degraded/outage is not a successful arb', () => {
+
+
+
+
+
   it('two APPLIED observations that share a fillId and disagree on amount are not group success', () => {
     const result = recordArbVenueLegs({
       expectedLegCount: 2,

@@ -1,8 +1,4 @@
 // @vitest-environment happy-dom
-/**
- * CB-otc-12 — a large conversion at the desk price. The pair, sizes, prices and ids are TEST fixtures; the API is a
- * stub that answers exactly what each test names, so every shown value is traced to the answer it came from.
- */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -69,7 +65,6 @@ const QUOTE: OtcConvertQuote = {
   spreadBps: 25,
   quotedPrice: '200.5',
   userNotional: '100.25',
-  // Firm for a minute from the test's start, so the price can be confirmed.
   expiresAt: new Date(Date.now() + 60_000).toISOString(),
   flow: 'convert',
   settleWindowMs: 45_000,
@@ -103,6 +98,7 @@ afterEach(() => {
   host.remove();
 });
 
+
 describe('a desk refusal on the Convert page (#12591)', () => {
   it('reads in plain words, names what to do, and shows no service code', async () => {
     const { roomWords } = await import('../rooms/refusals');
@@ -115,3 +111,5 @@ describe('a desk refusal on the Convert page (#12591)', () => {
     expect(text).not.toMatch(/\btrade\.[a-z_]+/);
   });
 });
+
+

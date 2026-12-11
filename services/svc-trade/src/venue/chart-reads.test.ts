@@ -11,12 +11,6 @@ import { UserVenueDoor } from './user-venue-door.js';
 import { attachUserVenueRoutes } from './user-venue-rest.js';
 import { UserVenueRouter } from './venue-router.js';
 
-/**
- * J-charts-desk-01 through svc-trade's public venue chart routes: signed out, `/api/v1/venue/chart-markets` returns the
- * listed venue markets with their tick sizes and offered intervals, and `/api/v1/venue/chart-candles` returns the venue's
- * own candles up to 720 bars with an optional `since`. Door off refuses 404 `trade.user_venue_off`.
- */
-
 let app: FastifyInstance;
 let server: http.Server;
 let url: string;
@@ -25,7 +19,6 @@ let sim: TestVenueSimulator;
 beforeAll(async () => {
   ({ server, url, sim } = await startTestVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', chainId: 84532 }));
   await seedTestVenue(sim);
-  // Seed 300 one-minute TEST prints spanning 310 minutes in the past so history > 240 bars and `since` filtering are tested.
   const nowBucket = Math.floor(Date.now() / 60_000) * 60_000;
   const entries = Array.from({ length: 300 }, (_, i) => ({
     tradedAt: new Date(nowBucket - (310 - i) * 60_000),
@@ -57,7 +50,6 @@ async function mount(listed: string[] | null) {
     router = new UserVenueRouter({ doors: [door], store: new InMemoryPreparedActionStore(), now: () => new Date() });
   }
   attachUserVenueRoutes(app, router, {
-    // Signed out: both routes are public market data and must never require a principal.
     requirePrincipal: (_req, reply) => {
       void reply.code(401).send({ code: 'AuthenticationError', message: 'signed out', intafacedCode: 'auth.required' });
       return null;
@@ -70,6 +62,7 @@ async function mount(listed: string[] | null) {
 }
 
 describe('svc-trade: public venue chart markets and candles (J-charts-desk-01)', () => {
+
   it('pages back with `before` until the venue has no older candle', async () => {
     const serverApp = await mount(['BTC-USDC']);
     const page = async (before: string) => {
@@ -92,4 +85,5 @@ describe('svc-trade: public venue chart markets and candles (J-charts-desk-01)',
     const bad = await serverApp.inject({ method: 'GET', url: '/api/v1/venue/chart-candles?symbol=BTC-USDC&interval=1m&before=nope' });
     expect(bad.statusCode).toBe(400);
   });
+
 });

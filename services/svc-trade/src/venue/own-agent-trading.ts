@@ -37,37 +37,6 @@ import { assertNotSelfFrozen, freezePrincipal } from './self-freeze.js';
 import { AGENT_ORDER_PREFIX, UserVenueDoorError, type UserVenueDoor } from './user-venue-door.js';
 import { venueBoundPrice } from './venue-price.js';
 
-/**
- * A PERSON'S OWN AGENT TRADING ONE OF THEIR VENUE SUB-ACCOUNTS, UNDER AN ALLOWANCE (J-agents-08 #3 to #7; AG-spend-03,
- * RC-agents-06).
- *
- * The person gives their own agent (svc-agents' own agent, the one they built) an allowance: the most notional it may
- * commit, in all, on the one sub-account they gave it access to (J-agents-08 #2), until the period ends. The allowance is
- * a limit, never money: INTAFACED holds and moves nothing, the ledger posts nothing, and the venue is the record of what
- * the sub-account holds. Granting it asks the person's wallet to sign the venue's agent permission for the key INTAFACED
- * holds for this allowance (agent-key.ts, derived from the allowance id), on that sub-account only; a signature the
- * wallet rejects is never sent, so nothing is granted. That key can trade the sub-account and nothing else: the venue
- * refuses it a withdrawal or an approval (`assertSignerMaySign`), and the door refuses one before it is prepared.
- *
- * An order, in order: the agent drafts it from the person's words (svc-agents), the person sees a preview (#5): side,
- * market, type, size, price and the venue's own fee, and nothing is sent; on the person's approval (#6) svc-agents'
- * gate is asked again (rules and access), the draw is admitted under the allowance's row lock (two draws that together
- * exceed it admit one), and only then does the agent key sign, through `CappedAgentSigner` (the allowance is its cap: a
- * backstop that also refuses once the allowance is revoked or ended). The order is sent once, under
- * `agent:order:<agentId>:<orderId>` with the order id the page chose at its preview as the business key; the venue's
- * client order id derives from it. A retry reads the venue's record by that client order id first and re-sends only the
- * stored, signed bytes.
- *
- * Revoking (#7) ends admission at once (the row is revoked under its lock, and the signer for that key is dropped, so
- * our copy of the key signs nothing more), and asks the wallet to sign the venue's revoke of the agent permission. An
- * order already sent is not undone: it finishes on the venue, and is read back by its client order id.
- *
- * Crash points (whose funds are stranded?): none, ever. A draw admitted and never signed commits nothing on the venue
- * (it counts against the allowance until the same order is retried and settled, so it can only refuse more). After the
- * signature the bytes are stored before they are sent, and a lost answer is read back by client order id. Funds only
- * ever sit in the person's own sub-account, under their own wallet.
- */
-
 export type OwnAgentTradingCode =
   | 'agents.allowance_amount_unset'
   | 'agents.allowance_amount_invalid'
@@ -101,12 +70,11 @@ export interface OwnAgentTradingDeps {
   readonly store: AllowanceStore;
   readonly policy: OwnAgentPolicy | null;
   readonly values: AgentAccountValues;
-  /** The owner's own freeze, read from identity before an allowance is granted or signed, or an order sent (null refuses). */
   readonly freeze: AccountFreezeRead | null;
   readonly now: () => Date;
 }
 
-export const ALLOWANCE_PERIODS: readonly AllowancePeriod[] = ['day', 'week', 'month'];
+const ALLOWANCE_PERIODS: readonly AllowancePeriod[] = ['day', 'week', 'month'];
 const PERIOD_MS: Record<AllowancePeriod, number> = { day: 86_400_000, week: 7 * 86_400_000, month: 30 * 86_400_000 };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -119,36 +87,29 @@ export const allowanceApproveKey = (allowanceId: string) => `agent:allowance:${a
 export const allowanceRevokeKey = (allowanceId: string) => `agent:allowance:${allowanceId}:revoke`;
 export const ownAgentOrderKey = (agentId: string, orderId: string) => `${AGENT_ORDER_PREFIX}${agentId}:${orderId}`;
 
-/** What the wallet is asked to sign next for an allowance, if anything. */
 export interface AllowanceNext {
   readonly actionKey: string;
   readonly step: 'approve_agent' | 'revoke_agent';
   readonly prepared: PreparedVenueAction;
-  /** Signed and sent with no definite answer yet: re-send it, never sign a new one. */
   readonly signed: boolean;
 }
 
 export interface AllowanceView {
   readonly allowanceId: string;
   readonly agentId: string;
-  /** `signing`: waiting for the wallet's agent permission; `active`; `ended` (past its end); `revoked`; `abandoned`. */
   readonly status: 'signing' | 'active' | 'ended' | 'revoked' | 'abandoned';
   readonly owner: string;
   readonly subAccount: string;
   readonly asset: string;
   readonly amount: Amount;
-  /** The amount less every order the agent drew that the venue has not refused. */
   readonly left: Amount;
   readonly period: AllowancePeriod;
   readonly endsAt: Date;
   readonly agentAddress: string;
-  /** Whether the venue's own record still lists the agent permission on the sub-account. */
   readonly permissionOnVenue: boolean;
-  /** Whether this service holds a signer for the allowance's agent key now. False once revoked: our copy is dropped and signs nothing more. */
   readonly agentKeyHeld: boolean;
   readonly revokedAt: Date | null;
   readonly next: AllowanceNext | null;
-  /** The venue's refusal of the agent permission, when the allowance was abandoned for one. */
   readonly refusal: VenueRefusal | null;
   readonly test: boolean;
 }
@@ -160,14 +121,10 @@ export interface OwnAgentOrderPreview {
   readonly side: 'buy' | 'sell';
   readonly type: 'market' | 'limit';
   readonly size: Amount;
-  /** The limit, or on a market order the worst price accepted. */
   readonly price: Amount;
-  /** What the order commits against the allowance: size × price. */
   readonly notional: Amount;
   readonly asset: string;
-  /** The venue's own fee if it fills in full, or `null` when the venue does not say. */
   readonly fee: { readonly asset: string; readonly amount: Amount } | null;
-  /** What the allowance has left before this order. */
   readonly left: Amount;
   readonly test: boolean;
 }
@@ -182,9 +139,7 @@ export interface OwnAgentOrderView {
   readonly type: 'market' | 'limit';
   readonly size: Amount;
   readonly price: Amount;
-  /** The address that signed it: the allowance's agent key. */
   readonly signedBy: string;
-  /** `accepted`: the venue's record of it. `refused`: the venue's refusal. `unknown`: sent, no definite answer yet. `unsent`. */
   readonly state: 'accepted' | 'refused' | 'unknown' | 'unsent';
   readonly order: UserVenueOrder | null;
   readonly refusal: VenueRefusal | null;
@@ -208,7 +163,6 @@ function address(value: unknown, label: string): string {
   return v;
 }
 
-/** A decimal string above zero; blank is `blankCode`, naming the field. */
 function amountField(value: unknown, field: string, blankCode: OwnAgentTradingCode): Amount {
   const text = typeof value === 'string' ? value.trim() : typeof value === 'bigint' ? formatAmount(value) : '';
   if (text === '') fail(blankCode, `${field} is blank`, 422, { field });
@@ -220,7 +174,6 @@ function amountField(value: unknown, field: string, blankCode: OwnAgentTradingCo
 }
 
 export class OwnAgentTrading {
-  /** One capped signer per agent key, so two orders under one allowance can't both fit in the same room. */
   private readonly signers = new Map<string, CappedAgentSigner>();
   private readonly marks = new Map<string, Map<string, Amount | null>>();
 
@@ -246,7 +199,6 @@ export class OwnAgentTrading {
     return seed;
   }
 
-  /** svc-agents' gate for an order on the sub-account: the person's rules and the access they gave the agent. */
   private async assertPolicy(userId: string, agentId: string, subAccount: string): Promise<void> {
     const answer = this.deps.policy ? await this.deps.policy.check(userId, agentId, 'place_order', `sub:${subAccount}`) : null;
     if (answer === null) {
@@ -259,13 +211,6 @@ export class OwnAgentTrading {
     }
   }
 
-  /**
-   * #4: grant an allowance. A blank amount or period refuses naming the field, before anything is asked or stored. The
-   * owner's ceiling, the funding asset and the key seed are each an owner value that refuses blank. Then svc-agents' gate
-   * must allow an order on the sub-account (the agent is the person's, and has access to it), and the venue must list
-   * the sub-account under the person's wallet. The allowance is stored `signing`, and the wallet is asked to sign the
-   * venue's agent permission for its key on that sub-account. The same id again is the same allowance.
-   */
   async grant(principal: Principal, agentIdRaw: string, req: Record<string, unknown>): Promise<AllowanceView> {
     assertPerson(principal);
     const agentId = uuid(agentIdRaw, 'agentId');
@@ -345,7 +290,6 @@ export class OwnAgentTrading {
     return this.advance(principal, stored.stored);
   }
 
-  /** The agent's allowances, newest first, each read back from the venue. */
   async list(principal: Principal, agentIdRaw: string): Promise<readonly AllowanceView[]> {
     assertPerson(principal);
     const agentId = uuid(agentIdRaw, 'agentId');
@@ -374,11 +318,6 @@ export class OwnAgentTrading {
     };
   }
 
-  /**
-   * Bring the allowance up to the venue's record: a signing one is active once the venue lists its agent permission on
-   * the sub-account, abandoned once the venue refused it; a revoked one asks the wallet to sign the venue's revoke for as
-   * long as the venue still lists the permission. Prepares at most one action, stored before it is returned.
-   */
   private async advance(principal: Principal, start: AllowanceRecord): Promise<AllowanceView> {
     let a = start;
     const venue = await this.venue();
@@ -431,7 +370,6 @@ export class OwnAgentTrading {
     };
   }
 
-  /** The wallet's signature of the allowance's agent permission, or of its revoke, sent once under its key. */
   async submit(principal: Principal, agentIdRaw: string, allowanceIdRaw: string, actionKey: unknown, signature: VenueSignature) {
     assertPerson(principal);
     const agentId = uuid(agentIdRaw, 'agentId');
@@ -447,13 +385,11 @@ export class OwnAgentTrading {
     if (!approve && a.status !== 'revoked') {
       fail('agents.allowance_action_unknown', `allowance ${a.allowanceId} is not revoked, so there is no revoke to send`, 409);
     }
-    // J-wallet-13 #2: the agent permission is not signed while the owner's own freeze is on; the venue's revoke still is.
     if (approve) await assertNotSelfFrozen(this.deps.freeze, a.userId, "signing an agent's permission");
     await this.deps.door.submit(principal, key, signature, { agentAccount: true });
     return this.advance(principal, (await this.deps.store.find(a.userId, a.allowanceId))!);
   }
 
-  /** The wallet rejected the agent permission: nothing is granted. Only before it was signed, so it can never be sent. */
   async abandon(principal: Principal, agentIdRaw: string, allowanceIdRaw: string): Promise<AllowanceView> {
     assertPerson(principal);
     const agentId = uuid(agentIdRaw, 'agentId');
@@ -465,11 +401,6 @@ export class OwnAgentTrading {
     return this.advance(principal, await this.deps.store.abandon(a.userId, a.allowanceId));
   }
 
-  /**
-   * #7: revoke. Admission ends at once (the row is revoked under its lock), and our copy of the key is dropped: the
-   * signer for it is removed, and a new one is never made for a revoked allowance. Then the wallet is asked to sign the
-   * venue's revoke of the agent permission. An order already sent finishes on the venue and is read back by its id.
-   */
   async revoke(principal: Principal, agentIdRaw: string, allowanceIdRaw: string): Promise<AllowanceView> {
     assertPerson(principal);
     const agentId = uuid(agentIdRaw, 'agentId');
@@ -481,14 +412,6 @@ export class OwnAgentTrading {
     return this.advance(principal, revoked);
   }
 
-  /**
-   * J-wallet-13 #1: the owner froze their own account (the `selfFreezeApplied` event). Every allowance of theirs that is
-   * active is revoked at once, as their own Revoke does (#7): admission ends under the row lock and our copy of its key is
-   * dropped. One still signing is abandoned when the wallet has not signed it, and revoked when it has (so a signature
-   * sent before the freeze never makes it live). Safe to repeat: each store move goes only from the state it expects.
-   * Nothing is restored on the lift: the person grants a new allowance. The venue's own approval is withdrawn by the
-   * wallet's signature of the revoke, prepared when the person next opens the allowance. Nothing moves.
-   */
   async applySelfFreeze(userId: string): Promise<{ readonly allowances: number }> {
     const live = await this.deps.store.listLive(userId);
     const now = this.deps.now();
@@ -509,7 +432,6 @@ export class OwnAgentTrading {
     return { allowances: live.length };
   }
 
-  /** The agent's allowance an order may draw on now, or the refusal that says why there is none. */
   private async usable(userId: string, agentId: string): Promise<AllowanceRecord> {
     const rows = await this.deps.store.listForAgent(userId, agentId);
     const live = rows.find((r) => r.status === 'signing' || r.status === 'active');
@@ -543,7 +465,6 @@ export class OwnAgentTrading {
     return m;
   }
 
-  /** The order's terms as the person's words gave them; a market order's price is its worst, from the mark and the owner's bound. */
   private async terms(
     venue: UserVenue,
     a: AllowanceRecord,
@@ -606,10 +527,6 @@ export class OwnAgentTrading {
     };
   }
 
-  /**
-   * What a rebalance of the agent's sub-account works from (J-agents-18 #1 #2; own-agent-rebalance.ts): the agent's
-   * usable allowance once svc-agents' gate allows the sub-account, the venue, and what the allowance has left. Reads only.
-   */
   async rebalanceRoom(
     principal: Principal,
     agentIdRaw: string,
@@ -623,12 +540,10 @@ export class OwnAgentTrading {
     return { agentId, allowance: a, venue, account: this.sub(a), left };
   }
 
-  /** Whether the venue this service trades on is a TEST venue. */
   async onTestVenue(): Promise<boolean> {
     return isTestVenue((await this.venue()).venue);
   }
 
-  /** A market order's terms on the allowance's sub-account as `place` sets them: market, worst price and notional. Reads only. */
   async quote(
     venue: UserVenue,
     a: AllowanceRecord,
@@ -638,11 +553,6 @@ export class OwnAgentTrading {
     return { symbol: t.market.symbol, lotSize: t.market.lotSize, price: t.price, notional: mul(t.size, t.price, 'ceil') };
   }
 
-  /**
-   * #3 #5: what the agent's order would be, before anything is sent. Refused when the agent has no allowance or its
-   * agent permission is not signed (#3), or when svc-agents' gate refuses the sub-account; otherwise the side, market,
-   * type, size, price and the venue's own fee, read from the venue. Nothing is stored, signed or sent.
-   */
   async preview(principal: Principal, agentIdRaw: string, req: Record<string, unknown>): Promise<OwnAgentOrderPreview> {
     assertPerson(principal);
     const agentId = uuid(agentIdRaw, 'agentId');
@@ -698,7 +608,6 @@ export class OwnAgentTrading {
     return s;
   }
 
-  /** The marks the signer judges by, from the venue's own books: the order's base, and each other asset the sub-account holds. */
   private async refreshMarks(a: AllowanceRecord, venue: UserVenue, base: string, symbol: string): Promise<void> {
     const marks = this.marks.get(a.agentAddress)!;
     const sub = this.sub(a);
@@ -717,11 +626,6 @@ export class OwnAgentTrading {
     }
   }
 
-  /**
-   * #6: the person approved the preview. svc-agents' gate is asked again, the draw is admitted under the allowance's row
-   * lock, and only then does the agent key sign, through the capped signer; the order is sent once under its key. The
-   * same order id again reads the venue's record first and never signs again.
-   */
   async place(principal: Principal, agentIdRaw: string, req: Record<string, unknown>): Promise<OwnAgentOrderView> {
     assertPerson(principal);
     const agentId = uuid(agentIdRaw, 'agentId');
@@ -729,7 +633,6 @@ export class OwnAgentTrading {
     await assertNotSelfFrozen(this.deps.freeze, principal.userId, "an agent's order");
     const key = ownAgentOrderKey(agentId, orderId);
     const venue = await this.venue();
-    // A draw already admitted for this order is this order: its terms, its allowance, its key.
     const earlier = await this.deps.store.findDraw(principal.userId, orderId);
     let a: AllowanceRecord;
     if (earlier) {
@@ -753,7 +656,6 @@ export class OwnAgentTrading {
       state: 'admitted',
       createdAt: this.deps.now(),
     };
-    // A retried market order keeps the worst price it was admitted at, so its terms stay the same order's.
     const admitted = await this.deps.store.admit(
       earlier ? { ...draw, price: earlier.price, amount: earlier.amount, createdAt: earlier.createdAt } : draw,
       this.deps.now(),
@@ -792,15 +694,12 @@ export class OwnAgentTrading {
         await this.deps.door.prepare(
           principal,
           { owner: a.owner, subAccount: a.subAccount, signer: { role: 'agent', address: a.agentAddress }, intent },
-          // The order's worst price is already the owner's agent bound against the book (`terms`), so the door's own
-          // spot protection is not applied on top of it.
           { agentAccount: true, ownWorstPrice: true },
         )
       ).prepared;
     } catch (error) {
       throw this.venueNamed(error, venue, key);
     }
-    // The invariant this route keeps: the order names the allowance's sub-account and its agent key, nothing else.
     if (
       prepared.account.owner.toLowerCase() !== a.owner ||
       prepared.account.subAccount !== a.subAccount ||
@@ -809,8 +708,6 @@ export class OwnAgentTrading {
     ) {
       throw new Error(`agent order ${key} was prepared outside its allowance's sub-account; nothing is signed`);
     }
-    // Read the allowance again just before the key signs: a revoke after the admission still stops the signature, and
-    // the cap the signer holds the order to carries the revoke too.
     const now = (await this.deps.store.find(a.userId, a.allowanceId))!;
     if (now.status !== 'active') {
       await this.deps.store.refuse(a.userId, orderId);
@@ -830,7 +727,6 @@ export class OwnAgentTrading {
     try {
       ({ signature } = await signer.sign(prepared, cap));
     } catch (error) {
-      // Nothing was signed, so nothing can be sent: the draw no longer counts.
       await this.deps.store.refuse(a.userId, orderId);
       if (error instanceof AgentCapError) capErrorAs(error);
       if (error instanceof VenueRefusalError && error.refusal.code.startsWith('agent_cap')) {
@@ -876,7 +772,6 @@ export class OwnAgentTrading {
     return this.view(a, d, key, venue, 'unknown', null, null, wasReplay);
   }
 
-  /** The same order again after its bytes were signed: the venue's record by client order id, or the stored bytes again. */
   private async readBackOrResend(
     principal: Principal,
     a: AllowanceRecord,
@@ -898,7 +793,6 @@ export class OwnAgentTrading {
     return this.send(principal, a, d, key, signature, venue, true);
   }
 
-  /** The agent's orders, oldest first, each read back from the venue by its client order id. Reads only. */
   async orders(principal: Principal, agentIdRaw: string): Promise<readonly OwnAgentOrderView[]> {
     assertPerson(principal);
     const agentId = uuid(agentIdRaw, 'agentId');

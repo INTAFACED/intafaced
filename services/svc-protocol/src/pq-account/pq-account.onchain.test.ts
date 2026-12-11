@@ -5,11 +5,8 @@ import { loadArtifact } from '../chain/artifacts.js';
 import { devChainReachable, devChainRequired, devRpcUrl, devSuiteClients, type DevChainClients } from '../../scripts/dev-chain.js';
 import { readPqAccount, turnOnPqAccount, turnOnTypedData, type PqAccountChain, type PqAccountSetting } from './pq-account.js';
 
-/** The day's cap on relayer sends is its own test (relay-cap.router.test.ts); here every send is allowed. */
 const uncapped = async () => undefined;
 
-// The post-quantum account's turn-on (J-wallet-27 #2) against the real contract: only the wallet's own signature over both
-// keys makes its account, once, and nothing can be made without a backup key.
 const rpcUrl = devRpcUrl();
 const reachable = await devChainReachable(rpcUrl);
 if (!reachable && devChainRequired()) throw new Error(`REQUIRE_EVM_CHAIN=1 but no EVM RPC at ${rpcUrl}`);
@@ -26,7 +23,6 @@ describe.skipIf(!reachable)('PqAccountFactory on chain (J-wallet-27)', () => {
   const person = () => privateKeyToAccount(generatePrivateKey());
   type Person = ReturnType<typeof person>;
 
-  /** The relayer: sends exactly what it is handed, and nothing else. */
   const relayer = async (_url: string, body: unknown) => {
     sent.push(body);
     const { to, data } = body as { to: Address; data: Hex };
@@ -58,7 +54,7 @@ describe.skipIf(!reachable)('PqAccountFactory on chain (J-wallet-27)', () => {
     clients = await devSuiteClients(import.meta.url, rpcUrl);
     chain = clients.publicClient;
     chainId = await clients.publicClient.getChainId();
-    const deploy = async (name: 'PqSignatureVerifier' | 'PqAccountFactory', args: unknown[]) => {
+    const deploy = async (name: 'PqSignatureVerifier' | 'PqAccountFactory' | 'TestToken', args: unknown[]) => {
       const { abi, bytecode } = loadArtifact(name);
       const hash = await clients.walletClient.deployContract({
         abi,
@@ -70,7 +66,13 @@ describe.skipIf(!reachable)('PqAccountFactory on chain (J-wallet-27)', () => {
       return (await clients.publicClient.waitForTransactionReceipt({ hash })).contractAddress!;
     };
     setting = {
-      factory: await deploy('PqAccountFactory', [await deploy('PqSignatureVerifier', []), 60n, 50n * 10n ** 8n]),
+      factory: await deploy('PqAccountFactory', [
+        await deploy('PqSignatureVerifier', []),
+        60n,
+        50n * 10n ** 8n,
+        await deploy('TestToken', ['TEST USD', 'TESTUSD', 6]),
+        6,
+      ]),
       relayUrl: 'http://relayer.invalid',
       relaySendsPerDay: 1000,
     };
@@ -95,7 +97,6 @@ describe.skipIf(!reachable)('PqAccountFactory on chain (J-wallet-27)', () => {
     await expect(turnOn(owner, { ...(await signed(owner)), mainKey: `0x${'c3'.repeat(32)}` })).rejects.toThrow(
       /^protocol\.pq_account_signature:/,
     );
-    // The contract refuses it too: one key standing for both passkeys is no backup.
     await expect(turnOn(owner, { ...(await signed(owner)), backupKey: MAIN })).rejects.toThrow(/^protocol\.pq_account_no_backup:/);
     expect(sent).toHaveLength(count);
     expect(await readPqAccount(chain, setting.factory, owner.address)).toBeNull();

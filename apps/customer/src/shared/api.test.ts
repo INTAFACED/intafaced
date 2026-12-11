@@ -1,9 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import { wireRecord } from './record.testkit';
 import { z } from 'zod';
+import { defineProcedure, NO_INPUT } from '@intafaced/contracts/procedure';
 import { createApiClient } from './api';
 
 describe('customer transport boundary', () => {
+  it('sends no JSON content type on a body-less DELETE, so the trade service accepts a cancel', async () => {
+    const seen: Array<{ method?: string; headers: Record<string, string>; body?: unknown }> = [];
+    const api = createApiClient({
+      fetch: async (_url, init) => {
+        seen.push({ method: init?.method, headers: (init?.headers ?? {}) as Record<string, string>, body: init?.body });
+        return new Response(JSON.stringify({ id: 'o1' }));
+      },
+    });
+    await api.rest('/orders/o1', z.unknown(), { method: 'DELETE' });
+    await api.rest('/orders', z.unknown(), { method: 'POST', body: { symbol: 'BTC/USDT' } });
+    expect(seen[0]).toMatchObject({ method: 'DELETE', body: undefined });
+    expect(seen[0]!.headers['content-type']).toBeUndefined();
+    expect(seen[1]!.headers['content-type']).toBe('application/json');
+  });
   it('reads a 5xx on a write as "may have been sent", unless the service says it sent nothing (#13001)', async () => {
     const answer = (body: Record<string, unknown>) =>
       createApiClient({ fetch: async () => new Response(JSON.stringify(body), { status: 503 }) }).rest('/venue/submit', z.unknown(), {
@@ -42,7 +57,98 @@ describe('customer transport boundary', () => {
     for (const bad of [undefined, 0, 2.5, '8'])
       expect(await answer({ ...busy, retryAfterSeconds: bad })).not.toHaveProperty('retryAfterSeconds');
   });
+  it('preserves the domain cause code from the production tRPC formatter', async () => {
+    const api = createApiClient({
+      fetch: async () =>
+        new Response(
+          JSON.stringify({
+            error: {
+              message: 'NOTIFY_VERIFY_TTL_MINUTES is unset. Blank refuses.',
+              data: { code: 'PRECONDITION_FAILED', cause: { code: 'notify.verify_ttl_unset' } },
+            },
+          }),
+          { status: 412 },
+        ),
+    });
+    expect(await api.call(wireRecord('notify', 'notify.registerTarget', 'mutation', z.unknown()), {})).toMatchObject({
+      ok: false,
+      status: 412,
+      code: 'notify.verify_ttl_unset',
+      message: 'NOTIFY_VERIFY_TTL_MINUTES is unset. Blank refuses.',
+    });
+  });
+  it('keeps explicit authentication codes ahead of generic or nested cause codes', async () => {
+    const api = createApiClient({
+      fetch: async () =>
+        new Response(
+          JSON.stringify({
+            error: {
+              message: 'Original explanation',
+              data: { intafacedCode: 'denied.kyc_required', code: 'FORBIDDEN', cause: { code: 'other.domain' } },
+            },
+          }),
+          { status: 403 },
+        ),
+    });
+    expect(await api.call(wireRecord('bank', 'read', 'query', z.unknown()), {})).toMatchObject({ ok: false, code: 'denied.kyc_required' });
+  });
 });
+
+describe('a call with its own bearer', () => {
+  const unauthorized = () => new Response(JSON.stringify({ error: { message: 'no', data: { code: 'UNAUTHORIZED' } } }), { status: 401 });
+  it('does not end the session when its own token is refused', async () => {
+    const ended: Array<string | undefined> = [];
+    const api = createApiClient({ token: () => 'session-token', onUnauthorized: (t) => ended.push(t), fetch: async () => unauthorized() });
+    expect(await api.call(wireRecord('pay', 'settlement.payout', 'mutation', z.unknown()), {}, { bearer: 'confirm-token' })).toMatchObject({
+      ok: false,
+      reason: 'unauthorized',
+    });
+    expect(ended).toEqual([]);
+    await api.call(wireRecord('pay', 'settlement.payout', 'mutation', z.unknown()), {});
+    expect(ended).toEqual(['session-token']);
+  });
+  it('keeps the session when the edge cannot reach identity (503 is retryable, only 401 signs out)', async () => {
+    const ended: Array<string | undefined> = [];
+    const api = createApiClient({
+      token: () => 'session-token',
+      onUnauthorized: (t) => ended.push(t),
+      fetch: async () =>
+        new Response(JSON.stringify({ code: 'edge.authority_unavailable' }), { status: 503, headers: { 'retry-after': '1' } }),
+    });
+    expect(await api.call(wireRecord('identity', 'identity.me', 'query', z.unknown()), {})).toMatchObject({
+      ok: false,
+      code: 'edge.authority_unavailable',
+    });
+    expect(ended).toEqual([]);
+  });
+});
+
+describe("a record's own accept checks", () => {
+  const SAVED = defineProcedure({
+    name: 'plant.saved',
+    service: 'svc-tax',
+    module: 'tax',
+    transport: 'trpc',
+    kind: 'query',
+    path: 'plantSaved',
+    access: { caller: 'public' },
+    refusals: {},
+    input: NO_INPUT,
+    output: z.object({ saved: z.boolean() }),
+    accept: {
+      'plant.saved_true': { says: 'the reply says saved', holds: (reply) => z.object({ saved: z.literal(true) }).safeParse(reply).success },
+    },
+    samples: [{ verdict: 'accept' }],
+  });
+  const answering = (saved: boolean) =>
+    createApiClient({ fetch: async () => new Response(JSON.stringify({ result: { data: { saved } } })) });
+
+  it('run in api.call: a reply one refuses reads as unverified, never as data', async () => {
+    expect(await answering(true).call(SAVED, undefined)).toEqual({ ok: true, data: { saved: true } });
+    expect(await answering(false).call(SAVED, undefined)).toMatchObject({ ok: false, reason: 'invalid_response' });
+  });
+});
+
 
 describe('a read refused on a token the session has since replaced', () => {
   const refused = () => new Response(JSON.stringify({ error: { message: 'no', data: { code: 'UNAUTHORIZED' } } }), { status: 401 });

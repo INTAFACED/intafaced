@@ -1,15 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { assertEnabled, explain, FlagDisabledError, isEnabled, offReadiness } from './flags.js';
 
-/**
- * Product Done bar — `infra.drop-flags` / L14 wave 10.
- *
- * `isEnabled` is a registry read. Product surfaces (waitlist capture, referral
- * queue) must REFUSE when the drop clock (or an override) says off. Before
- * `assertEnabled`, nothing threw: wrong phase was silent open if a caller
- * forgot to branch on the boolean.
- */
+
+
+
+
+
+
+
+
 describe('assertEnabled — waitlist / referral refuse wrong phase', () => {
+
+
+
   it('treats a blank compose env as unset, so drop 0 opens waitlist and referral', () => {
     for (const blank of ['', '   ', '\n']) {
       const waitlist = {
@@ -40,4 +43,9 @@ describe('assertEnabled — waitlist / referral refuse wrong phase', () => {
     expect(isEnabled('waitlist.enabled', ctx)).toBe(false);
     expect(explain('waitlist.enabled', ctx).source).toBe('env');
   });
+
+
+
+
 });
+

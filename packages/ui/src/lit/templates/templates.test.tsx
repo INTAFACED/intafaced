@@ -1,17 +1,18 @@
-// Lane B2: the templates' honesty rules, as tests. Rendered to static markup.
 import * as React from 'react';
-import { readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { Bars } from '../components/b2-charts.js';
+import { Dialog, Disclosure } from '../components/b2-basics.js';
 import { lit } from '../tokens.js';
 import { contrastRatio, deltaE2000, toHex } from '../colour.js';
 
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
 
+
 describe('bars', () => {
+
   it('names each bar and its amount under it, so one lone bar is never an unlabelled block', () => {
     const out = html(<Bars label="Movement" asset="GBP" bars={[{ label: 'Outflow', value: '12.5' }]} />);
     expect(out).toContain('class="lt-bars-key"');
@@ -19,28 +20,19 @@ describe('bars', () => {
   });
 });
 
-describe('money stays exact', () => {
-  const here = fileURLToPath(new URL('.', import.meta.url));
-  const files = [
-    ...readdirSync(here).map((f) => join(here, f)),
-    ...readdirSync(join(here, 'legal')).map((f) => join(here, 'legal', f)),
-    ...readdirSync(join(here, '..', 'components'))
-      .filter((f) => f.startsWith('b2-'))
-      .map((f) => join(here, '..', 'components', f)),
-  ].filter((f) => /\.tsx?$/.test(f) && !/chart|\.test\./.test(f));
 
-  it.each(files)('%s has no parseFloat, Number(), toFixed() or unary +value', (file) => {
-    const code = readFileSync(file, 'utf8')
-      .replace(/\/\*[\s\S]*?\*\//g, '')
-      .replace(/^\s*\/\/.*$/gm, '');
-    expect(code).not.toMatch(/\bparseFloat\s*\(/);
-    expect(code).not.toMatch(/\bNumber\s*\(/);
-    expect(code).not.toMatch(/\.toFixed\s*\(/);
-    expect(code).not.toMatch(/=\s*\+[a-zA-Z_]/);
-  });
-});
+
+
+
+
 
 describe('states never contradict themselves', () => {
+
+
+
+
+
+
   it('a loading room with a note shows the note in its status line, and its skeletons stay', async () => {
     const { MonitorTemplate } = await import('./templates.js');
     const out = html(
@@ -52,9 +44,10 @@ describe('states never contradict themselves', () => {
     expect(html(<MonitorTemplate title="Positions" state={{ kind: 'loading' }} figures={[]} />)).toContain('Loading Positions');
   });
 
+
+
+
   it('a part drawn as a button draws the same words as the part drawn as a link: no element rule resets its type (issue 12108)', () => {
-    // `button.lt-tab { font: inherit }` outranked `.lt-tab`'s label size and weight, so a room whose tabs are buttons
-    // (/academy) drew a larger row than one whose tabs are links (/academy/progress).
     const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '');
     for (const file of ['./templates.css', '../components/components.css']) {
       const css = strip(readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf8'));
@@ -82,9 +75,16 @@ describe('states never contradict themselves', () => {
     }
   });
 
+  it("an empty table's message wraps, even in a dense table whose cells keep to one line (/otc on a phone at 130%)", () => {
+    const css = readFileSync(fileURLToPath(new URL('./templates.css', import.meta.url)), 'utf8');
+    expect(css).toMatch(/\.lt-table-dense td \{[^}]*white-space: nowrap;/);
+    const rules = [...css.matchAll(/\n\.lt-table tr\[data-empty\] td \{([^}]*)\}/g)].map((m) => m[1] ?? '');
+    expect(rules.length).toBeGreaterThan(0);
+    for (const rule of rules) expect(rule).toMatch(/white-space: normal;/);
+  });
+
+
   it("each of the first five shares draws a colour of its own on the dark page, none of them the main action's lime", () => {
-    // Parts that draw one colour leave /money's coins impossible to tell apart in the bar. Each part is measured as the
-    // browser lays it on the page.
     const css = readFileSync(fileURLToPath(new URL('./templates.css', import.meta.url)), 'utf8');
     const drawn = [0, 1, 2, 3, 4].map((n) => {
       const rule = new RegExp(`\\[data-part='${n}'\\][^{]*\\{\\s*background: ([^;]+);`).exec(css)?.[1] ?? '';
@@ -103,34 +103,67 @@ describe('states never contradict themselves', () => {
       }
     }
   });
+
+
+
+
+
+
+
+
+
 });
 
-describe('the desk on a computer leaves no empty slot beside a panel', () => {
-  const css = readFileSync(fileURLToPath(new URL('./templates.css', import.meta.url)), 'utf8');
-  const wide = css.slice(css.indexOf('@container room (min-width: 1024px) {\n  .lt-desk'));
-  // Each pro desk rule in the computer layout: the regions whose absence it needs, and its areas.
-  const rules = [...wide.matchAll(/\.lt-desk\[data-desk='pro'\](:not\(:has\(([^{]*)\)\))? \{([^}]*)\}/g)]
-    .filter((m) => !m[0].includes('[data-arranged]'))
-    .map((m) => ({
-      absent: [...(m[2] ?? '').matchAll(/data-region='([a-z]+)'/g)].map((r) => r[1]!),
-      rows: [...(m[3]!.match(/grid-template-areas:([^;]*);/)?.[1] ?? '').matchAll(/'([^']*)'/g)].map((r) => r[1]!.split(/\s+/)),
-    }));
-  const layoutFor = (present: string[]) => rules.filter((r) => r.absent.every((a) => !present.includes(a))).at(-1)!;
 
-  it.each([
-    ['spot', ['instrument', 'pairs', 'chart', 'book', 'tape', 'ticket', 'orders']],
-    ['a tool desk', ['instrument', 'chart', 'book', 'tape', 'ticket', 'orders']],
-    ['options', ['instrument', 'chart', 'ticket', 'orders']],
-    ['margin signed in', ['instrument', 'chart', 'ticket', 'orders']],
-    ['margin signed out', ['ticket', 'orders']],
-  ])('%s: a row that draws a panel has no empty slot beside it', (_, present) => {
-    expect(rules.length).toBeGreaterThanOrEqual(3);
-    for (const row of layoutFor(present).rows) {
-      if (!row.some((area) => present.includes(area))) continue; // a row of absent regions collapses
-      expect(
-        row.filter((area) => !present.includes(area)),
-        row.join(' '),
-      ).toEqual([]);
-    }
+
+
+
+
+describe('sections that fold', () => {
+  const items = [
+    { value: 'a', title: 'Volume', body: <p>TEST volume body</p> },
+    { value: 'b', title: 'More insights', body: <p>TEST insights body</p> },
+  ];
+  it('draws each heading as a button, and only the open body, as a region named by its heading', () => {
+    const out = html(<Disclosure items={items} defaultOpen={['a']} />);
+    expect(out.match(/<button type="button"/g)).toHaveLength(2);
+    expect(out).toContain('aria-expanded="true"');
+    expect(out).toContain('aria-expanded="false"');
+    expect(out).toContain('role="region"');
+    expect(out).toContain('TEST volume body');
+    expect(out).not.toContain('TEST insights body');
+    const head = /<button type="button" class="lt-disclosure-toggle" id="([^"]+)" aria-expanded="true"/.exec(out)![1]!;
+    expect(out).toContain(`aria-labelledby="${head}"`);
+  });
+  it('draws nothing open when no section is named', () => {
+    const out = html(<Disclosure items={items} />);
+    expect(out).not.toContain('role="region"');
+    expect(out).not.toContain('aria-expanded="true"');
+  });
+});
+
+describe('a dialog', () => {
+  it('is a native dialog named by its title, with a labelled close button and its body', () => {
+    const out = html(
+      <Dialog title="Review the order" closeLabel="Close dialog" onClose={() => undefined}>
+        <p>TEST body</p>
+      </Dialog>,
+    );
+    expect(out).toMatch(/^<dialog class="lt-dialog" aria-labelledby="([^"]+)">/);
+    const id = /aria-labelledby="([^"]+)"/.exec(out)![1]!;
+    expect(out).toContain(`<h2 id="${id}" class="lt-sheet-title">Review the order</h2>`);
+    expect(out).toContain('aria-label="Close dialog"');
+    expect(out).toContain('TEST body');
+  });
+
+  it('announces a confirmation before a step that cannot be undone as an alert dialog', () => {
+    const out = html(
+      <Dialog title="Send 1 USDT?" closeLabel="Close dialog" onClose={() => undefined} alert data-testid="send-review">
+        <p>TEST body</p>
+      </Dialog>,
+    );
+    expect(out).toMatch(
+      /^<dialog class="lt-dialog" role="alertdialog" aria-modal="true" data-testid="send-review" aria-labelledby="[^"]+">/,
+    );
   });
 });

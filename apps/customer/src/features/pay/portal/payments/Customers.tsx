@@ -37,7 +37,6 @@ import type { PortalApi } from '../api';
 import type { Customer, CustomerDetail, customerSummarySchema } from '../schemas';
 
 type Summary = z.infer<typeof customerSummarySchema>;
-/** "1 subscription, 2 mandates": the count and its noun agree. */
 function recurringNote(t: ReturnType<typeof portalCopy.useCopy>['t'], subs: number, mandates: number): string {
   return t('recurringNote', {
     subs: subs === 1 ? t('subscriptionsOne') : t('subscriptionsMany', { n: subs }),
@@ -46,7 +45,6 @@ function recurringNote(t: ReturnType<typeof portalCopy.useCopy>['t'], subs: numb
 }
 const customerHref = (ref: string) => `/pay/customers/${encodeURIComponent(ref)}`;
 
-/** `/pay/customers` on the record-list template: the references your payments carried. Nothing else about a person is stored. */
 export function CustomersRoom({ portal }: { portal: PortalApi }) {
   const [search, setSearch] = useUrlParam('q', '');
   const activeSince = useMemo(() => new Date(Date.now() - 30 * DAY_MS).toISOString(), []);
@@ -79,7 +77,6 @@ type CustomersProps = {
   retry: () => void;
 };
 
-/** The directory's regions, each a slot of the record-list template: the totals, the search, the export and the list. */
 function useCustomersSlots({ summary, list, search, setSearch, loadMore, retry }: CustomersProps): RecordListSlots {
   const { t } = portalCopy.useCopy();
   const [draft, setDraft] = useState(search);
@@ -234,7 +231,18 @@ function useCustomersSlots({ summary, list, search, setSearch, loadMore, retry }
   };
 }
 
-/** `/pay/customers/:customerRef` on the record-list template: one customer's lifetime totals, daily series and recent payments. */
+export function CustomersView(props: CustomersProps) {
+  const slots = useCustomersSlots(props);
+  return (
+    <div className="lt-stack">
+      {slots.summary}
+      {slots.filters}
+      {slots.export}
+      {slots.list}
+    </div>
+  );
+}
+
 export function CustomerRoom({ portal, customerRef }: { portal: PortalApi; customerRef: string }) {
   const customer = useResource((s) => portal.customer(customerRef, s), `portal:customer:${customerRef}`);
   const window = useMemo(() => {
@@ -343,7 +351,6 @@ export function CustomerDetailView({
   );
 }
 
-/** A day, with no time: the daily table counts whole UTC days, so "12:00 AM" would be a made-up hour. */
 function DayOnly({ period }: { period: string }) {
   return <DateTime value={`${period}T00:00:00.000Z`} timeZone={UTC} dayOnly />;
 }
@@ -382,7 +389,6 @@ function DailySeries({ series, today, retry }: { series: Resource<CustomerSeries
       ) : (
         <Grid label={t('customerSeriesTitle')} headers={[t('colDay'), t('colPayments'), t('colAmount'), t('seriesBar')]}>
           {items.map((i) => {
-            // The bar's share of the busiest day, never under 4% so a small day still shows; drawn by the kit's meter.
             const share = peak > 0n ? Math.max(4, Number((parseAmount(i.volume) * 1000n) / peak) / 10) : 0;
             return (
               <tr key={`${i.period}:${i.assetCode}`}>

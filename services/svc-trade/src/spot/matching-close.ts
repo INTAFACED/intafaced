@@ -11,12 +11,6 @@ import { parseAmount, type Amount } from '@intafaced/ledger-client';
 import type { LifecycleAdmissionProof } from '../lifecycle-proof.js';
 import { env } from '../env.js';
 
-/**
- * Matching flatten door. Sibling of matching-client.ts so that file never moves.
- * POST /markets/:marketId/positions/close — svc-trade only, PLACE proof.
- * Trade does not invent qty, side, or a mark.
- */
-
 export interface MatchingCloseRequest {
   readonly orderId: string;
   readonly accountId: string;
@@ -25,13 +19,8 @@ export interface MatchingCloseRequest {
 
 export type MatchingClientWithClose = MatchingClient & {
   closePosition(marketId: string, request: MatchingCloseRequest): Promise<EngineSubmitResult>;
-  /** Signed net fill qty of one account on one book (GET /markets/:marketId/positions/:accountId). */
   netPosition(marketId: string, accountId: string): Promise<Amount>;
 };
-
-export function hasClosePosition(matching: MatchingClient): matching is MatchingClientWithClose {
-  return typeof (matching as MatchingClientWithClose).closePosition === 'function';
-}
 
 function hasNetPosition(matching: MatchingClient): matching is MatchingClient & Pick<MatchingClientWithClose, 'netPosition'> {
   return typeof (matching as MatchingClientWithClose).netPosition === 'function';
@@ -39,15 +28,10 @@ function hasNetPosition(matching: MatchingClient): matching is MatchingClient & 
 
 let boundS2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
 
-/** The env-addressed close below has no client to carry the signer, so `index.ts` binds it once. Unbound leaves the shared secret alone. */
 export function bindMatchingCloseS2s(s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined): void {
   boundS2s = s2s;
 }
 
-/**
- * The account's signed net on this book, read before a close is sized and held (#4591): positive long, negative short.
- * The engine owns the net; trade never derives it from its own rows.
- */
 export async function readNetPositionOnMatching(matching: MatchingClient, marketId: string, accountId: string): Promise<Amount> {
   if (hasNetPosition(matching)) return matching.netPosition(marketId, accountId);
   return getNetPosition(env.MATCHING_URL, env.INTERNAL_SERVICE_SECRET, marketId, accountId, boundS2s);
@@ -115,7 +99,6 @@ export async function postClosePosition(
         ...authHeaders(payload, { method: 'POST', url: new URL(target), contentType: 'application/json' }),
       },
       body: payload,
-      // Bounded like every other engine call: a hung engine ends as unreachable, not as a request that never returns.
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (err) {

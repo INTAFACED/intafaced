@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// Limit review total to commit: when the venue locks more while an order is open than initial margin plus estimated
-// fees (for instance a resting maker limit whose lock holds the taker-fee reserve), Total to commit matches the
-// venue's lock and explains the extra hold; when the lock is no higher, Total to commit is margin plus fees with no note.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -213,8 +210,6 @@ describe('limit review total to commit', () => {
     expect(lineText(sheet, 'total-note')).toBeNull();
   });
 
-  // J-derivatives-01 #6: the sheet scrolls on a desk-sized screen, so every figure that commits money comes straight
-  // after the fees and before the order's own rows; Total to commit was last and fell below the sheet's fold.
   it('leads with the fees, margin, liquidation, leverage and total, before the order rows', async () => {
     const sheet = await openLimitReview({
       symbol: 'XEXB-PERP',

@@ -13,7 +13,6 @@ import { whereCopy } from './where-it-sits-copy';
 import { venueRows } from './where-it-sits';
 import { WhereTiles } from './WhereTiles';
 
-// TEST figures: a wallet that did not answer, a venue holding nothing and a partner holding 1,000 USDT.
 const AS_OF = '2026-11-28T12:00:00.000Z';
 const PRICES = { published: true, source: 'TEST prices', asOf: AS_OF, test: true, prices: [{ asset: 'USDT', usd: '1' }] } as never;
 const VENUE: VenueRead = { asOf: AS_OF, rows: [], vaults: { read: false, detail: '' }, staking: { read: false, detail: '' } };
@@ -55,6 +54,20 @@ describe('Withdrawable now agrees with the partner’s Withdraw, and a source th
     expect(html).toContain('data-value-usd="1000"');
     expect(html).not.toContain('Nothing is free to withdraw');
     expect(html).toContain('What your wallet holds is not known');
+  });
+
+  it('with nothing free among the sources that answered, never says nothing is free while one is not known', () => {
+    const html = withdrawable(renderToString(<Draw partner={{ state: 'none' }} />));
+    expect(html).not.toContain('Nothing is free to withdraw.');
+    expect(html).toContain('Nothing is free to withdraw in the accounts that answered.');
+    expect(html).toContain('What your wallet holds is not known');
+  });
+
+  it('names the partner as not known when it does not report what can be withdrawn', () => {
+    const html = withdrawable(
+      renderToString(<Draw partner={{ state: 'read', label: 'TEST partner bank', rows: [{ asset: 'USDT', amount: null }] }} />),
+    );
+    expect(html).toContain('What TEST partner bank lets you withdraw now is not known');
   });
 });
 

@@ -5,13 +5,11 @@ import { TRADE_BUILDER_ACCOUNT_MODE } from '@intafaced/contracts/trade-builder-m
 import { BuilderFeeReconError, type BuilderFeeRecon } from './builder-fee-recon.js';
 import { BuilderModeError, type BuilderModeAlert, type BuilderModeCheck } from './builder-mode.js';
 
-/** Our builder address's mode at each venue, checked on this read, with the latest alerts (J-ops-console-28). */
 export interface BuilderAccountModeView extends BuilderModeCheck {
   readonly asOf: Date;
   readonly alerts: readonly BuilderModeAlert[];
 }
 
-/** What the admin door needs: the recon for one period (builder-fee-recon.ts) and the builder account's mode. */
 export interface BuilderFeeReconReader {
   recon(from: Date, to: Date): Promise<BuilderFeeRecon>;
   accountMode?(): Promise<BuilderAccountModeView>;
@@ -19,7 +17,6 @@ export interface BuilderFeeReconReader {
 
 const iso = z.string().datetime({ offset: true });
 
-/** A `BuilderModeError` leaves with its code at the end of the message, where the console reads it. */
 const builderModeRefusalOf: RefusalOf = (err) => {
   if (!(err instanceof BuilderModeError)) return undefined;
   const code = err.code === 'trade.user_venue_off' ? 'SERVICE_UNAVAILABLE' : 'PRECONDITION_FAILED';
@@ -36,12 +33,6 @@ function builderAccountModeWire(view: BuilderAccountModeView) {
   };
 }
 
-/**
- * `admin.builderFees.recon` (J-derivatives-17 #1 #2): the builder fees the venues report against the builder fees the
- * ledger records as earned, for one period. Read only, for staff who can read the console (`admin:read`). A bad period
- * or no connected venue is a typed refusal in the message's last bracket, as the console reads it.
- * `admin.builderFees.accountMode` (J-ops-console-28): our builder address's mode at each venue, from its record.
- */
 export function builderFeeAdminRouter(reader?: BuilderFeeReconReader) {
   const operator = scopedProcedure('admin:read');
   return router({

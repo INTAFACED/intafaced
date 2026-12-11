@@ -1,13 +1,4 @@
-/**
- * PX-S03 §11 / PTX-M03-R04 — dead-man / cancel-on-disconnect lease.
- *
- * Expiry is server receipt + ttl only. Client `expiresAt` / `clientNow` are ignored.
- * Owner lease range is required to arm (blank → typed refusal, no invented default).
- * Excluded order classes are an owner socket — non-empty list refuses rather than
- * silently dropping. Session-scoped fire never calls account-wide cancel-all.
- */
-
-export const COD_CHANNEL = 'cod' as const;
+const COD_CHANNEL = 'cod' as const;
 
 export type CodScope = 'session' | 'account' | 'market';
 export type CodOutcome = 'APPLIED' | 'REFUSED' | 'OUTCOME_UNKNOWN';
@@ -22,17 +13,6 @@ export type CodRefuseCode =
   | 'cod.ttl_out_of_range'
   | 'cod.stream_token_unsupported'
   | 'cod.unarmed';
-
-export const COD_REFUSE_CODES = [
-  'cod.malformed',
-  'cod.lease_range_unconfigured',
-  'cod.write_required',
-  'cod.excluded_classes_unconfigured',
-  'cod.scope_unsupported',
-  'cod.ttl_out_of_range',
-  'cod.stream_token_unsupported',
-  'cod.unarmed',
-] as const satisfies readonly CodRefuseCode[];
 
 export interface CodLeaseRange {
   readonly minTtlMs: number;
@@ -135,7 +115,7 @@ export function leaseRangeFromEnv(min: number | undefined, max: number | undefin
   return { minTtlMs: min, maxTtlMs: max };
 }
 
-function computeExpiryMs(receivedAtMs: number, ttlMs: number): number {
+export function computeExpiryMs(receivedAtMs: number, ttlMs: number): number {
   return receivedAtMs + ttlMs;
 }
 
@@ -154,11 +134,7 @@ function isScope(value: unknown): value is CodScope {
   return value === 'session' || value === 'account' || value === 'market';
 }
 
-/**
- * Unknown types stay ignored (private stream is still push-only except COD).
- * Client clock fields are accepted and discarded.
- */
-function parseCodCommand(raw: unknown): ParsedCodCommand {
+export function parseCodCommand(raw: unknown): ParsedCodCommand {
   const rec = asRecord(raw);
   if (!rec) return { kind: 'ignore' };
   const type = rec.type;
@@ -199,7 +175,7 @@ function parseCodCommand(raw: unknown): ParsedCodCommand {
   };
 }
 
-export function parseCodCommandText(text: string): ParsedCodCommand {
+function parseCodCommandText(text: string): ParsedCodCommand {
   let raw: unknown;
   try {
     raw = JSON.parse(text) as unknown;
@@ -213,16 +189,12 @@ export type ArmDecision =
   | { readonly ok: true; readonly lease: Omit<CodLease, 'fired' | 'userId' | 'accessToken'> & { readonly cancelExecutable: boolean } }
   | { readonly ok: false; readonly code: CodRefuseCode };
 
-function decideArm(input: {
+export function decideArm(input: {
   readonly command: CodArmCommand;
   readonly range: CodLeaseRange | null;
   readonly nowMs: number;
   readonly hasWrite: boolean;
   readonly cancelPortAttached: boolean;
-  /**
-   * The seat opened with a stream token (J-developer-09 #2). Its cancel would carry that token to svc-trade, which takes
-   * only the platform audience, so the switch could never fire: refused at arm time, never armed and left to fail.
-   */
   readonly streamToken?: boolean;
 }): ArmDecision {
   const { command, range, nowMs, hasWrite, cancelPortAttached } = input;
@@ -247,16 +219,12 @@ function decideArm(input: {
   };
 }
 
-export function refusedFrame(commandId: string | null, code: CodRefuseCode): string {
+function refusedFrame(commandId: string | null, code: CodRefuseCode): string {
   const body: CodRefusedView = { channel: COD_CHANNEL, type: 'cod.refused', commandId, code };
   return JSON.stringify(body);
 }
 
-export function armedFrame(input: {
-  readonly type: 'cod.armed' | 'cod.renewed';
-  readonly commandId: string;
-  readonly lease: CodLease;
-}): string {
+function armedFrame(input: { readonly type: 'cod.armed' | 'cod.renewed'; readonly commandId: string; readonly lease: CodLease }): string {
   const { type, commandId, lease } = input;
   const body: CodArmedView = {
     channel: COD_CHANNEL,
@@ -276,21 +244,21 @@ export function armedFrame(input: {
   return JSON.stringify(body);
 }
 
-export function disarmedFrame(commandId: string, leaseCommandId: string): string {
+function disarmedFrame(commandId: string, leaseCommandId: string): string {
   const body: CodDisarmedView = { channel: COD_CHANNEL, type: 'cod.disarmed', commandId, leaseCommandId };
   return JSON.stringify(body);
 }
 
-export function selectorFor(scope: CodScope, marketId?: string): string {
+function selectorFor(scope: CodScope, marketId?: string): string {
   if (scope === 'market') return `market:${marketId ?? ''}`;
   return scope;
 }
 
-function targetsFromCancel(input: { readonly scope: CodScope; readonly marketId?: string; readonly result: TradeCancelResult | null }): {
-  readonly tradeReached: boolean;
-  readonly complete: boolean;
-  readonly targets: readonly CodTargetResult[];
-} {
+export function targetsFromCancel(input: {
+  readonly scope: CodScope;
+  readonly marketId?: string;
+  readonly result: TradeCancelResult | null;
+}): { readonly tradeReached: boolean; readonly complete: boolean; readonly targets: readonly CodTargetResult[] } {
   const selector = selectorFor(input.scope, input.marketId);
   if (input.scope === 'session' || input.result === null) {
     return {
@@ -334,7 +302,7 @@ function targetsFromCancel(input: { readonly scope: CodScope; readonly marketId?
   };
 }
 
-function firedFrame(input: {
+export function firedFrame(input: {
   readonly lease: CodLease;
   readonly activation: CodActivation;
   readonly firedAtMs: number;
@@ -361,6 +329,31 @@ function firedFrame(input: {
   return JSON.stringify(body);
 }
 
+export function wouldInventCodMassSuccess(value: unknown): boolean {
+  const rec = asRecord(value);
+  if (!rec) return false;
+  if (rec.channel === COD_CHANNEL && rec.type === 'cod.fired') {
+    if (rec.complete === true && rec.tradeReached !== true) return true;
+    if (rec.complete === true && rec.tradeReached === true && Array.isArray(rec.targets)) {
+      const invented = rec.targets.some(
+        (t) => typeof t === 'object' && t !== null && 'outcome' in t && t.outcome === 'APPLIED' && rec.tradeReached !== true,
+      );
+      if (invented) return true;
+    }
+  }
+  if (rec.type === 'snapshot' && rec.channel === 'orders' && rec.codComplete === true) return true;
+  return false;
+}
+
+export function wouldInventCodMassSuccessFrame(frame: string): boolean {
+  try {
+    const parsed: unknown = JSON.parse(frame);
+    return wouldInventCodMassSuccess(parsed);
+  } catch {
+    return false;
+  }
+}
+
 export interface CodSchedule {
   (fn: () => void, delayMs: number): () => void;
 }
@@ -378,16 +371,11 @@ interface Seat {
   send: (frame: string) => void;
 }
 
-/**
- * One lease per private socket. Replica-local last-fire is replayed once on
- * reconnect — not a durable drop-copy.
- */
 export class CodController {
   readonly #options: CodControllerOptions;
   readonly #seats = new Map<object, Seat>();
   readonly #lastFire = new Map<string, string>();
   readonly #listeners = new Map<string, Set<(frame: string) => void>>();
-  /** Latest issued fire activation. Arming never erases an already-issued cancel outcome. */
   readonly #fireOwners = new Map<string, object>();
 
   constructor(options: CodControllerOptions) {
@@ -398,7 +386,6 @@ export class CodController {
     return this.#seats.size;
   }
 
-  /** Users that still have a listener set. The last unsubscribe removes the key. */
   get listenerCount(): number {
     return this.#listeners.size;
   }
@@ -455,12 +442,10 @@ export class CodController {
     this.#disarm(conn, parsed.commandId, ctx);
   }
 
-  /** Client/socket death. Not used for operator drain. */
   async disconnect(conn: object): Promise<void> {
     await this.#fire(conn, 'disconnect');
   }
 
-  /** Graceful replica drain — drop the lease, do not cancel the book. */
   drop(conn: object): void {
     const seat = this.#seats.get(conn);
     if (!seat) return;
@@ -586,8 +571,6 @@ export class CodController {
       complete: mapped.complete,
       targets: mapped.targets,
     });
-    // Every issued operation reports its immutable command/scope outcome.
-    // Only the latest fire activation owns the one-frame reconnect slot.
     if (this.#fireOwners.get(lease.userId) === owner) {
       this.#lastFire.set(lease.userId, frame);
       this.#fireOwners.delete(lease.userId);
@@ -595,14 +578,12 @@ export class CodController {
     try {
       seat.send(frame);
     } catch {
-      /* socket already gone — siblings / reconnect hold the frame */
     }
     for (const send of this.#listeners.get(lease.userId) ?? []) {
       if (send === seat.send) continue;
       try {
         send(frame);
       } catch {
-        /* ignore */
       }
     }
   }

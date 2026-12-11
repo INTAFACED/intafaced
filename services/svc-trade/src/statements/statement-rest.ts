@@ -4,16 +4,6 @@ import { LEDGER_PAGE_MAX, presentLedgerLine, type LedgerPages } from './ledger-h
 import { StatementError, type StatementExports, type StatementRequest } from './statement-export.js';
 import { privateRead, privateWrite } from '../route-inventory.js';
 
-/**
- * The person's ledger history and statement export over REST (J-cex-spot-07 #5 and #6):
- *
- * - `GET /api/v1/ledger?limit=&code=&cursor=`: one page of balance changes, newest first, with the ledger's references.
- * - `POST /api/v1/statements` `{from, to, requestKey}`: the statement job for that key (created once, built once).
- * - `GET /api/v1/statements/:id`: the job. `GET /api/v1/statements/:id/file`: its CSV, with the file's SHA-256 (`?as=json`:
- *   `{filename, sha256, csv}`, for a browser client that reads JSON only).
- *
- * Unmounted (no ledger or no store wired), each answers 503 with a typed code, never an empty list.
- */
 export interface StatementRestDeps {
   readonly ledger: LedgerPages;
   readonly exports: StatementExports;
@@ -75,7 +65,6 @@ export function attachStatementRoutes(
     } catch (err) {
       const sent = refused(reply, err);
       if (sent) return sent;
-      // A cursor the ledger did not issue is the caller's to fix, not an outage.
       if ((err as { code?: unknown }).code === 'ledger.history_cursor_invalid') {
         return bad(reply, 'cursor is not one the ledger issued; start again without it', 'trade.invalid_cursor');
       }
@@ -119,7 +108,6 @@ export function attachStatementRoutes(
     if (as !== undefined && as !== 'json') return bad(reply, 'as must be json, or absent for the CSV itself', 'trade.invalid_filter');
     try {
       const file = await deps.exports.file(principal, req.params.id);
-      // A browser client that reads JSON only takes the same bytes wrapped, and saves them itself.
       if (as === 'json')
         return reply
           .code(200)
@@ -131,7 +119,6 @@ export function attachStatementRoutes(
           .header('content-type', 'text/csv; charset=utf-8')
           .header('content-disposition', `attachment; filename="${file.filename}"`)
           .header('x-intafaced-sha256', file.sha256)
-          // A statement is personal: no shared cache keeps a copy.
           .header('cache-control', 'private, no-store')
           .send(file.csv)
       );

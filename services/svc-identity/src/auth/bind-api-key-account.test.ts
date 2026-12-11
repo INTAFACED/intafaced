@@ -18,6 +18,8 @@ const KEY = 'k';
 const ACC = 'acc-a';
 const OTHER = 'acc-b';
 
+
+
 describe('assertApiKeyAccount', () => {
   it('refuses empty, mismatch, unbound, and missing/foreign/revoked sub-accounts; owned live match works', async () => {
     await expect(assertApiKeyAccount(fakeSql([[]]), USER, KEY, '')).rejects.toMatchObject({

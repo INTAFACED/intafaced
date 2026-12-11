@@ -54,6 +54,7 @@ async function ctx(scopes: string[], userId: string): Promise<Context> {
   return { principal: await verifyAccessToken(token, authConfig), service: null, region: 'DE', requestId: randomUUID() };
 }
 
+
 describe('merchant team reads, list pages, and stored detail', () => {
   let adminStop: () => Promise<void> = async () => undefined;
   let db: TestDatabase | undefined;
@@ -114,6 +115,16 @@ describe('merchant team reads, list pages, and stored detail', () => {
     return pay.createMerchant({ userId, pricing: { feeBps: 250 } });
   }
 
+  async function member(merchantId: string, userId: string, role: string, status: 'active' | 'invited' | 'removed') {
+    await sql`
+      INSERT INTO pay.merchant_team_members (merchant_id, user_id, role, status, invited_by, activated_at, removed_at)
+      VALUES (
+        ${merchantId}, ${userId}, ${role}, ${status}, ${OWNER},
+        ${status === 'active' ? sql`now()` : null},
+        ${status === 'removed' ? sql`now()` : null}
+      )`;
+  }
+
   async function payment(merchantId: string, assetId = 'USDT', customerRef?: string) {
     return pay.createPayment({
       merchantId,
@@ -125,6 +136,8 @@ describe('merchant team reads, list pages, and stored detail', () => {
       ...(customerRef ? { customerRef } : {}),
     });
   }
+
+
 
   it('counts the filter, searches the merchant reference only, and lists each rail try', async () => {
     const mine = await merchant(OWNER);
@@ -183,7 +196,6 @@ describe('merchant team reads, list pages, and stored detail', () => {
       code: 'pay.list_amount_invalid',
     });
 
-    // The reference the merchant typed comes back on both reads; a payment created without one reads null.
     const listed = (await owner.payment.list({ merchantId: mine.id, limit: 10 })).items;
     expect(listed.find((item) => item.id === other.id)?.customerRef).toBe('cust-beta');
     expect(listed.find((item) => item.id === named.id)?.customerRef).toBeNull();
@@ -244,4 +256,20 @@ describe('merchant team reads, list pages, and stored detail', () => {
     expect(file.content).not.toContain(named.id);
     expect(file.content).not.toContain('alice@example.com');
   });
+
+
+
+
+
+
+  async function bindSession(merchantId: string, linkId: string, paymentId: string) {
+    await sql`
+      INSERT INTO pay.checkout_sessions (
+        link_id, merchant_id, payment_id, token_hash, token_prefix, amount, currency, rail_adapter, expires_at
+      ) VALUES (
+        ${linkId}, ${merchantId}, ${paymentId}, ${randomUUID()}, 'cs_test', 10, 'USDT', 'card-sandbox', now() + interval '15 minutes'
+      )`;
+  }
+
+
 });

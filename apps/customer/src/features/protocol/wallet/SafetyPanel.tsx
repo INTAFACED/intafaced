@@ -6,8 +6,7 @@ import { WALLET_SECTIONS, walletSections } from '../routes';
 import { walletCopy } from './copy';
 import { safetyCopy } from './safety-copy';
 
-/** One "Stay safe" habit and the control it opens. Every target is a real route of the app. */
-const SAFETY_LESSONS = [
+export const SAFETY_LESSONS = [
   { id: 'address', href: '/chain' },
   { id: 'testSend', href: WALLET_SECTIONS.send },
   { id: 'book', href: WALLET_SECTIONS.addressBook },
@@ -17,22 +16,14 @@ const SAFETY_LESSONS = [
   { id: 'audit', href: '/chain/audit' },
 ] as const;
 
-/** The compromise steps, in the order they are done, each linked to its control. */
-const COMPROMISE_STEPS = [
+export const COMPROMISE_STEPS = [
   { id: 'sessions', href: WALLET_SECTIONS.sessionKeys },
   { id: 'approvals', href: WALLET_SECTIONS.approvals },
   { id: 'move', href: WALLET_SECTIONS.send },
 ] as const;
 
-/** The wallet's sections, in the order its other sections list them, each a link to its own path. */
 const SECTIONS = walletSections();
 
-/**
- * /wallet/safety (D-portfolio-wallet-02 (c) and (d), D-developer-compliance-02), on the reading template: the safety
- * habits, each linking to its control; what to do if the wallet is compromised, in order, with no recovery promise; and
- * the disclosures, which say plainly what is not published (`compliance.disclosure_unset`) rather than inventing a policy
- * or a bounty. The wallet's sections stay one link each.
- */
 export function SafetyPanel() {
   const { language } = usePreferences();
   const { t } = safetyCopy.forLocale(language);

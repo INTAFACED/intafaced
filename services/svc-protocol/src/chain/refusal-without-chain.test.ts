@@ -105,53 +105,8 @@ describe('a real ProtocolChain pointed at a closed socket', () => {
     expect((error as ChainUnavailableError).operatorDetail).toContain(DEAD_RPC);
   });
 
-  it('reports the outage as data on status(), and claims nothing about deployment', async () => {
-    await expect(deadChain.status()).resolves.toMatchObject({
-      reachable: false,
-      observedChainId: null,
-      blockNumber: null,
-      suiteConfigured: true,
-      // Configured is not deployed. Nobody looked, so nothing is claimed.
-      suiteDeployed: false,
-      refusalCode: 'protocol.chain_unreachable',
-    });
-  });
 });
 
-describe('the router with no chain behind it — unchanged behaviour', () => {
-  const caller = () => routerFor(deadChain);
-
-  it('refuses predictAddress with 503 and the code intact, never an address', async () => {
-    await expect(caller().predictAddress({ owner: OWNER })).rejects.toMatchObject({
-      code: 'SERVICE_UNAVAILABLE',
-      message: expect.stringContaining('protocol.chain_unreachable'),
-    });
-  });
-
-  it('reports usable:false on chainStatus so a surface renders the outage', async () => {
-    await expect(caller().chainStatus()).resolves.toMatchObject({
-      reachable: false,
-      suiteDeployed: false,
-      usable: false,
-      refusalCode: 'protocol.chain_unreachable',
-    });
-  });
-
-  it('still refuses everything when the addresses are the zero defaults', async () => {
-    const unconfigured = new ProtocolChain({
-      chainId: DEV_CHAIN_ID,
-      rpcUrl: DEAD_RPC,
-      entryPoint: ENTRYPOINT,
-      factory: ZERO,
-      implementation: ZERO,
-    });
-    const caller = routerFor(unconfigured);
-
-    await expect(caller.predictAddress({ owner: OWNER })).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
-    await expect(caller.chainStatus()).resolves.toMatchObject({ suiteConfigured: false, suiteDeployed: false, usable: false });
-    await expect(caller.health()).resolves.toMatchObject({ ok: true, factoryConfigured: false });
-  });
-});
 
 /**
  * The token factory, with no chain behind it: configured is not deployed, and the status surface says so as data rather

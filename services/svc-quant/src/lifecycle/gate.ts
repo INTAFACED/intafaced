@@ -9,7 +9,6 @@ import type {
 import { parseAmount } from '@intafaced/ledger-client/money';
 import type { OwnerCriterionRow } from './repository.js';
 
-/** The values an operator may set for each owner criterion: a whole number of minutes, or a percentage. */
 export const OWNER_CRITERION_FORMAT: Record<QuantOwnerCriterion, RegExp> = {
   'gate.paperMinutes': /^\d{1,6}$/,
   'gate.maxDrawdownPercent': /^\d{1,3}(\.\d{1,4})?$/,
@@ -21,7 +20,6 @@ export const OWNER_CRITERION_FORMAT: Record<QuantOwnerCriterion, RegExp> = {
   'library.queuePageSize': /^[1-9]\d{0,2}$/,
 };
 
-/** What each gate criterion is called on a refusal. */
 export const GATE_CRITERION_NAMES: Record<QuantGateCriterion, string> = {
   paperMinutes: 'the shortest paper run, in minutes',
   maxDrawdownPercent: 'the largest drawdown of the validating backtest, in percent',
@@ -29,13 +27,11 @@ export const GATE_CRITERION_NAMES: Record<QuantGateCriterion, string> = {
 
 export type GateCriteria = Record<QuantGateCriterion, string | null>;
 
-/** The gate's criteria as stored by an operator; one with no row is blank. */
 export function gateCriteriaOf(rows: readonly OwnerCriterionRow[]): GateCriteria {
   const value = (name: QuantOwnerCriterion) => rows.find((row) => row.name === name)?.value ?? null;
   return { paperMinutes: value('gate.paperMinutes'), maxDrawdownPercent: value('gate.maxDrawdownPercent') };
 }
 
-/** The out-of-sample criteria a new run is judged against: an operator's row wins; with none, the boot value stands. */
 export function verdictCriteriaOf(rows: readonly OwnerCriterionRow[], boot: QuantVerdictCriteria): QuantVerdictCriteria {
   const pick = (name: QuantOwnerCriterion, fallback: string | null) => {
     const row = rows.find((r) => r.name === name);
@@ -51,9 +47,7 @@ export function verdictCriteriaOf(rows: readonly OwnerCriterionRow[], boot: Quan
 
 export interface GateInputs {
   readonly criteria: GateCriteria;
-  /** This version's finished bar backtests as presented (verdict computed), newest first. */
   readonly backtests: readonly QuantBacktestResult[];
-  /** This version's paper runs. */
   readonly paper: readonly { readonly runId: string; readonly startedAt: string; readonly stoppedAt: string | null }[];
   readonly risk: { readonly maxDrawdown: string; readonly maxNotional: string; readonly kill: string };
   readonly nowMs: number;
@@ -63,18 +57,12 @@ export interface GateReading {
   readonly approved: boolean;
   readonly unset: QuantGateCriterion[];
   readonly checks: QuantGateCheckResult[];
-  /** The runs the gate read to approve: the validating backtest and the paper run. */
   readonly runIds: string[];
-  /** The stage the version's own runs reach before any stage row. */
   readonly derivedStage: QuantStage;
 }
 
 const MINUTE_MS = 60_000;
 
-/**
- * The promotion gate (ENGINE LC-3), from stored runs and the owner's stored criteria only. Each blank criterion is
- * named in `unset` and its check reads not set; nothing that is not set or not met ever approves.
- */
 export function evaluateGate(input: GateInputs): GateReading {
   const unset = (Object.keys(input.criteria) as QuantGateCriterion[]).filter((name) => input.criteria[name] === null);
   const passing = input.backtests.find((run) => run.verdict.status === 'passed') ?? null;

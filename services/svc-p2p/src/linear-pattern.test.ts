@@ -1,23 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LinearPattern, PatternError } from './linear-pattern.js';
 
-/**
- * THE ENGINE THAT REPLACED `RegExp` FOR OPERATOR PATTERNS.
- *
- * Two things have to be true of it, and they pull against each other:
- *
- *   1. it must not be able to take exponential time — that is why it exists;
- *   2. it must mean the same thing as the engine it replaced, or every method
- *      schema an operator already reasoned about silently changes meaning.
- *
- * The second is the one that needs the most tests, so most of this file is a
- * DIFFERENTIAL comparison against JavaScript's own engine: for every pattern
- * this one accepts, both must give the same answer on every probe. Anything
- * this engine accepts that `RegExp` would reject is a divergence too, and is
- * asserted against directly — the accepted language is deliberately a SUBSET.
- */
-
-/** The whole-value form `validateDetails` used to build, for comparison only. */
 function jsWhole(pattern: string): RegExp | null {
   try {
     return new RegExp(`^(?:${pattern})$`, 'u');
@@ -26,10 +9,151 @@ function jsWhole(pattern: string): RegExp | null {
   }
 }
 
+
 describe('it means what RegExp means', () => {
+  const PATTERNS = [
+    'a',
+    'abc',
+    'a|b',
+    'a|b|c',
+    '(a|b)c',
+    'a*',
+    'a+',
+    'a?',
+    'a{2}',
+    'a{2,}',
+    'a{2,4}',
+    'a{0,3}',
+    '[abc]',
+    '[^abc]',
+    '[a-z]',
+    '[a-z0-9_]',
+    '[a-]',
+    '[-a]',
+    '[]',
+    '[^]',
+    '[\\d]',
+    '[\\d.]',
+    '[\\w-]',
+    '[\\s\\S]',
+    '[\\d\\D]',
+    '[\\w\\W]',
+    '[\\S]',
+    '[\\W]',
+    '[\\D]',
+    '[^\\S]',
+    '[^\\D]',
+    '[a\\S]',
+    '[\\S ]',
+    '[\\D0]',
+    '[^\\d\\D]',
+    '[\\Sa-z]',
+    '\\{',
+    '\\}',
+    '\\{2\\}',
+    '[{}]',
+    '[{]a[}]',
+    '\\d+',
+    '\\d{4}',
+    '\\w+',
+    '\\s',
+    '\\S+',
+    '\\D',
+    '\\W',
+    '.',
+    '.+',
+    '.*',
+    'a.c',
+    '^abc$',
+    '^abc',
+    'abc$',
+    '^$',
+    '\\$',
+    '\\d+\\$',
+    '^\\d+\\$',
+    '\\.',
+    '\\\\',
+    '\\(x\\)',
+    '\\[x\\]',
+    '(a+)+b',
+    '(a|a)*b',
+    '(?:ab)+',
+    '(?:a|b)*c',
+    '((a)(b))+',
+    '[0-9]{4}',
+    '[A-Z]{2}[0-9]{2}[A-Z0-9]{1,30}',
+    'a(b|)c',
+    '(|a)b',
+    'x{0,2}y',
+    '(ab|cd){2,3}',
+    '\\u0041',
+    '\\u{1F600}',
+    '\\x41',
+    '\\t',
+    'a|',
+    '|a',
+    '(a)(b)(c)',
+    '[\\]]',
+    '\\d*\\.?\\d+',
+    '[+-]?[0-9]+(\\.[0-9]{1,2})?',
+    '(?:^)*',
+  ];
+
+  const PROBES = [
+    '',
+    'a',
+    'b',
+    'ab',
+    'abc',
+    'aabc',
+    'aaa',
+    'ba',
+    'A',
+    'AB',
+    '0',
+    '0000',
+    '1234',
+    '12345',
+    'a-b',
+    '-',
+    '_',
+    '.',
+    '$',
+    '12$',
+    'x',
+    'xxy',
+    'cd',
+    'abcd',
+    ' ',
+    '\t',
+    '\v',
+    '\f',
+    '\r',
+    '\n',
+    ' ',
+    '',
+    '',
+    '　',
+    '﻿',
+    '​',
+    '{',
+    '}',
+    '{2}',
+    '123{2}',
+    'a b',
+    'DE89370400440532013000',
+    '\\',
+    '(x)',
+    '[x]',
+    '\u{1F600}',
+    '12.34',
+    '-12.5',
+    '+7',
+    'a'.repeat(10),
+  ];
+
+
   it('agrees with RegExp on randomly generated patterns', () => {
-    // A deterministic PRNG: a fuzz test that cannot be reproduced from a
-    // failure message is a fuzz test nobody can act on.
     let seed = 12_345;
     const rnd = () => (seed = (seed * 1_103_515_245 + 12_345) & 0x7fffffff) / 0x7fffffff;
     const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)]!;
@@ -73,29 +197,36 @@ describe('it means what RegExp means', () => {
     expect(accepted).toBeGreaterThan(500);
     expect(checks).toBeGreaterThan(4_000);
   });
+
 });
 
-describe('the stray quantifier brace', () => {
-  /**
-   * THE PATTERN THAT MADE A PAYMENT METHOD UNUSABLE, SILENTLY.
-   *
-   * `tryBraceQuantifier` rewinds when a `{` is not a quantifier, and that rewind
-   * used to fall through to the literal-character path. So a doubled quantifier
-   * was accepted at registration and the second one became literal text.
-   *
-   * Every case below is a `SyntaxError` under `RegExp(…, 'u')`, so accepting it
-   * made the language a SUPERSET of JS — the precise opposite of the property
-   * this file's header claims and this suite exists to hold.
-   */
 
-  /**
-   * THE FUZZ THAT WOULD HAVE CAUGHT IT.
-   *
-   * The corpus above missed this class for one reason: no entry contained a
-   * stray brace. `QUANTS` here does, so the subset property is now checked
-   * against patterns that can be malformed in the one way that used to slip
-   * through.
-   */
+
+describe('the stray quantifier brace', () => {
+  const STRAY = [
+    '[0-9]{3}{2}',
+    'a{2}{3}',
+    'a{2}{3}{4}',
+    '{2}',
+    '{',
+    '}',
+    'a{',
+    'a}',
+    '}a',
+    'a{}',
+    'a{,3}',
+    'a{x}',
+    '(ab){2}{2}',
+    '[0-9]{4}}',
+    'a*{2}',
+    'a+{2}',
+    'a?{2}',
+    '\\d{2}{2}',
+  ];
+
+
+
+
   it('is a subset of RegExp across patterns that contain stray braces', () => {
     let seed = 987_654;
     const rnd = () => (seed = (seed * 1_103_515_245 + 12_345) & 0x7fffffff) / 0x7fffffff;
@@ -145,7 +276,6 @@ describe('the stray quantifier brace', () => {
       }
       accepted++;
 
-      // The property. Before the fix this failed 6,595 times in ~55,000.
       const js = jsWhole(source);
       expect(js, `accepted ${JSON.stringify(source)} but RegExp rejects it`).not.toBeNull();
 
@@ -158,8 +288,6 @@ describe('the stray quantifier brace', () => {
       }
     }
 
-    // Both sides have to be non-trivial: an all-refused corpus would satisfy the
-    // subset assertion while proving nothing.
     expect(accepted).toBeGreaterThan(300);
     expect(refused).toBeGreaterThan(300);
     expect(checks).toBeGreaterThan(1_800);
@@ -167,15 +295,6 @@ describe('the stray quantifier brace', () => {
 });
 
 describe('a negated shorthand inside a character class', () => {
-  /**
-   * `[\s\S]` — how JavaScript spells "any character, newline included" — was
-   * refused, along with the rest of its family. The header recorded that
-   * refusal as `[\D]` alone, which is why it read as a curiosity rather than as
-   * a missing idiom.
-   *
-   * Fail-closed, so it never corrupted a validation. But an operator whose
-   * field genuinely accepts anything had no way to say so.
-   */
   const FAMILY = [
     '[\\s\\S]',
     '[\\d\\D]',
@@ -195,7 +314,6 @@ describe('a negated shorthand inside a character class', () => {
     '[\\s\\S\\s\\S]',
   ];
 
-  /** Every whitespace JS knows, plus the boundaries of each shorthand. */
   const CHARS = [
     '\t',
     '\n',
@@ -257,4 +375,6 @@ describe('a negated shorthand inside a character class', () => {
 
     expect(checks).toBeGreaterThan(15_000);
   });
+
+
 });

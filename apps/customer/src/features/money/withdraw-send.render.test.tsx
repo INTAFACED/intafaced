@@ -4,21 +4,12 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Destination, WithdrawAsset } from './contracts';
 
-/**
- * J-wallet-05 on the screen. #1: the networks the asset list opens, its default chosen. #3: "Get the fee" stores one
- * quote for exactly these terms and shows the fee, what arrives and what leaves the balance; a blank fee rule is a
- * refusal in words, and changing the amount drops the quote. #4: the limit line is svc-pay's own read, and an amount
- * above what can be sent now is refused at the field. #6 and #7: confirming asks for a fresh step-up and sends once with
- * that token as the bearer; a refusal names the blocker, says nothing is held and reads the balance again.
- */
-
 vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
 const mutate = vi.fn();
 const query = vi.fn();
-// The form also reads the caller's campaign rewards (the locked-rewards note): none here.
 const noRewards = { ok: true, data: { rewards: [], totals: [], more: false } };
 const route = (module: string, ...rest: unknown[]) => (module === 'campaigns' ? Promise.resolve(noRewards) : query(module, ...rest));
 vi.mock('../session', async (original) => ({
@@ -71,7 +62,6 @@ const ASSETS: WithdrawAsset[] = [
 ];
 vi.mock('./components', async (original) => {
   const real = await original<typeof import('./components')>();
-  // The room reads by its records now: each record's read is served from the same answers, by its path.
   const useBankRead = (procedure: string) =>
     procedure === 'ramps.destinations.networks'
       ? { resource: { status: 'ready', data: ASSETS }, reload: () => undefined }
@@ -91,7 +81,6 @@ const LIMITS = {
   maxNow: '100',
 };
 const RULES = { assetId: 'USDT', networkId: 'ethereum', minimum: '10', maximum: '1000', step: '0.5', tag: 'none' };
-/** svc-pay's reads: the limit line and the network's rules, each by its own procedure. */
 const reads = (rules: unknown = { ok: true, data: RULES }, limits: unknown = { ok: true, data: LIMITS }) =>
   query.mockImplementation(async (_module: string, procedure: string) => (procedure === 'withdrawal.networkRules' ? rules : limits));
 const quoteFor = (amount: string, over: Record<string, unknown> = {}) => ({
@@ -156,6 +145,10 @@ const text = () => document.body.textContent ?? '';
 const fee = () => document.querySelector('[data-testid="withdraw-fee"]')!.textContent ?? '';
 
 describe('sending crypto out (J-wallet-05)', () => {
+
+
+
+
   it('gets one quote for exactly these terms, shows the fee, what arrives and what leaves, and drops it when the amount changes', async () => {
     mutate.mockResolvedValue({ ok: true, data: quoteFor('25') });
     await mount();
@@ -175,4 +168,17 @@ describe('sending crypto out (J-wallet-05)', () => {
     expect(fee()).toContain('Get the fee to see it');
     expect(document.querySelector('[data-testid="withdraw-review"]')!.textContent).not.toContain('Arrives');
   });
+
+
+
+
+
+
+
+
+
+
+
+
+
 });

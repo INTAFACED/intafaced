@@ -1,12 +1,4 @@
-/**
- * Multi-venue hitch (PTX-M22-R02–R07). Adapters and oms-plan.ts SOR are LIVE.
- * Best-ex / SOR claim refuses without owner law. Outage cannot invent a fill.
- * DEX routing names gas / MEV / reorg or refuses. Never invent a venue.
- * Mill oms-plan / venue-adapters / venue-adapter cost-model are not recut.
- * router.ts is not recut.
- */
-
-type OmsMultivenueRefuseReason = 'best_ex_unset' | 'outage_invented_fill' | 'dex_risk_unset' | 'invented_venue';
+export type OmsMultivenueRefuseReason = 'best_ex_unset' | 'outage_invented_fill' | 'dex_risk_unset' | 'invented_venue';
 
 export type OmsMultivenueRefusal = {
   readonly ok: false;
@@ -28,8 +20,7 @@ function setText(raw: string | boolean | null | undefined): string | null {
 const BEST_EX_KINDS = new Set(['best-ex', 'best_ex', 'best-execution', 'sor-claim', 'sor']);
 const DEX_KINDS = new Set(['external-dex', 'amm']);
 
-/** Best-ex / SOR claim needs owner law. Unset refuses — never invent letter→bps. */
-function refuseUnsetBestExClaim(input: {
+export function refuseUnsetBestExClaim(input: {
   readonly ownerBestExLaw?: string | null;
   readonly bestEx?: boolean;
   readonly kind?: string | null;
@@ -58,16 +49,17 @@ function refuseUnsetBestExClaim(input: {
   return null;
 }
 
-/** Outage cannot mint a fill. */
-function refuseOutageInventedFill(input: { readonly outage?: boolean; readonly inventedFill?: boolean }): OmsMultivenueRefusal | null {
+export function refuseOutageInventedFill(input: {
+  readonly outage?: boolean;
+  readonly inventedFill?: boolean;
+}): OmsMultivenueRefusal | null {
   if (input.outage === true || input.inventedFill === true) {
     return refuse('outage_invented_fill', 'venue outage cannot invent a fill — refusing rather than minting an execution');
   }
   return null;
 }
 
-/** DEX / AMM routing must name gas, MEV, and reorg — or refuse. */
-function refuseDexRouting(input: {
+export function refuseDexRouting(input: {
   readonly kind?: string | null;
   readonly gas?: string | boolean | null;
   readonly mev?: string | boolean | null;
@@ -83,8 +75,7 @@ function refuseDexRouting(input: {
   return null;
 }
 
-/** Blank or unlisted venue id is invented — refuse. */
-function refuseInventedVenue(input: {
+export function refuseInventedVenue(input: {
   readonly venueId?: string | null;
   readonly wiredVenueIds?: readonly string[];
 }): OmsMultivenueRefusal | null {
@@ -117,9 +108,6 @@ export function refuseLiveOmsMultivenue(input: {
   if (outage) return outage;
   const dex = refuseDexRouting(input);
   if (dex) return dex;
-  // Omitted venueId is not a blank id. withWired copies the allowlist onto a
-  // venues-only plan, so check each venues[] id against that list.
-  // A blank venues[] id with no allowlist stays unknown_venue in the plan.
   if (input.venueId !== undefined) {
     const venue = refuseInventedVenue({ venueId: input.venueId, wiredVenueIds: input.wiredVenueIds });
     if (venue) return venue;

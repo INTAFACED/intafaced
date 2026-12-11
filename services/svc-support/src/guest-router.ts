@@ -7,10 +7,6 @@ import { SUPPORT_GUEST_THREAD } from '@intafaced/contracts/support-guest-thread-
 import { SUPPORT_GUEST_REPLY } from '@intafaced/contracts/support-guest-reply-procedures';
 import { SUPPORT_GUEST_VERIFY } from '@intafaced/contracts/support-guest-verify-procedures';
 
-/**
- * The guest path (SP-tickets-01): public calls, no session. `GuestRequests` checks the tokens. The tokens travel in the body of a POST, never in an address. With no guest path wired, every call refuses
- * `vendor.email`.
- */
 export function guestProcedures(guests: GuestRequests | undefined, mapError: (err: unknown) => never) {
   const run = async <T>(call: (guests: GuestRequests) => Promise<T>): Promise<T> => {
     try {

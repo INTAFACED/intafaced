@@ -13,6 +13,7 @@ const trade = (minute: number, side: 'buy' | 'sell', price: string) => ({
   slippage: '0',
 });
 
+
 describe('backtest trades CSV', () => {
   it('writes one row per fill with its side and the strategy it came from, and neutralises a cell a spreadsheet would run', () => {
     const csv = tradesCsv(

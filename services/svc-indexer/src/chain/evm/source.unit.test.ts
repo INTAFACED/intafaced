@@ -5,27 +5,11 @@ import { describe, expect, it } from 'vitest';
 import type { Address, Hex } from 'viem';
 import { EvmChainSource } from './source.js';
 
-/**
- * CONSTRUCTION AND DEAD-ENDPOINT REFUSALS — always on, no anvil.
- *
- * The live suite (`source.live.test.ts`) already asserts these shapes, but
- * only when a chain answers at boot. Without that gate, a dark or dead chain
- * would leave the promise unproven on every clean clone and every CI run that
- * does not bring anvil up first.
- *
- * These tests need no JSON-RPC answer:
- *   · empty URL / zero venue are pure constructor checks
- *   · a dead TCP port is enough to force `head()` / `blockAt()` through the real
- *     transport and prove the refusal is a throw, not `null`
- *   · getLogs answer binding is pure over log shapes
- */
-
 const VENUE: Address = '0x1111111111111111111111111111111111111111';
 const ZERO: Address = '0x0000000000000000000000000000000000000000';
 const HASH: Hex = '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const OTHER: Hex = '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 
-/** A port nothing is listening on — bound to learn the number, then released. */
 async function closedPort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const server = createServer();
@@ -43,13 +27,9 @@ async function closedPort(): Promise<number> {
   });
 }
 
-/**
- * A node that answers, with no code at the venue, and getLogs [] forever.
- *
- * This is the suiteDeployed-worse shape: eth_getLogs succeeds with an empty
- * array. Without #verifyVenue the adapter would return a block with events: []
- * and the projection would paint a confident empty book. Always-on — no anvil.
- */
+
+
+
 function missingVenueBlock() {
   return {
     number: '0x1',
@@ -88,7 +68,6 @@ function rpcResultFor(method: string, chainId: string): unknown {
 async function missingVenueRpc(): Promise<{
   url: string;
   methods: string[];
-  /** The chain id the endpoint answers with; change it to play a proxy or fleet swap. */
   answers: { chainId: string };
   close: () => Promise<void>;
 }> {
@@ -126,8 +105,6 @@ async function missingVenueRpc(): Promise<{
     answers,
     close: () =>
       new Promise((resolve, reject) => {
-        // viem's HTTP agent keep-alives; without this, vitest waits on open
-        // sockets and CI Tests never finish (observed on #2232).
         if (typeof server.closeAllConnections === 'function') {
           server.closeAllConnections();
         }
@@ -135,6 +112,8 @@ async function missingVenueRpc(): Promise<{
       }),
   };
 }
+
+
 
 describe('EvmChainSource · the chain id is re-asked every pass, never latched', () => {
   it('asks eth_chainId on each assertChainId() and refuses an endpoint that later answers for another chain', async () => {
@@ -145,7 +124,6 @@ describe('EvmChainSource · the chain id is re-asked every pass, never latched',
       await expect(source.assertChainId()).resolves.toBe(31337);
       expect(rpc.methods.filter((m) => m === 'eth_chainId')).toHaveLength(2);
 
-      // The same URL now answers for chain 1 (a proxy or fleet swap). A latch on the first success would miss it.
       rpc.answers.chainId = '0x1';
       await expect(source.assertChainId()).rejects.toMatchObject({ code: 'indexer.chain_id_mismatch' });
       expect(rpc.methods.filter((m) => m === 'eth_chainId')).toHaveLength(3);
@@ -155,11 +133,6 @@ describe('EvmChainSource · the chain id is re-asked every pass, never latched',
   }, 30_000);
 });
 
-/**
- * `status.chain` is public, and an RPC URL often carries its key in the
- * path, the query or the user part. The probe answer, its `reason` included,
- * names the endpoint only by its credential-free form (scheme and host).
- */
 describe('EvmChainSource · the probe answer never carries the RPC key (#7469)', () => {
   const KEY = 'sk_live_probe_7469';
   const keyed = (origin: string) => origin.replace('http://', `http://user:${KEY}@`) + `/v2/${KEY}?apikey=${KEY}`;

@@ -12,16 +12,10 @@ import { usePreferences } from '../../../shared/preferences';
 
 type Copy = ReturnType<typeof moneyCopy.useCopy>;
 
-/** "+0.5 BTC", "−100 USDT", "0 USDT": the change in the coin's own unit, signed. */
 function signedAmount(change: string, asset: string): string {
   return `${(dec(change) ?? 0n) > 0n ? '+' : ''}${fmtAmount(change)} ${asset}`;
 }
 
-/**
- * Holdings change over a period (PF-balances-02, J-portfolio-06 #3): for each coin, what was held at the start of the range
- * and now, what rose and what fell, and its value at both ends. A start with nothing held says so; an end with no price
- * says "not priced", never zero.
- */
 export function HoldingsChange({ hidden }: { hidden: boolean }) {
   const copy = moneyCopy.useCopy();
   const { t } = copy;
@@ -43,7 +37,6 @@ export function HoldingsChange({ hidden }: { hidden: boolean }) {
       </div>
     );
   else if (result.status === 'refused') {
-    // The bank's own value-history refusals have their own words (pick a later start, history down); others the shared ones.
     const own = VALUE_REFUSAL[result.code];
     const words = refusalCopy(result.code);
     body = (

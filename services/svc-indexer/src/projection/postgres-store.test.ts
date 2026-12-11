@@ -9,34 +9,9 @@ import { PostgresProjectionStore } from './postgres-store.js';
 import { CHAIN_ID, runProjectionConformance } from '../testing/conformance.js';
 import type { ChainBlock } from '../chain/source.js';
 
-/**
- * The Postgres store runs the SAME conformance suite as the in-memory
- * reference. If the two disagree, one of them is wrong and the suite decides.
- *
- * That matters most for the reorg section. `unwindTo` is a DELETE and
- * `prune` is a DELETE with a correlated subquery — the kind of SQL that looks
- * right and is off by one row, and the kind no amount of reading catches. The
- * memory store's version of both is short enough to check by eye, so running
- * them against the same assertions is the check.
- *
- * Isolation: every run gets its own Postgres schema via `createTestDb`, built
- * from this service's real migrations. Two worktrees can run this file at once.
- *
- * H8a PG-hard: this file never `describe.skip` / `postgresAvailable`. CI uses
- * TEST_DATABASE_URL (CREATEDB via `createTestDb`). Local without that env starts
- * Testcontainers `postgres:16-alpine`. Docker/PG down is a failed suite, not a
- * green skip. The admin URL is `TEST_DATABASE_URL`, not a per-service role:
- * creating a schema needs CREATEDB, which those roles deliberately lack.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', 'drizzle');
 
-/**
- * Every forward migration, in order — read from disk rather than listed here.
- * A hardcoded filename means the test schema silently drifts from the real one
- * the first time someone adds a migration.
- */
 const migrationFiles = readdirSync(drizzleDir)
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
   .sort();
@@ -119,12 +94,17 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
       expect(await first.blockAt(1 - winningHeight)).toBeNull();
     });
 
-    /**
-     * A known hash reapplied at the head, or at head+1 with that head as
-     * parent, used to skip the under-tip guards. ON CONFLICT left the stored
-     * height in place and the event writes still landed at the caller height.
-     * Same-height replay of that hash stays on the idempotent path.
-     */
+
+
+
+
+
+
+
+
+
+
+
     it('refuses a known hash at another height and writes nothing at the caller height', async () => {
       await db.sql`TRUNCATE positions, fills, book_levels, blocks RESTART IDENTITY CASCADE`;
       const store = new PostgresProjectionStore(db.sql, CHAIN_ID);
@@ -176,8 +156,6 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
         return rows.map((row) => Number(row.block_height));
       };
 
-      // Same hash at the current head, parent unchanged. The under-tip guard
-      // does not run here. A same-price level would overwrite the tip row.
       await expect(
         store.applyBlock({
           chainId: CHAIN_ID,
@@ -202,8 +180,6 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
         }),
       ).rejects.toThrow(/block_hash_relocated/);
 
-      // Same hash at head+1, parent = current head. Parent gates pass; the
-      // canonical-height index does not, because the stored row never moves.
       await expect(
         store.applyBlock({
           chainId: CHAIN_ID,
@@ -274,5 +250,6 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
       expect(await heightsFor('fills')).toEqual([0]);
       expect(await heightsFor('positions')).toEqual([0]);
     });
+
   });
 });

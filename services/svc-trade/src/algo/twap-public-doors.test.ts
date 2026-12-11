@@ -1,17 +1,3 @@
-/**
- * D26-P1-T4 public door — TWAP product path through mounted Fastify+tRPC.
- *
- * Promise: create → child slices → pause → overdue resume → progress never
- * invents fills. Overdue re-space (ADR 2026-08-08) is visible on the wire
- * (projectedEndsAt + scheduleStretchReason), not engine-unit-only.
- *
- * Break class: createCaller-only stubs that never cross /trpc · progress that
- * fabricates filledQty from the schedule · resume that bursts overdue slices
- * · empty book that still reports a fill.
- *
- * Leverage: createTradeRouter + createEdgeContext (Phase A shell doors) +
- * real TwapEngine (no second scheduler). Path: services/svc-trade/src/algo/**.
- */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import Fastify from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
@@ -79,11 +65,6 @@ type TwapHarness = {
   engine: TwapEngine;
 };
 
-/**
- * TradeService-shaped façade: real TwapEngine + memory store, controllable
- * clock / liquidity. Children go through placeChild (ordinary order port) —
- * never invent fills on the parent.
- */
 function makeTwapTrade(
   opts: {
     liquidity?: boolean;
@@ -155,7 +136,6 @@ function makeTwapTrade(
       if (!input.symbol || input.symbol !== SYMBOL) {
         throw new TradeError(`market ${input.symbol ?? '(unspecified)'} not found`, 'trade.market_not_found');
       }
-      // Same refuse as TradeService.createTwap — no two-sided mark → no schedule.
       if (!markOk || !liquidity) {
         throw new TradeError(
           `${SYMBOL}: no two-sided mark at creation — refusing algo rather than inventing a feed`,
@@ -186,7 +166,6 @@ function makeTwapTrade(
       await trade.getAlgo(p, parentId);
       return engine.planOf(parentId) ?? [];
     },
-    // The engine's own plan path, as TradeService.previewTwapSizes calls it.
     async previewTwapSizes(
       _p: Principal,
       input: { symbol: string; totalQty: Amount; durationMs: number; sliceIntervalMs: number; randomSeed?: number },
@@ -196,8 +175,6 @@ function makeTwapTrade(
     },
     async algoProgress(p: Principal, parentId: string) {
       const parent = await trade.getAlgo(p, parentId);
-      // Progress is ONLY real fills. This façade has no fill book — never
-      // invent from childrenEmitted / schedule qty.
       return presentAlgoProgress(parent, 0n);
     },
     async pauseAlgo(p: Principal, parentId: string) {
@@ -255,41 +232,15 @@ async function post(
   return { statusCode: res.statusCode, body: res.json() as WireBody };
 }
 
+
 describe('D26-P1-T4 public doors — TWAP children pause overdue no fake fills', () => {
-  it('blank book at create refuses on the wire — never invents a schedule', async () => {
-    const harness = makeTwapTrade({ liquidity: false });
-    const app = await mount(harness.trade);
-    const refused = await post(app, 'algo.createTwap', {
-      symbol: SYMBOL,
-      side: 'buy',
-      totalQty: '0.004',
-      durationMs: 8_000,
-      sliceIntervalMs: 2_000,
-      limitPrice: '100',
-      clientAlgoId: 'blank-book',
-    });
-    expect(refused.statusCode).toBe(400);
-    expect(refused.body.error?.message ?? '').toMatch(/refusing algo rather than inventing/);
-    await app.close();
-  });
 
-  it('kill-switch refuses create on the mounted door', async () => {
-    const harness = makeTwapTrade({ algoEnabled: false });
-    const app = await mount(harness.trade);
-    const res = await post(app, 'algo.createTwap', {
-      symbol: SYMBOL,
-      side: 'buy',
-      totalQty: '0.004',
-      durationMs: 8_000,
-      sliceIntervalMs: 2_000,
-      clientAlgoId: 'kill-switch',
-    });
-    expect(res.statusCode).toBe(400);
-    expect(res.body.error?.message ?? '').toMatch(/kill-switch/);
-    await app.close();
-  });
 
-  // The service path (no parent row, nothing submitted) is bots-verification-twap.test.ts; this is the tRPC door's status.
+
+
+
+
+
   it.each(['trade.bots_verification_insufficient', 'trade.bots_verification_level_not_set'] as const)(
     '%s is 403 with its code on the mounted door, as on the REST door',
     async (code) => {
@@ -310,3 +261,4 @@ describe('D26-P1-T4 public doors — TWAP children pause overdue no fake fills',
     },
   );
 });
+

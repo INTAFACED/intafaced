@@ -6,10 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HeldKey } from '../../protocol';
 import type { SessionSigning } from './session-signer';
 
-// `useVenueActions` with a trading session (session-signer.ts): an order, cancel or close is prepared for the live
-// session key and signed by it here, with no wallet prompt; an approval stays the wallet's; with no live key on a venue
-// only a session key trades on, nothing is prepared. Idempotency is as before: a resend is the same bytes, same signer.
-
 const OWNER = '0x1111111111111111111111111111111111111111';
 const PRIVATE = `0x${'ab'.repeat(32)}` as const;
 const AGENT = privateKeyToAccount(PRIVATE).address.toLowerCase();
@@ -95,6 +91,17 @@ const order = (key: string) =>
   }) as const;
 
 describe('the desk signs with a live trading session key', () => {
+
+
+
+  it('with no live key on a venue only a session key trades on, nothing is prepared or signed: the desk offers the session', async () => {
+    await mount({ tradesSignedBy: 'session_key', live: null });
+    const result = await act(() => actions.run(order('order:b')));
+    expect(result).toMatchObject({ kind: 'refused', code: SESSION_NEEDED, beforeWallet: true });
+    expect(venue.prepare).not.toHaveBeenCalled();
+    expect(wallet.sign).not.toHaveBeenCalled();
+  });
+
   it('with no wallet on the venue’s network, nothing is prepared or signed, and the outcome says what to do', async () => {
     await mount(null, null);
     const result = await act(() => actions.run(order('order:d')));
@@ -105,6 +112,8 @@ describe('the desk signs with a live trading session key', () => {
     expect(venue.prepare).not.toHaveBeenCalled();
     expect(wallet.sign).not.toHaveBeenCalled();
   });
+
+
 
   it('a cancel whose answer was lost says to press again; the next press, a new try at the door, is signed and sent (#13511)', async () => {
     await mount({ tradesSignedBy: 'session_key', live });
@@ -118,15 +127,14 @@ describe('the desk signs with a live trading session key', () => {
     const { t } = venueCopy.forLocale('en');
     expect(outcomeText(t, first)).toBe(t('Outcome unknown cancel'));
     expect(outcomeText(t, first)).toContain('Press again to send a new cancel');
-    // The door gives the next press a new try under its own key: fresh, unsigned. It is signed here and reaches the venue.
     venue.prepare.mockImplementationOnce(async (input) => answer('cancel:order:sl:retry:2', input.signer));
     const second = await act(() => actions.run(cancel));
     expect(second).toMatchObject({ kind: 'outcome', outcome: { accepted: true } });
     expect(venue.submit.mock.calls.map((c) => c[0])).toEqual(['cancel:order:sl', 'cancel:order:sl:retry:2']);
-    // An order's lost answer keeps its words: it is read back, never sent again.
     venue.submit.mockResolvedValueOnce({ ok: false, reason: 'uncertain', message: 'lost' } as never);
     const placed = await act(() => actions.run(order('order:h')));
     expect(placed).toEqual({ kind: 'unknown', clientOrderId: '0xcloid', nonce: '7' });
     expect(outcomeText(t, placed)).toBe(t('Outcome unknown'));
   });
+
 });

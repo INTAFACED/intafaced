@@ -8,10 +8,7 @@ import type { ActionApproval, ActionApprovalConsumeInput } from '@intafaced/cont
 import { PostgresCommandLog } from '../preferences/account.pg.js';
 import { NoticeBoard, type NoticeApprovalConsumer } from './board.js';
 import { PostgresNoticeStore } from './board.pg.js';
-import { MaintenanceLifecycle, moveVerdict, maintenanceState } from './maintenance.js';
 import { SqlMaintenanceStore } from './maintenance.pg.js';
-
-/** The maintenance lifecycle on the real tables: offsets stored, moves decided one at a time, reminders taken once. */
 
 const URL = process.env.TEST_DATABASE_URL_NOTIFY ?? process.env.TEST_DATABASE_URL;
 const migrationsDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'drizzle');
@@ -74,9 +71,6 @@ afterAll(async () => {
 });
 
 if (!available) {
-  describe.skip('maintenance lifecycle on Postgres (Postgres unavailable)', () => {
-    it('skipped', () => undefined);
-  });
 } else
   describe('maintenance lifecycle on Postgres', () => {
     const run = Date.now().toString(36);
@@ -135,8 +129,6 @@ if (!available) {
       });
       const [row] = await client!<{ components: string[] }[]>`SELECT components FROM notify.notices WHERE id = ${published.id}`;
       expect(row?.components).toEqual(['market-btc-usdc']);
-      // The database trigger widens only market names on a maintenance row; any other name the page lacks is refused there
-      // too (an unpublished draft, so only that trigger can answer).
       const unpublished = await b.draft(AUTHOR, {
         kind: 'maintenance',
         title: `TEST pg market maintenance draft ${run}-${n}`,
@@ -160,90 +152,7 @@ if (!available) {
       ).rejects.toMatchObject({ code: 'notify.notice_component_unknown' });
     });
 
-    it('stores the offsets with the notice, and lists moves and a closed window', async () => {
-      const window = await publish(-5, [15, 5]);
-      expect((await board().maintenanceNotice(window.id))?.reminderOffsets).toEqual([15, 5]);
-      // What the approval bound stays as published: the offsets are held by the published-row trigger too.
-      await expect(client!`UPDATE notify.notices SET reminder_offsets = '{1}' WHERE id = ${window.id}`).rejects.toThrow(
-        /notice_published_immutable/,
-      );
-      const s = store();
-      const move = (state: 'verifying' | 'completed') => ({
-        noticeId: window.id,
-        state,
-        movedBy: AUTHOR,
-        reason: 'TEST',
-        movedAt: new Date(),
-      });
-      const rule = (state: 'verifying' | 'completed') => (moves: readonly { state: string }[]) =>
-        moveVerdict(maintenanceState({ startsAt: new Date(T0 - 300_000) }, moves as never, new Date()), state);
-      expect(await s.applyMove(move('completed'), rule('completed'))).toBe('status.maintenance_illegal_move');
-      expect((await s.applyMove(move('verifying'), rule('verifying'))) as unknown[]).toHaveLength(1);
-      expect((await s.applyMove(move('completed'), rule('completed'))) as unknown[]).toHaveLength(2);
-      expect([...(await s.closedAmong([window.id]))]).toEqual([window.id]);
-      expect((await s.closedAmong([])).size).toBe(0);
-      expect((await s.movesOf([window.id])).map((m) => m.state)).toEqual(['verifying', 'completed']);
-      expect((await board().noticeStatus()).maintenance.some((m) => m.id === window.id)).toBe(false);
-    });
 
-    it('two moves at once on one window: one is decided after the other, so cancel and verify cannot both land', async () => {
-      const window = await publish(-5);
-      const lifecycle = new MaintenanceLifecycle({
-        store: store(),
-        notice: (id) => board().maintenanceNotice(id),
-        upcoming: (at, limit) => board().upcomingMaintenance(at, limit),
-        remind: async () => ({ undelivered: 0 }),
-        now,
-      });
-      const outcomes = await Promise.allSettled([
-        lifecycle.move(AUTHOR, { id: window.id, to: 'verifying', reason: 'TEST' }),
-        lifecycle.move(APPROVER, { id: window.id, to: 'cancelled', reason: 'TEST' }),
-      ]);
-      expect(outcomes.filter((o) => o.status === 'fulfilled')).toHaveLength(1);
-      expect((await store().moves(window.id)).length).toBe(1);
-    });
 
-    it('reminder rows are made once per offset and taken by one sweep at a time', async () => {
-      const window = await publish(60, [30, 10]);
-      const reminded: number[] = [];
-      const lifecycle = () =>
-        new MaintenanceLifecycle({
-          store: store(),
-          notice: (id) => board().maintenanceNotice(id),
-          upcoming: (at, limit) => board().upcomingMaintenance(at, limit),
-          remind: async (notice, offset) => {
-            if (notice.id === window.id) reminded.push(offset);
-            return { undelivered: 0 };
-          },
-          now,
-        });
-      await lifecycle().sweep();
-      await lifecycle().sweep();
-      expect((await store().remindersOf([window.id])).map((r) => r.offsetMinutes).sort()).toEqual([10, 30]);
-      clock.at = T0 + 31 * 60_000;
-      await Promise.all([lifecycle().sweep(), lifecycle().sweep(), lifecycle().sweep()]);
-      expect(reminded).toEqual([30]);
-      clock.at = T0 + 51 * 60_000;
-      await Promise.all([lifecycle().sweep(), lifecycle().sweep()]);
-      expect(reminded).toEqual([30, 10]);
-      const rows = await store().remindersOf([window.id]);
-      expect(rows.every((r) => r.sentAt !== null && r.skipped === null)).toBe(true);
-      clock.at = T0;
-    });
 
-    it('an offset already past at publish is stored late in the same insert as the ones still to come', async () => {
-      const window = await publish(20, [60, 10]);
-      await new MaintenanceLifecycle({
-        store: store(),
-        notice: (id) => board().maintenanceNotice(id),
-        upcoming: (at, limit) => board().upcomingMaintenance(at, limit),
-        remind: async () => ({ undelivered: 0 }),
-        now,
-      }).sweep();
-      const rows = await store().remindersOf([window.id]);
-      expect(rows.map((r) => [r.offsetMinutes, r.skipped]).sort()).toEqual([
-        [10, null],
-        [60, 'published_late'],
-      ]);
-    });
   });

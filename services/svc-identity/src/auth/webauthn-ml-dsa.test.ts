@@ -22,8 +22,6 @@ import {
   type StoredWebAuthnCredential,
 } from './webauthn.js';
 
-/** Passkeys accept post-quantum ML-DSA-65 (COSE -49), with ES256 as fallback. Every key here is a TEST key. */
-
 const config = { rpID: 'localhost', rpName: 'INTAFACED', origin: 'http://localhost:3000' };
 const user = { id: '00000000-0000-4000-8000-000000000001', name: 'test@example.com', displayName: 'test' };
 
@@ -35,12 +33,10 @@ function withSignature(response: AuthenticationResponseJSON, signature: Uint8Arr
   return { ...response, response: { ...response.response, signature: b64urlEncode(signature) } };
 }
 
-/** A hand-written stand-in for the postgres.js tag, which no test type can describe whole. */
 function stand<S>(fake: unknown): S {
   return fake as S;
 }
 
-/** The step-up door's wire shape, as its router builds it. */
 function wire(r: AuthenticationResponseJSON) {
   const { clientDataJSON, authenticatorData, signature } = r.response;
   return toAuthenticationResponseJSON({
@@ -63,7 +59,6 @@ function noneAttestation(authData: Buffer): string {
   );
 }
 
-/** A registration response attesting `cose`, which no real authenticator signed (attestation `none` signs nothing). */
 function registrationWithKey(cose: Buffer, challenge: string) {
   const id = Buffer.from('a-registration-with-a-chosen-key');
   return {
@@ -125,7 +120,6 @@ describe('an ML-DSA-65 passkey at sign-in (#12958)', () => {
     await expect(verifyAuthenticationResponse(config, 'sign-in', stored, withSignature(good, sig))).rejects.toMatchObject({
       code: 'webauthn.invalid',
     });
-    // A signature cut short or padded is refused too, not thrown out of the verifier.
     const whole = b64urlDecode(good.response.signature);
     for (const bad of [whole.subarray(0, whole.length - 1), Buffer.concat([whole, Buffer.from([0])]), Buffer.alloc(0)]) {
       await expect(verifyAuthenticationResponse(config, 'sign-in', stored, withSignature(good, bad))).rejects.toMatchObject({
@@ -236,7 +230,6 @@ describe('ES256 keeps working beside ML-DSA-65 (#12958)', () => {
     const { alg: _alg, ...olderRow } = stored;
     await expect(verifyAuthenticationResponse(config, 's', olderRow, assertion)).resolves.toEqual({ newCounter: 1 });
     await expect(verifyAuthenticationResponse(config, 's', stored, assertion)).resolves.toEqual({ newCounter: 1 });
-    // An ES256 row cannot be relabelled ML-DSA-65 to take the other path.
     await expect(verifyAuthenticationResponse(config, 's', { ...stored, alg: ML_DSA_65 }, assertion)).rejects.toMatchObject({
       code: 'webauthn.invalid',
     });
@@ -247,7 +240,6 @@ describe('the step-up passkey door with an ML-DSA-65 passkey (#12958)', () => {
   const rp = { rpId: config.rpID, rpName: 'INTAFACED', origin: config.origin };
   const actor = { mfa: true, privileged: false } as const;
 
-  /** A users row in memory, read and written the way the door's SQL does. */
   function oneUser() {
     let creds: unknown[] = [];
     const impl = async (strings: TemplateStringsArray, ...values: unknown[]) => {

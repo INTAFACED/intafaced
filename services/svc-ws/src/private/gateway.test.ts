@@ -1,23 +1,52 @@
 import { TEST_AUTHORITY } from '../test-support/authority.js';
-import { createServer, type Server } from 'node:http';
-import { afterEach, describe, expect, it } from 'vitest';
+import { createServer, request as httpRequest, type Server } from 'node:http';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { issueAccessToken, type TokenConfig } from '@intafaced/auth';
 import { ORDERS_ENGINE_UNAVAILABLE, PrivateOrderHub } from './hub.js';
-import {
-  CLOSE_UNAUTHORIZED,
-  createPrivateWebSocketGateway,
-  POSITIONS_SNAPSHOT_UNAVAILABLE,
-  PRIVATE_STREAM_PATH,
-  sinkFor,
-  type PrivateWebSocketGateway,
-} from './gateway.js';
+import { CLOSE_UNAUTHORIZED, createPrivateWebSocketGateway, POSITIONS_SNAPSHOT_UNAVAILABLE, PRIVATE_STREAM_PATH, sinkFor, type PrivateWebSocketGateway } from './gateway.js';
 import type { PrivateBookPort } from './book.js';
 import type { HubLogger } from '../depth/hub.js';
 
 const SECRET = 'test-access-secret-at-least-32-chars!!';
 const USER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const OTHER = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
 const SESSION = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
+const POSITION = {
+  positionId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+  userId: USER,
+  marketId: 'btc-usdt-perp',
+  symbol: 'BTC/USDT:USDT',
+  status: 'open' as const,
+  side: 'long' as const,
+  contracts: '1',
+  entryPrice: '100',
+  markPrice: '101',
+  notional: '101',
+  leverage: '2',
+  collateral: '50.5',
+  unrealizedPnl: '1',
+  realizedPnl: '0',
+  liquidationPrice: '80',
+  marginMode: 'cross' as const,
+  fundingPaid: '0',
+  ts: '2026-07-31T00:00:00.000Z',
+};
+
+const LAST_OWN_ORDER = {
+  orderId: '99999999-9999-4999-8999-999999999999',
+  userId: USER,
+  marketId: 'btc-usdt',
+  status: 'open' as const,
+  side: 'buy' as const,
+  type: 'limit' as const,
+  qty: '2',
+  filledQty: '0',
+  price: '100',
+  clientOrderId: null,
+  ts: '2026-07-31T00:00:09.000Z',
+};
 
 const tokens: TokenConfig = {
   secret: SECRET,
@@ -140,14 +169,313 @@ describe('private WebSocket gateway', () => {
     return token;
   }
 
-  /**
-   * Raw HTTP upgrade probe — fail-closed must refuse BEFORE the WebSocket
-   * handshake completes, with an explicit status (not a silent drop).
-   */
+  function upgradeStatus(path: string, headers: Record<string, string> = {}): Promise<number> {
+    return new Promise((resolve, reject) => {
+      const req = httpRequest(
+        {
+          host: httpHost,
+          port: httpPort,
+          path,
+          method: 'GET',
+          headers: {
+            Connection: 'Upgrade',
+            Upgrade: 'websocket',
+            'Sec-WebSocket-Version': '13',
+            'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==',
+            ...headers,
+          },
+        },
+        (res) => {
+          resolve(res.statusCode ?? 0);
+          res.resume();
+        },
+      );
+      req.on('upgrade', (_res, socket) => {
+        socket.destroy();
+        resolve(101);
+      });
+      req.on('error', reject);
+      req.end();
+    });
+  }
 
-  // ── Auth fail-closed (status codes proven on the upgrade path) ─────────────
 
-  // ── Happy path + channel catalog ───────────────────────────────────────────
+
+
+  it('closes /private/stream after access token expiry and never sends a position', async () => {
+    const shortLived: TokenConfig = { ...tokens, accessTtlSeconds: 2 };
+    await boot({ tokens: shortLived, heartbeatMs: 60_000 });
+    const issued = await issueAccessToken({ userId: USER, sessionId: SESSION, scopes: ['trade:read'] }, shortLived);
+    const client = new Client(`${baseUrl}${PRIVATE_STREAM_PATH}?access_token=${issued.token}`);
+    await client.untilSnapshot('positions');
+    expect(client.closed).toBeNull();
+
+    hub.publishPosition(POSITION);
+    await client.frameCount(client.frames.length + 1);
+    expect(client.parsed().some((f) => f.channel === 'positions' && f.type !== 'ready' && f.type !== 'snapshot')).toBe(true);
+
+    const waitMs = Math.max(50, issued.expiresAt.getTime() - Date.now()) + 1_000;
+    await vi.waitFor(() => expect(client.closed).not.toBeNull(), { timeout: waitMs });
+    expect(client.closed!.code).toBe(CLOSE_UNAUTHORIZED);
+    await vi.waitFor(() => expect(hub.connections).toBe(0));
+    hub.publishPosition({ ...POSITION, contracts: '9', ts: '2026-07-31T00:00:01.000Z' });
+    const live = client.parsed().filter((f) => f.channel === 'positions' && f.type !== 'ready' && f.type !== 'snapshot');
+    expect(live).toHaveLength(1);
+    expect(live[0]!.contracts).toBe('1');
+  }, 15_000);
+
+
+
+
+
+
+
+
+
+
+
+
+
+  it('channel=orders announces only orders and drops fills/positions data', async () => {
+    await boot();
+    const token = await accessToken(['trade:read']);
+    const client = new Client(`${baseUrl}${PRIVATE_STREAM_PATH}?access_token=${token}&channel=orders`);
+    await client.frameCount(1);
+    await client.untilSnapshot('orders');
+    expect(client.parsed()[0]).toMatchObject({ channel: 'orders', type: 'ready', userId: USER, bus: true });
+    expect(client.parsed().find((f) => f.type === 'snapshot')).toMatchObject({ channel: 'orders', orders: [] });
+
+    hub.publish({
+      orderId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+      userId: USER,
+      marketId: 'btc-usdt',
+      status: 'open',
+      side: 'buy',
+      type: 'limit',
+      qty: '1.5',
+      filledQty: '0',
+      price: '64000.5',
+      clientOrderId: null,
+      ts: '2026-07-31T00:00:00.000Z',
+    });
+    hub.publishFill({
+      fillId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+      orderId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+      userId: USER,
+      marketId: 'btc-usdt',
+      side: 'buy',
+      liquidity: 'taker',
+      price: '64000.5',
+      qty: '0.25',
+      quoteAmount: '16000.125',
+      feeAsset: 'USDT',
+      feeAmount: '16.000125',
+      feeBps: 10,
+      sequence: 42,
+      ts: '2026-07-31T00:00:01.000Z',
+    });
+    hub.publishPosition({
+      positionId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      userId: USER,
+      marketId: 'btc-usdt-perp',
+      symbol: 'BTC/USDT:USDT',
+      status: 'open',
+      side: 'long',
+      contracts: '1',
+      entryPrice: '100',
+      markPrice: '101',
+      notional: '101',
+      leverage: '2',
+      collateral: '50.5',
+      unrealizedPnl: '1',
+      realizedPnl: '0',
+      liquidationPrice: '80',
+      marginMode: 'cross',
+      fundingPaid: '0',
+      ts: '2026-07-31T00:00:00.000Z',
+    });
+    hub.publish(LAST_OWN_ORDER);
+    await client.frameCount(client.parsed().length + 2);
+    const data = client.parsed().filter((f) => f.type !== 'ready' && f.type !== 'snapshot');
+    expect(data).toHaveLength(2);
+    expect(data.map((f) => f.channel)).toEqual(['orders', 'orders']);
+    expect(data[1]!.orderId).toBe(LAST_OWN_ORDER.orderId);
+    client.socket.close();
+  });
+
+  it('channel=fills announces only fills and does not invent positions', async () => {
+    await boot();
+    const token = await accessToken(['trade:write']);
+    const client = new Client(`${baseUrl}${PRIVATE_STREAM_PATH}?access_token=${token}&channel=fills`);
+    await client.frameCount(1);
+    expect(JSON.parse(client.frames[0]!)).toMatchObject({ channel: 'fills', type: 'ready', userId: USER });
+
+    hub.publishFill({
+      fillId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+      orderId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+      userId: USER,
+      marketId: 'btc-usdt',
+      side: 'buy',
+      liquidity: 'taker',
+      price: '64000.5',
+      qty: '0.25',
+      quoteAmount: '16000.125',
+      feeAsset: 'USDT',
+      feeAmount: '16.000125',
+      feeBps: 10,
+      sequence: 42,
+      ts: '2026-07-31T00:00:01.000Z',
+    });
+    await client.frameCount(2);
+    expect(JSON.parse(client.frames[1]!).channel).toBe('fills');
+    expect(client.frames).toHaveLength(2);
+    expect(client.parsed().every((f) => f.channel === 'fills')).toBe(true);
+    expect(client.parsed().some((f) => f.type === 'snapshot')).toBe(false);
+    client.socket.close();
+  });
+
+
+  it("channel=orders still never delivers another user's order", async () => {
+    await boot();
+    const token = await accessToken(['trade:read']);
+    const client = new Client(`${baseUrl}${PRIVATE_STREAM_PATH}?access_token=${token}&channel=orders`);
+    await client.frameCount(1);
+    await client.untilSnapshot('orders');
+    const before = client.frames.length;
+    hub.publish({
+      orderId: '11111111-1111-4111-8111-111111111111',
+      userId: OTHER,
+      marketId: 'btc-usdt',
+      status: 'open',
+      side: 'sell',
+      type: 'market',
+      qty: '9',
+      filledQty: '0',
+      price: null,
+      clientOrderId: null,
+      ts: '2026-07-31T00:00:02.000Z',
+    });
+    hub.publish(LAST_OWN_ORDER);
+    await client.frameCount(before + 1);
+    expect(client.frames).toHaveLength(before + 1);
+    expect(client.parsed().at(-1)).toMatchObject({ orderId: LAST_OWN_ORDER.orderId, userId: USER });
+    client.socket.close();
+  });
+
+
+
+
+  it("never delivers another user's position over the socket", async () => {
+    await boot();
+    const token = await accessToken(['trade:write']);
+    const client = new Client(`${baseUrl}${PRIVATE_STREAM_PATH}?access_token=${token}`);
+    await client.untilSnapshot('positions');
+    const before = client.frames.length;
+
+    hub.publishPosition({
+      positionId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      userId: OTHER,
+      marketId: 'btc-usdt-perp',
+      symbol: 'BTC/USDT:USDT',
+      status: 'open',
+      side: 'short',
+      contracts: '9',
+      entryPrice: '1',
+      markPrice: '1',
+      notional: '9',
+      leverage: '1',
+      collateral: '9',
+      unrealizedPnl: '0',
+      realizedPnl: '0',
+      liquidationPrice: null,
+      marginMode: 'isolated',
+      fundingPaid: '0',
+      ts: '2026-07-31T00:00:00.000Z',
+    });
+
+    hub.publish(LAST_OWN_ORDER);
+    await client.frameCount(before + 1);
+    expect(client.frames).toHaveLength(before + 1);
+    expect(client.parsed().at(-1)).toMatchObject({ orderId: LAST_OWN_ORDER.orderId, userId: USER });
+    client.socket.close();
+  });
+
+  it('ignores inbound client frames that are not COD commands', async () => {
+    await boot();
+    const token = await accessToken(['trade:read']);
+    const client = new Client(`${baseUrl}${PRIVATE_STREAM_PATH}?access_token=${token}`);
+    await client.untilSnapshot('orders');
+    await client.untilSnapshot('positions');
+    const inboundBefore = client.frames.length;
+    client.socket.send(JSON.stringify({ op: 'subscribe', channel: 'orders' }));
+    client.socket.send('not-json');
+    client.socket.send(JSON.stringify({ op: 'subscribe', id: 'last', channels: [{ ch: 'orders' }] }));
+    await client.frameCount(inboundBefore + 1);
+    expect(client.frames).toHaveLength(inboundBefore + 1);
+    expect(client.parsed().at(-1)).toMatchObject({ op: 'ack', for: 'subscribe', id: 'last' });
+    expect(client.closed).toBeNull();
+    client.socket.close();
+  });
+
+
+
+  it('terminates a private socket that never answers pong and frees the hub seat', async () => {
+    await boot({ tokens, heartbeatMs: 50 });
+    const token = await accessToken(['trade:read']);
+    const dead = new WebSocket(`${baseUrl}${PRIVATE_STREAM_PATH}?access_token=${token}`, {
+      autoPong: false,
+    });
+    dead.on('error', () => undefined);
+
+    let frames = 0;
+    dead.on('message', () => {
+      frames++;
+    });
+
+    await vi.waitFor(() => expect(frames, 'ready frames never arrived').toBeGreaterThanOrEqual(3), { timeout: 3_000 });
+    expect(hub.connections).toBe(1);
+
+    await vi.waitFor(() => expect(dead.readyState).toBe(WebSocket.CLOSED), { timeout: 2_000 });
+    await vi.waitFor(() => expect(hub.connections).toBe(0), { timeout: 2_000 });
+  }, 15_000);
+
+  it('refuses a user past per-user cap while another user still connects', async () => {
+    await boot({ tokens, maxConnections: 20, maxConnectionsPerUser: 2 });
+    const tokenA = await accessToken(['trade:read'], tokens, USER);
+    const tokenB = await accessToken(['trade:read'], tokens, OTHER);
+
+    const a1 = new Client(`${baseUrl}${PRIVATE_STREAM_PATH}?access_token=${tokenA}`);
+    const a2 = new Client(`${baseUrl}${PRIVATE_STREAM_PATH}?access_token=${tokenA}`);
+    await a1.frameCount(3);
+    await a2.frameCount(3);
+    expect(hub.connections).toBe(2);
+
+    const a3 = new Client(`${baseUrl}${PRIVATE_STREAM_PATH}?access_token=${tokenA}`);
+    await a3.openOrClose();
+    await vi.waitFor(() => expect(a3.closed).not.toBeNull(), { timeout: 1_000 });
+    expect(
+      a3.frames.filter((f) => {
+        try {
+          return JSON.parse(f).type === 'ready';
+        } catch {
+          return false;
+        }
+      }),
+    ).toHaveLength(0);
+    expect(a3.closed).not.toBeNull();
+    expect(hub.connections).toBe(2);
+
+    const b1 = new Client(`${baseUrl}${PRIVATE_STREAM_PATH}?access_token=${tokenB}`);
+    await b1.frameCount(3);
+    expect(hub.connections).toBe(3);
+    expect(b1.parsed().filter((f) => f.type === 'ready')).toHaveLength(3);
+
+    a1.socket.close();
+    a2.socket.close();
+    b1.socket.close();
+    if (!a3.closed) a3.socket.close();
+  });
+
 
   it('channel=orders names a thrown book read — not an empty snapshot', async () => {
     await boot({

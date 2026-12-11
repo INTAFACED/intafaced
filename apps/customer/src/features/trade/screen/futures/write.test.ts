@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Position } from '@intafaced/exchange-contract/schemas';
 import type { ApiResult } from '../../../../shared/api';
-import { readPending, type Pending } from '../buy/write-lock';
+import { pendingKey, readPending, type Pending } from '../buy/write-lock';
 import type {
   ConditionalOrder,
   FuturesApi,
@@ -96,7 +96,6 @@ function order(over: Partial<FuturesOrder> = {}): FuturesOrder {
   };
 }
 
-/** A fake service: every write is a counted spy, answers are queued per call. */
 function fakeApi() {
   const api = {
     placeOrder: vi.fn<(input: PlaceOrderInput) => Promise<ApiResult<FuturesOrder>>>(),
@@ -132,6 +131,14 @@ function fakeApi() {
 
 const openInput: OpenInput = { symbol: 'BTC/USDT:USDT', side: 'long', size: '1', leverage: '5', type: 'market', clientOpenId: 'open-abc' };
 const openIntent: Intent = { op: 'open', input: openInput };
+const closeIntent: Intent = {
+  op: 'close',
+  positionId: 'pos-1',
+  symbol: 'BTC/USDT:USDT',
+  side: 'long',
+  size: '1.250',
+  clientCloseId: 'close-intent-1',
+};
 
 function pendingFor(id: string): Pending {
   const note = readPending(USER);
@@ -141,6 +148,8 @@ function pendingFor(id: string): Pending {
 }
 
 describe('runIntent: orders through the book', () => {
+
+
   it('an open with a take profit and stop loss sends them with the order (J-derivatives-03 #4)', async () => {
     const { api, typed } = fakeApi();
     api.placeOrder.mockResolvedValue(ok(order()));
@@ -148,6 +157,8 @@ describe('runIntent: orders through the book', () => {
     expect(await runIntent(typed, USER, intent)).toMatchObject({ kind: 'done' });
     expect(api.placeOrder.mock.calls[0]![0]).toMatchObject({ clientOrderId: 'open-abc', takeProfit: '110', stopLoss: '90' });
   });
+
+
 });
 
 describe('a reduce-only order from the ticket (J-derivatives-03 #8)', () => {
@@ -260,6 +271,17 @@ describe('one-tap reverse (J-derivatives-03 #9)', () => {
 });
 
 describe('runIntent: unknown outcomes', () => {
+  it('a 5xx answer to an open is uncertain and keeps the device note and the saved intent', async () => {
+    const { api, typed } = fakeApi();
+    api.placeOrder.mockResolvedValue(failure('uncertain', undefined, 503));
+    const outcome = await runIntent(typed, USER, openIntent);
+    expect(outcome).toEqual({ kind: 'uncertain', id: 'open-abc' });
+    expect(readPending(USER).state).toBe('pending');
+    expect(storage.data.has(pendingKey(USER))).toBe(true);
+    expect(loadIntent(USER, 'open-abc')).toEqual(openIntent);
+    expect(api.placeOrder).toHaveBeenCalledTimes(1);
+  });
+
   it.each(['trade.mark_missing', 'trade.mark_unusable'])('%s is a definite refusal and clears the note', async (code) => {
     const { api, typed } = fakeApi();
     api.placeOrder.mockResolvedValue(failure('uncertain', code, 503));
@@ -268,6 +290,74 @@ describe('runIntent: unknown outcomes', () => {
     expect(readPending(USER)).toEqual({ state: 'none' });
     expect(storage.data.has(intentKeyFor('open-abc'))).toBe(false);
   });
+
+  it('an unrelated 5xx code stays uncertain', async () => {
+    const { api, typed } = fakeApi();
+    api.placeOrder.mockResolvedValue(failure('uncertain', 'trade.internal', 500));
+    expect((await runIntent(typed, USER, openIntent)).kind).toBe('uncertain');
+    expect(readPending(USER).state).toBe('pending');
+  });
+
+  it('a request that throws is uncertain and keeps the note', async () => {
+    const { api, typed } = fakeApi();
+    api.placeOrder.mockRejectedValue(new Error('network'));
+    expect(await runIntent(typed, USER, openIntent)).toEqual({ kind: 'uncertain', id: 'open-abc' });
+    expect(readPending(USER).state).toBe('pending');
+  });
+});
+
+describe('checkPending: open', () => {
+  async function startUncertainOpen() {
+    const fake = fakeApi();
+    fake.api.placeOrder.mockResolvedValue(failure('uncertain', undefined, 504));
+    await runIntent(fake.typed, USER, openIntent);
+    return fake;
+  }
+
+  it('finds nothing: says "not found", sends no write, keeps the note', async () => {
+    const { api, typed } = await startUncertainOpen();
+    api.orders.mockResolvedValue(ok([order({ clientOrderId: 'someone-else' })]));
+    const outcome = await checkPending(typed, USER, pendingFor('open-abc'));
+    expect(outcome).toEqual({ kind: 'uncertain', id: 'open-abc', notFound: true });
+    expect(api.placeOrder).toHaveBeenCalledTimes(1);
+    expect(readPending(USER).state).toBe('pending');
+    expect(loadIntent(USER, 'open-abc')).toEqual(openIntent);
+  });
+
+
+
+
+
+});
+
+describe('checkPending: close', () => {
+  async function startUncertainClose() {
+    const fake = fakeApi();
+    fake.api.placeOrder.mockResolvedValue(failure('uncertain', undefined, 502));
+    await runIntent(fake.typed, USER, closeIntent);
+    return fake;
+  }
+
+  it('a position already closed is done, with no second close', async () => {
+    const { api, typed } = await startUncertainClose();
+    api.position.mockResolvedValue(ok(position({ status: 'closed' })));
+    const outcome = await checkPending(typed, USER, pendingFor('close:pos-1'));
+    expect(outcome).toMatchObject({ kind: 'done', position: { status: 'closed' } });
+    expect(api.placeOrder).toHaveBeenCalledTimes(1);
+    expect(readPending(USER)).toEqual({ state: 'none' });
+    expect(loadIntent(USER, 'close:pos-1')).toBeNull();
+  });
+
+  it('a failed position read is uncertain and keeps the note', async () => {
+    const { api, typed } = await startUncertainClose();
+    api.position.mockResolvedValue(failure('uncertain', undefined, 503));
+    const outcome = await checkPending(typed, USER, pendingFor('close:pos-1'));
+    expect(outcome).toEqual({ kind: 'uncertain', id: 'close:pos-1' });
+    expect(api.placeOrder).toHaveBeenCalledTimes(1);
+    expect(readPending(USER).state).toBe('pending');
+    expect(loadIntent(USER, 'close:pos-1')).toEqual(closeIntent);
+  });
+
 });
 
 describe('checkPending: margin and leverage replays', () => {
@@ -306,12 +396,40 @@ describe('checkPending: margin and leverage replays', () => {
     expect((api[method].mock.calls[1]![0] as { clientAdjustmentId: string }).clientAdjustmentId).toBe(
       (intent as { input: { clientAdjustmentId: string } }).input.clientAdjustmentId,
     );
-    expect(api.position).not.toHaveBeenCalled(); // no read first: the request id makes the replay safe
+    expect(api.position).not.toHaveBeenCalled();
     expect(api.positions).not.toHaveBeenCalled();
     expect(readPending(USER)).toEqual({ state: 'none' });
     expect(loadIntent(USER, intentId(intent))).toBeNull();
   });
 });
+
+describe('guards', () => {
+  it('a second write is blocked while a note is pending, and sends nothing', async () => {
+    const { api, typed } = fakeApi();
+    api.placeOrder.mockResolvedValue(failure('uncertain', undefined, 503));
+    await runIntent(typed, USER, openIntent);
+    const other: Intent = {
+      op: 'close',
+      positionId: 'pos-2',
+      symbol: 'BTC/USDT:USDT',
+      side: 'short',
+      size: '2',
+      clientCloseId: 'close-intent-2',
+    };
+    const outcome = await runIntent(typed, USER, other);
+    expect(outcome).toMatchObject({ kind: 'blocked', reason: 'pending' });
+    expect(api.placeOrder).toHaveBeenCalledTimes(1);
+    expect(loadIntent(USER, 'close:pos-2')).toBeNull();
+  });
+
+  it('checkPending with no saved intent is blocked as unreadable and sends nothing', async () => {
+    const { api, typed } = fakeApi();
+    const outcome = await checkPending(typed, USER, { kind: 'position', id: 'ghost', symbol: 'BTC/USDT:USDT', startedAt: Date.now() });
+    expect(outcome).toEqual({ kind: 'blocked', reason: 'unreadable' });
+    expect(api.placeOrder).not.toHaveBeenCalled();
+  });
+});
+
 
 describe('take profit and stop loss (J-derivatives-03)', () => {
   const leg = (over: Partial<ConditionalOrder> = {}): ConditionalOrder => ({
@@ -335,19 +453,12 @@ describe('take profit and stop loss (J-derivatives-03)', () => {
     op: 'protection',
     input: { symbol: 'BTC/USDT:USDT', positionId: 'pos-1', takeProfit: '120', stopLoss: null, clientRequestId: 'tpsl:abc' },
   };
+  const cancelTp: Intent = { op: 'cancel-trigger', input: { symbol: 'BTC/USDT:USDT', id: 'tp-1' } };
 
-  it.each([
-    ['trade.protection_wrong_side', 400],
-    ['trade.conditional_trigger_off', 503],
-  ])('%s is a refusal in words that clears the device note', async (code, status) => {
-    const { api, typed } = fakeApi();
-    api.setProtection.mockResolvedValue(failure(status >= 500 ? 'uncertain' : 'rejected', code, status));
-    const outcome = await runIntent(typed, USER, protect);
-    expect(outcome.kind).toBe('refused');
-    expect(outcome.kind === 'refused' && outcome.refusal.code).toBe(code);
-    expect(readPending(USER)).toEqual({ state: 'none' });
-    expect(loadIntent(USER, 'tpsl:abc')).toBeNull();
-  });
+
+
+
+
 
   describe('a stop on a position (J-derivatives-03 #5)', () => {
     const stop: Intent = {

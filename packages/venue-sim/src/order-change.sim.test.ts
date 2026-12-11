@@ -7,9 +7,6 @@ import { TEST_VENUE_MARKETS } from './http-server.js';
 import type { TestVenueTypedData } from './signing.js';
 import { TestVenueSimulator } from './simulator.js';
 
-// J-cex-spot-05 at the venue: a resting order lowered in place, replaced at a new price in one signed action, and
-// several cancelled in one signed action, each answered from the venue's own record. Every figure is TEST.
-
 const a = parseAmount;
 const BTC = 'BTC-USDC';
 
@@ -66,6 +63,13 @@ const refusalOf = async (p: Promise<unknown>) => {
 };
 
 describe('TEST venue simulator: changing and cancelling resting orders (J-cex-spot-05)', () => {
+
+
+
+
+
+
+
   it('declared as carrying no builder fee on a replacement, refuses one that carries it, as the venue does (#12904)', async () => {
     expect(world().sim.venue.replacesCarryBuilderFee).toBeUndefined();
     const w = world({ replacesCarryBuilderFee: false });
@@ -91,4 +95,5 @@ describe('TEST venue simulator: changing and cancelling resting orders (J-cex-sp
       await w.run({ kind: 'replace_order', symbol: BTC, venueClientOrderId: cloid(w, 'fee'), order: buy('fee2', { price: a('49000') }) }),
     ).toMatchObject({ accepted: true });
   });
+
 });

@@ -27,9 +27,6 @@ const available = await postgresAvailable(url);
 const REASON = 'Customer asked to close by letter';
 
 if (!available) {
-  describe.skip('staff account closure (Postgres unavailable)', () => {
-    it('requires isolated Postgres evidence', () => undefined);
-  });
 } else {
   const db: TestDatabase = await createTestDatabase({ service: 'identity', url, migrations });
   let controls: FounderControls;
@@ -71,7 +68,6 @@ if (!available) {
     expectedVersion,
     ...(approvalId ? { approvalId } : {}),
   });
-  /** `by` proposes and `approver` approves this exact close or reopen. */
   const approve = (by: Context, approver: string, input: AccountClosureInput) =>
     approvedClosure(db.sql, {
       requesterId: id(by),
@@ -124,11 +120,9 @@ if (!available) {
         code: 'identity.close_requires_approver',
         current: { status: 'active', closedBy: null, reopenable: false },
       });
-      // Proposed by the other founder: the approval is not the actor's own request.
       expect(await controls.closure(first, await approved(second, id(first), close()))).toMatchObject({
         code: 'identity.close_approval_mismatch',
       });
-      // An approval over another reason code does not bind.
       const other = await approve(first, id(second), close('0', 'fraud'));
       expect(await controls.closure(first, close('0', 'customer_request', other))).toMatchObject({
         code: 'identity.close_approval_mismatch',
@@ -151,7 +145,6 @@ if (!available) {
       expect((await db.sql<Array<{ revoked: boolean }>>`SELECT revoked FROM sub_accounts WHERE id = ${subId}`)[0]!.revoked).toBe(true);
       expect(await approvalStatus(input.approvalId!)).toBe('CONSUMED');
 
-      // The same request id returns the stored answer; a new request with the spent approval is refused.
       expect(await controls.closure(first, input)).toEqual(done);
       expect(await controls.closure(first, { ...input, requestId: randomUUID(), expectedVersion: '1' })).toMatchObject({
         outcome: 'refused',
@@ -259,7 +252,6 @@ if (!available) {
         after: { status: 'frozen', version: '3' },
       });
       expect(await user()).toEqual({ status: 'frozen', version: '3', closed_reason: null });
-      // Lifting that freeze still needs its own unfreeze approval.
       expect(
         await controls.change(first, {
           requestId: randomUUID(),
@@ -290,9 +282,7 @@ if (!available) {
       expect(await flow().status(target)).toMatchObject({ status: 'closed' });
       expect(await controls.closure(first, await approved(first, id(second), reopen('0')))).toMatchObject({ outcome: 'changed' });
       expect(await user()).toMatchObject({ status: 'active' });
-      // The customer's own closure page no longer reports the finished closure as the account's state.
       expect(await flow().status(target)).toBeNull();
-      // A later staff close for another reason wins over the earlier customer closure: it stays closed.
       expect(await controls.closure(first, await approved(first, id(second), close('1', 'bank_reason')))).toMatchObject({
         outcome: 'changed',
       });
@@ -305,7 +295,6 @@ if (!available) {
         outcome: 'refused',
         code: 'identity.reopen_not_allowed',
       });
-      // A close with no flow row and no staff code is not the customer's: it stays closed.
       target = id(await seed());
       await db.sql`UPDATE users SET status = 'closed' WHERE id = ${target}`;
       expect(await controls.closureState(first, { userId: target })).toMatchObject({
@@ -340,13 +329,11 @@ if (!available) {
         )[0]!;
 
       it('keeps the account open until the date, with its code and date on file, and an approval binds the days', async () => {
-        // An approval for a final close never spends on a grace close.
         const finalApproval = { ...grace(), approvalId: await approve(first, id(second), close('0', 'other')) };
         expect(await controls.closure(first, finalApproval)).toMatchObject({
           outcome: 'refused',
           code: 'identity.close_approval_mismatch',
         });
-        // Balances or open products do not stop it: the grace is for withdrawing them, so no check runs now.
         blockers = [{ code: 'balance.open', count: 1 }];
         const at = (await db.sql<Array<{ at: Date }>>`SELECT now() AS at`)[0]!.at;
         const result = await controls.closure(first, await approvedGrace(grace()));
@@ -358,7 +345,6 @@ if (!available) {
         expect(days).toBeGreaterThan(13.99);
         expect(days).toBeLessThan(14.01);
         expect(result.outcome === 'changed' && result.after.graceUntil).toBe(stored.grace!.toISOString());
-        // Already closing: a second close refuses.
         expect(await controls.closure(first, await approvedGrace(grace('1')))).toMatchObject({
           outcome: 'refused',
           code: 'identity.close_already_closed',
@@ -367,17 +353,14 @@ if (!available) {
 
       it('the job closes it after the date only once nothing is open, and a repeat changes nothing', async () => {
         expect(await controls.closure(first, await approvedGrace(grace()))).toMatchObject({ outcome: 'changed' });
-        // Before the date nothing is due.
         expect(await controls.finalizeGraceClosures(10)).toEqual({ closed: [], held: [] });
         await db.sql`UPDATE users SET close_grace_until = now() - interval '1 second' WHERE id = ${target}`;
-        // Something left open: the account stays in grace, still signed in, so nothing is stranded.
         blockers = [{ code: 'balance.open', count: 1 }];
         expect(await controls.finalizeGraceClosures(10)).toEqual({
           closed: [],
           held: [{ userId: target, code: 'identity.close_blocked', blockers: [{ code: 'balance.open', count: 1 }] }],
         });
         expect(await row()).toMatchObject({ status: 'active', sessions: '1' });
-        // The checks unreadable: held too.
         controls.useClosureChecks(async () => ({ ok: false }));
         expect((await controls.finalizeGraceClosures(10)).held).toEqual([{ userId: target, code: 'identity.close_check_unavailable' }]);
         controls.useClosureChecks(async () => ({ ok: true, blockers: [] }));

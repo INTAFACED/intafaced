@@ -1,8 +1,6 @@
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
-// Playwright fixtures exercise the public feature/session and network seams only.
-// No test application, fixture route or production sample dataset is exposed.
 const userId = '11111111-1111-4111-8111-111111111111';
 const spaceId = '22222222-2222-4222-8222-222222222222';
 const merchantId = '33333333-3333-4333-8333-333333333333';
@@ -345,7 +343,6 @@ test('P2P keeps release behind seller-confirmed external payment and runs the or
   await expect(page.getByRole('heading', { name: 'Where this order is' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Release escrow' })).toHaveCount(0);
   await expect.poll(() => seen.unread).toBeGreaterThan(0);
-  // Off screen, the thread is not read, so nothing is marked read that nobody has seen.
   expect(seen.list).toBe(0);
   await page.getByRole('heading', { name: 'Order chat' }).scrollIntoViewIfNeeded();
   await expect(page.getByText('I have sent the payment')).toBeVisible();
@@ -402,7 +399,6 @@ test('A lost chat reply is checked before it is sent again, so it posts once', a
     if (url.includes('chat.messages.send')) {
       const body = route.request().postDataJSON();
       sends.push(body);
-      // The service stores the message, but the reply is lost on the way back.
       if (!stored.some((message) => message.clientId === body.clientId))
         stored.push({
           id: '66666666-6666-4666-8666-666666666661',
@@ -658,8 +654,6 @@ test('light appearance keeps the real Pay chrome action readable', async ({ page
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   const action = page.getByRole('link', { name: 'Send money', exact: true });
   await expect(action).toBeVisible();
-  // Axe cannot resolve gradient images. Check the actual flat face under the
-  // label separately; the metallic border is outside that painted area.
   const contrast = await action.evaluate((node) => {
     const style = getComputedStyle(node);
     const faces = [...style.backgroundImage.matchAll(/rgb\(([^)]+)\)/g)].slice(0, 2).map((match) => match[1]);

@@ -98,7 +98,7 @@ export class SubMerchantError extends Error {
 }
 
 /** submerchant.list page size unpublished. Blank / non-finite / <1 refuses. Never invent 100. */
-function assertSubMerchantListLimit(limit: number | undefined): number {
+export function assertSubMerchantListLimit(limit: number | undefined): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new SubMerchantError(
       'submerchant.list page size is unset. Blank refuses — never 100. Pass a positive integer (100 is allowed if explicit).',
@@ -116,7 +116,7 @@ function assertSubMerchantListLimit(limit: number | undefined): number {
 }
 
 /** submerchantPermission.list page size unpublished. Blank / non-finite / <1 refuses. Never invent 50. */
-function assertPermissionListLimit(limit: number | undefined): number {
+export function assertPermissionListLimit(limit: number | undefined): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new SubMerchantError(
       'submerchantPermission.list page size is unset. Blank refuses — never 50. Pass a positive integer (50 is allowed if explicit).',
@@ -134,7 +134,7 @@ function assertPermissionListLimit(limit: number | undefined): number {
 }
 
 /** submerchantPermission.history page size unpublished. Blank / non-finite / <1 refuses. Never invent 50. */
-function assertPermissionHistoryLimit(limit: number | undefined): number {
+export function assertPermissionHistoryLimit(limit: number | undefined): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new SubMerchantError(
       'submerchantPermission.history page size is unset. Blank refuses — never 50. Pass a positive integer (50 is allowed if explicit).',
@@ -162,7 +162,7 @@ export type PermissionArea = (typeof PERMISSION_AREAS)[number];
  * somebody grants them by name and says why — because "the parent onboarded
  * them" is not, on its own, a reason the parent may move their money.
  */
-const DEFAULT_GRANTED_AREAS: readonly PermissionArea[] = ['merchant.profile', 'submerchant'];
+export const DEFAULT_GRANTED_AREAS: readonly PermissionArea[] = ['merchant.profile', 'submerchant'];
 
 /**
  * The only `settlingParty` this service accepts.
@@ -174,7 +174,7 @@ const DEFAULT_GRANTED_AREAS: readonly PermissionArea[] = ['merchant.profile', 's
  * owner's list and that `socket.psp-partners` tracks. Storing such a value while
  * settlement ignored it would be a lie kept in a column.
  */
-export const SETTLING_PARTY_SELF = 'self';
+const SETTLING_PARTY_SELF = 'self';
 
 /**
  * How far below the root a sub-merchant may sit. Root is depth 0.
@@ -186,7 +186,7 @@ export const SETTLING_PARTY_SELF = 'self';
  * silently truncating, so if the product ever wants deeper trees the refusal
  * says exactly which constant to change.
  */
-const MAX_SUBMERCHANT_DEPTH = 4;
+export const MAX_SUBMERCHANT_DEPTH = 4;
 
 /**
  * The ancestor walk's own limit, one step past the deepest legal tree.

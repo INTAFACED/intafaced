@@ -11,7 +11,6 @@ import { createTestDb, postgresAvailable, type TestDb } from './testing.js';
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const live = await postgresAvailable(URL);
 
-/** A promise and the function that settles it. */
 function gate(): { readonly wait: Promise<void>; readonly open: () => void } {
   let open = (): void => undefined;
   const wait = new Promise<void>((resolve) => {
@@ -20,7 +19,6 @@ function gate(): { readonly wait: Promise<void>; readonly open: () => void } {
   return { wait, open };
 }
 
-/** Resolves once a backend other than ours waits on a row lock of `pots`. */
 async function someoneWaitsOnTheLock(probe: Sql): Promise<void> {
   for (let i = 0; i < 500; i++) {
     const [row] = await probe<{ n: number }[]>`

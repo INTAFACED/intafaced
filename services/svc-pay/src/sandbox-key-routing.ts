@@ -28,7 +28,7 @@ import { PayError } from './payment-service.js';
 export type KeyEnv = 'live' | 'sandbox';
 
 /** Known sandbox rail id used by the card sandbox adapter. */
-const DEFAULT_SANDBOX_RAIL_ID = 'card-sandbox';
+export const DEFAULT_SANDBOX_RAIL_ID = 'card-sandbox';
 
 /**
  * Heuristic for "this rail id is a sandbox simulation".

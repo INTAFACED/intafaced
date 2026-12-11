@@ -1,7 +1,6 @@
 import type { Sql } from 'postgres';
 import { DISPUTE_FEE_NOTE } from './chargeback-ledger.js';
 
-/** Append-only snapshot the founder dispute projection reads. */
 export const CHARGEBACK_LEDGER_EFFECT_EVENT = 'chargeback.ledger_effect';
 
 export interface ChargebackLedgerEffect {
@@ -9,7 +8,6 @@ export interface ChargebackLedgerEffect {
   readonly shortfallTxId: string | null;
   readonly wonTxId: string | null;
   readonly recoveredTxId: string | null;
-  /** Pay pricing has no dispute fee. This is always false. */
   readonly feePosted: false;
   readonly feeNote: string;
 }
@@ -34,7 +32,7 @@ function asTxId(value: unknown): string | null {
   return typeof value === 'string' && value.trim().length > 0 ? value : null;
 }
 
-export function parseChargebackLedgerEffect(payload: unknown): ChargebackLedgerEffect | null {
+function parseChargebackLedgerEffect(payload: unknown): ChargebackLedgerEffect | null {
   if (!payload || typeof payload !== 'object') return null;
   const row = payload as Record<string, unknown>;
   return chargebackLedgerEffect({
@@ -45,7 +43,6 @@ export function parseChargebackLedgerEffect(payload: unknown): ChargebackLedgerE
   });
 }
 
-/** Latest effect per dispute, from the append-only payment event log. */
 export async function loadChargebackLedgerEffects(sql: Sql, disputeIds: readonly string[]): Promise<Map<string, ChargebackLedgerEffect>> {
   const out = new Map<string, ChargebackLedgerEffect>();
   if (disputeIds.length === 0) return out;

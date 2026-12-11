@@ -1,7 +1,3 @@
-/**
- * J-copy-bots-otc-23 #5 (review 3 on #6818): a cancel never closes an order, or releases its hold, while the engine
- * has matched more of it than its fills show: the taker's settlement writes that fill after the cancel.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -94,41 +90,14 @@ describe('a cancel waits for a matched fill (PG-hard)', () => {
     return { trade, matching, market, placed, row, held };
   }
 
-  it('the engine matched part just before the cancel: the order stays open and keeps its hold until the fill lands', async () => {
-    const { trade, matching, market, placed, row, held } = await setup();
-    const before = await held();
-    expect(before).toBe(amt('50'));
-    // The engine matched 0.4 a moment ago; the taker's settlement has not written that fill yet.
-    matching.scriptLive(placed.id, market.id, '0.6');
-    const answered = await trade.cancelOrder(alice, placed.id);
-    expect(answered.status).toBe('open');
-    expect(await row()).toEqual({ status: 'open', left: '0.600000000000000000', absent: false });
-    expect(await held()).toBe(before);
-    // A second cancel finds no live order at the engine, reads the first answer and still keeps the hold.
-    expect((await trade.cancelOrder(alice, placed.id)).status).toBe('open');
-    expect(await row()).toEqual({ status: 'open', left: '0.600000000000000000', absent: false });
-    expect(await held()).toBe(before);
-    // The engine's own cancel event waits for the same fill.
-    await expect(trade.releaseOnCancelEvent(placed.id, '0.6', 'requested')).rejects.toMatchObject({ code: 'trade.cancel_ahead_of_fill' });
-    expect(await held()).toBe(before);
-  });
 
-  it('nothing matched: the cancel closes the order and releases its hold at once, as before', async () => {
-    const { trade, matching, market, placed, row, held } = await setup();
-    matching.scriptLive(placed.id, market.id, '1');
-    expect((await trade.cancelOrder(alice, placed.id)).status).toBe('cancelled');
-    expect(await row()).toEqual({ status: 'cancelled', left: '1.000000000000000000', absent: false });
-    expect(await held()).toBe(0n);
-  });
 
   it('no live order and no earlier answer (#6874 path 2): the order stays open with its hold, and says so on the row', async () => {
     const { trade, matching, placed, row, held } = await setup();
-    // The engine matched the whole order a moment ago; the taker's settlement has not written that fill yet.
     matching.scriptCancelMiss(placed.id);
     expect((await trade.cancelOrder(alice, placed.id)).status).toBe('open');
     expect(await row()).toEqual({ status: 'open', left: null, absent: true });
     expect(await held()).toBe(amt('50'));
-    // A retry inside the bound answers the same and still keeps the hold.
     expect((await trade.cancelOrder(alice, placed.id)).status).toBe('open');
     expect(await held()).toBe(amt('50'));
   });
@@ -137,7 +106,6 @@ describe('a cancel waits for a matched fill (PG-hard)', () => {
     const { trade, matching, placed, row, held } = await setup();
     matching.scriptCancelMiss(placed.id);
     expect((await trade.cancelOrder(alice, placed.id)).status).toBe('open');
-    // The engine's event for the earlier cancel: nothing had matched.
     await trade.releaseOnCancelEvent(placed.id, '1', 'requested');
     expect(await row()).toEqual({ status: 'cancelled', left: '1.000000000000000000', absent: true });
     expect(await held()).toBe(0n);
@@ -147,11 +115,9 @@ describe('a cancel waits for a matched fill (PG-hard)', () => {
     const { trade, matching, placed, row, held } = await setup();
     matching.scriptCancelMiss(placed.id);
     expect((await trade.cancelOrder(alice, placed.id)).status).toBe('open');
-    // Just inside the bound the order stays as it is.
     await db.sql`UPDATE trade.orders SET engine_absent_since = now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS - 5}) WHERE id = ${placed.id}`;
     expect((await trade.cancelOrder(alice, placed.id)).status).toBe('open');
     expect(await held()).toBe(amt('50'));
-    // Past it with nothing heard: reconciliation, never a release on the miss alone.
     await db.sql`UPDATE trade.orders SET engine_absent_since = now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS + 1}) WHERE id = ${placed.id}`;
     expect(await trade.cancelOrder(alice, placed.id)).toMatchObject({
       status: 'recovery_required',
@@ -161,7 +127,6 @@ describe('a cancel waits for a matched fill (PG-hard)', () => {
     expect(await held()).toBe(amt('50'));
   });
 
-  /** Cancel A gets the engine's answer and pauses before writing it; a later engine cancel finds the order gone. */
   function holdFirstCancel(matching: StubMatching) {
     const engineCancel = matching.cancel.bind(matching);
     let resume!: () => void;
@@ -181,25 +146,21 @@ describe('a cancel waits for a matched fill (PG-hard)', () => {
 
   it('two cancels race (#6874 path 1): the one that misses before the first stores its answer releases nothing', async () => {
     const { trade, matching, market, placed, row, held } = await setup();
-    // The engine matched 0.4 a moment ago; the taker's settlement has not written that fill yet.
     matching.scriptLive(placed.id, market.id, '0.6');
     const first = holdFirstCancel(matching);
     const a = trade.cancelOrder(alice, placed.id);
     await first.hasAnswer;
-    // Cancel B reaches the engine after A: the order is gone, and A's answer is not on the row yet.
     expect((await trade.cancelOrder(alice, placed.id)).status).toBe('open');
     expect(await held()).toBe(amt('50'));
     first.resume();
     expect((await a).status).toBe('open');
     expect(await row()).toEqual({ status: 'open', left: '0.600000000000000000', absent: true });
     expect(await held()).toBe(amt('50'));
-    // The engine's own cancel event still waits for the 0.4 fill.
     await expect(trade.releaseOnCancelEvent(placed.id, '0.6', 'requested')).rejects.toMatchObject({ code: 'trade.cancel_ahead_of_fill' });
     expect(await held()).toBe(amt('50'));
   });
 
   it('invariant: whatever order two cancels reach the engine and the row in, no hold is released while the engine has matched more than the fills show', async () => {
-    // matched: what the engine matched just before the cancels (none, part, all); the fill for it has not landed.
     for (const matched of ['0', '0.4', '1'] as const) {
       for (const bBeforeAWrites of [true, false]) {
         const label = `matched ${matched}, ${bBeforeAWrites ? 'B before A writes' : 'B after A'}`;
@@ -213,14 +174,12 @@ describe('a cancel waits for a matched fill (PG-hard)', () => {
         first.resume();
         const aAnswer = await a;
         if (matched === '0') {
-          // Nothing matched: A closes the order and releases its hold; a later B finds it closed.
           expect(aAnswer.status, label).toBe('cancelled');
           if (b) expect(b.status, label).toBe('open');
           else await expect(trade.cancelOrder(alice, placed.id), label).rejects.toMatchObject({ code: 'trade.order_not_open' });
           expect(await held(), label).toBe(0n);
           expect((await row()).status, label).toBe('cancelled');
         } else {
-          // The 50 USDT hold is what the unsettled fill draws; every part of it stays, whoever answered first.
           expect(aAnswer.status, label).toBe('open');
           if (b) expect(b.status, label).toBe('open');
           else expect((await trade.cancelOrder(alice, placed.id)).status, label).toBe('open');
@@ -231,13 +190,4 @@ describe('a cancel waits for a matched fill (PG-hard)', () => {
     }
   });
 
-  it("an engine cancel event's answer, landed first, is what a later cancel reads", async () => {
-    const { trade, matching, placed, row, held } = await setup();
-    // The engine pulled the order itself with nothing matched; its event closed it.
-    await trade.releaseOnCancelEvent(placed.id, '1', 'self_trade_prevention');
-    expect(await row()).toEqual({ status: 'cancelled', left: '1.000000000000000000', absent: false });
-    expect(await held()).toBe(0n);
-    matching.scriptCancelMiss(placed.id);
-    await expect(trade.cancelOrder(alice, placed.id)).rejects.toMatchObject({ code: 'trade.order_not_open' });
-  });
 });

@@ -20,6 +20,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { composeServiceBlock } from '@intafaced/config/compose';
+import { loadIdentityEnv } from './boot.testkit.js';
 
 const COMPOSE = resolve(import.meta.dirname, '../../../docker-compose.apps.yml');
 
@@ -43,6 +44,21 @@ describe('compose WebAuthn RP id/name/origin for svc-identity', () => {
   });
   const block = identityServiceBlock(compose);
 
+  it('env.ts defaults RP id/name/origin to localhost / INTAFACED / http://localhost:3000, and reads host values', async () => {
+    const unset = await loadIdentityEnv({ [RP_ID]: undefined, [RP_NAME]: undefined, [ORIGIN]: undefined });
+    expect([unset.WEBAUTHN_RP_ID, unset.WEBAUTHN_RP_NAME, unset.WEBAUTHN_ORIGIN]).toEqual([
+      'localhost',
+      'INTAFACED',
+      'http://localhost:3000',
+    ]);
+    const pinned = await loadIdentityEnv({ [RP_ID]: 'desk.test', [RP_NAME]: 'TEST desk', [ORIGIN]: 'https://desk.test' });
+    expect([pinned.WEBAUTHN_RP_ID, pinned.WEBAUTHN_RP_NAME, pinned.WEBAUTHN_ORIGIN]).toEqual([
+      'desk.test',
+      'TEST desk',
+      'https://desk.test',
+    ]);
+  });
+
   it('wires svc-identity WEBAUTHN_RP_ID WEBAUTHN_RP_NAME WEBAUTHN_ORIGIN from the host, unique once, env.ts defaults', () => {
     expect(block).toMatch(/SERVICE_NAME:\s*svc-identity/);
     expect(block).toMatch(/WEBAUTHN_RP_ID:\s*\$\{WEBAUTHN_RP_ID:-localhost\}/);
@@ -57,4 +73,5 @@ describe('compose WebAuthn RP id/name/origin for svc-identity', () => {
     expect(countAssignments(compose, RP_NAME)).toBe(1);
     expect(countAssignments(compose, ORIGIN)).toBe(1);
   });
+
 });

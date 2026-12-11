@@ -1,19 +1,19 @@
-/**
- * Liquidity maths (J-dex-protocol-12 #4, #6, #7), against the figures the steps and the spec name (TEST amounts):
- * 100:100 into 1000:2000 pulls 50:100; a position entered at 1000:2000 with reserves moved to 1414:1414 shows the held
- * amounts, the share amounts and the difference, matching the closed form (`il.matches-closed-form`); a transferred share
- * has no entry; swap-and-add of 100 into a 1:1 pool swaps about half.
- */
 import { router } from '@intafaced/contracts/trpc';
 import { createPublicClient, custom, decodeFunctionData, encodeFunctionResult, type Abi, type Hex } from 'viem';
 import { describe, expect, it } from 'vitest';
 import { loadArtifact } from '../chain/artifacts.js';
 import { createLiquidityProcedures } from './procedures.js';
 
+
+
+
+
+
+
+
 describe('quoteAddLiquidity share of the pool (#10031)', () => {
   it('counts the 1,000 shares locked at the first deposit: 1,000 minted of 2,000 is 50%', async () => {
     const pool = '0x0000000000000000000000000000000000000001';
-    // An empty pool the factory lists, answered by a fake node to the real ABIs (TEST token metadata).
     const answers: Record<string, unknown> = {
       token0: '0x0000000000000000000000000000000000000002',
       token1: '0x0000000000000000000000000000000000000003',

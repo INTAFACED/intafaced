@@ -6,14 +6,19 @@ import { fileURLToPath } from 'node:url';
 import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import type { ActionApproval, ActionApprovalConsumeInput, Context } from '@intafaced/contracts';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import { MemoryLedger } from '@intafaced/ledger-client';
+import { MemoryLedger, parseAmount as amt } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { ActionApprovalConsumer } from './action-approval-consume.js';
 import { MerchantPayoutDestinationStore } from './merchant-payout-destination.js';
 import { PayService } from './payment-service.js';
 import { createPayRouter } from './router.js';
 import { UserMoneyService } from './user-money-service.js';
-import { PAY_DESTINATION_STEP_UP } from './payout-destination-change.js';
+import {
+  PAY_DESTINATION_STEP_UP,
+  PayoutDestinationChange,
+  roleOnMerchantForDestination,
+  verifyDestinationStepUp,
+} from './payout-destination-change.js';
 import { truncatePayForTest } from './payment-events-test-reset.js';
 import { CryptoNativeAdapter } from './rails/crypto-native.js';
 import { MemoryChain } from './rails/chain-port.js';
@@ -123,11 +128,247 @@ describe('payout destination lock', () => {
     await adminStop();
   }, 60_000);
 
+  async function settled(userId: string, window: string) {
+    const merchant = await pay.createMerchant({ userId, pricing: { feeBps: 0 } });
+    const payment = await pay.createPayment({
+      merchantId: merchant.id,
+      amount: amt('10'),
+      assetId: 'USDT',
+      method: 'crypto',
+      railAdapter: RAIL,
+    });
+    const address = await chain.acceptanceAddress(payment.id, 'USDT');
+    chain.credit({ address, assetId: 'USDT', amount: amt('10'), from: '0xbuyer', confirmations: 12 });
+    await pay.authorize(payment.id);
+    await pay.capture(payment.id);
+    const settlement = await pay.settleWindow({
+      merchantId: merchant.id,
+      window,
+      assetId: 'USDT',
+      from: new Date(0),
+      to: new Date('2030-01-01T00:00:00.000Z'),
+    });
+    return { merchant, settlement };
+  }
+
+  function holds() {
+    return ledger.journal().filter((tx) => tx.idempotencyKey.includes('payout'));
+  }
+
+  it('refuses a named destination and leaves the stored one unchanged', async () => {
+    const owner = randomUUID();
+    const { merchant, settlement } = await settled(owner, 'w-named');
+    await book.seedVerified({ merchantId: merchant.id, railId: RAIL, kind: 'crypto', ref: A });
+    await expect(
+      pay.payoutSettlement({ settlementId: settlement.id, railId: RAIL, destination: { kind: 'crypto', ref: B } }),
+    ).rejects.toMatchObject({ code: 'pay.payout_destination_not_allowed' });
+    expect((await book.read({ merchantId: merchant.id, railId: RAIL }))?.ref).toBe(A);
+    expect(await sql`SELECT 1 FROM pay.payout_admissions`).toHaveLength(0);
+    expect(holds()).toEqual([]);
+    const paid = await pay.payoutSettlement({ settlementId: settlement.id, railId: RAIL });
+    expect(paid.status).toBe('paid_out');
+    expect(chain.outboundTransfers().map((send) => send.to)).toEqual([A]);
+  });
+
+  it('refuses a payout when nothing verified is stored and posts nothing', async () => {
+    const owner = randomUUID();
+    const { merchant, settlement } = await settled(owner, 'w-missing');
+    await expect(pay.payoutSettlement({ settlementId: settlement.id, railId: RAIL })).rejects.toMatchObject({
+      code: 'pay.payout_destination_missing',
+    });
+    await book.persist({ merchantId: merchant.id, railId: RAIL, kind: 'crypto', ref: A });
+    await expect(pay.payoutSettlement({ settlementId: settlement.id, railId: RAIL })).rejects.toMatchObject({
+      code: 'pay.payout_destination_unverified',
+    });
+    const [row] = await sql<Array<{ verified: boolean; ref: string }>>`
+      SELECT verified, ref FROM pay.merchant_payout_destinations WHERE merchant_id = ${merchant.id}
+    `;
+    expect(row).toMatchObject({ verified: false, ref: A });
+    const [count] = await sql<Array<{ unverified: number }>>`
+      SELECT count(*)::int AS unverified FROM pay.merchant_payout_destinations WHERE verified = false
+    `;
+    expect(count?.unverified).toBe(1);
+    expect(await sql`SELECT 1 FROM pay.payout_admissions`).toHaveLength(0);
+    expect(holds()).toEqual([]);
+  });
+
+  it('stages a step-up change until the hold passes, then pays the new destination', async () => {
+    const owner = randomUUID();
+    const finance = randomUUID();
+    const { merchant, settlement } = await settled(owner, 'w-hold');
+    await sql`
+      INSERT INTO pay.merchant_team_members (merchant_id, user_id, role, status, invited_by, activated_at)
+      VALUES (${merchant.id}, ${finance}, 'finance', 'active', ${owner}, now())
+    `;
+    const change = new PayoutDestinationChange(
+      book,
+      (userId, merchantId) => roleOnMerchantForDestination(sql, userId, merchantId),
+      verifyDestinationStepUp,
+      acceptingApprovals(),
+      3600,
+      async () => undefined,
+      () => now,
+    );
+    const person = { userId: owner, sessionId: randomUUID(), viaApiKey: false, interactive: true };
+    await expect(change.set({ caller: person, merchantId: merchant.id, railId: RAIL, kind: 'crypto', ref: A })).rejects.toMatchObject({
+      code: 'pay.destination_step_up_required',
+    });
+    await expect(
+      change.set({
+        caller: { ...person, viaApiKey: true },
+        merchantId: merchant.id,
+        railId: RAIL,
+        kind: 'crypto',
+        ref: A,
+        stepUpApprovalId: 'ok',
+      }),
+    ).rejects.toMatchObject({ code: 'pay.destination_api_key_refused' });
+    await expect(
+      change.set({
+        caller: { ...person, userId: finance },
+        merchantId: merchant.id,
+        railId: RAIL,
+        kind: 'crypto',
+        ref: A,
+        stepUpApprovalId: 'ok',
+      }),
+    ).rejects.toMatchObject({ code: 'pay.destination_role_forbidden' });
+    expect(await book.read({ merchantId: merchant.id, railId: RAIL })).toBeNull();
+
+    const added = await change.set({
+      caller: person,
+      merchantId: merchant.id,
+      railId: RAIL,
+      kind: 'crypto',
+      ref: A,
+      stepUpApprovalId: 'ok',
+    });
+    expect(added).toEqual({ status: 'held', railId: RAIL, kind: 'crypto', ref: A, activatesAt: '2026-10-17T01:00:00.000Z' });
+    await expect(pay.payoutSettlement({ settlementId: settlement.id, railId: RAIL })).rejects.toMatchObject({
+      code: 'pay.payout_destination_held',
+      detail: { activatesAt: '2026-10-17T01:00:00.000Z' },
+    });
+    expect(await sql`SELECT 1 FROM pay.payout_admissions`).toHaveLength(0);
+    expect(holds()).toEqual([]);
+    expect(chain.outboundTransfers()).toEqual([]);
+    now = new Date('2026-10-17T01:00:00.000Z');
+    const pending = await change.set({
+      caller: person,
+      merchantId: merchant.id,
+      railId: RAIL,
+      kind: 'crypto',
+      ref: B,
+      stepUpApprovalId: 'ok-2',
+    });
+    expect(pending.status).toBe('pending');
+    expect((await book.require({ merchantId: merchant.id, railId: RAIL })).ref).toBe(A);
+    const paidOld = await pay.payoutSettlement({ settlementId: settlement.id, railId: RAIL });
+    expect(paidOld.status).toBe('paid_out');
+    expect(chain.outboundTransfers().at(-1)?.to).toBe(A);
+
+    const again = await pay.createPayment({
+      merchantId: merchant.id,
+      amount: amt('10'),
+      assetId: 'USDT',
+      method: 'crypto',
+      railAdapter: RAIL,
+    });
+    const againAddress = await chain.acceptanceAddress(again.id, 'USDT');
+    chain.credit({ address: againAddress, assetId: 'USDT', amount: amt('10'), from: '0xbuyer', confirmations: 12 });
+    await pay.authorize(again.id);
+    await pay.capture(again.id);
+    now = new Date('2026-10-17T02:00:00.000Z');
+    const second = await pay.settleWindow({
+      merchantId: merchant.id,
+      window: 'w-hold-2',
+      assetId: 'USDT',
+      from: new Date(0),
+      to: new Date('2030-01-01T00:00:00.000Z'),
+    });
+    expect((await book.require({ merchantId: merchant.id, railId: RAIL })).ref).toBe(B);
+    const paidNew = await pay.payoutSettlement({ settlementId: second.id, railId: RAIL });
+    expect(paidNew.status).toBe('paid_out');
+    expect(chain.outboundTransfers().at(-1)?.to).toBe(B);
+  });
+
+  it('refuses to remove a verified destination, and a blank hold still refuses the replacement', async () => {
+    const previousHold = process.env.PAY_DESTINATION_HOLD_SECONDS;
+    delete process.env.PAY_DESTINATION_HOLD_SECONDS;
+    try {
+      const owner = randomUUID();
+      const merchant = await pay.createMerchant({ userId: owner, pricing: { feeBps: 0 } });
+      await book.seedVerified({ merchantId: merchant.id, railId: RAIL, kind: 'crypto', ref: A });
+      const [row] = await sql<Array<{ id: string; ref: string; verified: boolean }>>`
+        SELECT id, ref, verified FROM pay.merchant_payout_destinations WHERE merchant_id = ${merchant.id}
+      `;
+      expect(row).toMatchObject({ ref: A, verified: true });
+      const rails = new RailRegistry([new CryptoNativeAdapter({ chain, secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 })]);
+      const caller = createPayRouter(
+        pay,
+        rails,
+        new UserMoneyService(sql, payLedgerOver(ledger), rails, { operatorCreditRails: [] }),
+        null,
+        book,
+        acceptingApprovals(),
+        null,
+        undefined,
+        sql,
+      ).createCaller(await ownerContext(owner));
+
+      const removal = await refused(caller.merchant.payoutDestinations.remove({ merchantId: merchant.id, destinationId: row!.id }));
+      expect(removal).toEqual({ trpc: 'CONFLICT', pay: 'pay.payout_destination_verified_locked' });
+      const [kept] = await sql<Array<{ ref: string; verified: boolean }>>`
+        SELECT ref, verified FROM pay.merchant_payout_destinations WHERE id = ${row!.id}
+      `;
+      expect(kept).toEqual({ ref: A, verified: true });
+
+      const change = await refused(
+        caller.merchant.setPayoutDestination({
+          merchantId: merchant.id,
+          railId: RAIL,
+          kind: 'crypto',
+          ref: B,
+          stepUpApprovalId: 'ok',
+        }),
+      );
+      expect(change).toEqual({ trpc: 'PRECONDITION_FAILED', pay: 'pay.destination_hold_unset' });
+      expect((await book.require({ merchantId: merchant.id, railId: RAIL })).ref).toBe(A);
+    } finally {
+      if (previousHold === undefined) delete process.env.PAY_DESTINATION_HOLD_SECONDS;
+      else process.env.PAY_DESTINATION_HOLD_SECONDS = previousHold;
+    }
+  });
+
+  it('still removes an unverified destination', async () => {
+    const owner = randomUUID();
+    const merchant = await pay.createMerchant({ userId: owner, pricing: { feeBps: 0 } });
+    await book.persist({ merchantId: merchant.id, railId: RAIL, kind: 'crypto', ref: A });
+    const [row] = await sql<Array<{ id: string; verified: boolean }>>`
+      SELECT id, verified FROM pay.merchant_payout_destinations WHERE merchant_id = ${merchant.id}
+    `;
+    expect(row?.verified).toBe(false);
+    const rails = new RailRegistry([new CryptoNativeAdapter({ chain, secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 })]);
+    const caller = createPayRouter(
+      pay,
+      rails,
+      new UserMoneyService(sql, payLedgerOver(ledger), rails, { operatorCreditRails: [] }),
+      null,
+      book,
+      acceptingApprovals(),
+      null,
+      undefined,
+      sql,
+    ).createCaller(await ownerContext(owner));
+    expect(await caller.merchant.payoutDestinations.remove({ merchantId: merchant.id, destinationId: row!.id })).toEqual({
+      removed: true,
+    });
+    expect(await sql`SELECT id FROM pay.merchant_payout_destinations WHERE id = ${row!.id}`).toHaveLength(0);
+  });
+
   it('J-merchant-02 #5 through the router: saved Unverified, verified into the hold, Active at activatesAt, one row throughout', async () => {
     const previousHold = process.env.PAY_DESTINATION_HOLD_SECONDS;
     process.env.PAY_DESTINATION_HOLD_SECONDS = '45';
     try {
-      // The router's change door runs on the wall clock, so the store and the list read share it here.
       now = new Date();
       const clocked = new PayService(
         sql,
@@ -167,7 +408,6 @@ describe('payout destination lock', () => {
         code: 'pay.payout_destination_unverified',
       });
 
-      // Verify verifies the saved address: another one is refused by name and nothing is written.
       expect(
         await refused(
           caller.merchant.setPayoutDestination({ merchantId: merchant.id, railId: RAIL, kind: 'crypto', ref: B, stepUpApprovalId: 'ok-b' }),
@@ -190,12 +430,10 @@ describe('payout destination lock', () => {
         )[0]!;
       const verifiedAt = await stored();
       expect(verifiedAt.activates_at.getTime() - verifiedAt.verified_at.getTime()).toBe(45_000);
-      // Fail closed: while held the row is stored verified = false, so code that reads only `verified` never pays it.
       expect(verifiedAt.verified).toBe(false);
       expect(verified.activatesAt).toBe(verifiedAt.activates_at.toISOString());
       const [held] = await list();
       expect(held).toEqual({ ...unverified, state: 'held', activatesAt: verified.activatesAt });
-      // Verifying again keeps the first end.
       expect(
         await caller.merchant.setPayoutDestination({
           merchantId: merchant.id,
@@ -205,7 +443,6 @@ describe('payout destination lock', () => {
           stepUpApprovalId: 'ok-2',
         }),
       ).toEqual(verified);
-      // A save over a verified destination is refused and changes nothing.
       expect(
         await refused(caller.merchant.payoutDestinations.add({ merchantId: merchant.id, railId: RAIL, kind: 'crypto', ref: B })),
       ).toEqual({
@@ -213,7 +450,6 @@ describe('payout destination lock', () => {
         pay: 'pay.payout_destination_verified_locked',
       });
 
-      // A held row is locked like an active one: remove (the unverified-only door) refuses it and deletes nothing.
       const [heldRow] = await list();
       expect(await refused(caller.merchant.payoutDestinations.remove({ merchantId: merchant.id, destinationId: heldRow!.id }))).toEqual({
         trpc: 'CONFLICT',
@@ -225,7 +461,6 @@ describe('payout destination lock', () => {
       now = new Date(verified.activatesAt!);
       const [active] = await list();
       expect(active).toEqual({ ...unverified, state: 'active', activatesAt: null });
-      // The list promoted it under the row lock: only now is it stored verified.
       expect((await stored()).verified).toBe(true);
       expect(await book.require({ merchantId: merchant.id, railId: RAIL })).toEqual({ kind: 'crypto', ref: A });
     } finally {
@@ -233,4 +468,8 @@ describe('payout destination lock', () => {
       else process.env.PAY_DESTINATION_HOLD_SECONDS = previousHold;
     }
   });
+
+
+
+
 });

@@ -2,13 +2,11 @@ import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ActivityItem, Loadable, ActivityFeed } from './deps';
 
-// Server rendering has no browser store to subscribe to, so the preferences hook answers with the stored defaults.
 vi.mock('../../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
 
-// The panel reads the one activity feed; each test chooses what that read answered.
 const answer = vi.hoisted(() => ({ value: { status: 'loading' } as unknown }));
 vi.mock('./deps', async (original) => {
   const real = await original<typeof import('./deps')>();
@@ -50,6 +48,7 @@ beforeEach(() => {
 });
 
 describe('recent panel', () => {
+
   it('never says "No recipients yet" beside a completed send; it labels the send instead', () => {
     answer.value = ready([row('t1', { counterparty: null })]);
     const page = render();
@@ -66,4 +65,6 @@ describe('recent panel', () => {
     expect(page).toContain('No recipients yet');
     expect(page).not.toContain('recipient not shown by the bank');
   });
+
+
 });

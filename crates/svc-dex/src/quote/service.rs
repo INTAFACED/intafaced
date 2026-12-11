@@ -10,14 +10,9 @@ use super::venue::{Book, Kind, Unavailable, Venue, depth_timed};
 use crate::honesty;
 use crate::route::{self, VenueQuote};
 
-/// `QuoteRefusedError`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Failure {
-    Refused {
-        code: &'static str,
-        message: String,
-    },
-    /// A thrown `RangeError`: tRPC's internal error.
+    Refused { code: &'static str, message: String },
     Thrown(String),
 }
 
@@ -75,7 +70,6 @@ fn describe(gone: &[Gone]) -> String {
         .join("; ")
 }
 
-/// `sweepCost`: walk one side for `qty`: (filled, cost).
 fn sweep(levels: &[(Amount, Amount)], qty: Amount) -> Result<(Amount, Amount), String> {
     let mut remaining = qty;
     let mut cost: i128 = 0;
@@ -104,12 +98,10 @@ fn sweep(levels: &[(Amount, Amount)], qty: Amount) -> Result<(Amount, Amount), S
     Ok((Amount::from_scaled(filled), Amount::from_scaled(cost)))
 }
 
-/// `publishedQuoteMaxAgeMs` / `publishedQuoteDepth`: only an owner value in range counts.
 fn published(v: Option<i64>, lo: i64, hi: i64) -> Option<i64> {
     v.filter(|n| (lo..=hi).contains(n))
 }
 
-/// The venues a quote reads, all at once (`Promise.allSettled`): each one's book or failure, and its read time.
 fn read_all<'a>(
     venues: &'a [Box<dyn Venue>],
     symbol: &str,
@@ -152,7 +144,6 @@ fn read_all<'a>(
     })
 }
 
-/// `sourceQuote(deps, request)`: the quote's whole answer, or its refusal.
 pub fn source_quote(
     venues: &[Box<dyn Venue>],
     max_age_ms: Option<i64>,
@@ -318,7 +309,6 @@ pub fn source_quote(
     );
     let degraded = !gone.is_empty();
 
-    // honestyFor
     let mut planes: Vec<&str> = contributing
         .iter()
         .map(|p| p.venue.kind().plane())

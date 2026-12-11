@@ -18,15 +18,14 @@ import { PqMoneyIn } from './PqMoneyIn';
 import { PqPasskeys } from './PqPasskeys';
 import { keysBack, POST_QUANTUM_PATH, signingLink } from './signing-link';
 
-// The trading panel reads the venue through the trade feature, which the route table must not load with this room.
 const PqTrading = lazyRoom(() => import('./PqTrading').then((m) => ({ default: m.PqTrading })));
 const PqWithdraw = lazyRoom(() => import('./PqWithdraw').then((m) => ({ default: m.PqWithdraw })));
+const PqEvmSide = lazyRoom(() => import('./PqEvmSide').then((m) => ({ default: m.PqEvmSide })));
 
 const VISIT_KEY = 'intafaced.post-quantum-visit';
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 type T = ReturnType<typeof postQuantumCopy.useCopy>['t'];
 
-/** A service refusal in the room's own words. */
 function refusalOf(failure: Pick<Failed, 'code' | 'reason'>, t: T): Refusal {
   const said = (title: string, body: string): Refusal => ({ variant: 'refused', title, body, reference: failure.code ?? failure.reason });
   switch (failure.code) {
@@ -46,7 +45,6 @@ function refusalOf(failure: Pick<Failed, 'code' | 'reason'>, t: T): Refusal {
   }
 }
 
-/** Security's way in to the room. */
 export function PostQuantumLink() {
   const { t } = postQuantumCopy.useCopy();
   return (
@@ -59,12 +57,6 @@ export function PostQuantumLink() {
   );
 }
 
-/**
- * /uc/safe/post-quantum (J-wallet-27 #1 to #8): what the account does, turning it on, its passkeys and removing one, moving
- * money into it, trading from it, its waited withdrawal addresses, and withdrawing to them. The passkeys and their post-quantum
- * keys are made on the separate signing page; it comes back with two public keys, the person's own wallet approves them, and
- * the chain says the account is theirs.
- */
 export function PostQuantumRoom() {
   const { t } = postQuantumCopy.useCopy();
   const walletCopy = embeddedWalletCopy.useCopy();
@@ -79,7 +71,6 @@ export function PostQuantumRoom() {
   const [made, setMade] = useState<ProtocolPqAccount | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [busy, setBusy] = useState(false);
-  /** Counts the withdrawals the venue reported, so the balance is read again after each. */
   const [moved, setMoved] = useState(0);
   const read = status.resource.status === 'ready' ? status.resource.data : null;
   const account = made ?? read?.account ?? null;
@@ -187,6 +178,11 @@ export function PostQuantumRoom() {
               {userId ? (
                 <Suspense fallback={null}>
                   <PqWithdraw api={api} userId={userId} account={account} onRefusal={setRefusal} onMoved={() => setMoved((n) => n + 1)} />
+                </Suspense>
+              ) : null}
+              {userId ? (
+                <Suspense fallback={null}>
+                  <PqEvmSide api={api} userId={userId} account={account} onRefusal={setRefusal} onMoved={() => setMoved((n) => n + 1)} />
                 </Suspense>
               ) : null}
             </>

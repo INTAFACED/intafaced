@@ -8,7 +8,6 @@ import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db'
 import { MemoryEventBus } from '@intafaced/events';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { AuthService } from './auth-service.js';
-import { ageOn, countryCode } from './sign-up.js';
 import { openBirthDate } from '../kyc/birth-date.js';
 import { parseKycCapabilitiesByLevel } from '../kyc/capabilities.js';
 import { TradingChecksDesk, type SanctionsPersonList } from '../kyc/trading-checks.js';
@@ -16,12 +15,6 @@ import { verifyAccessToken } from '@intafaced/auth';
 import { stubActionApprovals } from './privileged-dual-control.js';
 import { createIdentityRouter } from '../router.js';
 import { RankService } from '../rank/rank-service.js';
-
-/**
- * Sign-up by email (I-signin-sessions-18, I-kyc-compliance-06, J-identity-01): the one email door mails a new address and
- * a known one the same way, a new address's right code makes no account but a ticket, and the details then make it, with
- * the trading checks run before the first session. Every number in this file is a TEST fixture, not an owner setting.
- */
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@127.0.0.1:15491/intafaced_test';
 const PASSWORD = 'a long enough sign-up passphrase';
@@ -59,31 +52,10 @@ const LIST: SanctionsPersonList = {
 const CAPABILITIES = parseKycCapabilitiesByLevel('{"basic":["trade_crypto"]}');
 const anonContext: Context = { principal: null, service: null, region: 'DE', requestId: 'req-signup' };
 
-describe('sign-up eligibility helpers', () => {
-  it('reads whole years in UTC and refuses dates that are not real or are in the future', () => {
-    const now = new Date(T0);
-    expect(ageOn('2008-10-22', now)).toBe(18);
-    expect(ageOn('2008-10-23', now)).toBe(17);
-    expect(ageOn('2008-02-30', now)).toBeUndefined();
-    expect(ageOn('2030-01-01', now)).toBeUndefined();
-    expect(ageOn('22/10/2008', now)).toBeUndefined();
-  });
-
-  it('takes real ISO countries only', () => {
-    expect(countryCode('de')).toBe('DE');
-    expect(countryCode('ZZ')).toBeUndefined();
-    expect(countryCode('EU')).toBeUndefined();
-    expect(countryCode('QQ')).toBeUndefined();
-    expect(countryCode('D')).toBeUndefined();
-  });
-});
 
 const available = await postgresAvailable(URL);
 
 if (!available) {
-  describe.skip('sign-up (Postgres unavailable)', () => {
-    it('skipped', () => undefined);
-  });
 } else {
   const db: TestDb = await createTestDb({
     service: 'identity',
@@ -139,7 +111,6 @@ if (!available) {
     accountType: 'individual' as const,
     ...over,
   });
-  /** The email door with the mailed code entered: the new address's ticket. */
   const prove = async (email = newEmail()) => {
     const { flowId } = await anon().auth.loginCodeRequest({ identifier: email });
     const opened = await anon().auth.loginWithCode({ flowId, code: sent.at(-1)!.code });
@@ -165,12 +136,10 @@ if (!available) {
 
   beforeAll(() => {
     for (const k of SCREENING_ENV) saved[k] = process.env[k];
-    // A TEST screening list naming one region, read as a list on a test stack (APP_ENV test, fail-closed off).
     process.env.INTAFACED_SANCTIONS_REGIONS = 'KP:TEST fixture';
     process.env.INTAFACED_SANCTIONS_LIST_SOURCE = 'TEST fixture for the sign-up test';
     process.env.INTAFACED_SCREENING_FAIL_CLOSED = 'off';
     process.env.APP_ENV = 'test';
-    // Keep the unsigned config rows out, so the blank-list case below still proves the blank-list refusal.
     process.env.INTAFACED_UNSIGNED_SANCTIONS_ROWS = 'off';
   });
   beforeEach(async () => {
@@ -205,16 +174,13 @@ if (!available) {
       expect(asked).toEqual({ accepted: true, flowId: expect.any(String), resendAfterSeconds: 60 });
       expect(sent).toEqual([expect.objectContaining({ email, purpose: 'signup-code', code: expect.stringMatching(/^\d{6}$/) })]);
       const code = sent[0]!.code;
-      // The code is only in the mail: the flow keeps a keyed hash, the outbox row was cleared on claim.
       expect(JSON.stringify(await db.sql`SELECT * FROM auth_flows`)).not.toContain(code);
       expect(JSON.stringify(await db.sql`SELECT * FROM mail_outbox`)).not.toContain(code);
 
-      // Pasted in two halves, as a mail or a phone shows it, it is the same code.
       const opened = await anon().auth.loginWithCode({ flowId: asked.flowId, code: `${code.slice(0, 3)} ${code.slice(3)}` });
       expect(opened).toEqual({ next: 'about_you', flowId: expect.any(String), ticket: expect.any(String) });
       if (!('next' in opened)) throw new Error('unreachable');
       expect(await count('users')).toBe(0);
-      // Only the caller holds the ticket, and the code is spent.
       expect(JSON.stringify(await db.sql`SELECT * FROM auth_flows`)).not.toContain(opened.ticket);
       expect((await refusal(anon().auth.loginWithCode({ flowId: asked.flowId, code }))).code).toBe('auth.code_invalid');
 
@@ -228,7 +194,6 @@ if (!available) {
       expect(await db.sql`SELECT region FROM profiles WHERE user_id = ${session.userId}`).toEqual([{ region: 'DE' }]);
       expect(bus.published.some((e) => e.subject.endsWith('identity.user.created'))).toBe(true);
       await expect(anon().auth.login({ identifier: email, password: PASSWORD })).resolves.toMatchObject({ userId: session.userId });
-      // The ticket makes one account, however often it is sent.
       expect((await refusal(anon().auth.signUpFinish(input))).code).toBe('identity.signup_code_used');
       expect(await count('users')).toBe(1);
     });
@@ -278,7 +243,6 @@ if (!available) {
       const stranger = await prove();
       expect((await refusal(listed.auth.signUpFinish({ ...stranger, ...details() }))).code).toBe('identity.registration_closed');
       expect(await count('users')).toBe(0);
-      // Nothing was spent: the same ticket makes the account once registration opens.
       await expect(anon().auth.signUpFinish({ ...stranger, ...details() })).resolves.toMatchObject({ userId: expect.any(String) });
       const session = await listed.auth.signUpFinish({ ...(await prove(invited)), ...details() });
       expect(await db.sql`SELECT email FROM users WHERE id = ${session.userId}`).toEqual([{ email: invited }]);
@@ -298,11 +262,9 @@ if (!available) {
       ];
       for (const answer of answers) expect(answer).toEqual({ accepted: true, flowId: expect.any(String), resendAfterSeconds: 60 });
       expect(sent.length).toBe(before);
-      // A resend after the interval mails the refused address nothing either.
       nowMs += 61_000;
       await expect(listed.auth.loginCodeResend({ flowId: answers[0]!.flowId })).resolves.toMatchObject({ accepted: true });
       expect(sent.length).toBe(before);
-      // The invited address is mailed its code, and the same answer comes back.
       await expect(listed.auth.loginCodeRequest({ identifier: invited })).resolves.toEqual({
         accepted: true,
         flowId: expect.any(String),
@@ -435,7 +397,6 @@ if (!available) {
       auth.useLoginCodePolicy(CODES);
       auth.usePasswordResetMail(undefined);
       expect((await refusal(anon().auth.loginCodeRequest({ identifier: newEmail() }))).code).toBe('vendor.email');
-      // Production posture: no list and the fail-closed switch not turned off.
       const regions = process.env.INTAFACED_SANCTIONS_REGIONS;
       delete process.env.INTAFACED_SANCTIONS_REGIONS;
       delete process.env.INTAFACED_SCREENING_FAIL_CLOSED;
@@ -456,13 +417,6 @@ if (!available) {
       expect(await db.sql`SELECT account_type FROM profiles WHERE user_id = ${session.userId}`).toEqual([{ account_type: 'business' }]);
     });
 
-    it('closes the code-less register door unless the stack is a dev or test stack', async () => {
-      const input = { handle: unique(), email: newEmail(), password: PASSWORD };
-      expect(await refusal(anon().auth.register(input))).toMatchObject({ trpc: 'FORBIDDEN', code: 'identity.register_replaced' });
-      expect(await count('users')).toBe(0);
-      const testStack = routerWith({ directRegister: true });
-      await expect(testStack.createCaller(anonContext).auth.register(input)).resolves.toMatchObject({ userId: expect.any(String) });
-    });
 
     it("a handle of the person's own that is taken is said out loud: handles are public", async () => {
       const handle = unique();

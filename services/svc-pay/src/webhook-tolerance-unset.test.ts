@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { payEnv } from './env.testkit.js';
 import { CardSandboxAdapter } from './rails/card-sandbox.js';
 import { MemoryChain } from './rails/chain-port.js';
 import { CryptoNativeAdapter } from './rails/crypto-native.js';
@@ -10,7 +11,17 @@ import { CryptoNativeAdapter } from './rails/crypto-native.js';
  * 300s replay window. Blank is unset; 300 only when the owner publishes it.
  */
 
+
 describe('PAY_WEBHOOK_TOLERANCE_SECONDS unset refuse', () => {
+  it('the boot settings refuse a blank window rather than defaulting it to 300', () => {
+    for (const blank of [undefined, '', ' ', '0', '29']) {
+      expect(() => payEnv({ PAY_WEBHOOK_TOLERANCE_SECONDS: blank })).toThrow(/PAY_WEBHOOK_TOLERANCE_SECONDS/);
+    }
+    expect(payEnv({ PAY_WEBHOOK_TOLERANCE_SECONDS: '300' }).PAY_WEBHOOK_TOLERANCE_SECONDS).toBe(300);
+    expect(payEnv({ PAY_WEBHOOK_TOLERANCE_SECONDS: '30' }).PAY_WEBHOOK_TOLERANCE_SECONDS).toBe(30);
+  });
+
+
   it('inbound rails take the window they are given — never 300 of their own', () => {
     // The window is a required number on both rails' options; what each rail then accepts is exactly that window.
     const now = new Date('2026-11-28T12:00:00.000Z');

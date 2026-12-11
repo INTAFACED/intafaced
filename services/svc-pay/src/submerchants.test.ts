@@ -61,6 +61,7 @@ async function rejection<E>(promise: Promise<unknown>, kind: abstract new (...ar
   throw new Error(`expected ${kind.name}, but the call resolved`);
 }
 
+
 const H8A_IMAGE = 'postgres:16-alpine';
 
 async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> }> {
@@ -195,11 +196,16 @@ describe('svc-pay sub-merchant trees PG-hard', () => {
       // Same words too (only the id the caller asked about differs).
       expect(outOfScope.message.replace(two.merchantId, '<id>')).toBe(absent.message.replace(ghost, '<id>'));
     });
+
   });
 
   // ══ ONBOARDING ════════════════════════════════════════════════════════════
 
   describe('onboarding a sub-merchant', () => {
+
+
+
+
     it('REFUSES A PARENT OUTSIDE THE ACTOR’S SUBTREE — you cannot onboard into someone else’s tree', async () => {
       const one = await root();
       const two = await root();
@@ -217,13 +223,26 @@ describe('svc-pay sub-merchant trees PG-hard', () => {
       );
       expect(err.code).toBe('pay.merchant_not_found');
     });
+
+
+
+
+    it('the database refuses a merchant that is its own parent', async () => {
+      const platform = await root();
+      await expect(
+        sql`UPDATE pay.merchants SET parent_merchant_id = ${platform.merchantId} WHERE id = ${platform.merchantId}`,
+      ).rejects.toThrow(/merchants_parent_(not_self|no_cycle)/);
+    });
   });
 
   // ══ WHAT AUTHORITY EXISTS AT ONBOARDING, AND WHAT DOES NOT ════════════════
 
+
   // ══ DELEGATION ════════════════════════════════════════════════════════════
 
   describe('granting and revoking', () => {
+
+
     it('REFUSES A LATERAL GRANT — one child never gets authority over another', async () => {
       const platform = await root();
       const left = await child(platform.merchantId, platform.merchantId);
@@ -248,6 +267,7 @@ describe('svc-pay sub-merchant trees PG-hard', () => {
       expect((await rejection(trees.holds(left.id, right.id, 'payment'), SubMerchantError)).code).toBe('pay.merchant_not_found');
     });
 
+
     it('REFUSES A GRANTEE OUTSIDE THE ACTOR’S SUBTREE — you cannot name a stranger', async () => {
       const one = await root();
       const two = await root();
@@ -267,9 +287,15 @@ describe('svc-pay sub-merchant trees PG-hard', () => {
       );
       expect(err.code).toBe('pay.merchant_not_found');
     });
+
+
+
+
   });
 
   // ══ THE JOURNAL ═══════════════════════════════════════════════════════════
 
+
   // ══ LISTING ═══════════════════════════════════════════════════════════════
+
 });

@@ -90,7 +90,7 @@ export type EmbeddedWalletSetting =
 
 export const TEST_PROVIDER_DISPLAY_NAME = 'TEST wallet provider';
 /** How long svc-protocol waits for the provider before it says the provider is down. */
-export const PROVIDER_TIMEOUT_MS = 8000;
+const PROVIDER_TIMEOUT_MS = 8000;
 
 /** How svc-protocol signs service-to-service `embeddedWallet.provision` calls to svc-identity. */
 export interface IdentityProvisionAuth {
@@ -372,7 +372,7 @@ function readWallet(body: unknown): ProviderWallet | null {
  * The labelled TEST provider's server-side adapter. It speaks to the TEST provider process's `/server/*` routes over
  * loopback. The process holds every TEST key itself (memory and its own state file), never in a svc-* database or log.
  */
-function testProviderAdapter(
+export function testProviderAdapter(
   origin: string,
   fetcher: typeof fetch = fetch,
   offers: { export: boolean } = { export: true },

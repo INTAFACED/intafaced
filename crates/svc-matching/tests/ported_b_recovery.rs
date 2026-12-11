@@ -60,10 +60,8 @@ use svc_matching::journal::{
 
 const MARKET: &str = "BTC-USDT";
 const SECRET: &str = "matching-native-recovery-secret-at-least-32";
-/// 2026-10-11T00:00:00Z.
 const START_MS: i64 = 1_791_676_800_000;
 
-/// \`ID(n)\`.
 fn id(n: u32) -> String {
     format!("00000000-0000-4000-8000-{n:012}")
 }
@@ -76,12 +74,10 @@ thread_local! {
     static NOW: Cell<i64> = const { Cell::new(START_MS) };
 }
 
-/// \`clock: () => new Date('2026-10-11T00:00:00Z')\`.
 fn clock() -> i64 {
     NOW.with(Cell::get)
 }
 
-/// \`order(n, accountId, side)\`: a GTC limit of 1 at 100.
 fn order(n: u32, account: &str, side: Side) -> EngineOrder {
     EngineOrder::new(
         id(n),
@@ -94,7 +90,6 @@ fn order(n: u32, account: &str, side: Side) -> EngineOrder {
     )
 }
 
-/// A bus the test reads after handing it to the engine; \`refuse_all\` is the TypeScript's \`failing\` bus.
 #[derive(Clone, Default)]
 struct Bus {
     seen: Arc<Mutex<Vec<Published>>>,
@@ -121,7 +116,6 @@ impl Bus {
         }
     }
 
-    /// \`bus.emitted(name)\`: each payload and its idempotency key.
     fn emitted(&self, name: &str) -> Vec<(Json, String)> {
         self.seen
             .lock()
@@ -150,7 +144,6 @@ fn engine_on(journal: Box<dyn EngineJournal + Send>, bus: Bus) -> MatchingEngine
     })
 }
 
-/// \`mkdtempSync(join(tmpdir(), prefix))\`.
 fn temp_dir(prefix: &str) -> PathBuf {
     let mut bytes = [0u8; 8];
     getrandom::fill(&mut bytes).unwrap();
@@ -160,12 +153,10 @@ fn temp_dir(prefix: &str) -> PathBuf {
     dir
 }
 
-/// A live engine on the file journal at \`path\`.
 fn live(path: &Path, bus: Bus) -> MatchingEngine {
     engine_on(Box::new(FileJournal::open(path).unwrap()), bus)
 }
 
-/// After reload: a fresh engine on the journal opened again, recovered.
 fn reloaded(path: &Path, bus: Bus) -> MatchingEngine {
     let mut engine = live(path, bus);
     engine.recover().unwrap();
@@ -186,9 +177,6 @@ fn code(r: Option<&svc_matching::book::types::Reject>) -> Option<&str> {
     r.map(|r| r.code.as_str())
 }
 
-// ── assignment across writers ───────────────────────────────────────────
-
-/// The option contract of the case: 1 at 10, strike 100, expiry 2026-12-31.
 fn contract(n: u32, account: &str, side: Side) -> EngineOrder {
     let mut o = order(n, account, side);
     o.price = Some(a("10"));
@@ -251,8 +239,6 @@ fn assignment_preserves_fill_order_across_writers_with_the_same_attribution_afte
     let _ = fs::remove_dir_all(&dir);
 }
 
-// ── the recover gate ────────────────────────────────────────────────────
-
 #[test]
 fn an_abandoned_recover_gate_refuses_without_deleting_another_recoverers_ownership() {
     let dir = temp_dir("matching-recover-gate-native-");
@@ -288,8 +274,6 @@ fn an_abandoned_recover_gate_refuses_without_deleting_another_recoverers_ownersh
     let _ = fs::remove_dir_all(&dir);
 }
 
-// ── an append whose outcome is unknown ──────────────────────────────────
-
 fn cancel_of(order_id: &str, at: &str) -> JournalCommand {
     JournalCommand(Json::obj([
         ("kind", Json::str("cancel")),
@@ -299,9 +283,6 @@ fn cancel_of(order_id: &str, at: &str) -> JournalCommand {
     ]))
 }
 
-/// The child: run alone it does nothing. With \`RECOVERY_CHILD\` set it opens the journal, then lowers its own file-size
-/// limit to 0 (\`SIGXFSZ\` ignored, as the binary ignores it) so the kernel refuses the next write outright, appends
-/// \`second\` (its outcome unknown to the journal) and then \`third\`, restores the limit, and writes both errors.
 #[test]
 fn recovery_child() {
     use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
@@ -332,7 +313,6 @@ fn recovery_child() {
     let first_error = message(journal.append(&cancel_of("second", "2026-10-11T00:00:00Z")));
     let second_error = message(journal.append(&cancel_of("third", "2026-10-11T00:00:00Z")));
     setrlimit(Resource::Fsize, saved).unwrap();
-    // With the limit back, the latch still holds: the journal admits nothing until it is opened again.
     let third_error = message(journal.append(&cancel_of("fourth", "2026-10-11T00:00:00Z")));
     let status = Json::obj([
         ("firstError", Json::str(first_error)),
@@ -358,7 +338,6 @@ fn an_append_whose_outcome_is_unknown_cannot_admit_a_second_input_at_the_same_jo
 
     let out = Command::new(std::env::current_exe().unwrap())
         .args([
-            // Its full name in the test binary, `ported_b_recovery::recovery_child` (tests/it.rs), for `--exact`.
             concat!(module_path!(), "::recovery_child")
                 .split_once("::")
                 .map_or("recovery_child", |(_, name)| name),
@@ -384,7 +363,6 @@ fn an_append_whose_outcome_is_unknown_cannot_admit_a_second_input_at_the_same_jo
         other => panic!("{k}: {other:?}\n{output}"),
     };
     let first_error = text("firstError");
-    // The first append failed in the kernel: an error, not an admission, and not a known short write.
     assert_ne!(first_error, "admitted", "{output}");
     assert!(
         !first_error.contains("short journal write"),
@@ -394,7 +372,6 @@ fn an_append_whose_outcome_is_unknown_cannot_admit_a_second_input_at_the_same_jo
         !first_error.starts_with("journal_io_unknown"),
         "{first_error}"
     );
-    // The next appends are refused by the latch before they can take a sequence, the limit restored or not.
     for k in ["secondError", "thirdError"] {
         let e = text(k);
         assert!(e.starts_with("journal_io_unknown: "), "{k}: {e}\n{output}");
@@ -415,7 +392,6 @@ fn an_append_whose_outcome_is_unknown_cannot_admit_a_second_input_at_the_same_jo
     assert_eq!(records.len(), 1);
     assert_eq!(records[0].seq(), Some(1));
     assert_eq!(records[0].field("orderId"), Some(&Json::str("first")));
-    // Recovery read the durable prefix again: the next input takes the next sequence, never a second seq 1.
     let next = reopened
         .append(&cancel_of("after-recovery", "2026-10-11T00:00:00Z"))
         .unwrap();
@@ -423,8 +399,6 @@ fn an_append_whose_outcome_is_unknown_cannot_admit_a_second_input_at_the_same_jo
     drop(reopened);
     let _ = fs::remove_dir_all(&dir);
 }
-
-// ── FOK and an OCO pair ─────────────────────────────────────────────────
 
 #[test]
 fn fok_cannot_count_the_sibling_removed_by_its_first_print() {
@@ -455,8 +429,6 @@ fn client(mut o: EngineOrder, client_order_id: &str) -> EngineOrder {
     o
 }
 
-/// The maker rests on a healthy engine; an engine whose bus refuses every publication then takes it with a client
-/// order id. Returns that engine (recovered on the same journal) and the error its submit returned.
 fn lost_publication(path: &Path) -> (MatchingEngine, String) {
     let mut engine = live(path, Bus::default());
     engine
@@ -480,7 +452,6 @@ fn a_lost_fill_publication_is_returned_and_the_durable_fill_survives_reload() {
     let path = dir.join("journal.ndjson");
     let (first, error) = lost_publication(&path);
     assert!(error.contains("publication ACK lost"), "{error}");
-    // The fill is durable and on the book: the maker no longer rests.
     assert_eq!(submits(&first), 2);
     assert_eq!(first.resting_order_count(), 0);
     let state = first.serialize();
@@ -526,8 +497,6 @@ fn defect_a_lost_fill_publication_keeps_the_accepted_client_id_claimed_including
     let _ = fs::remove_dir_all(&dir);
 }
 
-// ── a quote leg that already filled ─────────────────────────────────────
-
 fn statuses(r: &MassQuoteResult) -> Vec<&'static str> {
     r.results
         .iter()
@@ -565,8 +534,6 @@ fn a_quote_leg_that_already_filled_remains_applied_when_the_other_side_refuses()
     drop(recovered);
     let _ = fs::remove_dir_all(&dir);
 }
-
-// ── strict mass-quote signatures ────────────────────────────────────────
 
 fn now_ms() -> i64 {
     system_seconds() * 1000
@@ -639,8 +606,6 @@ fn strict_mass_quote_requests_refuse_unsigned_and_changed_signed_bytes_before_jo
     assert_eq!(door.engine().resting_order_count(), 0);
     assert_eq!(bus.published(), 0);
 }
-
-// ── two signals, one drain ──────────────────────────────────────────────
 
 /// A stand-in NATS (\`tests/binary.rs\`'s): \`INFO\`, a \`PONG\` for every \`PING\`, a JetStream answer for every request.
 fn fake_nats() -> u16 {
@@ -753,7 +718,6 @@ fn two_signals_share_one_drain_and_cannot_close_the_journal_before_http_drains()
     }
     assert!(locked(&path), "the running binary holds the journal");
 
-    // One request in flight: its head is read, its body is not finished.
     let body = format!("{{\"orders\":[],\"pad\":\"{}\"}}", "x".repeat(2048));
     let mut held = TcpStream::connect(("127.0.0.1", port)).unwrap();
     held.set_read_timeout(Some(Duration::from_secs(10)))
@@ -791,7 +755,6 @@ fn two_signals_share_one_drain_and_cannot_close_the_journal_before_http_drains()
         .nth(1)
         .and_then(|s| s.parse().ok())
         .unwrap_or_else(|| panic!("no answer to the request in flight: {raw:?}"));
-    // Unsigned, so refused: what matters is that it was answered at all.
     assert_eq!(status, 401, "{raw}");
 
     let deadline = Instant::now() + Duration::from_secs(10);

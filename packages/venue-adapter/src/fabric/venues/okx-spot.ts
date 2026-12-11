@@ -21,35 +21,6 @@ import { observeStreamRoundTrip, REST_MEASUREMENT, VenueLatencyGrader, WS_MEASUR
 import { assertPayoutGradeBook } from '../payout-grade.js';
 import type { RestLatencyGrade, WsLatencyGrade } from '@intafaced/venue-contracts';
 
-/**
- * OKX SPOT — the THIRD public MarketDataAdapter.
- *
- * `cross-check.ts` needs three fresh mids. Two venues leave the median
- * inconclusive. This file is the id that makes the median a check.
- *
- * OKX spot, for the same class of reasons Bybit was chosen:
- *   · Decimal STRINGS on REST and WS. `decimal.ts` refuses a JSON number.
- *   · Both halves numbered: REST `seqId`, WS `seqId`/`prevSeqId`.
- *   · Public market data needs no key.
- *   · Deltas are absolute totals with "0" as delete.
- *
- * No SDK, no ccxt. Documented public HTTP/WS through HttpPort/StreamPort.
- *
- * Where OKX differs from the first two (each is load-bearing):
- *   1. Subscribes by MESSAGE, not URL. Receive-only transport is refused.
- *   2. Heartbeat is the raw text ping, not JSON. JSON.stringify('ping') is "ping".
- *   3. Success is code: "0" (a STRING) inside HTTP 200. Rate limit is code 50011.
- *   4. Venue spelling is hyphenated — BTC-USDT, not BTCUSDT.
- *   5. books5 is snapshot-only. The WS channel is books (incremental 400-depth).
- *   6. REST depth is sz on the closed set {1,5,10,50,100,200,400}.
- *   7. A second WS action: snapshot is a feed restart — fail the subscription.
- *
- * Signed spot trade lives in `okx-spot-trade.ts` (HMAC OK-ACCESS). Signed
- * account observation lives in `okx-spot-account.ts`. transferRails stays
- * not_ready — wallet surfaces stay off trade-only keys. Fees are published
- * regular-user spot defaults and travel as indicative: true.
- */
-
 const VENUE: VenueDescriptor = {
   id: 'okx-spot',
   displayName: 'OKX Spot',
@@ -60,7 +31,6 @@ const VENUE: VenueDescriptor = {
 const REST_BASE = 'https://www.okx.com';
 const WS_BASE = 'wss://ws.okx.com:8443/ws/v5/public';
 
-/** Documented public books limit: 10 requests / 2 seconds per IP. */
 export const OKX_SPOT_RATE_LIMIT: RateLimitPolicy = {
   venueId: VENUE.id,
   capacity: 10,
@@ -73,7 +43,6 @@ const ALLOWED_DEPTH = [1, 5, 10, 50, 100, 200, 400] as const;
 const MAX_DEPTH_LIMIT = 400;
 const DEFAULT_HEARTBEAT_MS = 20_000;
 
-/** Unset / not a positive int — never invent a 100-level snapshot. */
 const SNAPSHOT_BOOK_LIMIT_UNSET = 'venue.snapshot_book.limit_unset' as const;
 
 class SnapshotBookLimitUnsetError extends Error {
@@ -99,7 +68,6 @@ export interface OkxSpotOptions {
   readonly restBase?: string;
   readonly wsBase?: string;
   readonly clock?: () => number;
-  /** Ping cadence in ms. `0` disables it — for tests only; a live socket needs it. */
   readonly heartbeatMs?: number;
 }
 
@@ -138,10 +106,6 @@ export class OkxSpotMarketData implements MarketDataAdapter {
     return this.grader.grade(now) as RestLatencyGrade;
   }
 
-  /**
-   * WebSocket handshake grade. Timed on `StreamPort.open`, not on REST, and not
-   * on first-frame silence. Unopened streams stay `grade: null`.
-   */
   streamLatencyGrade(now: Date = new Date(this.#clock())): WsLatencyGrade {
     return this.wsGrader.grade(now) as WsLatencyGrade;
   }
@@ -152,7 +116,6 @@ export class OkxSpotMarketData implements MarketDataAdapter {
       throw new VenueUnavailableError(VENUE.id, 'malformed', 'instruments carried no data array');
     }
     const observedAt = new Date(this.#clock());
-    // An instrument with blank limits is left out, not published and not allowed to hide the rest of the list.
     const out: VenueMarket[] = [];
     for (const raw of data) {
       const market = this.#market(raw as Record<string, unknown>, observedAt);
@@ -161,13 +124,6 @@ export class OkxSpotMarketData implements MarketDataAdapter {
     return out;
   }
 
-  /**
-   * A full book.
-   *
-   * `limit` is required — omitted depth never becomes 100. Venue max 400 is a
-   * cap (snapped onto the published sz set), not a default. The owner may pass
-   * 100 explicitly.
-   */
   async snapshotBook(symbol: string, limit?: number | null): Promise<VenueBookSnapshot> {
     const published = publishedSnapshotLimit(limit);
     if (published === undefined) {
@@ -408,8 +364,6 @@ export class OkxSpotMarketData implements MarketDataAdapter {
   }
 
   #market(raw: Record<string, unknown>, observedAt: Date): VenueMarket | null {
-    // A blank tick, lot or minimum size is never replaced with an invented value:
-    // publishing made-up limits would let an order pass checks the venue never set.
     const tickSz = readOptionalDecimal(raw.tickSz, VENUE.id, 'tickSz');
     const lotSz = readOptionalDecimal(raw.lotSz, VENUE.id, 'lotSz');
     const minSz = readOptionalDecimal(raw.minSz, VENUE.id, 'minSz');
@@ -445,7 +399,6 @@ export class OkxSpotMarketData implements MarketDataAdapter {
   }
 }
 
-/** BTC/USDT → BTC-USDT. Hyphenated — concatenating like the first two venues 404s. */
 export function okxSymbolOf(unified: string): string {
   return unified.replace(/:/g, '-').replace(/\//g, '-').toUpperCase();
 }
@@ -459,13 +412,13 @@ export function capDepth(limit: number): number {
   return chosen;
 }
 
-function takerSideOf(raw: unknown): 'buy' | 'sell' | null {
+export function takerSideOf(raw: unknown): 'buy' | 'sell' | null {
   if (raw === 'buy') return 'buy';
   if (raw === 'sell') return 'sell';
   return null;
 }
 
-function subscribeRefusal(frame: Record<string, unknown>): string | null {
+export function subscribeRefusal(frame: Record<string, unknown>): string | null {
   if (frame.event !== 'error') return null;
   const message = typeof frame.msg === 'string' && frame.msg ? frame.msg : 'subscribe refused with no message';
   const code = frame.code === undefined || frame.code === null ? '' : ` code ${String(frame.code)}`;
@@ -507,7 +460,7 @@ function wireLevels(raw: unknown, side: 'bids' | 'asks'): (readonly [string, str
   });
 }
 
-function retryAfterFrom(header: string | null, fallbackMs = 60_000): number {
+export function retryAfterFrom(header: string | null, fallbackMs = 60_000): number {
   if (!header) return fallbackMs;
   const seconds = Number(header.trim());
   if (!Number.isFinite(seconds) || seconds <= 0) return fallbackMs;
@@ -515,3 +468,4 @@ function retryAfterFrom(header: string | null, fallbackMs = 60_000): number {
 }
 
 export { OkxSpotTrade, type OkxSpotTradeOptions } from './okx-spot-trade.js';
+export { OkxSpotAccount } from './okx-spot-account.js';

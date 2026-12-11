@@ -28,7 +28,6 @@ import type { StepUpBegin } from '../account';
 
 const identities = new WeakMap<object, number>();
 let lastIdentity = 0;
-/** A number for one object, the same for as long as it lives: a read keyed by the very request it was made for. */
 function identity(value: object): number {
   let id = identities.get(value);
   if (id === undefined) {
@@ -43,15 +42,10 @@ export { amount, date };
 export const funds = (value: string | null | undefined, asset: string) =>
   currentPreferences().hideBalances && value != null ? `•••• ${asset}` : amount(value, asset);
 export const bps = (value: number) => `${value / 100}%`;
-/** True while `input` carries the profile and the stored choice is not proved yet: the read holds, never asking as Personal. */
 function useProfileWait(input: unknown): boolean {
   const { profiles } = useSession();
   return profiles?.unproved === true && typeof input === 'object' && input !== null && 'profile' in input;
 }
-/**
- * One bank read through its record: the path and input type come from the record, and the answer is parsed by
- * `record.output` and the record's `accept` checks.
- */
 export function useBankRecord<R extends AppProcedure & { readonly module: 'bank'; readonly kind: 'query' }>(
   record: R,
   input: ProcedureInput<R>,
@@ -69,10 +63,6 @@ export function useBankRecord<R extends AppProcedure & { readonly module: 'bank'
     `${userId}:${record.path}:${JSON.stringify(input)}:${enabled}:${waits}`,
   );
 }
-/**
- * `useBankRecord` where this caller keeps its own stricter answer schema on top of the record's (`callAs`): the record
- * names the path and input, and the answer must pass both the record's output and `schema`.
- */
 export function useBankRecordAs<R extends AppProcedure & { readonly module: 'bank'; readonly kind: 'query' }, T>(
   record: R,
   input: ProcedureInput<R>,
@@ -91,7 +81,6 @@ export function useBankRecordAs<R extends AppProcedure & { readonly module: 'ban
     `${userId}:${record.path}:${JSON.stringify(input)}:${enabled}:${waits}`,
   );
 }
-/** The person's spaces, by the `spaces.list` record and Money's row check (`readSpaces`). */
 export function useSpaces(limit: number) {
   const { api, userId } = useSession();
   return useResource<Space[]>(async (signal) => {
@@ -137,7 +126,6 @@ export function Section({
   );
 }
 export function Continuation({ count, limit, onMore }: { count: number; limit: number; onMore: () => void }) {
-  // A list shorter than its limit is the whole list, and is seen whole: no count line under it.
   if (count < limit) return null;
   return (
     <div className="money-continuation">
@@ -168,55 +156,34 @@ export type ActionField = {
   optional?: boolean;
   validate?: (value: string) => string | null;
 };
-/** A bank write a spec sends by its record (`@intafaced/contracts`): an svc-bank mutation, whose answer the record parses. */
 export type BankWriteRecord = AppProcedure & { readonly module: 'bank'; readonly kind: 'mutation' };
 export type ActionSpec = {
   title: string;
   fields?: ActionField[];
   initial?: Record<string, string>;
   facts?: [string, string][];
-  /** Rows shown above the fields while filling in the form (balance, pool, APR, term...). */
   formFacts?: [string, string][];
-  /** Rows worked out from what has been typed so far (estimates). Shown with the form and again in the review. */
   liveRows?: (values: Record<string, string>) => [string, string][];
   notes: string[];
   input: (values: Record<string, string>, requestId: string) => Record<string, unknown>;
   validate?: (input: Record<string, unknown>) => string | null;
-  /** Fresh read checks inside the Bank write lock, before journaling or POST. */
   preflight?: (input: Record<string, unknown>) => Promise<ApiResult<null>>;
-  /** Match returned fields to the original review where the wire exposes them. */
   verifyOutcome?: (data: unknown, input: Record<string, unknown>) => boolean;
-  /** Plain-words rows for a confirmed result, in place of the raw field list. Return null to fall back to it. */
   describeOutcome?: (data: unknown, input: Record<string, unknown>) => [string, string][] | null;
   transferSpaces?: Space[];
-  /**
-   * What the service itself says about this exact request, read when the review opens (fees and limits). Its rows show in
-   * the review; while it is reading, or when it names a reason, Confirm stays off and the reason is shown.
-   */
   reviewTerms?: {
     checking: string;
     read: (input: Record<string, unknown>, signal: AbortSignal) => Promise<{ rows: [string, string][]; blocked: string | null }>;
   };
-  /**
-   * A fresh second factor for this exact request (a send to another person): the `stepUp.begin` request naming its
-   * fields, and the words around it. Confirm becomes the code or passkey, and the single-use approval goes with the request.
-   */
   stepUp?: {
     request: (input: Record<string, unknown>) => StepUpBegin;
     words: { why: string; code: string; codeHint: string; codeShort: string; noFactor: string; sendWithout: string };
   };
   submit?: string;
   unit?: string;
-  /**
-   * The bank answers this exact request sent again under its reference with the first send's result (a loan repayment's
-   * `eventId`), so after an unknown outcome the person may send it again and nothing is collected twice. Never with
-   * `stepUp`: its approval is spent by the first send.
-   */
   resendSame?: boolean;
-  /** The write, by its record: a bank write has no other way to name its call. */
   record: BankWriteRecord;
 };
-/** The original opened action's owner, API, mount and observed full-URL lifetime. */
 export type BankActionContext = { current: () => boolean };
 export const positiveMoney = (asset: string | undefined, name = 'amount', label = copyText('form.amount')): ActionField => ({
   name,
@@ -249,7 +216,6 @@ export const cadenceField: ActionField = {
     }));
   },
 };
-/** A bank transfer schedule also takes a one-off; auto-invest keeps `cadenceField`, which has no 'once'. */
 export const scheduleCadenceField: ActionField = {
   name: 'cadence',
   get label() {
@@ -259,7 +225,6 @@ export const scheduleCadenceField: ActionField = {
     return [...cadenceField.options!, { value: 'once', label: copyText('form.once') }];
   },
 };
-/** An optional last date for a repeating order. Blank means it runs until cancelled. */
 export const endsField: ActionField = {
   name: 'endsAt',
   get label() {
@@ -274,7 +239,6 @@ export const endsField: ActionField = {
     Number.isFinite(Date.parse(value)) && Date.parse(value) > Date.now() ? null : copyText('components.choose.an.end.after.first.run'),
 };
 export const iso = (value: string) => new Date(value).toISOString();
-/** A one-off has no end date, and an end at or before the first run would never fire. */
 export function scheduleWindowIssue(input: Record<string, unknown>): string | null {
   if (typeof input.endsAt !== 'string') return null;
   if (input.cadence === 'once') return copyText('components.last.run.hint');
@@ -384,8 +348,7 @@ function Outcome({ data, unit }: { data: unknown; unit?: string }) {
     );
   return <span>{data === null ? copyText('components.none') : String(data)}</span>;
 }
-/** Is a request built after an edit different from the one that was sent? Compared field by field, the reference included. */
-function editedRequestChanged(sent: Record<string, unknown>, edited: Record<string, unknown>): boolean {
+export function editedRequestChanged(sent: Record<string, unknown>, edited: Record<string, unknown>): boolean {
   return JSON.stringify(sent) !== JSON.stringify(edited);
 }
 export function MutationDialog({
@@ -412,10 +375,7 @@ export function MutationDialog({
   const [clearFailure, setClearFailure] = useState(false);
   const [values, setValues] = useState(spec.initial ?? {});
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
-  // The request that was last sent to the bank. A different request after it never reuses its reference.
   const lastSent = useRef<Record<string, unknown> | null>(null);
-  // This dialog's own journaled request while its outcome is unknown: sending it again sends exactly this, under this
-  // entry's reference, and clears the entry once the bank answers.
   const journaled = useRef<{ reservation: PendingReservation; input: Record<string, unknown> } | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [stage, setStage] = useState<'form' | 'review' | 'sending' | 'outcome'>((spec.fields?.length ?? 0) ? 'form' : 'review');
@@ -424,7 +384,6 @@ export function MutationDialog({
     spec.fields?.length ? null : spec.input(spec.initial ?? {}, requestId),
   );
   const reviewed = useRef(reviewInput);
-  // The service's terms for the request under review. Kept with the request they were read for, so a stale answer never shows.
   const reading = spec.reviewTerms && stage === 'review' && reviewInput ? { terms: spec.reviewTerms, input: reviewInput } : null;
   const termsRead = useResource(
     (signal): Promise<ApiResult<{ for: Record<string, unknown>; rows: [string, string][]; blocked: string | null }>> =>
@@ -456,8 +415,6 @@ export function MutationDialog({
     actor.current.token === token &&
     context.current() &&
     api.canWrite();
-  // StrictMode replays setup after cleanup: the fields take back the current controlled values only within the original
-  // context, and are blanked when the dialog leaves.
   useNativeFields(body, () => (current() ? staged.current.values : null));
   const admitted = () => current() && rendered.current === rendering;
   function edit() {
@@ -485,8 +442,6 @@ export function MutationDialog({
       return;
     }
     let input = spec.input(values, requestId);
-    // After a refusal, an unchanged request may be sent again under the same reference. A changed one is a new request:
-    // the bank may have kept the first one's reference, and would answer the new terms with the old ones.
     if (lastSent.current && editedRequestChanged(lastSent.current, input)) {
       const fresh = crypto.randomUUID();
       input = spec.input(values, fresh);
@@ -502,7 +457,6 @@ export function MutationDialog({
     setReviewInput(input);
     setStage('review');
   }
-  // The request on the wire and what its reply settles to. A thrown or unreadable reply cannot prove the bank did nothing.
   async function post(input: Record<string, unknown>, sent: Record<string, unknown>) {
     let outcome: ApiResult<unknown>;
     try {
@@ -512,16 +466,12 @@ export function MutationDialog({
     } catch {
       outcome = { ok: false, reason: 'uncertain', message: copyText('components.the.original.bank.outcome.could.not.be') };
     }
-    // Local transfer validation precedes HTTP dispatch. Auth refusals occur
-    // before the Bank handler. Other failures cannot prove non-settlement.
-    // A typed refusal the bank makes before it posts or changes anything is definitive too, and says so in plain words.
     const settled = settleRefusal(outcome, writeName(spec));
     outcome = settled.outcome;
     const definitive =
       outcome.ok || outcome.code === 'money.invalid_transfer' || outcome.status === 401 || outcome.status === 403 || settled.refusedFirst;
     return { outcome, definitive };
   }
-  /** What a settled reply leaves journaled: a definitive one clears its original, anything else stays guarded and says so. */
   async function settle(outcome: ApiResult<unknown>, definitive: boolean, original: PendingReservation, live: () => boolean) {
     if (definitive) {
       try {
@@ -540,10 +490,6 @@ export function MutationDialog({
       };
     return outcome;
   }
-  /**
-   * One bank write at a time across this person's tabs. When the lock is held elsewhere, or the browser has none, nothing
-   * is sent, and `unsent` says how that reads for the caller.
-   */
   function underWriteLock(
     body: () => Promise<ApiResult<unknown>>,
     unsent: (reason: 'error' | 'not_supported', message: string) => ApiResult<unknown>,
@@ -560,17 +506,14 @@ export function MutationDialog({
     setStage('outcome');
     if (outcome.ok) onDone();
   }
-  // The confirmation answers after an async factor check; it must reach this render's submit, not the one it began with.
   const latestSubmit = useRef<(stepUpApprovalId?: string | null) => Promise<void>>(async () => {});
   latestSubmit.current = (approval) => submit(approval);
   async function submit(stepUpApprovalId?: string | null) {
     if (!admitted() || stage !== 'review' || sending.current || !reviewInput || reviewed.current !== reviewInput || termsHold) return;
-    // A step-up review sends only after its confirmation answered: an approval, or null for a person with no factor.
     if (spec.stepUp && stepUpApprovalId === undefined) return;
     const run = {};
     sending.current = run;
     const input = reviewInput;
-    // The approval is spent by this one call. It is sent, never journaled and never kept for a retry.
     const sent = stepUpApprovalId ? { ...input, stepUpApprovalId } : input;
     setStage('sending');
     const currentRun = () => current() && sending.current === run && reviewed.current === input;
@@ -610,18 +553,13 @@ export function MutationDialog({
       journaled.current = { reservation, input };
       onPendingChange();
       if (!currentRun()) {
-        // This original has not dispatched. Remove only its just-saved marker;
-        // a request already sent never reaches this non-dispatch cleanup.
         try {
           await clearPendingOutcome(reservation, () => true);
         } catch {
-          // Keep the conservative guard if durable storage cannot be cleared.
         }
         return authoredRefusal('aborted', { key: 'accountChanged' });
       }
       const { outcome, definitive } = await post(input, sent);
-      // Even a valid late reply cannot certify a departed private review.
-      // Retain its original minimal journal rather than publish or clear it.
       if (!currentRun()) return authoredRefusal('uncertain', { key: 'accountChanged' });
       const said = await settle(outcome, definitive, reservation, currentRun);
       if (currentRun()) onPendingChange();
@@ -632,7 +570,6 @@ export function MutationDialog({
     lastSent.current = input;
     finish(outcome);
   }
-  /** The journaled original this dialog may send again: its own, the last one it sent, under the reference it shows. */
   function resendable() {
     const original = journaled.current;
     return spec.resendSame &&
@@ -643,11 +580,6 @@ export function MutationDialog({
       ? original
       : null;
   }
-  /**
-   * After an unknown outcome, the same request again: the same body and reference, without a new journal entry or a
-   * fresh preflight (what it read has changed if the first send landed). The bank answers with the first send's result.
-   * Anything that stops it before it is sent leaves the outcome unknown, as it was.
-   */
   async function resend() {
     const original = resendable();
     if (!original || !admitted() || stage !== 'outcome' || sending.current || !userId) return;
@@ -660,7 +592,6 @@ export function MutationDialog({
     const unknown = (message: string): ApiResult<unknown> => ({ ok: false, reason: 'uncertain', message });
     const again = async (): Promise<ApiResult<unknown>> => {
       if (!currentRun()) return authoredRefusal('uncertain', { key: 'accountChanged' });
-      // Any other original with an unknown outcome still pauses every bank write.
       if (pendingOutcomes(userId).some((record) => record.reference !== reservation.reference))
         return unknown(copyText('components.an.original.bank.request.still.requires.recovery'));
       const { outcome, definitive } = await post(input, input);

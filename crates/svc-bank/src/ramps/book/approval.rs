@@ -1,14 +1,3 @@
-//! New-address approval (`ramps/address-approval.ts`, W-withdraw-09): a saved address waits `pending` until the customer
-//! approves it by an emailed single-use link or from another signed-in device; only then does its cooling-off start.
-//!
-//! - By email: a link row is written first (its token's sha256 only), then identity is asked to mail it under the key
-//!   `address-approval:<entry>:<n>`; a refused mail leaves a link never sent, which can never be used. It lives the
-//!   owner's `BANK_ADDRESS_APPROVAL_LINK_MINUTES`; only the newest mailed link of an entry works.
-//! - From another device: the entry keeps the sign-in (`fam`) and trusted device (`dev`) it was saved from; the
-//!   approving token's must be a different device, and identity must say that device may be relied on.
-//!
-//! Both refuse while the customer's security lock holds. Approving twice changes nothing.
-
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use postgres::{GenericClient, Row};
@@ -27,10 +16,8 @@ use super::ports::{ApprovalMail, MailRequest, TrustedDevices, device_may_approve
 use super::store::{self, Destination, SavedOn, positive_digits};
 
 const ACTION: &str = "approving a withdrawal address";
-/// Identity refuses a link shown as valid more than seven days ahead.
 const MAX_LINK_MINUTES: i64 = 7 * 24 * 60;
 
-/// `requireApprovalLinkMinutes`: whole minutes, 1 to seven days, or `bank.address_approval_link_unset`.
 pub fn require_link_minutes(raw: Option<&str>) -> Result<i64, Refusal> {
     positive_digits(raw, 5)
         .filter(|m| *m <= MAX_LINK_MINUTES)
@@ -42,7 +29,6 @@ pub fn require_link_minutes(raw: Option<&str>) -> Result<i64, Refusal> {
         })
 }
 
-/// `hashToken`: sha256, lower-case hex.
 pub fn hash_token(token: &str) -> String {
     Sha256::digest(token.as_bytes())
         .iter()
@@ -50,8 +36,6 @@ pub fn hash_token(token: &str) -> String {
         .collect()
 }
 
-/// A fresh link token: 32 bytes, base64url (`randomBytes(32).toString('base64url')`). The bytes are the sha256 of two
-/// fresh random uuids (244 random bits), from the one random source the kit holds.
 fn new_token() -> Result<String, Refusal> {
     let seed = format!(
         "{}{}",
@@ -61,7 +45,6 @@ fn new_token() -> Result<String, Refusal> {
     Ok(URL_SAFE_NO_PAD.encode(Sha256::digest(seed.as_bytes())))
 }
 
-/// `ApprovalLinkRow`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Link {
     pub id: String,
@@ -73,7 +56,6 @@ pub struct Link {
     pub used_at: Option<Instant>,
 }
 
-/// The link columns, each under `p` (a table alias with its dot, or blank), in [`link_of`]'s order.
 fn link_cols(p: &str) -> String {
     format!(
         "{p}id::text, {p}user_id, {p}destination_id::text, {p}seq::int8, \
@@ -100,7 +82,6 @@ fn link_of(r: &Row) -> Result<Link, Refusal> {
     })
 }
 
-/// `insert`: a new link for the entry, numbered after the last one (two requests at once take turns).
 fn insert(
     store: &Store,
     user_id: &str,
@@ -143,7 +124,6 @@ fn mark_mailed(c: &mut impl GenericClient, id: &str, mail_id: &str) -> Result<()
     .map_err(|e| pg(&e))
 }
 
-/// `byToken`: the link with this token hash, and the highest mailed link number of its entry (its own when none).
 fn by_token(c: &mut impl GenericClient, token_hash: &str) -> Result<Option<(Link, i64)>, Refusal> {
     let rows = c
         .query(
@@ -167,7 +147,6 @@ fn by_token(c: &mut impl GenericClient, token_hash: &str) -> Result<Option<(Link
         .transpose()
 }
 
-/// `markUsed`: once; false when it was used already.
 fn mark_used(c: &mut impl GenericClient, id: &str) -> Result<bool, Refusal> {
     c.query(
         "UPDATE bank.destination_approval_links SET used_at = now() \
@@ -178,7 +157,6 @@ fn mark_used(c: &mut impl GenericClient, id: &str) -> Result<bool, Refusal> {
     .map_err(|e| pg(&e))
 }
 
-/// `newestMailed`: the newest mailed link of each of the customer's entries.
 fn newest_mailed(c: &mut impl GenericClient, user_id: &str) -> Result<Vec<Link>, Refusal> {
     c.query(
         &format!(
@@ -194,7 +172,6 @@ fn newest_mailed(c: &mut impl GenericClient, user_id: &str) -> Result<Vec<Link>,
     .collect()
 }
 
-/// `openApprovalLinks`: per entry, until when its newest mailed link works, when it still does at `now`.
 pub fn open_links(
     c: &mut impl GenericClient,
     user_id: &str,
@@ -207,7 +184,6 @@ pub fn open_links(
         .collect())
 }
 
-/// What the approval calls are handed.
 pub struct Approval<'a> {
     pub store: &'a Store,
     pub lock: &'a dyn SecurityLock,
@@ -227,8 +203,6 @@ fn find(
         .find(|e| e.destination_id == destination_id))
 }
 
-/// `approvableEntry`: missing refuses `bank.withdraw_destination_missing`, removed or blocked since
-/// `bank.address_approval_not_pending`; waiting and approved entries are returned.
 fn approvable(store: &Store, user_id: &str, destination_id: &str) -> Result<Destination, Refusal> {
     let entry = find(store, user_id, destination_id)?.ok_or_else(|| {
         refuse(
@@ -245,7 +219,6 @@ fn approvable(store: &Store, user_id: &str, destination_id: &str) -> Result<Dest
     Ok(entry)
 }
 
-/// `detailOf`: what the mail shows so the customer can tell which address they approve.
 fn detail_of(row: &Destination) -> String {
     let r: String = row
         .r#ref
@@ -273,7 +246,6 @@ fn detail_of(row: &Destination) -> String {
     kept.chars().take(120).collect()
 }
 
-/// `requestApprovalMail`: mail a single-use approval link for one pending entry; answers until when it works.
 pub fn request_mail(
     a: &Approval<'_>,
     user_id: &str,
@@ -294,7 +266,6 @@ pub fn request_mail(
         ));
     }
     let token = new_token()?;
-    // Whole seconds: the mail shows the time, and identity compares it as sent.
     let expires_at = Instant(a.now.0.div_euclid(1000) * 1000 + minutes * 60_000);
     let link = insert(
         a.store,
@@ -321,15 +292,12 @@ fn link_invalid() -> Refusal {
     )
 }
 
-/// `TOKEN_RE`: `[A-Za-z0-9_-]{16,256}`.
 fn token_shaped(t: &str) -> bool {
     (16..=256).contains(&t.len())
         && t.bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
-/// `approveByLink`: approve the entry an emailed link names, for the customer it was sent to. An entry approved
-/// already is answered as it is; for one still waiting a replaced, expired or used link approves nothing.
 pub fn approve_by_link(
     a: &Approval<'_>,
     user_id: &str,
@@ -363,7 +331,6 @@ pub fn approve_by_link(
         return Err(link_invalid());
     }
     assert_security_lock_open(a.lock, user_id, ACTION)?;
-    // The entry moves first (only from `pending`), then the link is spent.
     let approved = with(a.store, |c| {
         store::approve(c, user_id, &link.destination_id, "link")
     })?;
@@ -371,7 +338,6 @@ pub fn approve_by_link(
     Ok(approved)
 }
 
-/// `deviceComparison`: whether an approving sign-in is on a different device from the one that saved the entry.
 pub fn device_comparison(saved: &SavedOn, approving: &SavedOn) -> &'static str {
     let lower = |v: &Option<String>| v.as_ref().map(|s| s.to_lowercase());
     let (saved_fam, approving_fam) = (lower(&saved.fam), lower(&approving.fam));
@@ -388,7 +354,6 @@ pub fn device_comparison(saved: &SavedOn, approving: &SavedOn) -> &'static str {
     }
 }
 
-/// `approveOnDevice`: approve a waiting entry from a signed-in device that did not save it.
 pub fn approve_on_device(
     a: &Approval<'_>,
     user_id: &str,

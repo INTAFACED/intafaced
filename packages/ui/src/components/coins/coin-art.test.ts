@@ -2,12 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { withoutFullClip } from './generate.js';
 import { coinArt } from './coin-art.generated.js';
 
+
 describe('coin manifest', () => {
+
+
+
+
   it('SVG files contain no script, event handler or external reference', () => {
     for (const svg of Object.values(coinArt)) {
       expect(svg).toMatch(/^<svg /);
       expect(svg).not.toMatch(/<script|\son[a-z]+=|<foreignObject|xlink:href|href="http/i);
-      // Drawn inline once per icon: no id to repeat, and nothing pointing at one.
       expect(svg).not.toMatch(/\sid\s*=|url\(|href\s*=/i);
     }
   });

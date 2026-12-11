@@ -15,7 +15,7 @@ import { CryptoNativeAdapter } from '../rails/crypto-native.js';
 import { BankPayoutAbsentAdapter } from '../rails/bank-payout.js';
 import { MemoryChain } from '../rails/chain-port.js';
 import { REFERENCE_RAIL_ROUTING_PROFILES } from '../routing/decide.js';
-import { composeGuards } from './guards.js';
+import { composeGuards, type PartialPayGuards } from './guards.js';
 import { createCategoryGuards } from '../onboarding-policy/category.js';
 import { payLedgerOver } from '../ledger-client.js';
 
@@ -87,6 +87,36 @@ describe('guard seams are called on the real money paths', () => {
     await db?.drop();
     await adminStop();
   }, 30_000);
+
+  const service = (parts: PartialPayGuards = {}) =>
+    new PayService(sql, payLedgerOver(ledger), rails, { payoutDestinations: memoryPayoutDestinations(), guards: composeGuards(parts) });
+
+  async function capturedCryptoPayment(pay: PayService, merchantId: string, amount = '10') {
+    const created = await pay.createPayment({
+      merchantId,
+      amount: amt(amount),
+      assetId: 'USDT',
+      method: 'crypto',
+      railAdapter: 'crypto-native',
+    });
+    const address = await chain.acceptanceAddress(created.id, 'USDT');
+    chain.credit({ address, assetId: 'USDT', amount: amt(amount), from: '0xbuyer', confirmations: 12 });
+    await pay.authorize(created.id);
+    await pay.capture(created.id);
+    return created;
+  }
+
+  const settle = (pay: PayService, merchantId: string, window: string) =>
+    pay.settleWindow({
+      merchantId,
+      window,
+      assetId: 'USDT',
+      from: new Date(Date.now() - 24 * 3600_000),
+      to: new Date(Date.now() + 24 * 3600_000),
+    });
+
+
+
 
   it('RC-merchant-08: a prohibited category or a blank reserve opens no checkout session, and a restricted one takes no card payment', async () => {
     const checkout = () =>
@@ -166,4 +196,6 @@ describe('guard seams are called on the real money paths', () => {
       { rail_adapter: 'card-sandbox' },
     ]);
   });
+
+
 });

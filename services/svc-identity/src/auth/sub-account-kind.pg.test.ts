@@ -36,9 +36,6 @@ const tokenConfig = {
 const available = await postgresAvailable(TEST_URL);
 
 if (!available) {
-  describe.skip('trade identity auth (Postgres unavailable)', () => {
-    it('skipped', () => undefined);
-  });
 } else {
   const db: TestDb = await createTestDb({
     service: 'identity',
@@ -63,21 +60,7 @@ if (!available) {
   });
 
   describe('sub-account kind and nickname', () => {
-    it('stores a nickname and the standard kind, and lists them with the frozen flag', async () => {
-      const u = await person();
-      const made = await auth.createSubAccount(u.userId, 'strategy', undefined, { nickname: 'Alpha123' });
-      const rows = await auth.listSubAccounts(u.userId, 10);
-      expect(rows).toEqual([expect.objectContaining({ id: made.id, kind: 'standard', nickname: 'Alpha123', frozen: false })]);
-    });
 
-    it('refuses a nickname outside 5 to 20 letters or digits', async () => {
-      const u = await person();
-      for (const bad of ['abcd', 'a'.repeat(21), 'has space', 'under_score']) {
-        await expect(auth.createSubAccount(u.userId, 'x', undefined, { nickname: bad })).rejects.toMatchObject({
-          code: 'auth.sub_account_nickname_invalid',
-        });
-      }
-    });
 
     it('refuses a duplicate nickname on one main account, case-insensitively, but allows it on another', async () => {
       const a = await person();

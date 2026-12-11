@@ -57,6 +57,7 @@ for (const file of onChainSuites) {
 }
 
 describe('every on-chain suite sends from an account no other suite sends from', () => {
+
   it('gives every suite a distinct sender', () => {
     const collisions = [...senders.entries()].filter(([, files]) => files.length > 1);
     expect(collisions.map(([address, files]) => `${address} ← ${files.join(' + ')}`)).toEqual([]);
@@ -73,4 +74,6 @@ describe('every on-chain suite sends from an account no other suite sends from',
     expect(devAccount(0).address).toBe(PUBLIC_ANVIL_DEV_ACCOUNT_0_ADDRESS);
     expect(PREFUNDED.has(devAccount(0).address.toLowerCase())).toBe(true);
   }, 30_000);
+
 });
+

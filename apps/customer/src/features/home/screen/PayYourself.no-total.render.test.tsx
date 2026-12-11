@@ -1,8 +1,4 @@
 // @vitest-environment happy-dom
-/**
- * When a source of Spendable now can't be read there is no total, and Home says so in the kit's empty state
- * (`lit-empty`, a title and why), never as a bare line of text in the figure's place.
- */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -43,31 +39,43 @@ afterEach(() => {
   host.remove();
 });
 
+const render = (partner: unknown, venue: unknown) =>
+  act(async () =>
+    root.render(
+      <PayYourself
+        owner={OWNER}
+        status={{ venue: { displayName: 'TEST venue' } } as never}
+        partner={partner as never}
+        venue={venue as never}
+        wallet={{ data: { ok: false } } as never}
+      />,
+    ),
+  );
+
 describe('Spendable now with a source that could not be read', () => {
-  it('shows the kit’s empty state with its reason, not a bare line where the figure goes', async () => {
-    await act(async () =>
-      root.render(
-        <PayYourself
-          owner={OWNER}
-          status={{ venue: { displayName: 'TEST venue' } } as never}
-          partner={{ state: 'unread' } as never}
-          venue={{
-            data: {
-              asOf: '2026-12-04T00:00:00.000Z',
-              rows: [{ asset: 'USDC', free: '100', locked: '0', total: '100', withdrawable: '100' }] as never,
-            },
-            failure: null,
-          }}
-          wallet={{ data: { ok: false } } as never}
-        />,
-      ),
+  it('J-bank-31 #1: shows the partner figure, with the unread wallet named beside it as not counted (#14895)', async () => {
+    await render(
+      { state: 'read', label: 'TEST partner', asOf: '2026-12-04T00:00:00.000Z', rows: [{ asset: 'USDC', amount: '1000' }] },
+      { data: { asOf: '2026-12-04T00:00:00.000Z', rows: [] }, failure: null },
     );
+    const spendable = host.querySelector('[data-testid="spendable-now"]');
+    expect(spendable, host.innerHTML).not.toBeNull();
+    expect(spendable!.querySelector('[data-testid="spendable-total"]')?.textContent).toMatch(/^1,000(\.00)? USD$/);
+    expect(spendable!.querySelector('[data-testid="spendable-no-total"]')).toBeNull();
+    expect(spendable!.querySelector('[data-testid="spendable-not-counted"]')?.textContent).toBe(
+      'Not counted, because it couldn’t be read: Stablecoins in your wallet.',
+    );
+    expect(spendable!.querySelector('[data-spendable="wallet"]')?.textContent).toContain('Couldn’t be read right now, so not counted.');
+  });
+
+  it('shows the kit’s empty state with its reason when no source could be read', async () => {
+    await render({ state: 'unread' }, { data: null, failure: { reason: 'unavailable' } });
     const spendable = host.querySelector('[data-testid="spendable-now"]');
     expect(spendable, host.innerHTML).not.toBeNull();
     expect(spendable!.querySelector('[data-testid="spendable-total"]')).toBeNull();
     const empty = spendable!.querySelector('.lit-empty');
     expect(empty, spendable!.innerHTML).not.toBeNull();
     expect(empty!.querySelector('[data-part="title"]')?.textContent).toBe('No total');
-    expect(empty!.textContent).toContain('A source below couldn’t be read, so nothing is added up.');
+    expect(empty!.textContent).toContain('No source below could be read, so there is nothing to add up.');
   });
 });

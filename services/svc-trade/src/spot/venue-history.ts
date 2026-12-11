@@ -1,18 +1,3 @@
-/**
- * Historical market data files on the launch desk (RC-cex-spot-05; J-cex-spot-15 #10): with our own book off, a file is
- * the outside venue's public prints and book on a market we list, as svc-trade read them. Nothing here is our own record
- * of a trade: the venue is the record, and these tables keep what its public reads said, once.
- *
- * - Prints: each read keeps the prints not kept yet, numbered in the order first read (`sequence`). A read that returned
- *   only prints not kept yet, after earlier ones were, may have missed some between them: that is a gap, named in the
- *   manifest between the two kept prints either side. A file's completeness is the share of the day's reads that kept a
- *   new print and also returned one already kept.
- * - Book: the venue's public book, captured at the owner's book interval (`TRADE_HISTORY_BOOK_INTERVAL_MS`); an empty
- *   book is not captured.
- *
- * The files share the manifests, the encoding and the download door with our own book's (`history-datasets.ts`).
- * Public market data only: no account identifier and no order id ever appear in a row.
- */
 import type { Sql } from 'postgres';
 import { z } from 'zod';
 import {
@@ -31,7 +16,6 @@ import {
   type SqlHistoryDatasets,
 } from './history-datasets.js';
 
-/** One public print as the venue published it. */
 export interface VenueTapePrint {
   readonly tradeId: string;
   readonly price: Amount;
@@ -40,33 +24,25 @@ export interface VenueTapePrint {
   readonly tradedAt: Date;
 }
 
-/** One level of the venue's public book. */
 export interface VenueTapeLevel {
   readonly price: Amount;
   readonly amount: Amount;
 }
 
-/** One market on one outside venue. */
 export interface VenueMarket {
   readonly venueId: string;
   readonly symbol: string;
 }
 
-/** Business key of a venue market's file for one UTC day. */
-function venueDatasetKeyFor(market: VenueMarket, kind: HistoryDatasetKind, day: string): string {
+export function venueDatasetKeyFor(market: VenueMarket, kind: HistoryDatasetKind, day: string): string {
   return `history:venue:${market.venueId}:${market.symbol}:${kind}:${day}`;
 }
 
-/** The UTC day `at` falls in, as `YYYY-MM-DD`. */
-function utcDayOf(at: Date): string {
+export function utcDayOf(at: Date): string {
   return at.toISOString().slice(0, 10);
 }
 
-/**
- * Completeness of a day's prints from its reads: the share of reads that kept a new print and also returned a print
- * already kept, to two decimals. No such read: nothing was read that day, so nothing could be missed by a read.
- */
-function readCompleteness(reads: number, unbroken: number): string {
+export function readCompleteness(reads: number, unbroken: number): string {
   if (!Number.isSafeInteger(reads) || !Number.isSafeInteger(unbroken) || unbroken < 0 || unbroken > reads) {
     throw new RangeError(`reads ${reads} and unbroken ${unbroken} are not a count and a part of it`);
   }
@@ -75,8 +51,7 @@ function readCompleteness(reads: number, unbroken: number): string {
   return `${scaled / 100n}.${(scaled % 100n).toString().padStart(2, '0')}`;
 }
 
-/** The prints of one read to keep, oldest first, and whether the read could have missed some (a gap). */
-function newPrintsOf(
+export function newPrintsOf(
   read: readonly VenueTapePrint[],
   kept: ReadonlySet<string>,
   hadAny: boolean,
@@ -93,7 +68,6 @@ function newPrintsOf(
     seen.add(p.tradeId);
     fresh.push(p);
   }
-  // Oldest first, so the reading order follows the venue's time; a tie keeps the venue's own order (newest first read).
   const order = new Map(read.map((p, i) => [p.tradeId, i]));
   fresh.sort((a, b) => a.tradedAt.getTime() - b.tradedAt.getTime() || (order.get(b.tradeId) ?? 0) - (order.get(a.tradeId) ?? 0));
   return { fresh, broken: fresh.length > 0 && hadAny && !overlapped };
@@ -121,7 +95,6 @@ const gapRowSchema = z.object({ after_sequence: pgBigint, before_sequence: pgBig
 const dayRowSchema = z.object({ day: z.string() });
 const stalePrintDayRowSchema = z.object({ day: z.string(), need_trades: z.boolean(), need_candles: z.boolean() });
 
-/** The lowest and highest of a list of sequences, without spreading a day's worth into one call. */
 function span(seqs: readonly number[]): { firstSequence: number | null; lastSequence: number | null } {
   let firstSequence: number | null = null;
   let lastSequence: number | null = null;
@@ -134,17 +107,12 @@ function span(seqs: readonly number[]): { firstSequence: number | null; lastSequ
 
 const levels = (side: readonly VenueTapeLevel[]): [string, string][] => side.map((l) => [formatAmount(l.price), formatAmount(l.amount)]);
 
-/** The venue's public tape and book as svc-trade kept them, and the files built from them. */
 export class SqlVenueHistory {
   constructor(
     private readonly sql: Sql,
     private readonly files: SqlHistoryDatasets,
   ) {}
 
-  /**
-   * Keep one read of a market's prints. Under one lock per market, so two readers number prints in one order and
-   * count each read once. Returns how many prints it kept and whether the read could have missed some.
-   */
   async recordPrints(
     market: VenueMarket,
     read: { readonly prints: readonly VenueTapePrint[]; readonly at: Date },
@@ -214,7 +182,6 @@ export class SqlVenueHistory {
     });
   }
 
-  /** Keep one capture of the venue's public book. An empty book is not kept. Returns whether it was kept. */
   async captureBook(
     market: VenueMarket,
     book: { readonly bids: readonly VenueTapeLevel[]; readonly asks: readonly VenueTapeLevel[]; readonly at: Date },
@@ -230,12 +197,6 @@ export class SqlVenueHistory {
     return true;
   }
 
-  /**
-   * The UTC days (newest first, at most 31) whose dataset file actually needs building: either no file exists yet, or
-   * the day's window has closed (`window_end <= now()`) and its source table holds a newer sequence than the published
-   * manifest. Open windows already published keep their first file (`upsertDataset` discards updates while open), and
-   * closed days whose `last_sequence` already matches `MAX(sequence)` are already complete.
-   */
   async daysToBuild(
     { venueId, symbol }: VenueMarket,
     opts: { readonly includeBooks?: boolean } = {},
@@ -297,7 +258,6 @@ export class SqlVenueHistory {
     };
   }
 
-  /** The UTC days (newest first, at most 31) with kept prints, and with kept book captures. */
   async activeDays({ venueId, symbol }: VenueMarket): Promise<{ tradeDays: string[]; bookDays: string[] }> {
     const [trades, books] = await Promise.all([
       this.sql`
@@ -339,7 +299,6 @@ export class SqlVenueHistory {
     );
   }
 
-  /** The day's read count, and the gaps whose later print traded in the window. */
   private async readStats({ venueId, symbol }: VenueMarket, day: string) {
     const { windowStart, windowEnd } = utcDayBounds(day);
     const [reads] = readsRowSchema.array().parse(
@@ -390,7 +349,6 @@ export class SqlVenueHistory {
     });
   }
 
-  /** The `trades` file of a venue market's UTC day: every kept print, oldest first. Null when the day has none. */
   async buildTrades(market: VenueMarket, day: string): Promise<HistoryDatasetManifest | null> {
     const { symbol } = market;
     const { windowStart, windowEnd } = utcDayBounds(day);
@@ -415,7 +373,6 @@ export class SqlVenueHistory {
     return this.write({ market, kind: 'trades', day, rows, stats: { ...span(prints.map((p) => p.sequence)), ...read } });
   }
 
-  /** The 1m `candles` file of a venue market's UTC day from its kept prints; a minute with none is absent. */
   async buildCandles(market: VenueMarket, day: string): Promise<HistoryDatasetManifest | null> {
     const { symbol } = market;
     const { windowStart, windowEnd } = utcDayBounds(day);
@@ -454,10 +411,6 @@ export class SqlVenueHistory {
     return this.write({ market, kind: 'candles', day, rows, stats: { ...span(prints.map((p) => p.sequence)), ...read } });
   }
 
-  /**
-   * The `book_snapshots` file of a venue market's UTC day: every kept capture, oldest first. Its completeness is of the
-   * captures kept, as our own book's is: a capture is a checkpoint, not one row per numbered event.
-   */
   async buildBook(market: VenueMarket, day: string): Promise<HistoryDatasetManifest | null> {
     const { venueId, symbol } = market;
     const { windowStart, windowEnd } = utcDayBounds(day);

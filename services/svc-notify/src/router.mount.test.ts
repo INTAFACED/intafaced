@@ -4,17 +4,7 @@ import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafa
 import { createNotifyRouter } from './router.js';
 import { type NotifyService } from './notify-service.js';
 
-// This file proves the blank-list refusal. Since OWNER 258 (1) a dev or test process with no env list screens with
-// the owner's unsigned rows (packages/config screening.ts), so the file keeps them out to stay on the blank list.
 process.env.INTAFACED_UNSIGNED_SANCTIONS_ROWS = 'off';
-
-/**
- * THE MOUNT BOUNDARY for svc-notify.
- *
- * Context comes from `createEdgeContext` over real headers — never a hand-written
- * principal. list / markRead / markAllRead must only run for the edge-signed
- * principal; a forgeable principal here is another account's inbox.
- */
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -36,6 +26,7 @@ function principal(overrides: Partial<Principal> = {}): Principal {
   } as Principal;
 }
 
+
 function signed(p: Principal = principal()) {
   const raw = encodePrincipal(p);
   return edgeContext({
@@ -47,6 +38,7 @@ function signed(p: Principal = principal()) {
     id: 'req-signed',
   });
 }
+
 
 function stubNotify(overrides: Partial<NotifyService> = {}): NotifyService {
   return {
@@ -80,4 +72,13 @@ describe('svc-notify mount — authorisation', () => {
     expect(notify.list).not.toHaveBeenCalled();
     expect(notify.registerTarget).not.toHaveBeenCalled();
   });
+
+
+
+
+
+
+
+
 });
+

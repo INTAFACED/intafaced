@@ -3,11 +3,13 @@ import type { HeldKey, SessionView } from '../../protocol';
 import { sessionLine } from './session-signer';
 import { venueCopy } from './venue-copy';
 
-// The beta's "place an order" step on a venue whose orders the owner's wallet cannot sign (Hyperliquid's L1 actions name
+// External: The beta's "place an order" step on a venue whose orders the owner's wallet cannot sign (Hyperliquid's L1 actions name
 // chain 1337): who signs each desk action, what the desk says about the session, and every branch of starting one.
 
 const AGENT = '0x2222222222222222222222222222222222222222';
 const live: HeldKey = { address: AGENT, privateKey: `0x${'ab'.repeat(32)}`, nextTicket: 1, pendingOrder: null };
+
+
 
 const view = (agentAddress: string, state: SessionView['state'], extra: Partial<SessionView> = {}): SessionView => ({
   sessionId: 'fam.1',
@@ -38,4 +40,6 @@ describe('what the desk says about the session', () => {
   });
 });
 
-// ── starting a session ────────────────────────────────────────────────────────────────────────────────────────────
+
+
+

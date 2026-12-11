@@ -1,8 +1,6 @@
-/**
- * C4 — public L2 SBE tape. Real Logic SBE 1.39.0 via @intafaced/sbe-codec.
- * Never L3. Queue-probability is not inferred from this tape. Not a dual codec.
- */
-import { type SbeCodec } from '@intafaced/sbe-codec';
+import { SBE_UNAVAILABLE, type SbeCodec } from '@intafaced/sbe-codec';
+
+export { SBE_UNAVAILABLE };
 
 export type L2Ladder = {
   readonly marketId: string;
@@ -118,7 +116,6 @@ export function encodeL2Snapshot(codec: SbeCodec, snap: L2Ladder): EncodeL2Ok | 
       side: level.side,
       price: level.price,
       qty: level.qty,
-      // Matching L2 snapshots do not carry exchange nanos. Do not invent them.
       eventTimeNs: '0',
     });
     if (!encoded.ok) return encoded;

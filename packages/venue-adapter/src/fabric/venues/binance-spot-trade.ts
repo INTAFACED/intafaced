@@ -50,9 +50,8 @@ function unavailable(reason: VenueUnavailableReason, message: string, sent: bool
   throw new VenueUnavailableError(VENUE.id, reason, message, sent);
 }
 
-/** Binance history pages are not proof of a miss once they hit this cap. */
 const HISTORY_PAGE = 1000;
-/** Binance rejects a myTrades window longer than 24h. Stay strictly inside it. */
+/** External: Binance rejects a myTrades window longer than 24h. Stay strictly inside it. */
 const HISTORY_CHUNK_MS = 24 * 60 * 60 * 1000 - 1;
 
 function isBinanceOrderMissing(error: unknown): boolean {
@@ -84,11 +83,7 @@ const BINANCE_ORDER_STATUS: Record<string, VenueOrder['status']> = {
   EXPIRED_IN_MATCH: 'expired',
 };
 
-/**
- * Sum fill commissions that share one asset.
- * A missing field, or two assets, is unknown — never treated as zero.
- */
-function sumBinanceFillCommission(fills: unknown): { feePaid: Amount | null; feeAsset: string | null } {
+export function sumBinanceFillCommission(fills: unknown): { feePaid: Amount | null; feeAsset: string | null } {
   if (!Array.isArray(fills) || fills.length === 0) return { feePaid: null, feeAsset: null };
   const byAsset = new Map<string, Amount>();
   for (const fill of fills) {
@@ -112,14 +107,14 @@ function sumBinanceFillCommission(fills: unknown): { feePaid: Amount | null; fee
 }
 
 /**
- * Taker-sell commission as a fraction of quote notional.
+ * External: Taker-sell commission as a fraction of quote notional.
  *
  * Binance applies a non-zero special rate in place of the standard rate, then
  * adds tax. A BNB discount means the fee may not be taken in the quote asset,
  * which this book cannot subtract from USDT, so that answer is unknown.
  * A reported zero is a rate. A missing field is not.
  */
-function binanceTakerSellCommissionRate(body: unknown): Amount | null {
+export function binanceTakerSellCommissionRate(body: unknown): Amount | null {
   if (!body || typeof body !== 'object') return null;
   const row = body as Record<string, unknown>;
   const discount = row.discount;
@@ -151,8 +146,7 @@ function commissionLeg(raw: unknown): { taker: Amount; seller: Amount } | null {
   }
 }
 
-/** Tick, step and min notional. Any missing filter is unknown — no invented tick. */
-function binanceSymbolFilters(raw: Record<string, unknown>): {
+export function binanceSymbolFilters(raw: Record<string, unknown>): {
   tickSize: Amount;
   stepSize: Amount;
   minNotional: Amount;
@@ -245,7 +239,6 @@ export interface BinanceSpotTradeOptions {
   readonly restBase?: string;
   readonly clock?: () => number;
   readonly governor?: RateLimitGovernor;
-  /** Depth for the payout-grade snapshot. Unset refuses — never invent 1000. */
   readonly snapshotLimit?: number;
 }
 
@@ -351,11 +344,6 @@ export class BinanceSpotTrade implements TradeAdapter {
     return this.#withTrades(mapBinanceSpotOrder(body, symbol, new Date(this.#clock())), keys, false);
   }
 
-  /**
-   * Closed-order proof. GET by clientOrderId, then allOrders and myTrades
-   * across `window`. Any matching row is not a miss. A full history page is
-   * not a miss either — the id may sit on the next page.
-   */
   async fetchClosedOrder(symbol: string, clientOrderId: string, window?: ClosedOrderWindow): Promise<VenueOrder | null> {
     const keys = requireCredentials(VENUE.id, 'fetchClosedOrder', this.#credentials);
     try {
@@ -404,7 +392,6 @@ export class BinanceSpotTrade implements TradeAdapter {
     return null;
   }
 
-  /** Quote-asset taker rate for a sell. Null when the venue does not say. */
   async commissionRate(symbol: string): Promise<Amount | null> {
     const keys = requireCredentials(VENUE.id, 'commissionRate', this.#credentials);
     const body = await this.#signedObject(
@@ -417,7 +404,6 @@ export class BinanceSpotTrade implements TradeAdapter {
     return binanceTakerSellCommissionRate(body);
   }
 
-  /** Exchange filters for one symbol. Null when the symbol or a filter is absent. */
   async symbolFilters(symbol: string): Promise<{ tickSize: Amount; stepSize: Amount; minNotional: Amount } | null> {
     const unified = venueSymbolOf(symbol);
     const url = `${this.#restBase}/api/v3/exchangeInfo?symbol=${encodeURIComponent(unified)}`;
@@ -469,7 +455,6 @@ export class BinanceSpotTrade implements TradeAdapter {
     return this.#withTrades(mapBinanceSpotOrder(body, symbol, now, false), keys, false);
   }
 
-  /** A short history page. A full page is not a miss: the id may be past the cap. */
   async #historyArray(
     path: string,
     params: Record<string, string>,
@@ -530,11 +515,6 @@ export class BinanceSpotTrade implements TradeAdapter {
     return body;
   }
 
-  /**
-   * `sent` is true when the place POST was already dispatched before this call
-   * (the follow-up myTrades read). The place POST itself flips to sent at the
-   * moment it is handed to the transport, including a throw from that call.
-   */
   async #signed(
     method: 'GET' | 'POST' | 'DELETE',
     path: string,

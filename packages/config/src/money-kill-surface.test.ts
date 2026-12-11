@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { assertMoneyRoutesHaveKillMapping } from './index.js';
 
-/** Live money prefixes as of this catalogue — fixtures, not a second route table. */
 const LIVE_MONEY_UPSTREAMS = [
   { prefix: '/api/trade', module: 'trade' },
   { prefix: '/api/v1', module: 'trade' },
@@ -15,8 +14,15 @@ const LIVE_MONEY_UPSTREAMS = [
 ] as const;
 
 describe('money kill surface (D26-P2-10)', () => {
+
+
+
+
+
+
   it('refuses a mistyped edge module even when other money doors still match', () => {
     const failures = assertMoneyRoutesHaveKillMapping([...LIVE_MONEY_UPSTREAMS, { prefix: '/api/payy', module: 'payy' }]);
     expect(failures).toContain('money route prefix "/api/payy" names unknown module "payy" — no kill mapping');
   });
+
 });

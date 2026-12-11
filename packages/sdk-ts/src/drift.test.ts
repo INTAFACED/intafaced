@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { describe, it } from 'vitest';
 
+
 const repoRoot = fileURLToPath(new URL('../../..', import.meta.url));
 
 describe('SDK spec drift', () => {
@@ -11,4 +12,7 @@ describe('SDK spec drift', () => {
       stdio: 'pipe',
     });
   }, 60_000);
+
+
+
 });

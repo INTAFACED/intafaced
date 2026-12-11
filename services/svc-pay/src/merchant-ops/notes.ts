@@ -3,16 +3,6 @@ import { MerchantOpsError } from './errors.js';
 import { iso } from './money.js';
 import { decodeCursor, encodeCursor, requireLimit, toPage } from './pagination.js';
 
-/**
- * OPERATOR NOTES: founder-only notes, tags and a flag on a merchant (G7).
- *
- * This file is reachable only from `founderAdmin.ops.notes.*`, every procedure
- * of which is built from `founderProcedure`. No merchant-facing procedure reads
- * `pay.operator_merchant_notes`, and a test pins that by reading the sources.
- *
- * Notes are append-only; "retract" records who withdrew one and why, and the
- * text stays so the operator history is complete.
- */
 export interface OperatorNoteView {
   readonly noteId: string;
   readonly merchantId: string;

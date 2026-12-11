@@ -16,7 +16,6 @@ function sink() {
       sent.push(frame);
     },
     close() {
-      /* seat stays up; the bus close does not drop it */
     },
   };
 }

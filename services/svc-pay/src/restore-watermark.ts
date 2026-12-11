@@ -12,7 +12,7 @@ import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
  * `lastWriteAt` is the newest `created_at` / `updated_at` in any of those tables, so a write after the operator's
  * cut-off shows. A hard delete lowers the count, which also differs from the stamp.
  */
-export const PAY_SCHEMA = 'pay';
+const PAY_SCHEMA = 'pay';
 
 function digestCounts(counts: ReadonlyArray<{ table: string; rows: bigint }>): string {
   const lines = [...counts].sort((a, b) => (a.table < b.table ? -1 : 1)).map((c) => `${c.table}=${c.rows}`);

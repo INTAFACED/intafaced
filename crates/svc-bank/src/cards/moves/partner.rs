@@ -1,11 +1,3 @@
-//! Partner-held authorisations (`card-service.ts`: `requirePartnerHolds`, `partnerAvailable`, `commitPartnerHold`,
-//! `markOrderHold`, `payFromOrderFor`, `partnerSettlement`, `capturePartnerHeld`, `releasePartnerHeld`,
-//! `resumePartnerHeld`, `refund`).
-//!
-//! IF THIS CRASHES EXACTLY HERE, WHOSE FUNDS ARE STRANDED? None of them are in our book: the partner holds the money, and
-//! every instruction goes under a key derived from our authorisation id (`card.partner.<instruction>:<id>`), so a re-drive
-//! asks the partner the same question and gets the same answer. Our ledger posts nothing on this path.
-
 use service_kit::money::{Amount, Rounding, format_amount, mul_div, parse_amount};
 
 use super::partner_book::{self, Book, HoldAnswer, MoveAnswer, PartnerErr};
@@ -19,12 +11,10 @@ use crate::spaces::space::{in_tx, pg, with};
 
 const ONE: Amount = Amount::whole(1);
 
-/// `partnerCardKey`.
 pub fn key(instruction: &str, authorization_id: &str) -> String {
     format!("card.partner.{instruction}:{authorization_id}")
 }
 
-/// `requirePartnerHolds`.
 pub fn require_holds<'a>(m: &'a Moves<'_>) -> Result<Book<'a>, Refusal> {
     partner_book::book(m.d).ok_or_else(|| {
         refuse(
@@ -34,7 +24,6 @@ pub fn require_holds<'a>(m: &'a Moves<'_>) -> Result<Book<'a>, Refusal> {
     })
 }
 
-/// `partnerAvailable`: the partner's spendable figure, read before anything is written.
 pub fn partner_available(m: &Moves<'_>, card: &Card) -> Result<Amount, Refusal> {
     let figures = require_holds(m)?.figures(&card.user_id, &card.asset_id)?;
     if figures.mode.is_none() {
@@ -67,7 +56,6 @@ pub fn partner_available(m: &Moves<'_>, card: &Card) -> Result<Amount, Refusal> 
     parse_amount(&available).map_err(Refusal::Other)
 }
 
-/// `payFromOrderFor`: the saved pay-from order as the partner can spend it now, or none.
 pub fn pay_from_order_for(m: &Moves<'_>, card: &Card) -> Result<Option<Vec<String>>, Refusal> {
     if partner_book::book(m.d).is_none() {
         return Ok(None);
@@ -102,8 +90,6 @@ fn key_conflict(message: String) -> Refusal {
     refuse("bank.card_partner_key_conflict", message)
 }
 
-/// `commitPartnerHold`: the partner holds the claimed amount, once under `card.partner.hold:<id>`. The partner's no is a
-/// decline; a guard's no before it was asked is a decline only once the partner confirms it holds nothing under the key.
 pub fn commit_partner_hold(
     m: &Moves<'_>,
     card: &Card,
@@ -179,8 +165,6 @@ pub fn commit_partner_hold(
     Ok(approved)
 }
 
-/// `markOrderHold`: the partner held a pay-from payment from one asset of the order at its own rate; the row takes its
-/// figures as it reported them, in one transaction.
 fn mark_order_hold(
     m: &Moves<'_>,
     card: &Card,
@@ -248,14 +232,11 @@ fn mark_order_hold(
     Ok(approved)
 }
 
-/// `partnerSettlement`'s answer: the partner's reference, and its fresh answer when it was asked now.
 pub struct Settled {
     pub partner_ref: String,
     pub answer: Option<MoveAnswer>,
 }
 
-/// `partnerSettlement`: claim the settlement row, send, mark it with the partner's reference. A `rejected` claim (the
-/// partner said no, nothing moved) is retired and claimed again for what is asked now.
 pub fn partner_settlement(
     m: &Moves<'_>,
     authorization: &Auth,
@@ -367,8 +348,6 @@ pub fn partner_settlement(
     })
 }
 
-/// `capturePartnerHeld`: the partner captures what the merchant took and gives the rest of its hold back. Nothing posts
-/// to our ledger; cashback is owed to the person's own wallet.
 pub fn capture_partner_held(
     m: &Moves<'_>,
     card: &Card,
@@ -455,7 +434,6 @@ pub fn capture_partner_held(
     })
 }
 
-/// `releasePartnerHeld`: the partner gives the whole hold back, once; a hold whose time ran out says `expiry`.
 pub fn release_partner_held(m: &Moves<'_>, authorization: &Auth) -> Result<Released, Refusal> {
     let partner = require_holds(m)?;
     let hold = hold_key(&authorization.id);
@@ -489,7 +467,6 @@ pub fn release_partner_held(m: &Moves<'_>, authorization: &Auth) -> Result<Relea
     })
 }
 
-/// `resumePartnerHeld`: re-send each pending claim under its key; `held` is the partner's.
 pub fn resume_partner_held(m: &Moves<'_>, authorization: &Auth) -> Result<Resumed, Refusal> {
     let partner = require_holds(m)?;
     let hold = hold_key(&authorization.id);
@@ -556,7 +533,6 @@ pub fn resume_partner_held(m: &Moves<'_>, authorization: &Auth) -> Result<Resume
     })
 }
 
-/// `PartnerRefundResult`.
 pub struct Refunded {
     pub authorization_id: String,
     pub refunded: Amount,
@@ -571,8 +547,6 @@ fn refund_conflict() -> Refusal {
     )
 }
 
-/// `refund`: a merchant's refund of a partner-held capture, once per authorisation under `card.partner.refund:<id>`.
-/// A custodial authorisation's refund is not built.
 pub fn refund(
     m: &Moves<'_>,
     card_id: &str,

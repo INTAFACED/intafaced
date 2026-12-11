@@ -1,23 +1,6 @@
-/**
- * The token buyback's IOC buy on Postgres (J-dex-protocol-17): the rewards engine's swept quote is held for one order,
- * a customer ask fills it, the remainder goes back, and a house market-maker ask is refused before and at settlement.
- * Every amount here is TEST.
- */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { TestDatabase } from '@intafaced/db';
-import {
-  LedgerError,
-  MemoryLedger,
-  POST_IN_FLIGHT_BOUND_SECONDS,
-  buybackOrderHoldAccount,
-  parseAmount as amt,
-  recipes,
-  rewardsEngine,
-  stampPostAttempts,
-  type AccountRef,
-  type MemoryLedgerBook,
-  type PostRequest,
-} from '@intafaced/ledger-client';
+import { LedgerError, MemoryLedger, POST_IN_FLIGHT_BOUND_SECONDS, buybackOrderHoldAccount, parseAmount as amt, recipes, rewardsEngine, stampPostAttempts, type AccountRef, type MemoryLedgerBook, type PostRequest } from '@intafaced/ledger-client';
 import { principalFor, StubMatching } from './testing.js';
 import { MM_MATCHING_ACCOUNT_ID } from '../mm/fill-account.js';
 import { BUYBACK_MATCHING_ACCOUNT_ID, HOUSE_BUYBACK_USER_UUID } from './buyback-order.js';
@@ -59,7 +42,6 @@ const database = () => {
 
 const bal = async (ref: AccountRef) => (await ledger.balance(ref)).amount;
 
-/** A TEST fee taken from ALICE, then swept into the rewards engine the way svc-token's buyback run does. */
 async function sweepIntoRewards(amount: string): Promise<void> {
   await fund(ledger, ALICE, 'USDT', amount);
   await ledger.post(
@@ -88,7 +70,6 @@ async function refusal(run: () => Promise<unknown>): Promise<string | undefined>
   }
 }
 
-/** A ledger whose buyback hold post times out with no answer, after (`booked`) or before it commits. */
 function timingOutHold(base: MemoryLedger, booked: boolean): MemoryLedgerBook {
   return new Proxy(base, {
     get(target, key) {
@@ -137,9 +118,9 @@ beforeEach(async () => {
 });
 
 describe('the buyback IOC buy', () => {
+
+
   it('lets one of many concurrent calls under one run id place the order; the rest wait or get it, never a raw key clash', async () => {
-    // Every call carries the same id and the same (user, market, run id), so the intent insert races on both unique
-    // keys at once. A loser must refuse as in flight or return the winner's order, never raise 23505.
     for (let round = 0; round < 25; round += 1) {
       const clientOrderId = `race-${round}`;
       matching.scriptFills([], { cancelRemainder: '0.1' });
@@ -159,10 +140,13 @@ describe('the buyback IOC buy', () => {
     }
     const rows = await database().sql`SELECT id FROM trade.orders WHERE user_id = ${HOUSE_BUYBACK_USER_UUID}`;
     expect(rows).toHaveLength(25);
-    // Every run was cancelled whole, so the rewards engine holds all it was swept and nothing is left in a hold.
     expect(await bal(rewardsEngine('USDT'))).toBe(amt('200'));
     expect(ledger.reconcile()).toEqual({ ok: true });
   });
+
+
+
+
 
   it('keeps the row in hold_unknown when the hold post times out unbooked, and holds nothing', async () => {
     const trade = tradeOver(database(), timingOutHold(ledger, false), matching);
@@ -176,11 +160,13 @@ describe('the buyback IOC buy', () => {
     expect(rows.map((r) => r.status)).toEqual(['hold_unknown']);
     expect(await bal(rewardsEngine('USDT'))).toBe(amt('200'));
     expect(matching.submitted).toHaveLength(0);
-    // A retry under the same run id waits; it never posts a second hold or resubmits.
     expect(
       await refusal(() => trade.placeBuybackIocBuy({ symbol: 'BTC/USDT', qty: amt('1'), price: amt('100'), clientOrderId: 'run-7' })),
     ).toBe('trade.buyback_in_flight');
   });
+
+
+
 
   it('resolves a door-refused buyback hold via sweepHoldUnknown: absent past bound frees the run (#12463)', async () => {
     const readKeys: string[] = [];

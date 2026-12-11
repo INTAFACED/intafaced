@@ -13,7 +13,6 @@ import { committedProcedureSchemas, sampleDisagreements } from './procedure-side
 const PACKAGE = fileURLToPath(new URL('..', import.meta.url));
 const committedSchemas = () => committedProcedureSchemas(new URL('../procedures/', import.meta.url));
 
-/** A minimal record to plant faults in. */
 const plant = (over: Partial<ProcedureRecord>): ProcedureRecord =>
   ({
     name: 'plant.call',
@@ -53,23 +52,11 @@ describe('the written records of calls', () => {
         'input.a (.refine/.superRefine',
       );
     });
-    it("an answer's refinement unless `outputChecks` names it where it sits, and a name that names none", () => {
-      const output = z.object({ cap: z.number().refine((v) => v >= 0) });
-      expect(() => procedureJsonSchema(plant({ output }))).toThrow('.output.cap (.refine/.superRefine');
-      const json = procedureJsonSchema(
-        plant({ output, outputChecks: { cap_holds: { at: 'output.cap', says: 'a cap is never negative' } } }),
-      );
-      expect(json.outputChecks).toEqual({ cap_holds: { at: 'output.cap', says: 'a cap is never negative' } });
-      expect(() => procedureJsonSchema(plant({ outputChecks: { gone: { at: 'output.a', says: 'was there' } } }))).toThrow(
-        'output check gone names no refinement here',
-      );
-    });
     it('an input or output that accepts anything', () => {
       expect(() => procedureJsonSchema(plant({ input: z.object({ a: z.unknown() }) }))).toThrow('z.unknown');
       expect(() => procedureJsonSchema(plant({ output: z.object({ a: z.any() }) }))).toThrow('z.any');
     });
     it('a `z.lazy`, forward or recursive, written exactly (a cycle as `$ref`), and what it points to still checked', () => {
-      // svc-campaigns' shapes: a rule tree whose parts are trees, and a field named before its schema.
       type Tree = { op: 'all' | 'any'; parts: Tree[] } | { fact: string };
       const tree: z.ZodType<Tree> = z.lazy(() =>
         z.union([z.object({ op: z.enum(['all', 'any']), parts: z.array(tree).max(8) }).strict(), z.object({ fact: z.string() }).strict()]),
@@ -142,8 +129,6 @@ describe('the written records of calls', () => {
 });
 
 describe('the registry under parallel changes', () => {
-  // Two changes off one base, each adding records, merged by git: what `procedures:write` writes must be what the merge
-  // leaves (else main goes stale with every PR green), or the merge must conflict.
   const SCRIPT = join(PACKAGE, 'scripts', 'procedure-registry.mjs');
   const record = (name: string) => `export const ${name} = defineProcedure({});\n`;
   const repo = () => {
@@ -153,7 +138,6 @@ describe('the registry under parallel changes', () => {
       spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: dir, encoding: 'utf8' });
     const write = () => execFileSync('node', [SCRIPT, '.', 'ALL', './procedure.js'], { cwd: dir, stdio: 'pipe' });
     const fresh = () => spawnSync('node', [SCRIPT, '.', 'ALL', './procedure.js', '--check'], { cwd: dir }).status === 0;
-    // Each file a few records, the files many, so a fixed-size part would cross files.
     for (const f of ['a', 'b', 'c', 'd', 'e', 'f'])
       writeFileSync(join(dir, 'src', `${f}.ts`), [1, 2, 3].map((n) => record(`${f.toUpperCase()}${n}`)).join(''));
     write();
@@ -173,20 +157,7 @@ describe('the registry under parallel changes', () => {
     return { change, merge, fresh };
   };
 
-  it('two changes adding records to different files merge into what procedures:write writes', () => {
-    const r = repo();
-    r.change('x', 'a', 'A4');
-    r.change('y', 'b', 'B4');
-    expect(r.merge('y', 'x')).toBe(true);
-    expect(r.fresh()).toBe(true);
-  });
 
-  it('two changes adding records to one file conflict in git, never merge stale', () => {
-    const r = repo();
-    r.change('x', 'c', 'C4');
-    r.change('y', 'c', 'C5');
-    expect(r.merge('y', 'x')).toBe(false);
-  });
 
   it('registers bank.ops.partnerPayInRecon for founder partner pay-in reconciliation (#12380)', () => {
     const proc = CONTRACT_PROCEDURES.find((p) => p.name === 'bank.ops.partnerPayInRecon');

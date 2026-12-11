@@ -1,9 +1,3 @@
-/**
- * COPYRESULT acceptance. Amounts below are worked by hand, not copied from
- * the implementation: 0.1+0.2+0.3 = 0.6, 0.01+0.02+0.03 = 0.06,
- * average (100+110)/2 = 105, realised (120−105)×1 − 0.3 = 14.7,
- * unrealised (55−50)×2 = 10.
- */
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -23,7 +17,7 @@ import { attachCopyExportRoute } from './copy-export-rest.js';
 import { CopyService } from '../controls/test-admission.js';
 import { SqlCopyFollowStore } from './follow-store.js';
 import { FEE_LOOKUP_UNWIRED, readFollowResult } from './follow-result.js';
-import { SqlMirrorEventLog } from './mirror-events.js';
+import { SqlMirrorEventLog, wholeBasisPoints } from './mirror-events.js';
 import { COPY_TRAIL_WINDOW_MAX_MS } from './mirror-trail.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -81,6 +75,15 @@ function signed(userId = FOLLOWER) {
   });
 }
 
+describe('mirror divergence basis points (no database)', () => {
+  it('rounds half away from zero to a whole number of basis points', () => {
+    expect(wholeBasisPoints(parseAmount('0.5'), parseAmount('100'))).toBe(50n);
+    expect(wholeBasisPoints(parseAmount('-0.5'), parseAmount('100'))).toBe(-50n);
+    expect(wholeBasisPoints(parseAmount('0.005'), parseAmount('100'))).toBe(1n);
+    expect(wholeBasisPoints(parseAmount('0.004'), parseAmount('100'))).toBe(0n);
+  });
+});
+
 describe('copy follow result, trail and export', () => {
   let adminStop: () => Promise<void> = async () => undefined;
   let db: TestDatabase | undefined;
@@ -108,7 +111,6 @@ describe('copy follow result, trail and export', () => {
   }, 30_000);
 
   beforeEach(async () => {
-    // order_events refuses TRUNCATE. The harness reset skips that table.
     await truncateTradeExceptOrderEvents(db!.sql);
   });
 
@@ -188,7 +190,6 @@ describe('copy follow result, trail and export', () => {
       inspectMarket: async () => ({ paper: false }),
       store: new SqlCopyFollowStore(db!.sql),
       sql: db!.sql,
-      // Every leader fill is planned before any copy fills here, so the sell is given the copied BTC it closes.
       copiedPositions: async () => [
         {
           orderId: O1,

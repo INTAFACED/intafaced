@@ -19,15 +19,6 @@ import { fetchPreferences, postConsoleChange, type ConsoleChangeReply } from '@/
 import type { OpsRead } from '@/lib/console-announcements/model';
 import './desk.css';
 
-/**
- * PROFILE AND PREFERENCES (OPS-admin-access-08, admin-access-038).
- *
- * The console's preferences at four levels: the server's shipped defaults, the organisation, your team and you. For each
- * one the most specific level that sets it wins, and the table says which level that was. A founder sets the
- * organisation's values or their own. The staff directory names no team for a founder yet, so the team column says so and
- * cannot be set. The console has one look (dark); another theme is the owner's call.
- */
-
 const KEY_LABEL: Readonly<Record<PreferenceKey, string>> = {
   theme: 'Theme',
   homePage: 'Home page',
@@ -159,10 +150,8 @@ export function PreferencesDesk({ initial }: { initial: OpsRead<Preferences> }) 
       if (result.ok && result.answer.preferences) {
         setView({ kind: 'read', data: result.answer.preferences as Preferences });
         setFormKey((k) => k + 1);
-        // The theme and the home link live in the console layout.
         router.refresh();
       } else if (!result.ok && (result.code === PREFERENCES_STALE || result.changed === 'unknown')) {
-        // Another founder saved first, or the outcome is unknown: show what is stored now, and save again from that.
         const fresh = await fetchPreferences();
         if (fresh) {
           setView(fresh);

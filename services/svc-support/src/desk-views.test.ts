@@ -5,8 +5,6 @@ import { MemoryViewBook, type ViewCaps } from './desk-views.js';
 import { createSupportRouter } from './router.js';
 import { SupportService } from './support-service.js';
 
-/** SP-desk-01 — saved views, filters, sort and search. The queue screen already calls listQueue. */
-
 const authConfig = {
   secret: 'a-support-desk-views-test-secret-long-enough-xx',
   issuer: 'intafaced',
@@ -59,7 +57,15 @@ async function desk(caps: ViewCaps = { personal: 2, shared: 2 }) {
   return { support, as, lead, ticket };
 }
 
+
 describe('saved views (SP-desk-01)', () => {
+
+
+
+
+
+
+
   it('matches a category and refuses one the desk does not offer (J-support-public-10 #2)', async () => {
     const d = await desk();
     const trading = await d.support.createTicket({ userId: CUSTOMER, category: 'trading', subject: 'Order stuck', body: 'Please help' });
@@ -75,7 +81,11 @@ describe('saved views (SP-desk-01)', () => {
   });
 });
 
+
 describe('saved views: retries, stale tabs and dates (SP-desk-01 review)', () => {
+
+
+
   it('orders ascending by the actual queue score including recovery weight', async () => {
     const d = await desk();
     const recovery = await d.ticket(CUSTOMER, 'Order needs recovery');

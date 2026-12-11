@@ -5,6 +5,7 @@ import { carryPlacementBody } from './placement-extras.js';
 import { bindBracket, readBracketFromBody } from './bracket-place.js';
 import { TradeError } from './types.js';
 
+
 function thrownTrade(fn: () => void): TradeError {
   try {
     fn();
@@ -16,6 +17,7 @@ function thrownTrade(fn: () => void): TradeError {
 }
 
 describe('bracket place helpers', () => {
+
   it('refuses a JSON number stopPrice — IEEE 0.1 is not a decimal string', () => {
     const err = thrownTrade(() => readBracketFromBody({ bracket: true, takeProfit: 0.1, stopLoss: '90', clientOrderId: 'brkt-ieee' }));
     expect(err.code).toBe('trade.ieee_money');
@@ -56,4 +58,11 @@ describe('bracket place helpers', () => {
     expect(bound.takeProfit).toEqual({ stopPrice: '0.1' });
     expect(bound.stopLoss).toEqual({ stopPrice: '90' });
   });
+
+
 });
+
+
+
+
+

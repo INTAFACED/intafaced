@@ -1,9 +1,4 @@
 import { TEST_AUTHORITY } from './test-support/authority.js';
-/**
- * M05/M06 honesty: L3/queue must not be faked. Public L2 SBE publishes via
- * sbe-codec (C4). JSON L2 is never served as SBE. Queue-probability from L2
- * alone refuses. Private binary stays unavailable.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { WebSocket } from 'ws';
@@ -117,6 +112,7 @@ class Client {
   }
 }
 
+
 describe('L3 / binary subscribe honesty', () => {
   let app: FastifyInstance;
   let hub: DepthHub;
@@ -204,6 +200,9 @@ describe('L3 / binary subscribe honesty', () => {
     return client;
   }
 
+
+
+
   it('still serves L2 JSON depth and public trades', async () => {
     const depth = connect(`market=${MARKET}`);
     await depth.frameCount(1);
@@ -223,4 +222,8 @@ describe('L3 / binary subscribe honesty', () => {
     expect(tape.parsed()[0]).toMatchObject({ type: 'trade', marketId: MARKET, sequence: 50 });
     expect(tape.closed).toBeNull();
   });
+
+
+
 });
+

@@ -16,12 +16,8 @@ import {
   type PqAccountSetting,
 } from './pq-account.js';
 
-/** The day's cap on relayer sends is its own test (relay-cap.router.test.ts); here every send is allowed. */
 const uncapped = async () => undefined;
 
-// Removing one of the post-quantum account's two passkeys (J-wallet-27 #8) against the real contracts and the real SLH-DSA
-// verifier: only the other passkey's signature removes one, over the removed key, which one it is, this chain, this account,
-// the next nonce and an unexpired deadline; a removed key signs nothing from then on, so the last key can never go.
 const rpcUrl = devRpcUrl();
 const reachable = await devChainReachable(rpcUrl);
 if (!reachable && devChainRequired()) throw new Error(`REQUIRE_EVM_CHAIN=1 but no EVM RPC at ${rpcUrl}`);
@@ -68,7 +64,6 @@ describe.skipIf(!reachable)('PqAccount passkey removal on chain (J-wallet-27 #8)
     return receipt.contractAddress!;
   };
   const chainSeconds = async () => (await clients.publicClient.getBlock()).timestamp;
-  /** A fresh account of a fresh owner, made from MAIN and BACKUP. */
   async function freshAccount(): Promise<Address> {
     const owner = privateKeyToAccount(generatePrivateKey());
     const keys = { mainKey: bytesToHex(MAIN.publicKey), backupKey: bytesToHex(BACKUP.publicKey) };
@@ -88,7 +83,7 @@ describe.skipIf(!reachable)('PqAccount passkey removal on chain (J-wallet-27 #8)
     await clients.publicClient.request({ method: 'anvil_setCode', params: [CORE_WRITER, writer.deployedBytecode] } as never);
     const verifier = await deploy('PqSignatureVerifier', []);
     setting = {
-      factory: await deploy('PqAccountFactory', [verifier, 60n, 50n * 10n ** 8n]),
+      factory: await deploy('PqAccountFactory', [verifier, 60n, 50n * 10n ** 8n, await deploy('TestToken', ['TEST USD', 'TESTUSD', 6]), 6]),
       relayUrl: 'http://relayer.invalid',
       relaySendsPerDay: 1000,
     };
@@ -99,7 +94,6 @@ describe.skipIf(!reachable)('PqAccount passkey removal on chain (J-wallet-27 #8)
     const account = await freshAccount();
     const signed = await prepare(account, 'main');
     expect(signed.key).toBe(bytesToHex(MAIN.publicKey));
-    // The digest is what the signing page recomputes before it signs: the account's own, over every field shown.
     expect(signed.digest).toBe(
       keccak256(
         encodeAbiParameters(
@@ -132,7 +126,6 @@ describe.skipIf(!reachable)('PqAccount passkey removal on chain (J-wallet-27 #8)
     });
     expect(after).toEqual({ address: account, mainKey: ZERO_KEY, backupKey: bytesToHex(BACKUP.publicKey) });
 
-    // The first passkey's signature is refused by name; the backup's still works.
     const to = someAddress();
     const add = await withdrawalAddressToSign({ chain, chainId, account, action: 'add', to });
     const count = sent.length;
@@ -149,7 +142,6 @@ describe.skipIf(!reachable)('PqAccount passkey removal on chain (J-wallet-27 #8)
     });
     expect(listed.addresses.map((a) => a.address)).toEqual([to]);
 
-    // The last key can't go: neither passkey's removal can be prepared now.
     await expect(prepare(account, 'main')).rejects.toThrow(/^protocol\.pq_passkey_removed:/);
     await expect(prepare(account, 'backup')).rejects.toThrow(/^protocol\.pq_passkey_removed:/);
   }, 360_000);
@@ -159,11 +151,9 @@ describe.skipIf(!reachable)('PqAccount passkey removal on chain (J-wallet-27 #8)
     const both = { address: account, mainKey: bytesToHex(MAIN.publicKey), backupKey: bytesToHex(BACKUP.publicKey) };
     const signed = await prepare(account, 'main');
     const count = sent.length;
-    // Its own removal: refused before anything is sent, whichever key signed.
     await expect(
       sendRemovePasskey(relay(), account, { remove: 'main', deadline: signed.deadline, by: 'main', signature: sign(signed.digest, MAIN) }),
     ).rejects.toThrow(/^protocol\.pq_passkey_self:/);
-    // A stranger's, and the first passkey's own signature handed in as the backup's: not the backup's.
     await expect(
       sendRemovePasskey(relay(), account, {
         remove: 'main',
@@ -180,7 +170,6 @@ describe.skipIf(!reachable)('PqAccount passkey removal on chain (J-wallet-27 #8)
         signature: sign(signed.digest, MAIN),
       }),
     ).rejects.toThrow(/^protocol\.pq_signature:/);
-    // The backup's signature over removing the first can't remove the backup: which key is signed.
     const good = sign(signed.digest, BACKUP);
     await expect(
       sendRemovePasskey(relay(), account, { remove: 'backup', deadline: signed.deadline, by: 'main', signature: good }),
@@ -188,7 +177,6 @@ describe.skipIf(!reachable)('PqAccount passkey removal on chain (J-wallet-27 #8)
     expect(sent).toHaveLength(count);
     expect(await readPqAccount(chain, setting.factory, (await ownerOf(account)) as Address)).toEqual(both);
 
-    // Past its deadline: refused by the account's own clock, and nothing is sent.
     await clients.publicClient.request({ method: 'evm_increaseTime', params: [toHex(16 * 60)] } as never);
     await clients.publicClient.request({ method: 'evm_mine', params: [] } as never);
     await expect(
@@ -196,7 +184,6 @@ describe.skipIf(!reachable)('PqAccount passkey removal on chain (J-wallet-27 #8)
     ).rejects.toThrow(/^protocol\.pq_account_expired:/);
     expect(sent).toHaveLength(count);
 
-    // The first passkey removes the backup: either may go, by the other's hand. Used once, never again.
     const backup = await prepare(account, 'backup');
     const byMain = sign(backup.digest, MAIN);
     const after = await sendRemovePasskey(relay(), account, { remove: 'backup', deadline: backup.deadline, by: 'main', signature: byMain });
@@ -206,7 +193,6 @@ describe.skipIf(!reachable)('PqAccount passkey removal on chain (J-wallet-27 #8)
     ).rejects.toThrow(/^protocol\.pq_passkey_removed:/);
   }, 360_000);
 
-  /** The account's owner, as the account itself records it. */
   async function ownerOf(account: Address) {
     return chain.readContract({
       address: account,

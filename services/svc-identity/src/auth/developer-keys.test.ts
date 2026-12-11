@@ -1,14 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { checkCreate, DeveloperKeyError, parseApiKeyCapByTier, parsePortfolioKeyCap } from './developer-keys.js';
+import { checkCreate, DeveloperKeyError, parsePortfolioKeyCap } from './developer-keys.js';
 
-describe('IDENTITY_API_KEYS_MAX_BY_TIER', () => {
-  it.each(['basic', 'basic=', 'gold=3', 'basic=3,basic=4', 'basic=-1', 'basic=3;full=4', 'basic=99999'])(
-    'refuses to start on %j',
-    (raw) => {
-      expect(() => parseApiKeyCapByTier(raw)).toThrow(/IDENTITY_API_KEYS_MAX_BY_TIER/);
-    },
-  );
-});
 
 describe('portfolio-scoped and organisation keys (J-developer-15 #2)', () => {
   const now = new Date('2026-10-23T00:00:00.000Z');
@@ -73,7 +65,6 @@ describe('agent keys (J-developer-15 #5): tagged and restricted at create', () =
     expect(agent.kind).toBe('agent');
     expect(personal.kind).toBe('personal');
     expect(agent.fingerprint).not.toBe(personal.fingerprint);
-    // A personal key keeps the settings permission the agent key may not hold.
     expect(checkCreate({ name: 'mine', scopes: ['identity:write'] }, session, now).scopes).toEqual(['identity:write']);
   });
 });

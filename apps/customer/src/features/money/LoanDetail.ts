@@ -5,7 +5,6 @@ import { withCode } from '../../shared/reference';
 type Copy = ReturnType<typeof loanDetailCopy.useCopy>['t'];
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
-/** What a refused loan read says, by the bank's code, with the code as a reference. Anything else keeps its own message. */
 export function loanRefusal(t: Copy, failure: Pick<Failed, 'code' | 'message' | 'reason'>): string {
   const code = failure.code ?? '';
   const words =
@@ -37,11 +36,6 @@ export function loanRefusal(t: Copy, failure: Pick<Failed, 'code' | 'message' | 
   return code.includes('.') ? withCode(words, code, (shown) => t('reference', { code: shown })) : words;
 }
 
-/**
- * One UTC month as the bank's loan statement reads a period: from its first instant to the next month's first instant,
- * the end not included. The bank charges interest by day and leaves out the day `to` falls on, so an end of 23:59:59.999
- * on the last day would drop that day's interest from the month.
- */
 export function loanStatementMonth(month: string): { from: string; to: string } | null {
   const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(month);
   if (!match) return null;

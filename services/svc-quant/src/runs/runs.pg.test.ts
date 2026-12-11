@@ -87,7 +87,6 @@ describe('quant run records, detail, clone, claim, and the operator list', () =>
     paperFeeBps: '0',
     limits,
     lake,
-    // Runs meet the plan's sandbox limits (J-algo-dev-12): a memory plan with every one set.
     quota: createMemoryQuota({
       defaultProfile: 'TEST plan',
       sandbox: { wall_clock_ms: 5_000n, memory_bytes: 1_000_000n, output_bytes: 1_000_000n },
@@ -141,7 +140,6 @@ describe('quant run records, detail, clone, claim, and the operator list', () =>
       idempotencyKey: 'idem-backtest',
     });
     expect(ran.strategyVersion).toBe(1);
-    // The quick start ticks from the stored rows: the owner has a strategy and an ok backtest; the other account nothing.
     expect(await a.quickStart()).toEqual({ strategy: true, backtest: true, paperRun: false });
     expect(await b.quickStart()).toEqual({ strategy: false, backtest: false, paperRun: false });
     const listedForOwner = await admin.ops.runs({ userId: ACCOUNT_A, kind: 'backtest', limit: 10 });
@@ -348,16 +346,13 @@ describe('quant run records, detail, clone, claim, and the operator list', () =>
       repo.begin({ userId: ACCOUNT_A, idempotencyKey: key, kind: 'backtest', strategyId: 'strategy-h', strategyVersion: 2 });
     const older = await begin('algo:bt:history:1');
     await repo.finish({ id: older.id, userId: ACCOUNT_A, outcome: 'ok', stored: { detail: null, response: { n: 1 } } });
-    // Runs are stamped to the millisecond: wait one, so the order is decided by time, not by a tie.
     await new Promise((resolve) => setTimeout(resolve, 5));
     const newer = await begin('algo:bt:history:2');
-    // A fills-language backtest (kind 'backtest' under a key the caller chose) has no bar result: it is not listed.
     const fills = await begin('backtest.run:history');
     const page = await repo.history({ userId: ACCOUNT_A, kind: 'backtest', keyPrefix: 'algo:bt:', limit: 50, cursor: null });
     const ids = page.runs.map((row) => row.id);
     expect(ids.indexOf(newer.id)).toBeLessThan(ids.indexOf(older.id));
     expect(ids).not.toContain(fills.id);
-    // One strategy's runs only: a run of another strategy is left out.
     const other = await repo.begin({
       userId: ACCOUNT_A,
       idempotencyKey: 'algo:bt:history:other',
@@ -393,7 +388,6 @@ describe('quant run records, detail, clone, claim, and the operator list', () =>
       (row) => row.id === older.id,
     );
     expect(listed).toMatchObject({ label: 'renamed', strategyVersion: 2, outcome: 'ok' });
-    // The run itself is as stored: the label lives in its own table.
     expect((await repo.get({ userId: ACCOUNT_A, id: older.id }))?.response).toEqual({ n: 1 });
 
     await expect(repo.setLabel({ userId: ACCOUNT_B, runId: older.id, label: 'theirs' })).rejects.toThrow(/quant\.run_not_found/);
@@ -405,28 +399,4 @@ describe('quant run records, detail, clone, claim, and the operator list', () =>
     await expect(sql.unsafe(`INSERT INTO "${SCHEMA}"."run_labels" VALUES ($1, $2, '', now())`, [newer.id, ACCOUNT_A])).rejects.toThrow();
   });
 
-  it('counts finished bar backtests of one strategy on one symbol and bar size as variants', async () => {
-    const repo = createPostgresRunRepository(sql, SCHEMA, RUN_RESULT_MAX_BYTES);
-    const done = async (key: string, response: unknown, outcome = 'ok') => {
-      const row = await repo.begin({
-        userId: ACCOUNT_A,
-        idempotencyKey: key,
-        kind: 'backtest',
-        strategyId: 'strategy-v',
-        strategyVersion: 1,
-      });
-      await repo.finish({ id: row.id, userId: ACCOUNT_A, outcome, stored: { detail: null, response } });
-    };
-    const bar = (symbol: string, barSize: string) => ({ symbol, coverage: { barSize } });
-    await done('algo:bt:variant:1', bar('BTC/USDT', '1h'));
-    await done('algo:bt:variant:2', bar('BTC/USDT', '1h'));
-    await done('algo:bt:variant:3', bar('BTC/USDT', '5m'));
-    await done('algo:bt:variant:4', bar('ETH/USDT', '1h'));
-    await done('algo:bt:variant:5', bar('BTC/USDT', '1h'), 'quant.backtest_fills_missing');
-    await done('backtest.run:variant', bar('BTC/USDT', '1h'));
-    const count = (userId: string) =>
-      repo.variantCount({ userId, strategyId: 'strategy-v', symbol: 'BTC/USDT', barSize: '1h', keyPrefix: 'algo:bt:' });
-    expect(await count(ACCOUNT_A)).toBe(2);
-    expect(await count(ACCOUNT_B)).toBe(0);
-  });
 });

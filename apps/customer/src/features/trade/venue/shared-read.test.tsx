@@ -4,19 +4,9 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiResult } from '../../../shared/api';
 import { VENUE_POLL_MS } from './poll';
-import { READ_STALE, useVenueRead, type SharedRead } from './shared-read';
+import { READ_STALE, useFreshAsOf, useVenueRead, type SharedRead, setLiveMarketForTests, type LiveRead } from './shared-read';
+import type { LiveChannel, LiveMarket, LiveUpdate, LiveWatcher } from './live-market';
 
-/**
- * Unit card — one read per market across the desk's panels
- *
- * 1. Promise: every panel showing one market's read (the ticket and its preview on best prices, the book and the ladder,
- *    the positions and the ticket on an account) shares one loop, so the venue is asked once per interval however many
- *    panels the desk mounts; the venue weight the beta spends stays what one panel costs.
- * 2. Break: each panel ran its own `usePolled`, so two panels on one market made two requests every interval.
- * 3. Done bar: two panels on one key make one request at mount and one per interval; a third panel mounted later adds
- *    none and shows the answer at once; the last to leave stops the reads; a refusal keeps the last answer; `reload`
- *    reads once for everyone; a different key is its own read.
- */
 let root: Root;
 let host: HTMLDivElement;
 const seen = new Map<string, SharedRead<number>>();
@@ -42,6 +32,97 @@ afterEach(() => {
 const flush = () => act(async () => void (await Promise.resolve()));
 const tick = () => act(async () => void (await vi.advanceTimersByTimeAsync(VENUE_POLL_MS)));
 
+describe('useVenueRead', () => {
+  it('two panels on one market make one request per interval', async () => {
+    let value = 1;
+    const load = vi.fn(async (_signal: AbortSignal): Promise<ApiResult<number>> => ({ ok: true, data: value }));
+    await act(async () =>
+      root.render(
+        <>
+          <Panel name="ticket" load={load} readKey="best:BTC" />
+          <Panel name="preview" load={load} readKey="best:BTC" />
+        </>,
+      ),
+    );
+    await flush();
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(seen.get('ticket')?.data).toBe(1);
+    expect(seen.get('preview')?.data).toBe(1);
+
+    value = 2;
+    await tick();
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(seen.get('preview')?.data).toBe(2);
+    await tick();
+    await tick();
+    expect(load).toHaveBeenCalledTimes(4);
+  });
+
+  it('a panel mounted later adds no request and shows the answer at once', async () => {
+    const load = vi.fn(async (_signal: AbortSignal): Promise<ApiResult<number>> => ({ ok: true, data: 7 }));
+    await act(async () => root.render(<Panel name="chart" load={load} readKey="book:ETH" />));
+    await flush();
+    await act(async () =>
+      root.render(
+        <>
+          <Panel name="chart" load={load} readKey="book:ETH" />
+          <Panel name="ladder" load={load} readKey="book:ETH" />
+        </>,
+      ),
+    );
+    expect(seen.get('ladder')?.data).toBe(7);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('a different market is its own read, and the last panel to leave stops the reads', async () => {
+    const load = vi.fn(async (_signal: AbortSignal): Promise<ApiResult<number>> => ({ ok: true, data: 1 }));
+    await act(async () =>
+      root.render(
+        <>
+          <Panel name="a" load={load} readKey="best:BTC" />
+          <Panel name="b" load={load} readKey="best:ETH" />
+        </>,
+      ),
+    );
+    await flush();
+    expect(load).toHaveBeenCalledTimes(2);
+    await act(async () => root.render(<Panel name="a" load={load} readKey="best:BTC" />));
+    await tick();
+    expect(load).toHaveBeenCalledTimes(3);
+    await act(async () => root.render(null));
+    await tick();
+    await tick();
+    expect(load).toHaveBeenCalledTimes(3);
+  });
+
+  it('a refusal keeps the last answer on screen, and reload reads once for every panel', async () => {
+    const answers: ApiResult<number>[] = [
+      { ok: true, data: 5 },
+      { ok: false, reason: 'not_supported', message: 'down' } as ApiResult<number>,
+      { ok: true, data: 6 },
+    ];
+    const load = vi.fn(async (_signal: AbortSignal) => answers.shift() ?? { ok: true as const, data: 9 });
+    await act(async () =>
+      root.render(
+        <>
+          <Panel name="positions" load={load} readKey="b:0xabc" />
+          <Panel name="ticket" load={load} readKey="b:0xabc" />
+        </>,
+      ),
+    );
+    await flush();
+    await tick();
+    expect(seen.get('ticket')?.data).toBe(5);
+    expect(seen.get('ticket')?.failure).not.toBeNull();
+
+    await act(async () => seen.get('positions')?.reload());
+    await flush();
+    expect(load).toHaveBeenCalledTimes(3);
+    expect(seen.get('ticket')?.data).toBe(6);
+    expect(seen.get('ticket')?.failure).toBeNull();
+  });
+});
+
 it('a refused read is tried again after its own shorter wait, then keeps its interval', async () => {
   const held = { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'held' } as ApiResult<number>;
   const load = vi.fn(async (_signal: AbortSignal): Promise<ApiResult<number>> => ({ ok: true, data: 1 }));
@@ -59,11 +140,6 @@ it('a refused read is tried again after its own shorter wait, then keeps its int
   expect(load).toHaveBeenCalledTimes(2);
 });
 
-/**
- * After an outage or a sleep, old prices must not look live. One failed read keeps the answer (nothing flickers);
- * past max(30 s, 3 intervals) with no good answer the answer goes and the failure stays beside it, whether the reads
- * fail, hang, or the laptop slept through them.
- */
 describe('an answer too old to show', () => {
   const down = { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'down' } as ApiResult<number>;
   const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
@@ -110,7 +186,6 @@ describe('an answer too old to show', () => {
     const load = vi.fn(async (_signal: AbortSignal) => answer);
     await act(async () => root.render(<Panel name="positions" load={load} readKey="p:0xabc:true" />));
     await flush();
-    // The wall clock moves eight hours while no timer runs, as a laptop asleep.
     vi.setSystemTime(Date.now() + 8 * 3_600_000);
     answer = down;
     await tick();
@@ -119,12 +194,135 @@ describe('an answer too old to show', () => {
   });
 });
 
-/**
- * Every widget of the venue desks (futures, perps and spot) reads through the shared store, never its own poll, but for
- * the reads whose load acts for its own caller, which one shared load would do for one panel only: the session read takes
- * the tab's held key into its caller's state, a pending row hands its order up to its own list, and the cancelled-orders
- * read keeps its caller's finished orders.
- */
+type Row = { symbol: string; price: string };
+type Stamped = { asOf: string; value: Row[] };
+const drawn = { panel: 0, line: 0 };
+const shown: { answer: Stamped | null; asOf: string | null; failure: unknown } = { answer: null, asOf: null, failure: null };
+
+function AsOf({ of }: { of: Stamped | null }) {
+  drawn.line += 1;
+  shown.asOf = useFreshAsOf(of);
+  return null;
+}
+function Rows({ load }: { load: (signal: AbortSignal) => Promise<ApiResult<Stamped>> }) {
+  drawn.panel += 1;
+  const read = useVenueRead(load, 'rows', VENUE_POLL_MS);
+  shown.answer = read.data;
+  shown.failure = read.failure;
+  return <AsOf of={read.data} />;
+}
+
+describe('an answer that reads the same', () => {
+  const stamp = (n: number) => new Date(Date.UTC(2026, 11, 4, 0, 0, n)).toISOString();
+  beforeEach(() => {
+    drawn.panel = 0;
+    drawn.line = 0;
+  });
+
+  it('keeps each unchanged row when one row changes', async () => {
+    const rows = [
+      { symbol: 'BTC-PERP', price: '60000' },
+      { symbol: 'ETH-PERP', price: '3000' },
+    ];
+    let n = 0;
+    const load = vi.fn(async (): Promise<ApiResult<Stamped>> => ({
+      ok: true,
+      data: { asOf: stamp((n += 1)), value: rows.map((r) => ({ ...r })) },
+    }));
+    await act(async () => root.render(<Rows load={load} />));
+    await flush();
+    const first = shown.answer!;
+    rows[1] = { symbol: 'ETH-PERP', price: '3001' };
+    await tick();
+    const next = shown.answer!;
+    expect(next).not.toBe(first);
+    expect(next.asOf).toBe(stamp(2));
+    expect(next.value[0]).toBe(first.value[0]);
+    expect(next.value[1]).toEqual({ symbol: 'ETH-PERP', price: '3001' });
+    expect(shown.asOf).toBe(stamp(2));
+  });
+});
+
+describe('useVenueRead with a live channel', () => {
+  let watchers: { channel: LiveChannel; watcher: LiveWatcher; stopped: boolean }[];
+  let was: LiveMarket;
+  const fake: LiveMarket = {
+    watch(channel, watcher) {
+      const w = { channel, watcher, stopped: false };
+      watchers.push(w);
+      return () => void (w.stopped = true);
+    },
+  };
+  const live: LiveRead<number> = {
+    channel: { ch: 'book', market: 'BTC-PERP' },
+    apply: (_read: number, update: LiveUpdate) => (update.ch === 'book' ? Number(update.bids[0]?.[0]) : undefined),
+  };
+  const book = (bid: string): LiveUpdate => ({ ch: 'book', bids: [[bid, '1']], asks: [], at: 0 });
+  function LivePanel({ name, load }: { name: string; load: (signal: AbortSignal) => Promise<ApiResult<number>> }) {
+    seen.set(name, useVenueRead(load, 'live:BTC', VENUE_POLL_MS, live));
+    return null;
+  }
+  beforeEach(() => {
+    watchers = [];
+    was = setLiveMarketForTests(fake);
+  });
+  afterEach(() => void setLiveMarketForTests(was));
+
+  it('shows each update, stops reading while live, and reads at once and every interval when the stream is down', async () => {
+    const load = vi.fn(async (_signal: AbortSignal): Promise<ApiResult<number>> => ({ ok: true, data: 1 }));
+    await act(async () => root.render(<LivePanel name="book" load={load} />));
+    await flush();
+    expect(watchers).toHaveLength(1);
+    expect(seen.get('book')).toMatchObject({ data: 1, live: false });
+    await tick();
+    expect(load).toHaveBeenCalledTimes(2);
+    act(() => watchers[0]!.watcher.update(book('7')));
+    expect(seen.get('book')).toMatchObject({ data: 7, live: true });
+    await tick();
+    await tick();
+    await tick();
+    expect(load).toHaveBeenCalledTimes(2);
+    act(() => watchers[0]!.watcher.update(book('8')));
+    expect(seen.get('book')?.data).toBe(8);
+    await act(async () => watchers[0]!.watcher.down());
+    await flush();
+    expect(load).toHaveBeenCalledTimes(3);
+    expect(seen.get('book')).toMatchObject({ data: 1, live: false });
+    await tick();
+    expect(load).toHaveBeenCalledTimes(4);
+    await act(async () => root.render(<></>));
+    expect(watchers[0]!.stopped).toBe(true);
+  });
+
+  it('an update that comes before the first read answers goes into that answer, and the read is live from then', async () => {
+    let answer: (value: ApiResult<number>) => void = () => undefined;
+    const load = vi.fn((_signal: AbortSignal) => new Promise<ApiResult<number>>((resolve) => (answer = resolve)));
+    await act(async () => root.render(<LivePanel name="book" load={load} />));
+    act(() => watchers[0]!.watcher.update(book('9')));
+    expect(seen.get('book')?.data).toBeNull();
+    await act(async () => answer({ ok: true, data: 1 }));
+    await flush();
+    expect(seen.get('book')).toMatchObject({ data: 9, live: true });
+    await tick();
+    await tick();
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops an answer older than 30 s once the stream is down and the reads fail', async () => {
+    let ok = true;
+    const load = vi.fn(async (_signal: AbortSignal): Promise<ApiResult<number>> =>
+      ok ? { ok: true, data: 1 } : { ok: false, reason: 'unreachable', message: 'venue down' },
+    );
+    await act(async () => root.render(<LivePanel name="book" load={load} />));
+    await flush();
+    ok = false;
+    await tick();
+    expect(seen.get('book')).toMatchObject({ data: 1, failure: { message: 'venue down' } });
+    for (let waited = VENUE_POLL_MS; waited <= 30_000; waited += VENUE_POLL_MS) await tick();
+    expect(seen.get('book')).toMatchObject({ data: null, failure: { message: 'venue down' } });
+  });
+});
+
 const OWN_POLL = new Set(['./VenueSession.tsx', '../screen/desk/VenuePending.tsx', '../screen/desk/venue-order-reads.ts']);
 describe('the venue desks', () => {
   const sources = import.meta.glob(

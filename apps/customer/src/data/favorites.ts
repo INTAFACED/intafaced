@@ -1,14 +1,3 @@
-/**
- * Favourite markets: kept on the account (`trade.favorites`, the identity preferences door), so every device a person signs
- * in on shows the same stars (J-charts-desk-11, intafaced issue 12318). Until then a star lived only in the browser that set it.
- *
- * This browser keeps a copy under the old key (`trade-favorites:<userId>`, `guest` when signed out), shown until the
- * account answers and kept when it cannot be read. A signed-in person's first read carries a copy the account does not
- * have yet up to it once, so stars saved before this change are not lost. A star is shown at once and written with
- * compare-and-set on the version read (one rebase on a conflict); a write the account refuses puts the account's list back.
- * Signed out, the stars stay in this browser only. Storage can be missing or throw (private window, blocked site data);
- * every read and write is wrapped and the list then lives in memory for the tab.
- */
 import { useCallback, useSyncExternalStore } from 'react';
 import { z } from 'zod';
 import { FAVORITES_NAMESPACE, favoritesPreferenceSchema, favoritesRequestId } from '@intafaced/contracts/favorites-preferences';
@@ -34,8 +23,7 @@ function defaultStorage(): StorageLike | null {
   }
 }
 
-/** Keep only symbol strings, drop blanks and repeats, preserve order. */
-function cleanFavorites(value: unknown): string[] {
+export function cleanFavorites(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   const seen = new Set<string>();
   const out: string[] = [];
@@ -49,10 +37,8 @@ function cleanFavorites(value: unknown): string[] {
   return out;
 }
 
-/** Tab-local copy used when storage is blocked, keyed like storage. */
 const memory = new Map<string, string[]>();
 const listeners = new Set<() => void>();
-/** Stable snapshots per key so useSyncExternalStore does not loop. */
 const snapshots = new Map<string, readonly string[]>();
 
 function notify(): void {
@@ -81,13 +67,11 @@ export function writeFavorites(
   try {
     storage?.setItem(key, JSON.stringify(clean));
   } catch {
-    /* favourites stay available in this tab */
   }
   snapshots.delete(key);
   notify();
 }
 
-/** Add or remove a symbol; returns the new list. */
 export function toggleFavorite(
   userId: string | null | undefined,
   symbol: string,
@@ -113,7 +97,6 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-/** Forget cached snapshots and every account read (tests, and the cross-tab `storage` event). */
 export function resetFavoritesCache(): void {
   snapshots.clear();
   memory.clear();
@@ -125,14 +108,12 @@ type Api = Pick<ApiClient, 'call'>;
 const storedSchema = favoritesPreferenceSchema.extend({ outcome: z.literal('stored') });
 const CONFLICT = 'preferences.version_conflict';
 
-/** Per signed-in person: the account's record as last read or stored, and the one chain their writes run on. */
 interface AccountState {
   record: { version: number; value: string[] } | null;
   chain: Promise<unknown>;
 }
 const accounts = new Map<string, AccountState>();
 
-/** The account's list replaces this browser's copy, which then mirrors it. */
 function adopt(userId: string, state: AccountState, version: number, value: readonly string[] | null): void {
   state.record = { version, value: cleanFavorites(value ?? []) };
   writeFavorites(userId, state.record.value);
@@ -143,7 +124,6 @@ async function readAccount(api: Api): Promise<{ version: number; value: string[]
   return result.ok ? { version: result.data.version, value: result.data.value } : null;
 }
 
-/** Stores `update(latest)` with compare-and-set, rebasing once on a conflict; true when the account stored it. */
 async function writeAccount(api: Api, userId: string, state: AccountState, update: (latest: string[]) => string[]): Promise<boolean> {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     if (!state.record) return false;
@@ -167,7 +147,6 @@ async function writeAccount(api: Api, userId: string, state: AccountState, updat
   return false;
 }
 
-/** The account's list, read once per person; a copy only this browser holds is carried up to an account with none. */
 export function syncAccount(api: Api, userId: string): AccountState {
   const known = accounts.get(userId);
   if (known) return known;
@@ -187,7 +166,6 @@ export function syncAccount(api: Api, userId: string): AccountState {
   return state;
 }
 
-/** Star or unstar a market on the account: shown at once, and the account's list put back if the write is refused. */
 export async function toggleOnAccount(api: Api, userId: string, symbol: string): Promise<void> {
   const state = syncAccount(api, userId);
   toggleFavorite(userId, symbol);
@@ -211,7 +189,6 @@ export interface FavoritesApi {
   toggle: (symbol: string) => void;
 }
 
-/** Favourites for a user (pass the session's userId, or null when signed out): the account's when signed in. */
 export function useFavorites(userId: string | null | undefined): FavoritesApi {
   const { api } = useSession();
   const subscribeAs = useCallback(
@@ -226,7 +203,6 @@ export function useFavorites(userId: string | null | undefined): FavoritesApi {
     () => snapshotFor(userId),
     () => SERVER_SNAPSHOT,
   );
-  // Another tab changed the list.
   useEventListener<StorageEvent>(typeof window === 'undefined' ? null : window, 'storage', (event) => {
     if (event.key === favoritesKey(userId)) {
       snapshots.delete(favoritesKey(userId));

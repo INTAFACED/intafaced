@@ -32,7 +32,6 @@ async function accessToken(subAccountId?: string): Promise<string> {
   return issued.token;
 }
 
-/** `accountId` is what identity's account exchange echoes; the token carries it as `sub_account` unless `unbound`. */
 function fetchOk(opts: { accountId?: string; expectPath?: string; expectAccount?: string; unbound?: boolean }): typeof fetch {
   return async (input, init) => {
     const authority = currentAuthorityTestReply(input, init, { expectedUserId: USER, expectedCredentialId: SESSION });
@@ -51,6 +50,7 @@ function fetchOk(opts: { accountId?: string; expectPath?: string; expectAccount?
 }
 
 describe('API key account bind at the session door', () => {
+
   it('matching account on any other route refuses: the key reaches only its sub-account (J-developer-15 #1)', async () => {
     for (const request of [{ method: 'GET', path: '/api/v1/orders/open' }, undefined]) {
       const result = await exchangePrincipal(
@@ -63,4 +63,10 @@ describe('API key account bind at the session door', () => {
       expect(result.headers[EDGE_PRINCIPAL_HEADER]).toBeUndefined();
     }
   });
+
+
+
+
+
+
 });

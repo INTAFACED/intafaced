@@ -14,14 +14,12 @@ vi.mock('../session', async (original) => ({
   ...(await original<typeof import('../session')>()),
   useSession: () => ({ userId: 'u1', api: {} }),
 }));
-// The funding notice banner reads on its own; FundingNotices.render.test.tsx covers it.
 vi.mock('./funding-notices-reads', async (original) => ({
   ...(await original<typeof import('./funding-notices-reads')>()),
   readFundingNotices,
 }));
 vi.mock('./deposit-reads', async (original) => ({
   ...(await original<typeof import('./deposit-reads')>()),
-  // The address list under an issued address loads on its own; DepositAddresses.render.test.tsx covers it.
   createDepositReads: () => ({ address, addresses: () => new Promise(() => undefined) }),
 }));
 import { DepositNetworkPicker } from './DepositFunding';
@@ -43,7 +41,6 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-// TEST figures, not published settings.
 const catalogue: DepositCatalogue = {
   assets: [
     {
@@ -62,7 +59,9 @@ async function mount(node: React.ReactNode) {
   await act(async () => mounted.render(node));
 }
 
+
 describe('deposit network picker', () => {
+
   it('marks each switched-off network option data-halted, and no open one (J-wallet-01-custodial reads the mark)', async () => {
     const withOff = {
       status: 'ready',
@@ -78,4 +77,9 @@ describe('deposit network picker', () => {
     expect(options.filter((o) => o.dataset.halted === 'true').map((o) => o.value)).toEqual(['base']);
     expect(options.filter((o) => o.value && o.dataset.halted === undefined).map((o) => o.value)).toEqual(['ethereum', 'tron']);
   });
+
+
+
+
+
 });

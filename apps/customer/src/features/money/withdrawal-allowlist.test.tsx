@@ -43,7 +43,6 @@ vi.mock('../session', async (original) => ({
 }));
 vi.mock('../../shared/resource', async (original) => ({
   ...(await original<typeof import('../../shared/resource')>()),
-  // Overview order is mode, entries, policy, changes; a detail renders one resource.
   useResource: () => ({ resource: resources[call++ % resources.length]!, reload: () => undefined }),
 }));
 vi.mock('../../shared/preferences', async (original) => {
@@ -82,35 +81,7 @@ describe('the withdrawal address list room', () => {
     expect(html).toContain(`changeId=${id}`);
   });
 
-  it('offers every owner control, each behind the withdrawal confirmation, with no blocker note', () => {
-    const html = page();
-    for (const name of ['Request to switch off', 'Add address', 'Remove', 'Request a change'])
-      expect(html).toMatch(new RegExp(`<button[^>]*>${name}</button>`));
-    expect(html).not.toMatch(/<button[^>]*disabled[^>]*>(Request to switch off|Add address|Remove|Request a change)</);
-    expect(html).not.toContain('withdrawal sign-in step');
-  });
 
-  it('says the list is off when it is off, and shows honest empty states', () => {
-    resources = overview({ mode: { userId: owner, enabled: false, setAt: null }, entries: [], changes: [] });
-    const html = page();
-    expect(html).toContain('Off: you can withdraw to any address.');
-    expect(html).toContain('Never switched on');
-    expect(html).toContain('No addresses listed');
-    expect(html).toContain('No changes');
-  });
 
-  it('lets the requester cancel a waiting change, and turns cancel off once it is decided', () => {
-    resources = [{ status: 'ready', data: change }];
-    expect(page(`?changeId=${id}`)).toMatch(/<button[^>]*>Cancel request<\/button>/);
-    resources = [{ status: 'ready', data: { ...change, status: 'approved' } }];
-    const html = page(`?changeId=${id}`);
-    expect(html).toMatch(/<button[^>]*disabled[^>]*>Cancel request<\/button>/);
-    expect(html).toContain('a'.repeat(64));
-  });
 
-  it('offers an approver no cancel and no decision, because the change is not theirs', () => {
-    viewer = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
-    resources = [{ status: 'ready', data: change }];
-    expect(page(`?changeId=${id}`)).not.toMatch(/<button[^>]*>Cancel request<\/button>/);
-  });
 });

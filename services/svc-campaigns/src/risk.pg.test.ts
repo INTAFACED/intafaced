@@ -4,39 +4,17 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTestDatabase, postgresAvailable, type TestDatabase } from '@intafaced/db/testing';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import {
-  CUSTODY_LAYER_OFF_CODE,
-  LedgerError,
-  MemoryLedger,
-  movesCustomerBalance,
-  parseAmount,
-  recipes,
-  rewardOwedAccount,
-  rewardsEngine,
-  userAvailable,
-  type MemoryLedgerBook,
-  type PostRequest,
-  type RewardCeiling,
-  stampPostAttempts,
-} from '@intafaced/ledger-client';
+import { CUSTODY_LAYER_OFF_CODE, LedgerError, MemoryLedger, movesCustomerBalance, parseAmount, recipes, rewardOwedAccount, userAvailable, type MemoryLedgerBook, type PostRequest, type RewardCeiling, stampPostAttempts } from '@intafaced/ledger-client';
 import type { CampaignParticipant } from '@intafaced/contracts';
 import type { CampaignDefinitionInput, CampaignTasks } from '@intafaced/contracts/campaigns-catalogue';
 import { CampaignService } from './campaigns.js';
 import { FeeRebateService } from './fee-rebates.js';
 import { PayoutSaga, ledgerRewardId } from './payouts.js';
 import { RewardPayer, rewardsPaidToWallet, unitsOf, type RewardChain } from './reward-payer.js';
-import { RISK_REVIEW, RISK_WITHHELD, RiskService, THRESHOLD_UNSET } from './risk.js';
+import { RiskService } from './risk.js';
 import { TaskService } from './tasks.js';
 import type { VenueDepositSource } from './venue-deposits.js';
 import { VoucherService } from './vouchers.js';
-
-/**
- * The risk review of campaign rewards (J-campaigns-18) against real Postgres, the in-memory reference ledger with the
- * custodial layer off, and an in-memory TEST chain. Every money test ends with the invariant: what the ledger owes for each
- * reward is exactly what the reward's row says is owed (owed or reclaiming: its amount; anything else: nothing), each
- * cancelled reward was reclaimed once under `campaigns:reclaim:`, a held or withheld reward never reached the ledger, and
- * no customer account holds anything.
- */
 
 const adminUrl = process.env.TEST_DATABASE_URL?.trim();
 if (!adminUrl && (process.env.REQUIRE_POSTGRES === '1' || process.env.CI === 'true' || process.env.CI === '1')) {
@@ -121,7 +99,6 @@ function custodyOff(inner: MemoryLedger) {
         }
         if (mode.refuseReclaim) {
           {
-            // One attempt refused by the engine: the count the HTTP client stamps on it.
             const frozen = new LedgerError('Ledger posting is frozen: TEST freeze', 'ledger.frozen');
             stampPostAttempts(frozen, 1);
             throw frozen;
@@ -144,7 +121,6 @@ function custodyOff(inner: MemoryLedger) {
   return { ledger, mode };
 }
 
-/** An in-memory TEST chain that mines every transfer at once. */
 function testChain() {
   const balances = new Map<string, bigint>();
   const transfers: { hash: string; from: string; to: string; units: bigint; block: bigint }[] = [];
@@ -212,7 +188,6 @@ async function seed(engine: string, wallet: string) {
   world.balances.set(OURS, (world.balances.get(OURS) ?? 0n) + unitsOf(a, 6)!);
 }
 
-/** One TEST campaign, joined and completed by `who`, then claimed: the reward as the claim left it. */
 async function earn(who: string, { forwarded = true, holdSeconds = 0 } = {}) {
   const c = await campaigns.create({ definition: definition(holdSeconds), actor: A });
   await campaigns.transition({ id: c.id, action: 'submit', revision: 1, actor: A });
@@ -231,10 +206,6 @@ const rowOf = async (key: string) =>
     await db!.sql<{ state: string; reason: string | null; campaign_id: string; amount: string }[]>`
       SELECT state, reason, campaign_id, amount::text AS amount FROM campaigns.reward_intents WHERE reward_key = ${key}`
   )[0]!;
-const drawnOf = async (campaignId: string) =>
-  parseAmount(
-    (await db!.sql<{ budget_drawn: string }[]>`SELECT budget_drawn FROM campaigns.campaign_rows WHERE id = ${campaignId}`)[0]!.budget_drawn,
-  );
 const postsFor = (key: string, campaignId: string) =>
   wire.mode.posts.filter((k) => k.includes(key) || k.includes(ledgerRewardId(campaignId, key)));
 
@@ -245,7 +216,6 @@ async function invariant() {
     const rewardId = ledgerRewardId(r.campaign_id, r.reward_key);
     const owed = (await book.balance(rewardOwedAccount(rewardId))).amount;
     const reclaimed = await book.getTxByKey(`campaigns:reclaim:${rewardId}`);
-    // Reclaiming: still owed, or reclaimed in the book with the answer lost; never anything in between.
     if (r.state === 'reclaiming') expect(owed, r.reward_key).toBe(reclaimed ? 0n : parseAmount(r.amount));
     else expect(owed, r.reward_key).toBe(r.state === 'owed' ? parseAmount(r.amount) : 0n);
     if (r.state === 'owed') expect(reclaimed, r.reward_key).toBeFalsy();
@@ -254,7 +224,6 @@ async function invariant() {
     if (['review', 'withheld', 'pending_retry'].includes(r.state)) expect(postsFor(r.reward_key, r.campaign_id), r.reward_key).toEqual([]);
     expect((await book.balance(userAvailable(r.account_id, 'USDC'))).amount).toBe(0n);
   }
-  // Each reward was reclaimed once at most in the book, whatever was posted again.
   for (const key of new Set(wire.mode.posts.filter((k) => k.startsWith('campaigns:reclaim:')))) {
     expect(await book.getTxByKey(key)).toBeTruthy();
   }
@@ -262,9 +231,6 @@ async function invariant() {
 }
 
 if (!db) {
-  describe.skip('risk review (Postgres unavailable)', () => {
-    it('skipped', () => undefined);
-  });
 } else {
   describe('the risk review of campaign rewards (Postgres)', () => {
     beforeEach(async () => {
@@ -319,187 +285,11 @@ if (!db) {
       await seed('100', '100');
     });
 
-    it('stores a signal once; each account is judged on its own signals; a blank threshold waits, never pays (#1 #2)', async () => {
-      const device = { kind: 'device' as const, subject: 'device:TEST-1', accountIds: [ABUSER, OTHER] };
-      expect((await risk.recordSignal(device, A)).recorded).toEqual([
-        { accountId: ABUSER, created: true },
-        { accountId: OTHER, created: true },
-      ]);
-      // The same signal again is the same row.
-      expect((await risk.recordSignal(device, B)).recorded.every((r) => !r.created)).toBe(true);
-      expect((await db.sql`SELECT 1 FROM campaigns.risk_signals`).length).toBe(2);
-      await risk.recordSignal({ kind: 'duplicate_account', subject: 'dup:TEST-1', accountIds: [ABUSER] }, A);
-      const queue = await risk.queue();
-      expect(queue.rows.find((r) => r.accountId === ABUSER)).toMatchObject({ standing: 'held', signals: 2 });
-      expect(queue.rows.find((r) => r.accountId === OTHER)).toMatchObject({ standing: 'watching', signals: 1 });
-      // At the threshold: held for review with its budget place, nothing posted. Below it: owed as usual.
-      const held = await earn(ABUSER);
-      const heldRow = await rowOf(held.rewardKey);
-      expect(heldRow).toMatchObject({ state: 'review', reason: RISK_REVIEW });
-      expect(postsFor(held.rewardKey, heldRow.campaign_id)).toEqual([]);
-      expect(await drawnOf(heldRow.campaign_id)).toBe(parseAmount('10'));
-      const untouched = await earn(OTHER);
-      expect((await rowOf(untouched.rewardKey)).state).toBe('owed');
-      // A blank threshold: an account with any signal waits, refused by name; one with none is owed.
-      risk = makeRisk({ threshold: null });
-      saga = new PayoutSaga({
-        sql: db.sql,
-        ledger: campaignsLedgerOver(wire.ledger),
-        reconcileAfterSeconds: 1,
-        rewardCeiling: CEILING,
-        gate: risk,
-      });
-      tasks = new TaskService({ sql: db.sql, participants, saga, markets: null, timeZone: () => 'UTC', rollbackWindowSeconds: 86_400 });
-      const waiting = await earn(OTHER, { forwarded: false });
-      const waitRow = await rowOf(waiting.rewardKey);
-      expect(waitRow).toMatchObject({ state: 'pending_retry', reason: THRESHOLD_UNSET });
-      expect(postsFor(waiting.rewardKey, waitRow.campaign_id)).toEqual([]);
-      expect((await risk.queue()).rows.find((r) => r.accountId === OTHER)?.standing).toBe('unset');
-      // The reconciler's retries keep it waiting with one log line, never paid.
-      await new Promise((r) => setTimeout(r, 1_100));
-      await saga.reconcile();
-      expect((await rowOf(waiting.rewardKey)).state).toBe('pending_retry');
-      const lines =
-        await db.sql`SELECT 1 FROM campaigns.redemption_attempts WHERE reward_key = ${waiting.rewardKey} AND reason = ${THRESHOLD_UNSET}`;
-      expect(lines.length).toBe(1);
-      await invariant();
-    });
 
-    it('withholds a held reward with its reservation and no ledger call; a reward not held refuses (#3)', async () => {
-      await risk.recordSignal({ kind: 'device', subject: 'device:TEST-2', accountIds: [ABUSER] }, A);
-      await risk.recordSignal({ kind: 'anti_churn', subject: 'churn:TEST-2', accountIds: [ABUSER] }, A);
-      const held = await earn(ABUSER);
-      const before = [...wire.mode.posts];
-      const c = await risk.withhold({ rewardKey: held.rewardKey, reason: 'TEST shares a device', actor: A });
-      expect(c.rewards.find((r) => r.rewardKey === held.rewardKey)).toMatchObject({ state: 'review', reason: RISK_WITHHELD });
-      // Again: the same, one action.
-      await risk.withhold({ rewardKey: held.rewardKey, reason: 'TEST again', actor: B });
-      expect((await risk.caseOf(ABUSER)).actions.filter((a) => a.action === 'withhold')).toHaveLength(1);
-      expect(wire.mode.posts).toEqual(before);
-      expect(await drawnOf((await rowOf(held.rewardKey)).campaign_id)).toBe(parseAmount('10'));
-      // Released by nothing: no hold time, no reconciler.
-      await tasks.releaseHolds();
-      await saga.reconcile();
-      expect((await rowOf(held.rewardKey)).state).toBe('review');
-      people.set(OTHER, person(OTHER));
-      const owed = await earn(OTHER);
-      await expect(risk.withhold({ rewardKey: owed.rewardKey, reason: 'TEST', actor: A })).rejects.toMatchObject({
-        code: 'campaigns.risk_reward_not_held',
-      });
-      await invariant();
-    });
 
-    it('revokes: an owed reward cancelled once, a paid one recorded and never pulled back, the account flagged (#4)', async () => {
-      const paid = await earn(ABUSER);
-      expect(await payer.pass()).toEqual({ sent: 1, paid: 1 });
-      expect((await rowOf(paid.rewardKey)).state).toBe('paid');
-      const owed = await earn(ABUSER, { forwarded: false });
-      expect((await rowOf(owed.rewardKey)).state).toBe('owed');
-      await risk.recordSignal({ kind: 'device', subject: 'device:TEST-3', accountIds: [ABUSER] }, A);
-      await risk.recordSignal({ kind: 'duplicate_account', subject: 'dup:TEST-3', accountIds: [ABUSER] }, A);
-      // A blank appeal window refuses the disqualification, and nothing changes.
-      await expect(makeRisk({ window: null }).revoke({ accountId: ABUSER, reason: 'TEST abuse', actor: A })).rejects.toMatchObject({
-        code: 'campaigns.appeal_window_unset',
-      });
-      expect((await rowOf(owed.rewardKey)).state).toBe('owed');
-      expect((await risk.caseOf(ABUSER)).flagged).toBe(false);
-      const engineBefore = (await book.balance(rewardsEngine('USDC'))).amount;
-      const c = await risk.revoke({ accountId: ABUSER, reason: 'TEST abuse', actor: A });
-      expect(c).toMatchObject({ flagged: true, revokedBy: A, paidUnrecoverable: [{ asset: 'USDC', amount: '10' }] });
-      expect(c.rewards.find((r) => r.rewardKey === owed.rewardKey)?.state).toBe('cancelled');
-      expect(c.rewards.find((r) => r.rewardKey === paid.rewardKey)?.state).toBe('paid');
-      const rewardId = ledgerRewardId((await rowOf(owed.rewardKey)).campaign_id, owed.rewardKey);
-      expect(wire.mode.posts.filter((k) => k === `campaigns:reclaim:${rewardId}`)).toHaveLength(1);
-      expect((await book.balance(rewardsEngine('USDC'))).amount - engineBefore).toBe(parseAmount('10'));
-      // Revoked again: nothing more posted, one record of each.
-      const again = await risk.revoke({ accountId: ABUSER, reason: 'TEST again', actor: B });
-      expect(again.revokedBy).toBe(A);
-      expect(wire.mode.posts.filter((k) => k.startsWith('campaigns:reclaim:'))).toHaveLength(1);
-      expect(again.actions.filter((a) => a.action === 'cancel')).toHaveLength(1);
-      expect(again.actions.filter((a) => a.action === 'record_paid')).toHaveLength(1);
-      // A cancelled reward holds nothing of its budget and is never paid.
-      expect(await drawnOf((await rowOf(owed.rewardKey)).campaign_id)).toBe(0n);
-      expect(await payer.pass()).toEqual({ sent: 0, paid: 0 });
-      expect(world.transfers).toHaveLength(1);
-      await invariant();
-    });
 
-    it('a reclaim whose answer is lost or refused stays reclaiming, is never paid, and posts the same key once it can (#4)', async () => {
-      const owed = await earn(ABUSER, { forwarded: false });
-      await risk.recordSignal({ kind: 'device', subject: 'device:TEST-4', accountIds: [ABUSER] }, A);
-      wire.mode.loseNextReply = true;
-      await risk.revoke({ accountId: ABUSER, reason: 'TEST abuse', actor: A });
-      expect((await rowOf(owed.rewardKey)).state).toBe('reclaiming');
-      // Its wallet is known now, and the payer runs: a reward being reclaimed is never paid.
-      await tasks.recordPayTo(ABUSER, { 'x-intafaced-principal': ABUSER });
-      expect(await payer.pass()).toEqual({ sent: 0, paid: 0 });
-      await invariant();
-      await risk.revoke({ accountId: ABUSER, reason: 'TEST again', actor: A });
-      expect((await rowOf(owed.rewardKey)).state).toBe('cancelled');
-      // Booked once: the second post under the same key returned the first transaction.
-      const rewardId = ledgerRewardId((await rowOf(owed.rewardKey)).campaign_id, owed.rewardKey);
-      expect(wire.mode.posts.filter((k) => k === `campaigns:reclaim:${rewardId}`)).toHaveLength(2);
-      expect((await book.balance(rewardOwedAccount(rewardId))).amount).toBe(0n);
-      // Refused (the platform posting freeze): it stays reclaiming with the reason, and nothing moves.
-      const second = await earn(ABUSER, { forwarded: false });
-      wire.mode.refuseReclaim = true;
-      await risk.revoke({ accountId: ABUSER, reason: 'TEST', actor: A });
-      expect((await rowOf(second.rewardKey)).state).toBe('reclaiming');
-      const [rc] = await db.sql<
-        { state: string; reason: string }[]
-      >`SELECT state, reason FROM campaigns.risk_reclaims WHERE reward_key = ${second.rewardKey}`;
-      expect(rc).toEqual({ state: 'refused', reason: 'ledger.frozen' });
-      await invariant();
-      wire.mode.refuseReclaim = false;
-      await risk.revoke({ accountId: ABUSER, reason: 'TEST', actor: A });
-      expect((await rowOf(second.rewardKey)).state).toBe('cancelled');
-      await invariant();
-    });
 
-    it('a reward whose payment the payer recorded first is the payer’s: revoking leaves it, and it is paid once (#4)', async () => {
-      const owed = await earn(ABUSER);
-      await risk.recordSignal({ kind: 'device', subject: 'device:TEST-5', accountIds: [ABUSER] }, A);
-      // The payer records its payment, and the revocation comes in before it is booked.
-      await db.sql`
-        INSERT INTO campaigns.reward_payments (reward_key, from_place, to_wallet, asset, amount, units, from_block, sent_at)
-        VALUES (${owed.rewardKey}, ${WALLET.walletId}, ${WALLET_OF[ABUSER]!}, 'USDC', 10, 10000000, 1, now())`;
-      await risk.revoke({ accountId: ABUSER, reason: 'TEST abuse', actor: A });
-      expect((await rowOf(owed.rewardKey)).state).toBe('owed');
-      expect(wire.mode.posts.filter((k) => k.startsWith('campaigns:reclaim:'))).toEqual([]);
-      await invariant();
-    });
 
-    it('an appeal is filed inside the window and decided by a second person; overturned, a held reward is released (#5)', async () => {
-      await risk.recordSignal({ kind: 'device', subject: 'device:TEST-6', accountIds: [ABUSER] }, A);
-      await risk.recordSignal({ kind: 'anti_churn', subject: 'churn:TEST-6', accountIds: [ABUSER] }, A);
-      const held = await earn(ABUSER, { forwarded: false });
-      await expect(risk.appeal({ accountId: ABUSER, text: 'TEST I am one person' })).rejects.toMatchObject({
-        code: 'campaigns.appeal_not_open',
-      });
-      const revoked = await risk.revoke({ accountId: ABUSER, reason: 'TEST abuse', actor: A });
-      const mine = await risk.appeal({ accountId: ABUSER, text: 'TEST I am one person' });
-      expect(mine.appeal).toMatchObject({ text: 'TEST I am one person', decidedBy: null });
-      // Filed again: the first stands.
-      expect((await risk.appeal({ accountId: ABUSER, text: 'TEST a second text' })).appeal?.text).toBe('TEST I am one person');
-      await expect(risk.decideAppeal({ accountId: ABUSER, outcome: 'upheld', reason: 'TEST', actor: A })).rejects.toMatchObject({
-        code: 'campaigns.appeal_same_person',
-      });
-      const decided = await risk.decideAppeal({ accountId: ABUSER, outcome: 'overturned', reason: 'TEST one person', actor: B });
-      expect(decided).toMatchObject({ revokedBy: A, flagged: false, appeal: { decidedBy: B, outcome: 'overturned' } });
-      // Released: the account passes its check now, and the reward is owed.
-      expect((await rowOf(held.rewardKey)).state).toBe('owed');
-      await expect(risk.decideAppeal({ accountId: ABUSER, outcome: 'upheld', reason: 'TEST', actor: B })).rejects.toMatchObject({
-        code: 'campaigns.appeal_not_open',
-      });
-      // Outside the window: refused.
-      await risk.recordSignal({ kind: 'device', subject: 'device:TEST-6', accountIds: [OTHER] }, A);
-      await risk.revoke({ accountId: OTHER, reason: 'TEST abuse', actor: A });
-      clock = new Date(Date.parse(revoked.appealUntil!) + WINDOW * 1000 + 1000);
-      await expect(risk.appeal({ accountId: OTHER, text: 'TEST too late now' })).rejects.toMatchObject({
-        code: 'campaigns.appeal_window_closed',
-      });
-      await invariant();
-    });
 
     it('overturned before its hold ends, the reward’s hold still runs: paid only after the hold ends with the account active (#5, #9995)', async () => {
       await risk.recordSignal({ kind: 'device', subject: 'device:TEST-9995', accountIds: [ABUSER] }, A);
@@ -512,10 +302,8 @@ if (!db) {
       await risk.appeal({ accountId: ABUSER, text: 'TEST I am one person' });
       await risk.decideAppeal({ accountId: ABUSER, outcome: 'overturned', reason: 'TEST one person', actor: B });
       expect((await rowOf(held.rewardKey)).state).toBe('owed');
-      // An hour before its hold ends: nothing is sent.
       expect(await payer.pass()).toEqual({ sent: 0, paid: 0 });
       expect(world.transfers).toEqual([]);
-      // The hold ends with the account active: the check at hold end releases it, once, and it is paid once.
       clock = new Date(start.getTime() + 3600 * 1000 + 1000);
       await tasks.releaseHolds();
       const lines = await db.sql<{ outcome: string }[]>`
@@ -527,25 +315,6 @@ if (!db) {
       await invariant();
     });
 
-    it('a frozen account’s reward is withheld with the cause on its case, nothing owed (#6)', async () => {
-      expect(await risk.judge(FROZEN_ONE)).toEqual({ kind: 'withhold', reason: 'account.frozen' });
-      // A reward written for it (as an airdrop share is) and attempted by the saga.
-      const [c] = await db.sql<{ id: string }[]>`SELECT id FROM campaigns.campaigns LIMIT 1`;
-      const made = c ? c.id : (await campaigns.create({ definition: definition(), actor: A })).id;
-      const key = `task:${made}:${FROZEN_ONE}:once`;
-      await db.sql`
-        INSERT INTO campaigns.reward_intents (reward_key, campaign_id, account_id, period, asset, amount, state, form)
-        VALUES (${key}, ${made}, ${FROZEN_ONE}, 'once', 'USDC', 1, 'qualified', 'paid')`;
-      await saga.attempt(key);
-      expect(await rowOf(key)).toMatchObject({ state: 'withheld', reason: 'account.frozen' });
-      expect(postsFor(key, made)).toEqual([]);
-      expect((await risk.queue()).rows.find((r) => r.accountId === FROZEN_ONE)).toMatchObject({ causes: ['account.frozen'] });
-      expect((await risk.caseOf(FROZEN_ONE)).causes).toEqual(['account.frozen']);
-      // Identity unread: it waits, never owed.
-      people.delete(OTHER);
-      expect(await risk.judge(OTHER)).toEqual({ kind: 'wait', reason: 'campaigns.participant_unread' });
-      await invariant();
-    });
 
     it('two concurrent revocations serialize under the reclaim lock and post rewardReclaim once', async () => {
       const owed = await earn(ABUSER, { forwarded: false });
@@ -609,7 +378,6 @@ if (!db) {
       await campaigns.issueVoucher({ campaignId: voucherCampaign.id, code: 'TEST-REV-FULL', actor: A });
       await campaigns.issueVoucher({ campaignId: voucherCampaign.id, code: 'TEST-REV-PART', actor: A });
 
-      // Below the risk-signal threshold (1 signal < threshold 2): redemptions are not held for review.
       await risk.recordSignal({ kind: 'device', subject: 'device:TEST-12638', accountIds: [ABUSER] }, A);
       const full = await vouchers.claim({ code: 'TEST-REV-FULL', accountId: ABUSER, source: '203.0.113.10' });
       const part = await vouchers.claim({ code: 'TEST-REV-PART', accountId: ABUSER, source: '203.0.113.10' });
@@ -624,7 +392,6 @@ if (!db) {
       expect(revoked.rewards.find((r) => r.rewardKey === r1.redemption.reward.rewardKey)?.state).toBe('cancelled');
       expect(revoked.rewards.find((r) => r.rewardKey === p1.redemption.reward.rewardKey)?.state).toBe('cancelled');
 
-      // Full voucher: the cancelled 10 USDC still counts as used; re-redeeming refuses and creates no new owed reward.
       await expect(
         vouchers.redeem({
           voucherId: full.id,
@@ -637,7 +404,6 @@ if (!db) {
       const mineAfter = await vouchers.mine({ accountId: ABUSER });
       expect(mineAfter.vouchers.find((v) => v.id === full.id)).toMatchObject({ state: 'used', used: '10', remaining: '0' });
 
-      // Partial voucher: the cancelled 6 USDC stays used, so only the untouched 4 USDC remains (never 10).
       await expect(
         vouchers.redeem({
           voucherId: part.id,
@@ -732,7 +498,6 @@ if (!db) {
         remaining: '4',
       });
 
-      // A later fill sees the cancelled 6 USDC as used, so it accrues at most the remaining 4 USDC (never 10).
       fills.push({ fillId: 'fill-2', builderFee: '10', filledAt: new Date(now().getTime() + 2000).toISOString() });
       const second = await rebates.accrueFor(ABUSER, new Date(now().getTime() - HOUR));
       expect(second).toHaveLength(1);

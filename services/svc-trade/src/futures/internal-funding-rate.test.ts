@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { serviceAuthHeadersForBody } from '@intafaced/contracts';
+import { serviceAuthHeaders, serviceAuthHeadersForBody } from '@intafaced/contracts';
 import { MemoryApprovalBook, payloadHash } from '../admin/common.js';
 import { registerInternalFundingRate } from './internal-funding-rate.js';
 import { periodIdFor, type FundingRateEntry } from './funding-rate-source.js';
@@ -11,7 +11,6 @@ import { planFundingSettlement } from './funding-settlement.js';
 const SECRET = 'test-internal-secret-for-trade-funding-rate';
 const PATH = '/internal/futures/funding-rate';
 
-/** Test-only magnitude bound — NOT product law (D2). Allows 0.0001; refuses 1000000. */
 const FIXTURE_FUNDING_MAX_ABS = '1';
 
 function signed(payload: unknown): { headers: Record<string, string>; payload: string } {
@@ -37,7 +36,6 @@ function markOf(payload: Record<string, unknown>): string | null {
 
 let approvalSeq = 0;
 
-/** Two bound four-eyes rows (two approvers), then one post that spends both. Replays of the same period send no new approval. */
 async function withBoundApproval(app: FastifyInstance, approvals: MemoryApprovalBook, payload: Record<string, unknown>) {
   const marketId = String(payload.marketId);
   const rate = String(payload.rate);
@@ -87,11 +85,57 @@ async function build(publish: (e: FundingRateEntry) => void, maxAbsRate: string 
 }
 
 describe('POST /internal/futures/funding-rate', () => {
-  /**
-   * The tick freezes a period before it posts, so a period id the funding door refuses strands the
-   * period: the payer keeps the payment and the payee gets nothing. Every id the publisher accepts must be one
-   * the door books, with real (UUID) position ids on both sides.
-   */
+
+  it('requires body-bound HMAC — v1 header-only and tampered payload are 401', async () => {
+    const published: FundingRateEntry[] = [];
+    const { app } = await build((e) => published.push(e));
+    const body = JSON.stringify({ marketId: 'm1', rate: '0.0001', periodId: 'm1:p0' });
+    const v1 = await app.inject({
+      method: 'POST',
+      url: PATH,
+      headers: { 'content-type': 'application/json', ...serviceAuthHeaders('svc-oracle', SECRET) },
+      payload: body,
+    });
+    expect(v1.statusCode).toBe(401);
+    const signed = JSON.stringify({ marketId: 'm1', rate: '0.0001', periodId: 'm1:p0' });
+    const tampered = await app.inject({
+      method: 'POST',
+      url: PATH,
+      headers: { 'content-type': 'application/json', ...serviceAuthHeadersForBody('svc-oracle', SECRET, signed) },
+      payload: JSON.stringify({ marketId: 'm1', rate: '0.9999', periodId: 'm1:p0' }),
+    });
+    expect(tampered.statusCode).toBe(401);
+    expect(published).toEqual([]);
+    await app.close();
+  });
+
+
+
+
+  it('the same instant in three ISO spellings is ONE period', async () => {
+    const published: FundingRateEntry[] = [];
+    const { app, approvals } = await build((e) => published.push(e));
+    const base = { marketId: 'm1', rate: '0.0001' };
+
+    const spellings = ['2026-08-08T00:00:00.000Z', '2026-08-08T00:00:00Z', '2026-08-08T02:00:00+02:00'];
+    const first = await withBoundApproval(app, approvals, { ...base, periodStartIso: spellings[0] });
+    expect(first.second.statusCode).toBe(200);
+    for (const iso of spellings.slice(1)) {
+      const res = await app.inject({
+        method: 'POST',
+        url: PATH,
+        ...signed({ ...base, periodStartIso: iso, operatorId: 'operator-c' }),
+      });
+      expect(res.statusCode).toBe(200);
+    }
+
+    expect(published).toHaveLength(1);
+    expect(new Set(published.map((p) => p.periodId)).size).toBe(1);
+    expect(published[0]!.periodId).toBe('m1:2026-08-08T00:00:00.000Z');
+    await app.close();
+  });
+
+
   it('a period id the funding door would refuse is refused at publish, and nothing is published', async () => {
     const published: FundingRateEntry[] = [];
     const { app, approvals } = await build((e) => published.push(e));
@@ -136,4 +180,29 @@ describe('POST /internal/futures/funding-rate', () => {
     );
     await app.close();
   });
+
+
+  it('an asOfMs in the future is refused', async () => {
+    const published: FundingRateEntry[] = [];
+    const { app, approvals } = await build((e) => published.push(e));
+    const res = await app.inject({
+      method: 'POST',
+      url: PATH,
+      ...signed({ marketId: 'm1', rate: '0.0001', periodId: 'm1:p0', asOfMs: 1e16 }),
+    });
+    expect(res.statusCode).toBe(400);
+    expect(published).toEqual([]);
+
+    const ok = await withBoundApproval(app, approvals, {
+      marketId: 'm1',
+      rate: '0.0001',
+      periodId: 'm1:p0',
+      asOfMs: 1_700_000_000_000 + 30_000,
+    });
+    expect(ok.second.statusCode).toBe(200);
+    await app.close();
+  });
+
+
+
 });

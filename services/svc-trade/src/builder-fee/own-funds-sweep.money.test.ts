@@ -1,15 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import {
-  MemoryLedger,
-  formatAmount,
-  ownFundsCostAccount,
-  parseAmount,
-  recipes,
-  treasuryWallet,
-  venueBuilderAccount,
-} from '@intafaced/ledger-client';
+import { MemoryLedger, formatAmount, ownFundsCostAccount, parseAmount, recipes, treasuryWallet, venueBuilderAccount } from '@intafaced/ledger-client';
 import type { UserVenueAccount } from '@intafaced/venue-contracts';
 import { HyperliquidTestnetUserVenue, PERP_COLLATERAL_ASSET, type FetchLike } from '@intafaced/venue-hyperliquid';
 import { TEST_VENUE_MARKETS, TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
@@ -18,11 +10,6 @@ import { sweepOwnFunds, type OwnFundsSweepDeps } from './own-funds-sweep.js';
 import { tradeLedgerOver } from '../ledger-client.js';
 import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 
-/**
- * Move own funds (OWNER 288 Q4; launch money model): our builder fees, claimed into our builder account at the TEST venue,
- * swept above the float to our TEST wallet, and posted once from the venue's own withdrawal record with its costs. TEST
- * keys and amounts only.
- */
 const a = parseAmount;
 const KEY = privateKeyToAccount(keccak256(toHex('intafaced TEST own-funds-sweep builder')));
 const BUILDER = KEY.address.toLowerCase();
@@ -66,6 +53,13 @@ beforeEach(() => {
 });
 
 describe('sweepOwnFunds', () => {
+
+
+
+
+
+
+
   it('sweeps against the Hyperliquid adapter using its withdrawal asset (USDC-PERP) while reading and booking USDC on the ledger', async () => {
     const now = Date.UTC(2026, 10, 14, 14);
     const exchangeBodies: Record<string, unknown>[] = [];
@@ -208,7 +202,6 @@ describe('sweepOwnFunds', () => {
     expect(sent).toEqual({ status: 'sent', key: `own-funds-sweep:${sim.venue.id}:1` });
     expect(sim.pendingWithdrawals()[0]!.withdrawal).toMatchObject({ asset: PERP_COLLATERAL_ASSET, amount: a('8') });
 
-    // If the venue reports a done withdrawal for an unexpected asset, the sweep holds and posts nothing.
     pay('0xperp1');
     const wrongAssetVenue = Object.assign(Object.create(Object.getPrototypeOf(sim)) as TestVenueSimulator, sim, {
       withdrawal: async (acct: UserVenueAccount, nonce: string) => {
@@ -223,7 +216,6 @@ describe('sweepOwnFunds', () => {
     });
     expect(ledger.journal().filter((t) => t.reason === 'treasury.own_funds.moved')).toHaveLength(0);
 
-    // With the matching venue withdrawal asset (USDC-PERP), it posts to the ledger's USDC accounts.
     expect(await sweepOwnFunds(deps())).toMatchObject({ status: 'posted', moved: '8' });
     expect(await bal(venueBuilderAccount(sim.venue.id, 'USDC'))).toBe('-1');
     expect(await bal(treasuryWallet(WALLET.walletId, 'USDC'))).toBe('-7.75');

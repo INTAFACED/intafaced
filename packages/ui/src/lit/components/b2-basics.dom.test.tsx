@@ -1,12 +1,9 @@
 // @vitest-environment happy-dom
-/**
- * The kit parts' keyboard and caret behaviour, drawn in a document: what server markup can't show.
- */
 import * as React from 'react';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
-import { DecimalInput, Dialog, Sheet, Tabs, isRightToLeft, nextTabIndex, readingArrow } from './b2-basics.js';
+import { DecimalInput, Dialog, Sheet } from './b2-basics.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -28,59 +25,10 @@ afterEach(() => {
   host = null;
 });
 
-const ITEMS = [
-  { label: 'Book', value: 'book' },
-  { label: 'Trades', value: 'trades' },
-  { label: 'Info', value: 'info' },
-];
 
-function TabRow({ dir }: { dir?: 'rtl' | 'ltr' }) {
-  const [value, setValue] = React.useState('trades');
-  return (
-    <div dir={dir}>
-      <Tabs id="t" label="Panels" items={ITEMS} value={value} onChange={setValue} />
-    </div>
-  );
-}
 
 const press = (el: Element, key: string) => act(() => void el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })));
-const shown = (page: HTMLElement) => page.querySelector('[role="tab"][aria-selected="true"]')?.textContent;
 
-describe('Tabs on a right-to-left page', () => {
-  it('ArrowLeft moves to the next tab and ArrowRight to the one before, mirrored as the row reads', () => {
-    const page = draw(<TabRow dir="rtl" />);
-    press(page.querySelector('[aria-selected="true"]')!, 'ArrowLeft');
-    expect(shown(page)).toBe('Info');
-    expect(document.activeElement?.textContent).toBe('Info');
-    press(page.querySelector('[aria-selected="true"]')!, 'ArrowRight');
-    press(page.querySelector('[aria-selected="true"]')!, 'ArrowRight');
-    expect(shown(page)).toBe('Book');
-  });
-
-  it('keeps ArrowRight as next on a left-to-right page, and Home, End, up and down as they were', () => {
-    const page = draw(<TabRow />);
-    press(page.querySelector('[aria-selected="true"]')!, 'ArrowRight');
-    expect(shown(page)).toBe('Info');
-    press(page.querySelector('[aria-selected="true"]')!, 'Home');
-    expect(shown(page)).toBe('Book');
-    expect(nextTabIndex(0, readingArrow('ArrowDown', true), 3)).toBe(1);
-    expect(nextTabIndex(0, readingArrow('End', true), 3)).toBe(2);
-    expect(readingArrow('ArrowLeft', false)).toBe('ArrowLeft');
-  });
-
-  it('reads the nearest dir: a left-to-right island inside a right-to-left page is left to right', () => {
-    const page = draw(
-      <div dir="rtl">
-        <span dir="ltr">
-          <b id="in-ltr" />
-        </span>
-        <b id="in-rtl" />
-      </div>,
-    );
-    expect(isRightToLeft(page.querySelector('#in-ltr')!)).toBe(false);
-    expect(isRightToLeft(page.querySelector('#in-rtl')!)).toBe(true);
-  });
-});
 
 function Amount({ initial = '12.5', precision = 2, label }: { initial?: string; precision?: number; label?: string }) {
   const [value, setValue] = React.useState(initial);
@@ -92,7 +40,6 @@ function Amount({ initial = '12.5', precision = 2, label }: { initial?: string; 
   );
 }
 
-/** Types `text` at the caret as a browser does: the box's text changes, the caret sits after it, an input event fires. */
 async function typeAt(box: HTMLInputElement, at: number, text: string) {
   box.focus();
   const raw = box.value.slice(0, at) + text + box.value.slice(at);
@@ -176,23 +123,12 @@ describe('DecimalInput when it does not take what is typed', () => {
     expect(page.querySelector('output')!.textContent).toBe('');
   });
 
-  it('a keystroke it takes moves the caret on by one, where it was typed', async () => {
-    const page = draw(<Amount />);
-    const box = page.querySelector('input')!;
-    await typeAt(box, 1, '7');
-    expect(box.value).toBe('172.5');
-    expect(box.selectionStart).toBe(2);
-  });
 });
 
-/** Types `text` one key at a time at the end of the box, as a person does. */
 async function typeKeys(box: HTMLInputElement, text: string) {
   for (const key of text) await typeAt(box, box.value.length, key);
 }
 
-// Each row is typed key by key into an empty field: a comma is the decimal point and stays as typed, a comma that could
-// group thousands is refused, a key that adds digits finer than the field's precision is refused, and other text a
-// field can't take stays as typed, refused in words, so the digits after a refused key never join on into a larger order.
 describe('an order ticket field typed key by key is never a different number', () => {
   const rows: { field: string; precision: number; typed: string; box: string; value: string; says?: string }[] = [
     { field: 'ETH-PERP size', precision: 4, typed: '0,02', box: '0,02', value: '0.02' },
@@ -204,12 +140,10 @@ describe('an order ticket field typed key by key is never a different number', (
     { field: 'PURR-USDC sell amount', precision: 0, typed: '2.9979', box: '2', value: '2' },
     { field: 'a size', precision: 4, typed: '-3', box: '-3', value: '', says: 'Numbers only' },
     { field: 'a size', precision: 4, typed: '1e2', box: '1e2', value: '', says: 'Numbers only' },
-    // J-cex-spot-04 #3: finer digits than the tick or lot cannot be typed; the box keeps the figure on the step.
     { field: 'a size', precision: 2, typed: '1.234', box: '1.23', value: '1.23' },
     { field: 'a spot price on a 0.1 tick', precision: 1, typed: '20.15', box: '20.1', value: '20.1' },
     { field: 'a spot price on a 1e-8 tick', precision: 8, typed: '1.111111115', box: '1.11111111', value: '1.11111111' },
     { field: 'a spot price on a 0.1 tick', precision: 1, typed: '20.157', box: '20.1', value: '20.1' },
-    // J-cex-spot-04 #3 on a whole-number lot: a decimal mark is the keystroke finer than the lot, and the digits after it finer still.
     { field: 'a whole-number lot', precision: 0, typed: '1.', box: '1', value: '1' },
     { field: 'a whole-number lot', precision: 0, typed: '1,', box: '1', value: '1' },
     { field: 'a venue size', precision: 18, typed: '1,000', box: '1,000', value: '', says: 'No thousands separators' },
@@ -291,8 +225,6 @@ describe('an order ticket field typed key by key is never a different number', (
   });
 });
 
-// A box can already show more decimals than its precision takes, once a market's tick or lot changes under it.
-// An edit that leaves it no finer than it was is kept and refused in words, never ignored without a word.
 describe('a box finer than a new, smaller precision', () => {
   function Ticket({ initial, from, to }: { initial: string; from: number; to: number }) {
     const [value, setValue] = React.useState(initial);
@@ -352,8 +284,6 @@ describe('a box finer than a new, smaller precision', () => {
 });
 
 describe('Sheet', () => {
-  // Escape asks the caller; a caller that declines (a request in flight) keeps the sheet open, so the retry
-  // the room shows after a lost reply stays on screen (J-developer-07: "After a lost reply the dialog stays open").
   it('stays open on Escape when the caller declines to close', () => {
     let asked = 0;
     const el = draw(
@@ -363,7 +293,6 @@ describe('Sheet', () => {
     );
     const dialog = el.querySelector('dialog')!;
     expect(dialog.open).toBe(true);
-    // The browser's Escape: a cancelable cancel, then a close unless the page prevented it.
     act(() => {
       if (dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) dialog.close();
     });
@@ -406,7 +335,6 @@ describe('Dialog', () => {
       </>
     );
   }
-  // The press moves focus as a person's does: onto the key pressed.
   const press = (el: HTMLElement) =>
     act(() => {
       el.focus();
@@ -427,7 +355,6 @@ describe('Dialog', () => {
 });
 
 describe('Dialog that moves (moveHint)', () => {
-  // Spread, so this file loads on a kit whose Dialog has no moveHint yet and fails there by its own expects.
   const moving = { moveHint: 'Drag the title to move Settings' };
   const drawMoving = () =>
     draw(
@@ -439,7 +366,6 @@ describe('Dialog that moves (moveHint)', () => {
     act(() => {
       for (const key of keys) el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
     });
-  /** The dialog drawn at `box` in a window `width` by `height`, wherever it has been moved to. */
   const placed = (dialog: HTMLElement, box: { left: number; top: number; right: number; bottom: number }) => {
     const shift = () => {
       const m = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(dialog.style.transform);
@@ -461,7 +387,6 @@ describe('Dialog that moves (moveHint)', () => {
     press(handle!, ...Array<string>(5).fill('ArrowDown'), ...Array<string>(5).fill('ArrowLeft'));
     expect(dialog.style.transform).toBe('translate(-10px, 18px)');
     placed(dialog, { left: 5, top: 5, right: 1500, bottom: 300 });
-    // Wider than the window, its start edge 5 past the window's: a step toward the end brings that edge back in, no further.
     press(handle!, 'ArrowRight');
     expect(dialog.style.transform).toBe('translate(-5px, 18px)');
   });

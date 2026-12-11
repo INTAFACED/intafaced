@@ -1,5 +1,39 @@
 import { describe, expect, it } from 'vitest';
-import { moveInRefusal, partnerFreeOf } from './move-route';
+import { depositRoute, moveInRefusal, partnerFreeOf, routeOf } from './move-route';
+
+const route = {
+  chainId: 84532,
+  token: '0x1111111111111111111111111111111111111111',
+  tokenDecimals: 6,
+  address: '0x2222222222222222222222222222222222222222',
+  asset: 'USDC',
+};
+const up = { enabled: true, available: true, deposit: route };
+const down = { enabled: true, available: false };
+
+describe('the deposit route a move sends to', () => {
+  it('is the status route only when the door is on and the venue is up', () => {
+    expect(routeOf(up)).toEqual(route);
+    expect(routeOf(down)).toBeNull();
+    expect(routeOf({ enabled: false })).toBeNull();
+    expect(routeOf({ enabled: true, available: true, deposit: null })).toBeNull();
+    expect(routeOf(null)).toBeNull();
+  });
+
+  it('reads the venue again when the deposit starts, so a stale polled read never refuses a move the venue takes', async () => {
+    expect(await depositRoute(null, async () => ({ ok: true, data: up }))).toEqual(route);
+  });
+
+  it('refuses when the fresh read names no route, whatever the polled read said', async () => {
+    expect(await depositRoute(route, async () => ({ ok: true, data: down }))).toBeNull();
+  });
+
+  it('keeps the polled route when the fresh read fails or throws', async () => {
+    expect(await depositRoute(route, async () => ({ ok: false }))).toEqual(route);
+    expect(await depositRoute(route, () => Promise.reject(new Error('offline')))).toEqual(route);
+    expect(await depositRoute(null, async () => ({ ok: false }))).toBeNull();
+  });
+});
 
 describe('a move in above what the partner reports free (J-derivatives-25 #3, #13864)', () => {
   const held = (kind: string, assetId: string, balance: string, state: 'known' | 'stale' = 'known') => ({
@@ -27,7 +61,6 @@ describe('a move in above what the partner reports free (J-derivatives-25 #3, #1
     expect(moveInRefusal('5000', { free: '1000' })).toBe('above');
     expect(moveInRefusal('1', { free: null })).toBe('unreported');
     expect(moveInRefusal('1', { free: null, others: [] })).toBe('unreported');
-    // The partner holds the money in another asset, so the refusal says which and what to do.
     expect(moveInRefusal('100', { free: null, others: ['USDT'] })).toBe('other_asset');
     expect(moveInRefusal('5000', null)).toBeNull();
   });

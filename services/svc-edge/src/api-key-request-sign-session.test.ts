@@ -32,7 +32,10 @@ async function accessToken(apiKeyId?: string): Promise<string> {
   return issued.token;
 }
 
+
 describe('API key request signature at the session door', () => {
+
+
   it('sends the request signature to identity and accepts when the headers are present', async () => {
     let seen: unknown;
     const result = await exchangePrincipal(
@@ -64,4 +67,7 @@ describe('API key request signature at the session door', () => {
     expect(body.request.signature).toBe('ab'.repeat(32));
     expect(body.request.bodyHash).toMatch(/^[0-9a-f]{64}$/);
   });
+
+
+
 });

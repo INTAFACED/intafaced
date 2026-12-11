@@ -1,12 +1,3 @@
-/**
- * PriceChart: the adapter between the desk and the vendored Lightweight Charts 5.2.1
- * (`features/trade/vendor`, Apache-2.0, notice kept beside the file). Candles or a line, a volume pane at a
- * quarter of the height, MA(5/10/20), the last-price tag on the axis, the person's open orders as price lines
- * and their fills as B/S markers. New ticks go through `series.update()`; the chart is never re-mounted for one.
- *
- * TradingView attribution stays on: `layout.attributionLogo: true` draws the logo link the licence asks for.
- * Colours come from the app's role tokens at mount (`--lit-*`, and `--market-*` for gain and loss), never from literals here.
- */
 import { useContext, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { chartValue } from '../../../../shared/chart-value';
@@ -44,7 +35,6 @@ import { tickClearance } from '../../../charts';
 import { viewKeys } from '../../../charts';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 
-// The library's own objects, as the chart seam types them (charts/chart-host.ts): the same ones `onHost` hands out.
 type SeriesApi = ChartSeries;
 interface CrosshairParam {
   time?: number;
@@ -95,16 +85,12 @@ function readColors(box: Element | null): Colors {
   };
 }
 
-/** A chart type drawn from each bar's close alone. */
 const closesOnly = (mode: DeskChartMode) => mode === 'line' || mode === 'area';
-/** A chart type drawn as candles, so the person's candle look (body, border, wick and their colours) applies to it. */
 const candleShaped = (mode: DeskChartMode) => mode === 'candles' || mode === 'heikin-ashi';
 
-/** The same colour, mostly see-through: an area's fill under its line. */
 const faded = (colour: string) =>
   colour.startsWith('#') ? `${colour.slice(0, 7)}66` : colour.replace(/^rgba?\(([^,]+,[^,]+,[^,)]+).*\)$/, 'rgba($1, 0.4)');
 
-/** The main series' colours for a chart type, in `own` (a colour picked for it) or the app's. */
 function seriesColours(mode: DeskChartMode, c: Colors, own: string | null): Record<string, unknown> {
   const line = own ?? c.accent;
   const options = seriesOptions(mode, mode === 'bars' && own ? { up: own, down: own, line } : { up: c.up, down: c.down, line });
@@ -114,9 +100,7 @@ function seriesColours(mode: DeskChartMode, c: Colors, own: string | null): Reco
 export interface ChartOrderLine {
   price: string;
   side: 'buy' | 'sell';
-  /** The line's own words (a position's entry, stop, target or liquidation); without it, the side's word. */
   title?: string;
-  /** Its colour: up, down or a quiet neutral; without it, the side's colour. Solid unless `dashed`. */
   tone?: 'up' | 'down' | 'neutral';
   dashed?: boolean;
 }
@@ -124,15 +108,12 @@ export interface ChartOrderLine {
 export interface PriceChartProps {
   candles: readonly Candle[];
   mode: DeskChartMode;
-  /** The role token the chart type is drawn in; absent, the accent for a line or area, up and down for bars. Candles take none. */
   colourToken?: string | null;
   interval: ChartInterval;
-  /** Changes when the market or interval changes: the view is fitted again, otherwise it is left where the person put it. */
   resetKey: string;
   tickSize: string;
   orderLines: readonly ChartOrderLine[];
   fills: readonly FillMark[];
-  /** IANA zone, or undefined for the device's own. Times on the axis and legend follow the person's setting. */
   timeZone: string | undefined;
   labels: {
     buy: string;
@@ -142,44 +123,22 @@ export interface PriceChartProps {
     low: string;
     close: string;
     change: string;
-    /** The readout's volume word, before the candle's volume. */
     volume: string;
     chart: string;
   };
-  /**
-   * Hands the chart to what draws on it from outside (the venue desk's orders on the chart, J-charts-desk-15; the perp
-   * desk's studies, comparisons and drawings) once its main series is ready, again when that series is recreated, and
-   * null when the chart goes.
-   */
   onHost?: (host: ChartHost | null) => void;
-  /** The market drawn, handed on with the host to the add-ons that key their state by it. */
   symbol?: string;
-  /**
-   * The chart settings this chart draws (the perp desk's, held with the account): the legend's time and change, the
-   * price and time scales, log scale and grid lines. Absent, everything shows on a linear scale, as before.
-   */
   view?: ChartView;
-  /** Where the readout is drawn, when the room has a bar for it (null until that bar is there); absent, above the plot. */
   legendAt?: HTMLElement | null;
-  /** Whether the volume shows; folded, its bars are hidden (and its own pane, off the redesign's chart, shrinks to almost nothing). Absent, it shows. */
+  volumeAt?: HTMLElement | null;
   showVolume?: boolean;
-  /** The redesign's chart (the perp desk): volume stands along the candles' foot, and no average is drawn until one is added. */
   bare?: boolean;
-  /** The space from one candle to the next, in pixels, that it opens at, the newest candle at the end; absent, all of them in view. */
   opensAt?: number;
-  /** Set while the newest bar is out of view: the library's label would show an older bar's price, so it is not drawn. */
   behind?: boolean;
-  /** Set once no candle is older than the first: a drag back stops there. */
   stopsAtFirst?: boolean;
-  /**
-   * The keys' description, given where the chart moves by keyboard (the perp desk): the plot takes focus, the arrows pan by
-   * ten bars, + and - zoom around the right edge and Home shows the newest bars again, as the Charts room's chart does
-   * (chart-keys.ts). Absent, the plot takes no focus.
-   */
   keys?: string;
 }
 
-/** The price pane's share of the chart's height against the volume pane's 1: three to one, or almost all of it while folded. */
 const PRICE_SHARE = 3;
 const PRICE_SHARE_FOLDED = 3000;
 
@@ -194,18 +153,11 @@ export interface ChartView {
 const SHOW_ALL: ChartView = { showTime: true, showChange: true, priceScale: true, timeScale: true, logScale: false, gridLines: true };
 
 const MA_PERIODS = [5, 10, 20] as const;
-/** Volume drawn over the candles is on a scale of its own, along the plot's last quarter. */
 const VOLUME_OVER = { priceScaleId: 'volume' };
 const VOLUME_FOOT = { scaleMargins: { top: 0.75, bottom: 0 } };
-/** The empty bars after the newest candle. */
 const RIGHT_OFFSET = 6;
-/** The axes' type size, as the redesign draws them; the price scale's tick labels keep clear of its tags at it. */
 const AXIS_TYPE = 13;
 
-/**
- * The band at the plot's top the room lays a strip over, in pixels: `--pc-clear-top` on the chart's element, in rem (the
- * perp desk's order strip in a wide room). Unset, or in any other unit, there is none.
- */
 function clearTopOf(el: HTMLElement | null): number {
   if (!el) return 0;
   const value = getComputedStyle(el).getPropertyValue('--pc-clear-top').trim();
@@ -220,11 +172,9 @@ interface Zone {
 const stamp = (seconds: number, zone: Zone, options: Intl.DateTimeFormatOptions) =>
   dateTimeFormatter({ ...options, ...(zone.timeZone ? { timeZone: zone.timeZone } : {}) }, zone.language).format(seconds * 1000);
 
-/** Crosshair label on the time axis: "14 Oct, 02:15". */
 export const axisTime = (seconds: number, zone: Zone): string =>
   stamp(seconds, zone, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
-/** Tick labels, by the library's tick kind (0 year, 1 month, 2 day, 3 and 4 time): "02:15", "14", "Oct", "2026". */
 export function tickMark(seconds: number, kind: number, zone: Zone): string {
   if (kind === 0) return stamp(seconds, zone, { year: 'numeric' });
   if (kind === 1) return stamp(seconds, zone, { month: 'short' });
@@ -247,6 +197,7 @@ export function PriceChart({
   symbol = '',
   view = SHOW_ALL,
   legendAt,
+  volumeAt,
   showVolume = true,
   bare = false,
   opensAt,
@@ -266,17 +217,14 @@ export function PriceChart({
   const fittedFor = useRef<string | null>(null);
   const latest = useRef(candles);
   latest.current = candles;
-  // The host for the parts drawn from outside (onHost): handed over with each new main series, taken back with the chart.
   const handHost = useRef(onHost);
   handHost.current = onHost;
-  const [ready, setReady] = useState(0); // bumps whenever the main series is (re)created
+  const [ready, setReady] = useState(0);
   const [hover, setHover] = useState<number | null>(null);
   const [viewKey] = useState(() => viewKeys((run) => void requestAnimationFrame(run)));
 
-  // Legend: "14 Oct, 02:15" in the person's zone, like every other time in the app.
   const formatTime = useMemo(
     () => (seconds: number) =>
-      // Day before month ("14 Oct"), like every other time in the app: plain "en" would write "Oct 14".
       dateTimeFormatter(
         {
           day: 'numeric',
@@ -290,19 +238,13 @@ export function PriceChart({
       ).format(seconds * 1000),
     [language, timeZone],
   );
-  // The axis labels are drawn by the library, which reads UTC unless told otherwise (critic M3). The chart is created
-  // once, so its formatters read the current zone and language from here.
   const zone = useRef({ language, timeZone });
   zone.current = { language, timeZone };
   const opening = useRef({ bare, opensAt });
   opening.current = { bare, opensAt };
 
-  // The pointer and the bars in view, followed while the chart is there.
   const [follow] = useState(() => ({
     move: (param: CrosshairParam) => setHover(param.time ?? null),
-    // The bars in view, as logical bar indexes (0 is the first candle), written on the host as the Charts room's chart
-    // does, so a pan, a zoom or an interval switch keeping the right edge can be read back. Written, not rendered, so a
-    // pan doesn't re-render the chart each frame; no range, no attribute.
     range: (range: { from: number; to: number } | null) => {
       for (const [name, value] of [
         ['data-view-from', range?.from],
@@ -314,11 +256,8 @@ export function PriceChart({
     },
   }));
 
-  // One chart per mount. It is removed only after the parts drawn on it let go, so `dropChart` removes it, not the binding.
   const buildChart = (lib: Engine, element: HTMLElement) => {
     const c = readColors(element);
-    // A colour token that reads empty (the page's styles not applied, as under a test DOM) would make the library
-    // throw "Failed to parse color" outside any caller; with no colours there is nothing honest to draw.
     if (hasEmptyColour(c)) return;
     const api = lib.createChart(element, {
       autoSize: true,
@@ -391,8 +330,6 @@ export function PriceChart({
 
   const ownColour = () => (colourToken ? boxColours(host.current)(colourToken) || null : null);
 
-  // The main series follows the mode, and is made again when a preference re-values the up and down colours ("red for
-  // up", accessible colours): the volume bars, lines, markers and add-ons drawn with it then read the new ones.
   const seriesScene = useRestart([mode, tickSize, language, symbol, upColor, accessibleColours]);
   useChartPart<ChartApiLike, SeriesApi>(ready > 0 ? chart.current : null, seriesScene, {
     draw: (api, replaced) => {
@@ -418,7 +355,6 @@ export function PriceChart({
         autoscaleInfoProvider: clearingTop(() => clearTopOf(host.current)),
       });
       own.attachPrimitive(clearance.primitive);
-      // The axis follows the first series on it (the averages were added first), so they carry the price format too.
       averages.current.forEach((s) => s.applyOptions({ visible: !closesOnly(mode), priceFormat: clearOfTags }));
       if (host.current) handHost.current?.({ lib, chart: api, main: main.current, element: host.current, tickSize, symbol });
       setReady((n) => n + 1);
@@ -428,13 +364,10 @@ export function PriceChart({
   });
 
   const look = useContext(ChartLookContext);
-  // Each column takes the "All other chart types" up or down colour (C65); a change of that pair draws every column again.
   const { up: otherUp, down: otherDown } = look.candleColours.other;
-  // Strings only: the look's object is made again on renders that change nothing, and a feed on each would never settle.
   const columnPair = mode === 'columns' ? `${otherUp}:${otherDown}:${accessibleColours}` : '';
   const fedPair = useRef(columnPair);
 
-  // Feed candles: `update` for the newest ones, a full reset only when the window moved or the columns' colours changed.
   useChartPart(main, useRestart([candles, mode, ready, resetKey, columnPair, otherUp, otherDown, accessibleColours]), {
     draw: () => {
       const series = main.current;
@@ -478,7 +411,6 @@ export function PriceChart({
     erase: () => {},
   });
 
-  // The person's open orders as dashed price lines.
   useSeriesPriceLines(
     main,
     lines,
@@ -496,7 +428,6 @@ export function PriceChart({
     useRestart([orderLines, ready, labels.buy, labels.sell]),
   );
 
-  // B/S markers for the person's fills.
   useSeriesMarkers(
     engine,
     main,
@@ -535,7 +466,6 @@ export function PriceChart({
       const parts = candleColoursIn(look, boxColours(host.current), accessibleColours);
       const own = ownColour();
       return {
-        // Bars in their up and down pair, and columns, take the "All other chart types" colours (C65).
         ...(candleShaped(mode)
           ? {}
           : seriesColours(mode, (mode === 'bars' && !own) || mode === 'columns' ? { ...c, ...parts.other } : c, own)),
@@ -601,12 +531,15 @@ export function PriceChart({
 
   return (
     <div className="lt-stack-tight lt-tight">
-      {/* The named picture is the legend's strip; the plot stays outside it, because the engine draws the attribution
-          link the licence asks for inside the plot, and an image may hold no link (axe nested-interactive). */}
       {legendAt === undefined ? readout : legendAt ? createPortal(readout, legendAt) : null}
-      {/* The plot's own positioned box: the order marks drawn over it (VenueChartOrders, portalled into the host's parent)
-          take their coordinates from the plot's top, not from above the legend strip. The host names the candles given
-          (count, first and last open time in epoch ms), as the Charts room's chart does. */}
+      {volumeAt && legend
+        ? createPortal(
+            <span className="lt-signed lt-num" data-direction={legend.direction} data-testid="pc-volume-value">
+              {legend.volume}
+            </span>,
+            volumeAt,
+          )
+        : null}
       <div className="lt-canvas">
         <div
           ref={host}

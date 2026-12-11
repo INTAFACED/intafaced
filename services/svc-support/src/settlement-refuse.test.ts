@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  SUPPORT_FORBIDDEN_SETTLEMENT_ACTS,
-  SUPPORT_SETTLE_REFUSE,
-  checkSupportSettlement,
-  isForbiddenSettlementAct,
-  noteImpliesSettlement,
-} from './settlement-refuse.js';
+import { SUPPORT_FORBIDDEN_SETTLEMENT_ACTS, SUPPORT_SETTLE_REFUSE, checkSupportSettlement, isForbiddenSettlementAct, noteImpliesSettlement } from './settlement-refuse.js';
 
 describe('support settlement refuse — M17 cannot settle', () => {
   it('names the three acts the desk must never perform', () => {
@@ -20,6 +14,7 @@ describe('support settlement refuse — M17 cannot settle', () => {
     }
   });
 
+
   it('resolving a deposit_withdraw ticket implies a payout', () => {
     expect(checkSupportSettlement({ toStatus: 'resolved', category: 'deposit_withdraw' })).toEqual({
       status: 'refuse',
@@ -27,6 +22,7 @@ describe('support settlement refuse — M17 cannot settle', () => {
       code: SUPPORT_SETTLE_REFUSE,
     });
   });
+
 
   it('resolving after a money_request escalation implies a payout', () => {
     expect(checkSupportSettlement({ toStatus: 'resolved', category: 'account', escalationReason: 'money_request' })).toEqual({
@@ -59,6 +55,7 @@ describe('support settlement refuse — M17 cannot settle', () => {
     expect(checkSupportSettlement({ toStatus: 'resolved', category: 'account', escalationReasons: ['technical'] }).status).toBe('ok');
   });
 
+
   it('a filler word between claim tokens still implies a payout', () => {
     const notes = ['withdrawal was completed', 'completed the withdrawal', 'moved the money', 'unfroze the account'];
     const statuses = ['resolved', 'closed'] as const;
@@ -76,4 +73,7 @@ describe('support settlement refuse — M17 cannot settle', () => {
       }
     }
   });
+
+
+
 });

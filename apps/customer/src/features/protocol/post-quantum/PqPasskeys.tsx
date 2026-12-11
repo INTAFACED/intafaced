@@ -14,14 +14,8 @@ import { POST_QUANTUM_PATH } from './signing-link';
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 type Which = 'main' | 'backup';
 
-/** A removed key reads as 32 zero bytes on the account. */
 const REMOVED = `0x${'0'.repeat(64)}`;
 
-/**
- * The account's two passkeys in the post-quantum room (J-wallet-27 #2, #8): each one that can approve, and each removed.
- * While both are on the account, either can be removed, approved on the signing page by the other one: a lost device's
- * passkey is taken off by the passkey still in hand. The account's keys as the chain reports them come back.
- */
 export function PqPasskeys(props: {
   api: ApiClient;
   userId: string;
@@ -56,7 +50,6 @@ export function PqPasskeys(props: {
     setBusy(null);
   }
 
-  /** Remove: the account's prepared fields, then the signing page, where the other passkey approves them. */
   const remove = (which: Which) =>
     once(which, async () => {
       const prepared = await pq.passkeyRemovePrepare(which);
@@ -66,7 +59,6 @@ export function PqPasskeys(props: {
       leaveTo(passkeyApprovalLink(window.location.origin, visit, passkeyApprovalFrom(prepared.data, account)));
     });
 
-  /** Back from the signing page: the account checks the other passkey's signature and takes the key off. */
   useWhenSet(back, ({ trip, signed }) => {
     navigate(POST_QUANTUM_PATH, true);
     void once('removing', async () => {

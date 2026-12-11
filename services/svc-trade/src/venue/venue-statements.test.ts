@@ -6,9 +6,6 @@ import { VenueRefusalError, type UserVenueAccount, type VenueIntent } from '@int
 import { TEST_VENUE_MARKETS, TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { composeVenueStatement } from './venue-statements.js';
 
-// J-cex-spot-07 #5 on the launch model: the statement lists exactly the venue account's orders placed, trades filled and
-// money moved in [from, to), from the venue's own records, each row named with its source. Every figure is TEST.
-
 const a = parseAmount;
 const T0 = Date.UTC(2026, 10, 16, 0, 0, 0);
 const HOUR = 3_600_000;
@@ -31,6 +28,18 @@ function world() {
   return { sim, clock, me: trader('me'), maker: trader('maker') };
 }
 
+const order = (owner: string, key: string, side: 'buy' | 'sell', price: string): VenueIntent => ({
+  kind: 'place_order',
+  symbol: 'BTC-USDC',
+  side,
+  type: 'limit',
+  amount: a('0.001'),
+  price: a(price),
+  timeInForce: 'GTC',
+  reduceOnly: false,
+  clientOrderKey: `order:${owner}:${key}`,
+  builderFee: null,
+});
 const parse = (csv: string) => {
   const [head, ...rows] = csv.trimEnd().split('\n');
   const cols = head!.split(',');
@@ -38,6 +47,53 @@ const parse = (csv: string) => {
 };
 
 describe('composeVenueStatement (J-cex-spot-07 #5)', () => {
+  it("lists exactly the range's orders, trades and money movements from the venue's records, with their source", async () => {
+    const w = world();
+    w.sim.deposit(w.me.account, 'USDC', a('1000'), 'chain:statement:before');
+    w.sim.deposit(w.maker.account, 'BTC', a('1'), 'chain:statement:maker');
+    await w.me.run(order(w.me.owner, 'before', 'buy', '19000'));
+    w.clock.now = T0 + HOUR;
+    w.sim.deposit(w.me.account, 'USDC', a('50'), 'chain:statement:inside');
+    await w.maker.run(order(w.maker.owner, 'ask', 'sell', '20500'));
+    await w.me.run(order(w.me.owner, 'take', 'buy', '20500'));
+    await w.me.run(order(w.me.owner, 'rest', 'buy', '19500'));
+    const out = await w.me.run({
+      kind: 'withdraw',
+      asset: 'USDC',
+      amount: a('10'),
+      destination: w.me.owner,
+      withdrawalKey: `withdraw:${w.me.owner}:d1`,
+    });
+    w.clock.now = T0 + 25 * HOUR;
+    w.sim.deposit(w.me.account, 'USDC', a('5'), 'chain:statement:after');
+
+    const built = await composeVenueStatement(
+      { venue: w.sim, account: w.me.account, withdrawalNonces: [out.prepared.nonce] },
+      { from: new Date(T0), to: new Date(T0 + 24 * HOUR) },
+    );
+    const rows = parse(built.csv);
+    const ids = (record: string) => rows.filter((r) => r.record === record).map((r) => r.id);
+    const name = w.sim.venue.displayName;
+    expect(rows.every((r) => r.source === name)).toBe(true);
+    expect(ids('order')).toHaveLength(2);
+    expect(ids('order')).not.toContain(expect.stringContaining('before'));
+    const myFills = (await w.sim.fills(w.me.account, new Date(0))).value;
+    expect(myFills).toHaveLength(1);
+    expect(ids('trade')).toEqual(myFills.map((f) => f.fillId));
+    expect(ids('deposit')).toEqual(['chain:statement:inside']);
+    expect(ids('withdrawal')).toEqual([out.prepared.nonce]);
+    expect(rows.find((r) => r.record === 'withdrawal')).toMatchObject({ direction: 'out', amount: '10', asset: 'USDC' });
+    expect(built).toMatchObject({ orders: 2, trades: myFills.length, movements: 2, liquidations: 0 });
+  });
+
+  it('fails as incomplete where the venue keeps no order history, rather than leave orders out', async () => {
+    const w = world();
+    const venue = Object.assign(Object.create(Object.getPrototypeOf(w.sim)), w.sim, { orderHistory: undefined });
+    await expect(
+      composeVenueStatement({ venue, account: w.me.account, withdrawalNonces: [] }, { from: new Date(T0), to: new Date(T0 + HOUR) }),
+    ).rejects.toThrow('keeps no order history');
+  });
+
   it("lists each part of each liquidation the venue reports in the range, with the venue's fee and ids (J-derivatives-26 #7)", async () => {
     const w = world();
     const part = (partId: string, at: number, fee: string) => ({
@@ -98,6 +154,16 @@ describe('composeVenueStatement (J-cex-spot-07 #5)', () => {
     expect(built.liquidations).toBe(1);
   });
 
+  it('lists no liquidation where the venue reports none', async () => {
+    const w = world();
+    const venue = Object.assign(Object.create(Object.getPrototypeOf(w.sim)), w.sim, { liquidations: undefined });
+    const built = await composeVenueStatement(
+      { venue, account: w.me.account, withdrawalNonces: [] },
+      { from: new Date(T0), to: new Date(T0 + HOUR) },
+    );
+    expect(built.liquidations).toBe(0);
+    expect(parse(built.csv).filter((r) => r.record === 'liquidation')).toEqual([]);
+  });
   it('lists no liquidation where the venue refuses its liquidation read not_offered, and fails on any other refusal (#14479)', async () => {
     const w = world();
     const refusing = (code: 'not_offered' | 'venue_down') =>

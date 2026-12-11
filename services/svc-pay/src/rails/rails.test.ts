@@ -2,7 +2,7 @@ import { describe, expect, it, beforeEach } from 'vitest';
 import { formatAmount, parseAmount as amt } from '@intafaced/ledger-client';
 import { runRailAdapterConformance, type RailHarness } from './conformance.js';
 import { CardSandboxAdapter } from './card-sandbox.js';
-import { CryptoNativeAdapter } from './crypto-native.js';
+import { CryptoNativeAdapter, RailOutcomeUnknownError } from './crypto-native.js';
 import { MemoryChain } from './chain-port.js';
 import { signPayload } from './webhook-signature.js';
 import { type PaymentIntent, type RailWebhookRequest } from './rail-adapter.js';
@@ -116,6 +116,15 @@ describe('crypto-native — finality is the whole rail', () => {
     adapter = new CryptoNativeAdapter({ chain: localChain, secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 });
   });
 
+
+
+
+
+
+
+
+
+
   it('still refuses to refund a two-payer payment when bound to both captured txHashes', async () => {
     const address = await localChain.acceptanceAddress('p-fin-1', 'USDT');
     localChain.creditAnother({ address, assetId: 'USDT', amount: amt('60'), from: '0xalice', confirmations: 12, txHash: '0x60' });
@@ -160,8 +169,58 @@ describe('crypto-native — finality is the whole rail', () => {
     expect(refused.failureCode).toBe('rail.unknown_reference');
     expect(localChain.outboundTransfers()).toHaveLength(0);
   });
+
+
+
+
+  it('does not advance its refunded total when the broadcast fails', async () => {
+    const address = await localChain.acceptanceAddress('p-fin-1', 'USDT');
+    localChain.credit({ address, assetId: 'USDT', amount: amt('100'), confirmations: 12 });
+    const auth = await adapter.authorize(intent());
+    await adapter.capture(auth.railRef);
+
+    localChain.failNextBroadcast();
+    // A broadcast that throws is uncertainty, never a refusal: the caller must
+    // not treat the refund as not sent.
+    const outcome = await adapter.refund(auth.railRef, amt('100')).then(
+      () => undefined,
+      (err: unknown) => err,
+    );
+    expect(outcome).toBeInstanceOf(RailOutcomeUnknownError);
+    expect(outcome).toMatchObject({ code: 'pay.rail_outcome_unknown' });
+
+    // Here nothing left the chain, so the whole 100 is still refundable. If the
+    // total had advanced, the buyer's money would be unreachable.
+    const retry = await adapter.refund(auth.railRef, amt('100'));
+    expect(retry.ok).toBe(true);
+    expect(localChain.totalSent('USDT')).toBe('100');
+  });
+
+
+  it('answers a replayed full refund with its first result, not refund.exceeds_captured', async () => {
+    const address = await localChain.acceptanceAddress('p-fin-1', 'USDT');
+    localChain.credit({ address, assetId: 'USDT', amount: amt('100'), from: '0xbuyer', confirmations: 12 });
+    const auth = await adapter.authorize(intent());
+    await adapter.capture(auth.railRef);
+
+    const first = await adapter.refund(auth.railRef, amt('100'), { refundId: 'pay-1:1' });
+    expect(first.ok).toBe(true);
+
+    // A lost reply makes the core retry the same refund id. The refunded total
+    // is already 100, so the refundable check must not run before the replay
+    // lookup: the rail would report a failure for a refund it already sent.
+    const replay = await adapter.refund(auth.railRef, amt('100'), { refundId: 'pay-1:1' });
+    expect(replay.ok).toBe(true);
+    expect(replay.raw).toMatchObject({ idempotencyKey: `pay.refund:${auth.railRef}:pay-1:1` });
+    expect(localChain.outboundTransfers()).toHaveLength(1);
+    expect(localChain.totalSent('USDT')).toBe('100');
+  });
+
 });
+
 
 // ── The signature primitive itself ───────────────────────────────────────────
 
+
 // ── The registry ─────────────────────────────────────────────────────────────
+

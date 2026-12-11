@@ -1,24 +1,8 @@
-/**
- * API rate limits for keys (DV-limits-01 to 03, journey J-developer-06): the owner's tiers, the per-route cost, a key's
- * usage, and a request for a higher limit that a support reviewer grants in full, in part, or refuses.
- *
- * A key spends from one token bucket: `burst` tokens at most, refilled at `refillPerMinute`. A call spends its route's
- * cost. svc-identity owns the tiers, the grants and the requests (a key's limit travels in the key exchange); svc-edge
- * owns the route costs and the bucket. Every number is an owner value: blank tiers or a blank cost refuse with a typed
- * code and never default.
- *
- * Browser-safe: zod only.
- */
 import { z } from 'zod';
 
-/**
- * The tiers: live keys on `base`, sandbox keys on `sandbox`; a grant raises one key above its tier. `user` is the
- * per-user budget: every key of one account, in one environment, spends from it together as well as from its own.
- */
 export const RATE_TIER_IDS = ['base', 'sandbox', 'user'] as const;
 export type RateTierId = (typeof RATE_TIER_IDS)[number];
 
-/** Largest refill a request or a grant may name (a shape bound, not an owner ceiling). */
 export const RATE_PER_MINUTE_MAX = 1_000_000_000;
 
 const count = z.number().int().positive().max(RATE_PER_MINUTE_MAX);
@@ -32,22 +16,15 @@ const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 export const rateTierSchema = z.object({ id: z.enum(RATE_TIER_IDS), burst: count, refillPerMinute: count }).strict();
 export type RateTier = z.infer<typeof rateTierSchema>;
 
-/** `developerKeys.rateTiers`: the published tiers. An empty list means the owner has set none. */
 export const rateTiersOutputSchema = z
   .object({
     asOf: isoInstant,
     tiers: z.array(rateTierSchema),
-    /** The most a reviewer may grant one key, per minute. Null while the owner has set none (every grant refuses). */
     grantCeilingPerMinute: count.nullable(),
   })
   .strict();
 export type RateTiersOutput = z.infer<typeof rateTiersOutputSchema>;
 
-/**
- * One key's limit as identity hands it to the edge in the key exchange, with the per-user budget its account's keys
- * share (`user`). Null: no key tier or no per-user budget applies (blank tiers), so the edge refuses every call of that
- * key with `edge.limits_unset`.
- */
 export const keyRateLimitSchema = z
   .object({
     tier: z.enum(['base', 'sandbox', 'granted']),
@@ -58,36 +35,20 @@ export const keyRateLimitSchema = z
   .strict();
 export type KeyRateLimit = z.infer<typeof keyRateLimitSchema>;
 
-/** One row of the edge's cost table: `METHOD /path` with `*` for one segment and a trailing `**` for the rest. */
 export const routeCostSchema = z.object({ route: z.string().regex(/^(\*|GET|POST|PUT|PATCH|DELETE) \/\S*$/), cost: count }).strict();
 export type RouteCost = z.infer<typeof routeCostSchema>;
 
-/**
- * The edge's own limit on every call from one address, as it is in force (`EDGE_RATE_LIMIT_MAX` calls per
- * `EDGE_RATE_LIMIT_WINDOW_MS`): what applies wherever no tighter limit is set, such as a venue that publishes no order
- * rate (J-derivatives-04 #7). Null: the edge's limiter is switched off, so none applies.
- */
 export const edgeLimitSchema = z.object({ max: z.number().int().positive(), windowMs: z.number().int().positive() }).strict().nullable();
 export type EdgeLimit = z.infer<typeof edgeLimitSchema>;
 
-/**
- * `GET /api/edge/rate-limits/costs`: the cost table, first match wins. An empty list means the owner has set none.
- * `edgeLimit`: the edge's own per-address limit in force; absent from an older edge.
- */
 export const rateCostsOutputSchema = z
   .object({ asOf: isoInstant, costs: z.array(routeCostSchema), edgeLimit: edgeLimitSchema.optional() })
   .strict();
 export type RateCostsOutput = z.infer<typeof rateCostsOutputSchema>;
 
-/** Which limit refused a call. `user`: the per-user budget every key of the account shares is spent. */
 export const RATE_LIMIT_REASONS = ['global', 'endpoint', 'concurrency', 'user'] as const;
 export type RateLimitReason = (typeof RATE_LIMIT_REASONS)[number];
 
-/**
- * `GET /api/edge/rate-limits/keys/:keyId/usage`, read by the key's owner in a signed-in session. `counted`: this edge
- * has counted calls of the key since `since`; `none`: it has counted none (or the key is not the caller's: the answer
- * is the same, so it tells nothing about someone else's key). A usage read is never itself counted.
- */
 export const keyUsageOutputSchema = z.discriminatedUnion('state', [
   z
     .object({
@@ -95,11 +56,8 @@ export const keyUsageOutputSchema = z.discriminatedUnion('state', [
       asOf: isoInstant,
       keyId: z.string().guid(),
       since: isoInstant,
-      /** Tokens spent by allowed calls since `since`. */
       used: z.number().int().min(0),
-      /** Calls refused 429 since `since`. */
       refused: z.number().int().min(0),
-      /** Whole tokens in the bucket at `asOf`. */
       remaining: z.number().int().min(0),
       burst: count,
       refillPerMinute: count,
@@ -114,7 +72,6 @@ export type LimitRequestStatus = (typeof LIMIT_REQUEST_STATUSES)[number];
 
 export const LIMIT_REQUEST_NOTE_MAX = 500;
 
-/** `developerKeys.limitRequests.create`: a higher refill for one of the caller's live keys, with an optional spike window. */
 export const limitRequestCreateInputSchema = z
   .object({
     keyId: z.string().guid(),
@@ -122,7 +79,6 @@ export const limitRequestCreateInputSchema = z
     spikeStartsOn: isoDay.nullable(),
     spikeEndsOn: isoDay.nullable(),
     note: z.string().max(LIMIT_REQUEST_NOTE_MAX),
-    /** The client's id for this one submission; a repeat returns the same record. */
     requestId: z.string().min(8).max(128),
   })
   .strict();
@@ -134,7 +90,6 @@ export const limitRequestSchema = z
     keyId: z.string().guid(),
     keyName: z.string(),
     askedPerMinute: count,
-    /** The key's refill when the request was made. */
     currentPerMinute: count,
     spikeStartsOn: isoDay.nullable(),
     spikeEndsOn: isoDay.nullable(),
@@ -150,7 +105,6 @@ export type LimitRequest = z.infer<typeof limitRequestSchema>;
 export const limitRequestListOutputSchema = z.object({ asOf: isoInstant, requests: z.array(limitRequestSchema) }).strict();
 export type LimitRequestListOutput = z.infer<typeof limitRequestListOutputSchema>;
 
-/** Typed refusals of the request door. */
 export const LIMIT_REQUEST_REFUSALS = [
   'identity.rate_limits_unset',
   'identity.key_not_found',
@@ -163,14 +117,12 @@ export const LIMIT_REQUEST_REFUSALS = [
 ] as const;
 export type LimitRequestRefusal = (typeof LIMIT_REQUEST_REFUSALS)[number];
 
-/** The support desk's view of one request: the customer's record plus whose it is. */
 export const limitRequestQueueRowSchema = limitRequestSchema.extend({ userId: z.string().guid(), keyPrefix: z.string() }).strict();
 export type LimitRequestQueueRow = z.infer<typeof limitRequestQueueRowSchema>;
 
 export const LIMIT_REVIEW_REASON_MIN = 4;
 export const LIMIT_REVIEW_REASON_MAX = 500;
 
-/** `limitRequestsDesk.review`: grant `grantedPerMinute` (all or part of the ask), or refuse. The reviewer is the session. */
 export const limitReviewInputSchema = z.discriminatedUnion('decision', [
   z
     .object({
@@ -190,7 +142,6 @@ export const limitReviewInputSchema = z.discriminatedUnion('decision', [
 ]);
 export type LimitReviewInput = z.infer<typeof limitReviewInputSchema>;
 
-/** Typed refusals of the review door. */
 export const LIMIT_REVIEW_REFUSALS = [
   'identity.rate_limits_unset',
   'identity.rate_grant_ceiling_unset',
@@ -203,7 +154,6 @@ export const LIMIT_REVIEW_REFUSALS = [
 ] as const;
 export type LimitReviewRefusal = (typeof LIMIT_REVIEW_REFUSALS)[number];
 
-/** One audit entry: one per decision, written in the same transaction as the decision. */
 export const limitAuditEntrySchema = z
   .object({
     id: z.string().guid(),
@@ -231,7 +181,6 @@ export const limitDeskOutputSchema = z
   .strict();
 export type LimitDeskOutput = z.infer<typeof limitDeskOutputSchema>;
 
-/** Whether a grant of `granted` on an ask of `asked` is the whole ask or part of it. */
 export function grantStatus(asked: number, granted: number): 'granted' | 'granted_in_part' {
   return granted >= asked ? 'granted' : 'granted_in_part';
 }

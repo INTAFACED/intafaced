@@ -1,7 +1,21 @@
 import { describe, expect, it, vi } from 'vitest';
-import { buildKillCalldata, buildPullExactCalldata, ISSUER_SECRET_ENV } from './issuer-adapter.js';
+import { buildKillCalldata, buildPullExactCalldata, ISSUER_SECRET_ENV, refuseIssuerSecrets } from './issuer-adapter.js';
+
 
 describe('S-E3 CardIssuer on-chain adapter — no keys', () => {
+
+
+
+
+  it('refuses issuer secret env keys', () => {
+    expect(() => refuseIssuerSecrets({ ISSUER_PRIVATE_KEY: '0xabc' })).toThrow('card.issuer_key_forbidden');
+    refuseIssuerSecrets({});
+    expect(ISSUER_SECRET_ENV.length).toBeGreaterThan(0);
+    for (const key of ISSUER_SECRET_ENV) {
+      expect(() => refuseIssuerSecrets({ [key]: 'set' }), key).toThrow('card.issuer_key_forbidden');
+    }
+  });
+
   it('reads no process env at import or in any export, and builds the same calldata whatever the env holds', async () => {
     const before = [buildPullExactCalldata(7n), buildKillCalldata()];
     // Every read of process.env (a key, `in`, or a listing) while the module loads fresh and each export runs.

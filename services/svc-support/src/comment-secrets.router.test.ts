@@ -4,11 +4,6 @@ import type { Context } from '@intafaced/contracts';
 import { createSupportRouter } from './router.js';
 import { SupportService } from './support-service.js';
 
-/**
- * J-support-public-20 #5: a reply or a staff-only note that holds a card number or a recovery phrase is refused by its
- * code through the router, from the customer and from the desk, and no comment is stored.
- */
-
 const authConfig = {
   secret: 'a-support-comment-secrets-test-secret-long-enough',
   issuer: 'intafaced',
@@ -24,6 +19,8 @@ async function ctx(userId: string, scopes: string[]): Promise<Context> {
   return { principal: await verifyAccessToken(token, authConfig), service: null, region: 'DE', requestId: 'req-comment-secrets' };
 }
 
+
+
 const code = (p: Promise<unknown>) =>
   p.then(
     () => 'ok',
@@ -34,6 +31,8 @@ const CARD = 'TEST my card is 4111 1111 1111 1111';
 const PHRASE = 'TEST abandon ability able about above absent absorb abstract absurd abuse access accident';
 
 describe('a comment holding a secret is refused and nothing is stored', () => {
+
+
   it('refuses an article feedback comment holding one, and keeps no vote and opens no request (#10355)', async () => {
     const support = new SupportService(
       undefined,

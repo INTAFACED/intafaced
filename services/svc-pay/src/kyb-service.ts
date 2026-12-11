@@ -4,34 +4,6 @@ import { kybBindingMatches, loadKybDecisionBinding, type KybDecisionBinding } fr
 import { assertCategoryApprovable } from './onboarding-policy/category.js';
 import { PayError } from './payment-service/internal.js';
 
-/**
- * DIGITAL KYB — THE LIVE OPERATOR PATH (`pay.psp`).
- *
- * ── WHY THIS EXISTS
- *
- * `PayService.submitKyb` / `decideKybStub` move `kyb_status`, but:
- *   · under live-only, `decideKybStub` refuses with `pay.kyb_operator_required`
- *   · neither path writes a history — a decision cannot be explained, dated, or
- *     attributed from the database
- *
- * Merchant *status* already has that durability (`merchant-state-service.ts`).
- * KYB is a different flag (compliance vs commercial suspension) and needs the
- * same shape: one transactional writer + append-only events.
- *
- * ── WHAT THIS IS NOT
- *
- * IT DOES NOT invent a KYB vendor response. An operator names approved|rejected
- * and a reason; no partner SDK, no Hyperswitch, no third-party money library
- * (D-S-10 ADR `docs/adr/2026-08-04-pay-rails-and-psp-socket.md`).
- *
- * IT DOES NOT own the money-door read of `kybStatus`. That lives in
- * `merchant-kyb-money-gate.ts` / `assertMerchantActive` (`pay.gateway` IN slice).
- * This file IS the dossier writer / approver surface.
- *
- * IT DOES NOT replace `decideKybStub` under allow-sandbox. The stub stays for
- * gateway tests; live / PSP product path is this service.
- */
-
 export class KybError extends Error {
   constructor(
     message: string,
@@ -43,8 +15,7 @@ export class KybError extends Error {
   }
 }
 
-/** kyb.history page size unpublished. Blank / non-finite / <1 refuses. Never invent 50. */
-function assertKybHistoryLimit(limit: number | undefined): number {
+export function assertKybHistoryLimit(limit: number | undefined): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new KybError(
       'kyb.history page size is unset. Blank refuses — never 50. Pass a positive integer (50 is allowed if explicit).',
@@ -127,18 +98,12 @@ function requireReason(reason: string, code: string): string {
 export class KybService {
   constructor(private readonly sql: Sql) {}
 
-  /**
-   * Merchant submits a dossier reference. Moves `none|rejected → pending`.
-   * Records who submitted and why (the dossier itself is the substance; reason
-   * defaults to a fixed phrase so the history row is never blank).
-   */
   async submit(input: {
     merchantId: string;
     kybRef: string;
     actorId: string;
     actorScope: string;
     reason?: string;
-    /** Runs inside the transaction once the merchant row is locked and KYB may move, before the status write. */
     beforeWrite?: (tx: Queryable) => Promise<void>;
   }): Promise<{ changed: boolean; kybStatus: KybStatus; kybRef: string; event: KybEventRecord | null }> {
     const ref = input.kybRef.trim();
@@ -204,17 +169,10 @@ export class KybService {
     );
   }
 
-  /** Identity fields and hash a compliance proposer files into the KYB approval. Null when the merchant is missing. */
   async decisionBinding(merchantId: string): Promise<KybDecisionBinding | null> {
     return loadKybDecisionBinding(this.sql, merchantId);
   }
 
-  /**
-   * Operator decide — works under live-only. This is the digital KYB path the
-   * stub points at when it refuses. Scope belongs on the router (`admin:compliance`).
-   * `identityHash` is required. Under the merchant row lock, the live identity
-   * must still be that hash or the decision is refused before `beforeWrite`.
-   */
   async decide(input: {
     merchantId: string;
     decision: 'approved' | 'rejected';
@@ -222,7 +180,6 @@ export class KybService {
     actorId: string;
     actorScope: string;
     identityHash: string;
-    /** Runs after the locked identity matches, before the status write. */
     beforeWrite?: () => Promise<void>;
   }): Promise<{ changed: boolean; kybStatus: KybStatus; event: KybEventRecord | null }> {
     const reason = requireReason(input.reason, 'pay.kyb_reason_required');
@@ -248,7 +205,6 @@ export class KybService {
         if (!live || !input.identityHash || !kybBindingMatches(live, { identityHash: input.identityHash })) {
           throw new KybError('KYB decision was reviewed against a different merchant identity', 'pay.kyb_identity_changed');
         }
-        // RC-merchant-08: refused before the founder approval is consumed, so a fixed choice can be approved again.
         if (input.decision === 'approved') {
           try {
             await assertCategoryApprovable(tx, input.merchantId);
@@ -299,7 +255,6 @@ export class KybService {
     );
   }
 
-  /** Newest first — "why was this merchant's KYB rejected". Page size is owner-published — omit is not 50. */
   async history(merchantId: string, limit?: number): Promise<KybEventRecord[]> {
     const page = assertKybHistoryLimit(limit);
     const rows = await this.sql<KybEventRow[]>`

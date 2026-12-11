@@ -10,6 +10,7 @@ const ENV = {
   PAY_MIN_CONFIRMATIONS: '6',
 };
 
+
 describe('signer choice from settings', () => {
   it('refuses when no signer is chosen and the custody layer is on', () => {
     expect(() => tryLiveChainFromEnv({ APP_ENV: 'dev', LEDGER_CUSTODY_LAYER: 'on', ...ENV })).toThrow(/pay\.signer_unset/);
@@ -28,4 +29,7 @@ describe('signer choice from settings', () => {
       /pay\.signer_unset.*refused in/,
     );
   });
+
+
+
 });

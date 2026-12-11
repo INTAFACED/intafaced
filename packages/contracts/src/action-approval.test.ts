@@ -1,13 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  SAME_PERSON_ACTION_TYPES,
-  isSamePersonActionType,
-  samePersonTargetService,
-  actionApprovalConsumeInputSchema,
-  founderAttestationVerdict,
-  isProtectiveOperatorApproval,
-  type ActionApproval,
-} from './action-approval.js';
+import { SAME_PERSON_ACTION_TYPES, isSamePersonActionType, samePersonTargetService, actionApprovalConsumeInputSchema, founderAttestationVerdict, isProtectiveOperatorApproval, type ActionApproval } from './action-approval.js';
 
 const NOW = '2026-09-09T12:00:00.000Z';
 const LATER = '2026-09-09T12:15:00.000Z';
@@ -28,7 +20,9 @@ const approved: ActionApproval = {
   operationId: 'op-1',
 };
 
+
 describe('same-person approvals', () => {
+
   it('consume input carries the optional principal and the list is closed', () => {
     const parsed = actionApprovalConsumeInputSchema.parse({
       approvalId: 'a',

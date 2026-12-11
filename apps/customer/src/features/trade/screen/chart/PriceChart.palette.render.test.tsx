@@ -1,9 +1,4 @@
 // @vitest-environment happy-dom
-// A chart reads its colours from its own box, not the page root (intafaced issue 11370): inside the new perp desk's
-// palette (data-palette='lime-a') the candles are Lime A's up and down, as on the page itself since issue 12740, and the
-// red-for-up preference still swaps the pair inside it; accessible colours re-value the loss on the box alone, which is
-// what tells the box from the root. The page's real sheets are loaded, so the values come from them,
-// and custom properties inherit as in a browser (inheritedStyle).
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,7 +6,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// The vendored library sets window.LightweightCharts when it loads; here a recording stand-in is set instead.
 vi.mock('../../vendor/lightweight-charts.standalone.production.js', () => ({}));
 import { PriceChart } from './PriceChart';
 import type { Candle } from '../../../../data/types';
@@ -36,10 +30,8 @@ interface CandleOptions {
   wickDownColor?: string;
 }
 const CANDLES = { kind: 'candles' };
-// Any method the chart calls on the stand-in returns another stand-in; addSeries records the candle series' options.
 const anything: unknown = new Proxy(() => anything, { get: (_t, key) => (key === 'then' ? undefined : anything), apply: () => anything });
 const candleOptions: CandleOptions[] = [];
-/** The colours of the volume bars, as last drawn. */
 let volumeColours: string[] = [];
 const VOLUME = { kind: 'volume' };
 const volumeSeries = {
@@ -100,7 +92,6 @@ afterEach(() => {
   savePreferences({ accessibleColours: false });
 });
 
-/** Draws the trade price chart inside a box with `palette` (none: no palette) and returns the candle series' colours. */
 async function drawnCandles(palette: string | null, candles: readonly Candle[] = []): Promise<CandleOptions> {
   mountPoint = document.createElement('div');
   if (palette) mountPoint.setAttribute('data-palette', palette);
@@ -132,7 +123,6 @@ async function drawnCandles(palette: string | null, candles: readonly Candle[] =
       />,
     ),
   );
-  // The library's lazy load lands, deterministically, before the assertions.
   await act(async () => {
     await vi.dynamicImportSettled();
   });
@@ -148,6 +138,11 @@ const lower = (o: CandleOptions) => ({
 });
 
 describe('the trade chart draws the colours of the box it is in (intafaced issue 11370)', () => {
+  it('inside Lime A, the red-for-up preference still swaps the pair', async () => {
+    document.documentElement.setAttribute('data-up-color', 'red');
+    expect(lower(await drawnCandles('lime-a'))).toEqual({ up: '#ff4d6a', down: '#a6d94e', wickUp: '#ff4d6a', wickDown: '#a6d94e' });
+  });
+
   it('accessible colours turned on redraw the open chart: candles and volume bars, no reload (#12737)', async () => {
     const bar = { h: '3', l: '1', v: '1', filled: false };
     const candles: Candle[] = [
@@ -156,7 +151,6 @@ describe('the trade chart draws the colours of the box it is in (intafaced issue
     ];
     expect(lower(await drawnCandles('lime-a', candles)).down).toBe('#ff4d6a');
     const before = volumeColours;
-    // The desk's root marks itself in the same commit (perps/index.tsx); here the box is marked first.
     mountPoint.className = 'pd';
     mountPoint.dataset.accessibleColours = 'on';
     await act(async () => void savePreferences({ accessibleColours: true }));

@@ -1,10 +1,7 @@
-/**
- * DIRECTION:33 listing gate — empty fund → no real-money futures list.
- * Does not invent a capitalisation target; any positive balance passes.
- */
 import { describe, expect, it } from 'vitest';
 import { MemoryLedger, insuranceFund, parseAmount as amt, recipes } from '@intafaced/ledger-client';
-import { checkInsuranceFundedForListing } from './insurance-listing-gate.js';
+import { checkInsuranceFundedForListing, INSURANCE_FUND_EMPTY } from './insurance-listing-gate.js';
+import { formatAccountRef } from './profit-source.js';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 
@@ -29,6 +26,59 @@ async function ledgerWithInsurance(amount: string) {
 }
 
 describe('checkInsuranceFundedForListing', () => {
+  it('skips the pot for spot listings', async () => {
+    const ledger = new MemoryLedger();
+    const check = await checkInsuranceFundedForListing({
+      kind: 'spot',
+      status: 'active',
+      paper: false,
+      quoteAsset: 'USDT',
+      balance: (ref) => ledger.balance(ref),
+    });
+    expect(check.ok).toBe(true);
+  });
+
+  it('allows paper futures with an empty fund', async () => {
+    const ledger = new MemoryLedger();
+    const check = await checkInsuranceFundedForListing({
+      kind: 'futures',
+      status: 'active',
+      paper: true,
+      quoteAsset: 'USDT',
+      balance: (ref) => ledger.balance(ref),
+    });
+    expect(check.ok).toBe(true);
+  });
+
+  it('allows pending futures with an empty fund (model without open risk)', async () => {
+    const ledger = new MemoryLedger();
+    const check = await checkInsuranceFundedForListing({
+      kind: 'futures',
+      status: 'pending',
+      paper: false,
+      quoteAsset: 'USDT',
+      balance: (ref) => ledger.balance(ref),
+    });
+    expect(check.ok).toBe(true);
+  });
+
+  it('refuses active real-money futures when the fund is empty', async () => {
+    const ledger = new MemoryLedger();
+    const check = await checkInsuranceFundedForListing({
+      kind: 'futures',
+      status: 'active',
+      paper: false,
+      quoteAsset: 'USDT',
+      balance: (ref) => ledger.balance(ref),
+    });
+    expect(check.ok).toBe(false);
+    if (check.ok) throw new Error('expected refuse');
+    expect(check.code).toBe(INSURANCE_FUND_EMPTY);
+    expect(check.available).toBe(0n);
+    expect(check.reason).toContain(formatAccountRef(insuranceFund('USDT')));
+    expect(check.reason).toContain('positive balance');
+  });
+
   it('passes when the fund holds any positive balance — no invented target size', async () => {
     const ledger = await ledgerWithInsurance('0.000000000000000001');
     const check = await checkInsuranceFundedForListing({

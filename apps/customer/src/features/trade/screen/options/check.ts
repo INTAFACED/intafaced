@@ -4,11 +4,6 @@ import { roomWords } from '../rooms/refusals';
 import type { RoomWriter } from '../rooms/write';
 import { optionsCopy } from './copy';
 
-/**
- * "Check status" for an unconfirmed request: read the original from the service, and drop the device note only when
- * the service proves what happened. A place is looked up by its client order id; a cancel by the order id itself.
- * Nothing here sends the request again.
- */
 export function useCheckStatus(writer: RoomWriter, fallbackSymbol: string | null) {
   const { t } = optionsCopy.useCopy();
   const api = useDeskApi();

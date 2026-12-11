@@ -7,18 +7,6 @@ import type { OptionContractTerms, OptionQuoteSource } from './options-outside-q
 import type { OptionTestQuotes } from './options-test-quotes.js';
 import { TradeError, type Market, type TimeInForce } from './types.js';
 
-/**
- * The paper options book: a paper balance per account, the hold each open paper option order takes from it, fills
- * against the contract's own quote, the paper positions they open, and their settlement at expiry.
- *
- * Paper only. Every figure here is svc-trade's own practice figure in its own tables: nothing is posted to the ledger,
- * no real balance is read or changed, and no order reaches the matching engine. The starting amount is the owner's
- * (`TRADE_PAPER_OPTIONS_START_BALANCE`): blank refuses by name; a labelled TEST amount stands in on test stacks only.
- *
- * Buying power is the account's cash less the holds of its paper orders that are still open on `trade.orders`. A
- * cancel or an expiry closes the order row and the hold is gone with it: there is no separate release to strand.
- */
-
 const PAPER_OPTIONS_BALANCE_UNSET = 'trade.paper_options_balance_unset' as const;
 const PAPER_OPTIONS_BUYING_POWER = 'trade.paper_options_buying_power' as const;
 const PAPER_OPTION_NO_POSITION = 'trade.paper_option_no_position' as const;
@@ -27,12 +15,9 @@ const PAPER_OPTION_EXPIRED = 'trade.paper_option_expired' as const;
 const PAPER_OPTION_NOT_MARKETABLE = 'trade.paper_option_not_marketable' as const;
 const PAPER_OPTION_POST_ONLY = 'trade.paper_option_post_only' as const;
 const PAPER_OPTION_ASSET_MISMATCH = 'trade.paper_option_asset_mismatch' as const;
-/** The time-in-force a paper option order takes: rest (GTC), fill now or refuse (IOC, FOK: no depth, so the same), rest only (PO). */
-/** The one quote asset the paper options balance is kept in; a contract quoted in another is refused, never mixed. */
 const PAPER_OPTIONS_ASSET = 'USDC';
 const PAPER_OPTION_TIFS: readonly TimeInForce[] = ['GTC', 'IOC', 'FOK', 'PO'];
 
-/** Where the underlying's mark at an expiry comes from. Null: not known (yet); the position waits, nothing is invented. */
 export interface PaperOptionMarkSource {
   markAt(underlying: string, at: Date): Promise<Amount | null>;
 }
@@ -41,10 +26,6 @@ export const NO_PAPER_OPTION_MARKS: PaperOptionMarkSource = { markAt: async () =
 
 const decimalText = z.string().regex(/^\d+(\.\d{1,18})?$/, 'an unsigned decimal string');
 
-/**
- * `TRADE_PAPER_OPTIONS_TEST_UNDERLYING_MARKS`: a JSON object of TEST marks by underlying, for settling the test stacks'
- * paper contracts. Blank is none. Refused at boot unless the raw APP_ENV is exactly dev or test.
- */
 export function parsePaperOptionTestMarks(raw: string, appEnv: string | undefined): PaperOptionMarkSource {
   if (raw.trim() === '') return NO_PAPER_OPTION_MARKS;
   if (appEnv !== 'dev' && appEnv !== 'test') {
@@ -57,10 +38,6 @@ export function parsePaperOptionTestMarks(raw: string, appEnv: string | undefine
   return { markAt: async (underlying) => marks.get(underlying) ?? null };
 }
 
-/**
- * `TRADE_PAPER_OPTIONS_START_BALANCE`: the paper starting amount, a decimal string. Blank is unset (every paper option
- * order and read refuses by name). A value outside APP_ENV dev or test is the owner's.
- */
 export function parsePaperOptionsStartBalance(raw: string): Amount | null {
   const value = raw.trim();
   if (value === '') return null;
@@ -73,15 +50,10 @@ export function parsePaperOptionsStartBalance(raw: string): Amount | null {
 export interface PaperOptionsConfig {
   readonly startBalance: Amount | null;
   readonly quotes: OptionTestQuotes;
-  /**
-   * The outside options market whose quote the chain shows in place of a TEST figure (`TRADE_OPTIONS_QUOTE_SOURCE`):
-   * a paper order fills against, and a position is marked at, the same quote the chain shows. Absent: the TEST figures.
-   */
   readonly outside?: OptionQuoteSource | null;
   readonly marks: PaperOptionMarkSource;
 }
 
-/** The bid and ask a contract fills against: the ones the chain shows. */
 interface PaperQuote {
   readonly bid: string | null;
   readonly ask: string | null;
@@ -93,7 +65,6 @@ export interface PaperOptionsAccount {
   readonly cash: string;
   readonly held: string;
   readonly buyingPower: string;
-  /** Every figure here is paper: never a real balance. */
   readonly paper: true;
 }
 
@@ -110,16 +81,13 @@ export interface PaperOptionPosition {
   readonly avgPrice: string;
   readonly cost: string;
   readonly realized: string;
-  /** The contract's bid (what a paper sell would get now); null when the contract has no quote. */
   readonly mark: string | null;
-  /** mark × qty × contract size − cost; null with no mark. */
   readonly unrealized: string | null;
   readonly settledAt: string | null;
   readonly settleMark: string | null;
   readonly paper: true;
 }
 
-/** What a placed paper option order did: filled at the quote, or rests and why. */
 export type PaperOptionOutcome =
   { readonly kind: 'filled'; readonly price: Amount } | { readonly kind: 'resting'; readonly reason: 'no_quote' | 'not_marketable' };
 
@@ -157,7 +125,6 @@ interface Terms {
   readonly expiryAt: Date;
 }
 
-/** One paper option order, as `place` takes it. */
 export interface PaperOptionPlace {
   readonly orderId: string;
   readonly userId: string;
@@ -166,13 +133,10 @@ export interface PaperOptionPlace {
   readonly price: Amount;
   readonly qty: Amount;
   readonly tif: TimeInForce;
-  /** The service's clock, read under the account's lock: a contract at or past its expiry takes no new paper order. */
   readonly now: () => Date;
-  /** Writes the order's `trade.orders` row in the place's transaction; false when it was already there. */
   readonly insertOrder: (tx: TransactionSql) => Promise<boolean>;
 }
 
-/** A paper option contract's terms, or a refusal by name: a half-listed contract never takes a paper order. */
 function paperOptionTerms(market: Market): Terms {
   if (!market.paper || market.kind !== 'options' || !market.option || market.contractSize == null || market.contractSize <= 0n) {
     throw new TradeError(`${market.symbol} is not a complete paper option contract`, PAPER_OPTION_TERMS_INCOMPLETE);
@@ -187,19 +151,16 @@ function paperOptionTerms(market: Market): Terms {
   };
 }
 
-/** The cost of `qty` contracts at `price`: price × qty × contract size, rounded up so a hold never falls short. */
 function paperOptionCost(price: Amount, qty: Amount, contractSize: Amount): Amount {
   return mul(mul(price, qty, 'ceil'), contractSize, 'ceil');
 }
 
-/** What one contract pays at expiry against `mark`: a call max(0, mark − strike), a put max(0, strike − mark). */
-function intrinsicValue(type: 'call' | 'put', strike: Amount, mark: Amount): Amount {
+export function intrinsicValue(type: 'call' | 'put', strike: Amount, mark: Amount): Amount {
   const v = type === 'call' ? sub(mark, strike) : sub(strike, mark);
   return v > 0n ? v : 0n;
 }
 
-/** Whether a paper order fills now, against the contract's own quote: a buy at or above the ask, a sell at or below the bid. */
-function paperOptionMatch(side: 'buy' | 'sell', price: Amount, quote: PaperQuote | undefined): PaperOptionOutcome {
+export function paperOptionMatch(side: 'buy' | 'sell', price: Amount, quote: PaperQuote | undefined): PaperOptionOutcome {
   const facing = side === 'buy' ? quote?.ask : quote?.bid;
   if (facing == null) return { kind: 'resting', reason: 'no_quote' };
   if (side === 'buy') {
@@ -210,7 +171,6 @@ function paperOptionMatch(side: 'buy' | 'sell', price: Amount, quote: PaperQuote
   return price <= bid ? { kind: 'filled', price: bid } : { kind: 'resting', reason: 'not_marketable' };
 }
 
-/** A paper order is recorded open and closes filled, cancelled or expired: only these hold. */
 const OPEN_STATUSES = ['pending', 'open'];
 
 function assertSameAsset(symbol: string, asset: string, accountAsset: string): void {
@@ -224,10 +184,6 @@ export class PaperOptionsBook {
     private readonly config: PaperOptionsConfig,
   ) {}
 
-  /**
-   * The contract's quote as the chain shows it: the outside market's own when it lists the contract (no TEST figure
-   * then, even where its bid or ask is blank), else the contract's TEST figure.
-   */
   private async quoteOf(symbol: string, terms: OptionContractTerms): Promise<PaperQuote | undefined> {
     const read = this.config.outside ? await this.config.outside.quote(terms) : null;
     if (read?.kind === 'quoted') return { bid: read.quote.bid, ask: read.quote.ask };
@@ -244,7 +200,6 @@ export class PaperOptionsBook {
     return this.config.startBalance;
   }
 
-  /** Opens the account at the starting amount the first time it is used; an open account is left as it is. */
   private async ensureAccount(db: Queryable, userId: string, asset: string): Promise<void> {
     const start = formatAmount(this.requireStart());
     await db`
@@ -266,11 +221,8 @@ export class PaperOptionsBook {
     return parseAmount(row?.total ?? '0');
   }
 
-  /** The account's paper figures. The paper contracts all settle in one quote asset (USDC on the test stacks). */
   async account(userId: string): Promise<PaperOptionsAccount> {
     await this.ensureAccount(this.sql, userId, PAPER_OPTIONS_ASSET);
-    // Cash and the open orders' holds in one statement, so one snapshot: a fill and a cancel between two reads never
-    // show buying power that never existed.
     const [row] = AccountViewRow.array().parse(
       await this.sql`
         SELECT a.asset, a.start_balance::text AS start_balance, a.cash::text AS cash,
@@ -292,17 +244,11 @@ export class PaperOptionsBook {
     };
   }
 
-  /**
-   * Places one paper option order in one transaction under the account's row lock: `insertOrder` writes the order row,
-   * then its hold is taken, refused by name when it is above buying power (or, for a sell, above the contracts held
-   * and not already offered), and it fills at once against the contract's quote when it is marketable.
-   */
   async place(input: PaperOptionPlace): Promise<PaperOptionOutcome | null> {
     const terms = paperOptionTerms(input.market);
     if (!PAPER_OPTION_TIFS.includes(input.tif)) {
       throw new TradeError(`a paper option order takes GTC, IOC, FOK or post-only, not ${input.tif}`, 'trade.invalid_tif');
     }
-    // Refused before the account exists, so a contract in another asset never opens the balance in that asset.
     if (terms.asset !== PAPER_OPTIONS_ASSET) assertSameAsset(input.market.symbol, terms.asset, PAPER_OPTIONS_ASSET);
     await this.ensureAccount(this.sql, input.userId, PAPER_OPTIONS_ASSET);
     const cost = paperOptionCost(input.price, input.qty, terms.contractSize);
@@ -321,7 +267,6 @@ export class PaperOptionsBook {
       decide: async (rows, tx) => {
         const [account] = AccountRow.array().parse(rows);
         if (!account) throw new TradeError('paper options account vanished', PAPER_OPTIONS_BALANCE_UNSET);
-        // The order's identity first, under the lock: a retry of a placed order is that order, whatever cash is left.
         if (ExistsRow.array().parse(await tx`SELECT id::text AS id FROM trade.orders WHERE id = ${input.orderId}`).length > 0) return null;
         this.assertOrderable(input, { terms, accountAsset: account.asset, match });
         const cash = parseAmount(account.cash);
@@ -340,7 +285,6 @@ export class PaperOptionsBook {
     });
   }
 
-  /** Refusals that need no figures: a contract past expiry, another quote asset, a time-in-force the quote can't meet. */
   private assertOrderable(
     input: PaperOptionPlace,
     { terms, accountAsset, match }: { readonly terms: Terms; readonly accountAsset: string; readonly match: PaperOptionOutcome },
@@ -397,7 +341,6 @@ export class PaperOptionsBook {
     );
   }
 
-  /** Books a fill under the account's lock: the order row, the paper cash, the position. */
   private async fill(
     tx: TransactionSql,
     f: PaperOptionPlace & { readonly terms: Terms; readonly cash: Amount; readonly price: Amount },
@@ -418,8 +361,6 @@ export class PaperOptionsBook {
     const qty = parseAmount(pos?.qty ?? '0');
     const costHeld = parseAmount(pos?.cost ?? '0');
     const realized = parseAmount(pos?.realized ?? '0');
-    // A sell takes the cost of the contracts it closes out at the position's average: cost × sold / held, rounded down
-    // so what stays is never short.
     const leaving = f.side === 'buy' ? 0n : qty === f.qty ? costHeld : (costHeld * f.qty) / qty;
     const next =
       f.side === 'buy'
@@ -439,7 +380,6 @@ export class PaperOptionsBook {
     await tx`UPDATE trade.paper_option_accounts SET cash = ${formatAmount(next.cash)}::numeric, updated_at = now() WHERE user_id = ${f.userId}`;
   }
 
-  /** The account's paper option positions, open and settled, each marked at its contract's bid. */
   async positions(userId: string): Promise<PaperOptionPosition[]> {
     this.requireStart();
     const rows = PositionListRow.array().parse(
@@ -493,11 +433,6 @@ export class PaperOptionsBook {
     });
   }
 
-  /**
-   * At expiry: every paper option order still open on an expired paper contract is closed as expired (its hold goes
-   * with it), and every position held settles at intrinsic value against the underlying's mark at the expiry time. A
-   * position whose mark is not known waits; nothing is invented. Idempotent: a settled position is never settled twice.
-   */
   async settleExpired(now: Date): Promise<{ expiredOrders: number; settled: number; waiting: string[] }> {
     const expired = IdRow.array().parse(
       await this.sql`
@@ -562,7 +497,6 @@ export class PaperOptionsBook {
     });
   }
 
-  /** Why a resting paper option order has not filled, by order id. */
   async waitReasons(orderIds: readonly string[]): Promise<Map<string, 'no_quote' | 'not_marketable'>> {
     if (orderIds.length === 0) return new Map();
     const rows = WaitRow.array().parse(

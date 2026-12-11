@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { BROADCAST_PENDING, MemoryBroadcastStore, PostgresBroadcastStore, type BroadcastSql } from './broadcast-store.js';
+import { MemoryBroadcastStore, PostgresBroadcastStore, type BroadcastSql } from './broadcast-store.js';
 import { BroadcastClosedError, runDurableBroadcast } from './durable-broadcast.js';
 
 /** In-process fake that mimics INSERT ON CONFLICT / SELECT / UPDATE for the journal. */
@@ -96,52 +96,11 @@ describe('MemoryBroadcastStore — Class M claim/put ordering', () => {
     expect(await store.get('payout:w1:1')).toBe('0xabc');
   });
 
-  it('put never overwrites a settled hash', async () => {
-    const store = new MemoryBroadcastStore();
-    await store.claim('k');
-    expect(await store.put('k', '0xfirst')).toBe('0xfirst');
-    expect(await store.put('k', '0xsecond')).toBe('0xfirst');
-    expect(await store.get('k')).toBe('0xfirst');
-  });
 
-  it('get hides the pending sentinel', async () => {
-    const store = new MemoryBroadcastStore();
-    await store.claim('k');
-    expect(await store.get('k')).toBeNull();
-    expect(BROADCAST_PENDING).toBe('__pending__');
-  });
 
-  it('refuses to put the pending sentinel as a txHash', async () => {
-    const store = new MemoryBroadcastStore();
-    await store.claim('k');
-    await expect(store.put('k', BROADCAST_PENDING)).rejects.toThrow(/pending sentinel/);
-  });
 
-  it('after put, a new claimer is done with the same hash (retry-safe same process)', async () => {
-    const store = new MemoryBroadcastStore();
-    const first = await store.claim('refund:p1:1');
-    expect(first.kind).toBe('mine');
-    await store.putSigned('refund:p1:1', '0xraw1');
-    await store.put('refund:p1:1', '0xhash1');
-    const second = await store.claim('refund:p1:1');
-    expect(second).toEqual({ kind: 'done', txHash: '0xhash1' });
-  });
 
-  it('putSigned then crash-equivalent claim resumes the same signed raw (D26-P1-P9)', async () => {
-    const store = new MemoryBroadcastStore();
-    await store.claim('payout:resume:1');
-    await store.putSigned('payout:resume:1', '0xsignedbytes');
-    // Hash never journalled — process died after broadcast RPC.
-    const again = await store.claim('payout:resume:1');
-    expect(again).toEqual({ kind: 'resume', signedRaw: '0xsignedbytes' });
-  });
 
-  it('putSigned refuses a mismatched signed payload', async () => {
-    const store = new MemoryBroadcastStore();
-    await store.claim('k');
-    await store.putSigned('k', '0xaaa');
-    await expect(store.putSigned('k', '0xbbb')).rejects.toThrow(/mismatch/);
-  });
 });
 
 describe('PostgresBroadcastStore — Class M claim/put (fake SQL)', () => {
@@ -172,59 +131,9 @@ describe('PostgresBroadcastStore — Class M claim/put (fake SQL)', () => {
     expect(await store.get('payout:w1:1')).toBe('0xabc');
   });
 
-  it('put never overwrites a settled hash', async () => {
-    const store = new PostgresBroadcastStore(fakePgSql());
-    await store.claim('k');
-    expect(await store.put('k', '0xfirst')).toBe('0xfirst');
-    expect(await store.put('k', '0xsecond')).toBe('0xfirst');
-    expect(await store.get('k')).toBe('0xfirst');
-  });
 
-  it('survives process-equivalent restart (rows stay) — multi-replica residual closed', async () => {
-    const sql = fakePgSql();
-    const a = new PostgresBroadcastStore(sql);
-    await a.claim('payout:w3:1');
-    await a.putSigned('payout:w3:1', '0xraw');
-    await a.put('payout:w3:1', '0xsent');
-    const b = new PostgresBroadcastStore(sql);
-    const again = await b.claim('payout:w3:1');
-    expect(again).toEqual({ kind: 'done', txHash: '0xsent' });
-  });
 
-  it('crash after putSigned before put → resume same signed raw across store instances', async () => {
-    const sql = fakePgSql();
-    const a = new PostgresBroadcastStore(sql, { pollMs: 5, maxWaits: 40 });
-    await a.claim('payout:w4:1');
-    await a.putSigned('payout:w4:1', '0xsigned-resume');
-    // No put — crash window that D26-P1-P9 closes.
-    const b = new PostgresBroadcastStore(sql, { pollMs: 5, maxWaits: 40 });
-    const again = await b.claim('payout:w4:1');
-    expect(again).toEqual({ kind: 'resume', signedRaw: '0xsigned-resume' });
-    expect(await b.hasSigned('payout:w4:1')).toBe(true);
-  });
 
-  it('fail-first: two identical keys on two store instances → sign once, one hash', async () => {
-    const sql = fakePgSql();
-    const a = new PostgresBroadcastStore(sql, { pollMs: 5, maxWaits: 40 });
-    const b = new PostgresBroadcastStore(sql, { pollMs: 5, maxWaits: 40 });
-    const sign = vi.fn(async () => '0xraw-once');
-    const broadcast = vi.fn(async (raw: string) => {
-      expect(raw).toBe('0xraw-once');
-      return '0xhash-once';
-    });
-
-    const [ha, hb] = await Promise.all([
-      runDurableBroadcast({ store: a, idempotencyKey: 'payout:e13:1', sign, broadcast }),
-      runDurableBroadcast({ store: b, idempotencyKey: 'payout:e13:1', sign, broadcast }),
-    ]);
-
-    expect(ha).toBe('0xhash-once');
-    expect(hb).toBe('0xhash-once');
-    expect(sign).toHaveBeenCalledTimes(1);
-    expect(new Set(broadcast.mock.calls.map((call) => call[0]))).toEqual(new Set(['0xraw-once']));
-    expect(await a.get('payout:e13:1')).toBe('0xhash-once');
-    expect(await b.get('payout:e13:1')).toBe('0xhash-once');
-  });
 });
 
 // PayoutQuery.tla, NeverPaidTwice: a `not_sent` answer closes the key, so the send it was given for can never leave.

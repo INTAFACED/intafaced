@@ -73,6 +73,14 @@ const setting = { usdTokens: new Set([USD.address.toLowerCase()]), minReserveUsd
 const read = (chain: PortfolioChain) => readPortfolio({ chain, factory: FACTORY, setting }, ME);
 
 describe('protocol.portfolio.read', () => {
+
+
+
+
+
+
+
+
   it('counts deposits and withdrawals even when both land in one block on an empty wallet', async () => {
     const w = world();
     w.send(USD.address, MOVER, ME, usd(100));

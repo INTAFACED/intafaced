@@ -3,6 +3,13 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
+
+
+
+
+
+
+
 describe('greeks adapter — this package is not a Black-Scholes engine', () => {
   it('TypeScript sources do not implement d1/d2 or a normal CDF', () => {
     const dir = dirname(fileURLToPath(import.meta.url));

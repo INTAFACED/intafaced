@@ -8,7 +8,6 @@ import { MemoryChain, UnconfiguredChain } from '../../rails/chain-port.js';
 import type { NetworkState } from '../../registries/policy.js';
 import { CustodyDepositService } from './service.js';
 
-/** Customer deposit addresses against a real Postgres, and through the signed routes. TEST figures only. */
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)
@@ -47,6 +46,7 @@ describe('custody deposit addresses (real Postgres)', () => {
   let networks: NetworkState[] = [];
   let chain: MemoryChain | UnconfiguredChain = new MemoryChain();
 
+  const service = () => new CustodyDepositService({ sql: db.sql, chain, registries: { listRoutableNetworks: async () => networks } });
   async function setting(asset = 'USDT', net = 'ethereum', over: { minimum?: string; enabled?: boolean; haltNote?: string } = {}) {
     await db.sql`
       INSERT INTO pay.custody_deposit_settings (asset_id, network_id, label, minimum_deposit, estimated_arrival_minutes, enabled, halt_note, set_by)
@@ -68,12 +68,13 @@ describe('custody deposit addresses (real Postgres)', () => {
     await db.sql`TRUNCATE pay.custody_deposit_settings, pay.custody_deposit_addresses, pay.custody_deposit_setting_events`;
   }, 30_000);
 
+
   describe('address', () => {
+
+
+
     it('returns the row that won when a first call loses the insert race on the address index (#8526)', async () => {
       await setting();
-      // Two first calls for one person both pass the read and insert at once. Postgres checks the (network, address) index
-      // before the key ON CONFLICT names, so the loser gets a unique violation there. This replays that order for real: the
-      // other call's row commits, then this call's insert meets a real violation of the address index.
       const racing = new Proxy(db.sql, {
         apply(target, thisArg, args: [TemplateStringsArray, ...unknown[]]) {
           const [strings, ...values] = args;
@@ -97,5 +98,16 @@ describe('custody deposit addresses (real Postgres)', () => {
       const rows = await db.sql<Array<{ user_id: string }>>`SELECT user_id FROM pay.custody_deposit_addresses`;
       expect(rows.map((r) => r.user_id)).toEqual([ALICE]);
     });
+
+
+
+
+
+
+
+
+
+
   });
+
 });

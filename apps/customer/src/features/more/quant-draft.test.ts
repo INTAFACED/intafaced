@@ -67,4 +67,5 @@ describe('studio draft on this device', () => {
     expect(writeDraft('user-1', draft, null)).toBe(false);
     expect(readDraft('user-1', null)).toBeNull();
   });
+
 });

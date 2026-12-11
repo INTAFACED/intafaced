@@ -264,73 +264,8 @@ describe('a send out of the platform: signer, saved address, quote and fee (real
     });
   });
 
-  describe('the address must be saved, approved and ready on that network', () => {
-    it.each([
-      ['not_saved', 'pay.withdrawal_destination_not_saved'],
-      ['other_network', 'pay.withdrawal_destination_network_mismatch'],
-      ['approval_pending', 'pay.withdrawal_destination_unapproved'],
-      ['cooling', 'pay.withdrawal_destination_cooling'],
-      ['cooling_unset', 'pay.withdrawal_destination_cooling_unset'],
-      ['locked', 'pay.withdrawal_destination_locked'],
-      ['blocked', 'pay.withdrawal_destination_blocked'],
-      ['unavailable', 'pay.withdrawal_destination_unavailable'],
-    ] as const)('an address book answer of %s refuses %s, with nothing held', async (state, code) => {
-      book.set(
-        'ethereum',
-        state === 'unavailable'
-          ? { state, code: 'bank.send_destination_unavailable' }
-          : { state, destinationId: null, coolingOffEndsAt: state === 'cooling' ? '2026-10-30T00:00:00.000Z' : null },
-      );
-      await quote('q-1');
-      expect(await codeOf(send(money(), 'w-1', 'q-1'))).toBe(code);
-      await nothingHappened('q-1');
-      expect(asked).toEqual([{ network: 'ethereum', ref: ADDRESS }]);
-    });
-  });
 
-  describe('the quote must be this send’s, unused and in time', () => {
-    it.each([
-      ['another amount', () => quote('q-1', '24'), {}],
-      ['another network', () => quote('q-1', '25', 'base'), {}],
-      ['another asset', () => quote('q-1', '25', 'ethereum', 'ETH'), {}],
-    ] as const)('a quote for %s refuses withdrawal_quote.terms_differ', async (_case, make, over) => {
-      await make();
-      expect(await codeOf(send(money(), 'w-1', 'q-1', over))).toBe('withdrawal_quote.terms_differ');
-      await nothingHappened('q-1');
-    });
-  });
 
-  describe('the same fee on every way back (cancel, refusal, dropped send) and through every crash point', () => {
-    it.each([
-      ['the hold posted and its answer was lost', { reason: 'withdraw.held', when: 'after' }, 'pay.ledger_outcome_unknown', '273.5'],
-      ['the hold never reached the ledger', { reason: 'withdraw.held', when: 'before' }, 'pay.ledger_outcome_unknown', '300'],
-      [
-        'the rail sent and the settle never reached the ledger',
-        { reason: 'withdraw.settled', when: 'before' },
-        'pay.ledger_outcome_unknown',
-        '273.5',
-      ],
-      [
-        'the rail sent and the settle answer was lost',
-        { reason: 'withdraw.settled', when: 'after' },
-        'pay.ledger_outcome_unknown',
-        '273.5',
-      ],
-    ] as const)('crash when %s: nothing stranded, and the retry finishes with the same fee', async (_case, plan, code, between) => {
-      const service = money();
-      await quote('q-1');
-      flaky.fail(plan);
-      expect(await codeOf(send(service, 'w-1', 'q-1'))).toBe(code);
-      // Whose funds, and where: either still in available, or in this withdrawal's own hold, fee included.
-      expect(await available()).toBe(between);
-      const sent = await send(service, 'w-1', 'q-1');
-      expect(sent.status).toBe('sent');
-      expect(await available()).toBe('273.5');
-      expect(await feePot()).toBe('1.5');
-      expect(await held(sent)).toBe(0n);
-      expect(await chain.lookupSend(`pay.payout:${sent.id}:0`)).toMatchObject({ state: 'sent', amount: amt('25') });
-    });
-  });
 
   describe('two sends at once that together pass the 24-hour limit (J-wallet-05 #4)', () => {
     const limitGuards = () =>

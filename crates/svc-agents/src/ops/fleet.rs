@@ -1,12 +1,3 @@
-//! The operator's agent fleet (`fleet/control.ts`, AG-registry-01, AG-control-02): every agent on the platform in one
-//! registry, with its owner, publisher, channels and risk signals read from stored rows, an audited CSV export, and the
-//! switches. The brake is easy and the release is hard: one operator quarantines an agent or switches a whole kind
-//! off; two distinct founders restore either. Every action and export writes one `agent_fleet_audit` row on a business
-//! key, in the same transaction as what it records, so a retried request writes nothing twice. No money moves here.
-//!
-//! An agent is named by a reference: `product:<agent_id>` for a registered product agent, `own:<uuid>` for an agent a
-//! person built.
-
 use std::collections::BTreeMap;
 
 use postgres::{GenericClient, IsolationLevel, Transaction};
@@ -24,16 +15,12 @@ use crate::runtime::ms;
 const OWN_PREFIX: &str = "own:";
 const PRODUCT_PREFIX: &str = "product:";
 
-/// The tools of a person's own agent that write (a draft it sends or a live write) or move value (`OWN_WRITE_TOOLS`,
-/// from `own/catalog.ts` `OWN_TOOLS`): its one live write, `ledger.transfer` and the fleet's hard money writes.
 pub fn is_own_write_tool(tool: &str) -> bool {
     OWN_WRITE_TOOLS.contains(&tool) || FLEET_HARD_MONEY_WRITE_TOOLS.contains(&tool)
 }
 
-/// `OWN_TOOLS` entries that write or move value besides the fleet's hard money writes.
 pub const OWN_WRITE_TOOLS: [&str; 2] = ["support.ticket.comment", "ledger.transfer"];
 
-/// A switch's row (`FleetSwitch`).
 #[derive(Debug, Clone)]
 struct Switch {
     reason: String,
@@ -58,7 +45,6 @@ impl Switch {
     }
 }
 
-/// One agent of the registry (`FleetRow`).
 #[derive(Debug, Clone)]
 pub struct FleetRow {
     pub reference: String,
@@ -75,7 +61,6 @@ pub struct FleetRow {
 }
 
 impl FleetRow {
-    /// `fleetRowSchema`, in its order.
     pub fn json(&self) -> Json {
         let opt = |v: &Option<String>| v.clone().map_or(Json::Null, Json::String);
         Json::obj([
@@ -124,7 +109,6 @@ fn switches(c: &mut impl GenericClient, sql: &str) -> Result<BTreeMap<String, Sw
     Ok(out)
 }
 
-/// A product agent's guardrail as the registry reads it: any `write` tool, and whether its spend cap is set.
 fn product_flags(guardrail: &str) -> (bool, bool) {
     let g = json::parse(guardrail).unwrap_or(Json::Null);
     let write = match g.get("tools") {
@@ -137,7 +121,6 @@ fn product_flags(guardrail: &str) -> (bool, bool) {
     (write, matches!(cap, None | Some(Json::Null)))
 }
 
-/// `readFleet`: product agents by id, then people's agents newest first, so a page never hides a new one.
 pub fn read_fleet(p: &Pool) -> Result<Vec<FleetRow>, StoreError> {
     db::with_client(p, |c| {
         let products = c.query(
@@ -246,7 +229,6 @@ pub fn read_fleet(p: &Pool) -> Result<Vec<FleetRow>, StoreError> {
                 r.try_get(1)?,
                 "product",
                 assigned.get(&reference).cloned(),
-                // A product agent's publisher and channels are not stored yet: "not set", never an invented value.
                 None,
                 None,
                 last_run.get(&id).copied(),
@@ -273,7 +255,6 @@ pub fn read_fleet(p: &Pool) -> Result<Vec<FleetRow>, StoreError> {
                         .cloned()
                         .unwrap_or_else(|| owner.clone()),
                 ),
-                // A person's agent is published by the person who built it; a draft by no one yet.
                 (state == "published").then_some(owner),
                 channels.get(&id).cloned(),
                 last_run.get(&format!("own.{id}")).copied(),
@@ -290,7 +271,6 @@ pub fn read_fleet(p: &Pool) -> Result<Vec<FleetRow>, StoreError> {
     })
 }
 
-/// `FleetFilter`: each field, when given, narrows the rows.
 #[derive(Debug, Clone, Default)]
 pub struct Filter {
     pub risk_signal: Option<String>,
@@ -313,7 +293,6 @@ impl Filter {
         }
     }
 
-    /// `filterRecord`: the fields given, as strings, in the input's order.
     fn record(&self) -> Json {
         let mut fields = Vec::new();
         for (k, v) in [
@@ -329,7 +308,6 @@ impl Filter {
         Json::Object(fields)
     }
 
-    /// `filterFleet`. A blank string is not a filter, as `!filter.x` reads it.
     pub fn apply(&self, rows: &[FleetRow]) -> Vec<FleetRow> {
         let given = |v: &Option<String>| v.clone().filter(|s| !s.is_empty());
         rows.iter()
@@ -344,7 +322,6 @@ impl Filter {
     }
 }
 
-/// `fleetCounts`.
 fn counts(rows: &[FleetRow]) -> Json {
     let n = |f: &dyn Fn(&FleetRow) -> bool| {
         Json::int(i64::try_from(rows.iter().filter(|r| f(r)).count()).unwrap_or(0))
@@ -364,7 +341,6 @@ fn counts(rows: &[FleetRow]) -> Json {
     ])
 }
 
-/// `fleetCsv`: a header and one line per agent; a value not stored is "not set"; a line break inside a value is a space.
 pub fn fleet_csv(rows: &[FleetRow]) -> String {
     const NOT_SET: &str = "not set";
     let cell = |v: &str| {
@@ -417,7 +393,6 @@ pub fn fleet_csv(rows: &[FleetRow]) -> String {
     format!("{}\n", lines.join("\n"))
 }
 
-/// `ownAgentSwitch`: whether new work of one of a person's agents may start: `active`, or the switch that stops it.
 pub fn own_agent_switch(
     c: &mut impl GenericClient,
     agent_id: &str,
@@ -438,7 +413,6 @@ pub fn own_agent_switch(
     })
 }
 
-/// `productKindOff`: a new product session refuses while the product kind is switched off.
 pub fn product_kind_off(p: &Pool) -> Result<bool, StoreError> {
     db::with_client(p, |c| {
         Ok(c.query_one(
@@ -449,12 +423,10 @@ pub fn product_kind_off(p: &Pool) -> Result<bool, StoreError> {
     })
 }
 
-/// `fleetKey`: one action's business key.
 pub fn fleet_key(action: &str, operator_id: &str, request_id: &str) -> String {
     format!("agents:fleet:{action}:{operator_id}:{request_id}")
 }
 
-/// `requestIdOf`: the request id inside a business key.
 pub fn request_id_of(business_key: &str, action: &str, operator_id: &str) -> String {
     let prefix = fleet_key(action, operator_id, "");
     business_key
@@ -463,7 +435,6 @@ pub fn request_id_of(business_key: &str, action: &str, operator_id: &str) -> Str
         .to_owned()
 }
 
-/// One audit row to write.
 #[derive(Default)]
 struct Record<'a> {
     key: String,
@@ -476,7 +447,6 @@ struct Record<'a> {
     row_count: Option<i32>,
 }
 
-/// `recordAction`: the row once; true when this call wrote it. A key already used for another target is refused.
 fn record_action(tx: &mut Transaction<'_>, row: &Record<'_>) -> Result<bool, OpsError> {
     let filter = row
         .filter
@@ -515,12 +485,10 @@ fn assert_reason(reason: Option<&str>) -> Result<String, OpsError> {
     Ok(picked.to_owned())
 }
 
-/// `assertAgent`: the agent a reference names, as stored now: (kind, id).
 fn assert_agent(
     tx: &mut Transaction<'_>,
     reference: &str,
 ) -> Result<(&'static str, String), OpsError> {
-    // The two prefixes never both match.
     let found = match (
         reference.strip_prefix(PRODUCT_PREFIX),
         reference.strip_prefix(OWN_PREFIX),
@@ -550,7 +518,6 @@ fn exists(tx: &mut Transaction<'_>, sql: &str, a: &str, b: &str) -> Result<bool,
     Ok(!tx.query(sql, &[&a, &b])?.is_empty())
 }
 
-/// A fleet store transaction: serializable, up to five attempts (`transaction`'s defaults).
 fn serializable<T>(
     p: &Pool,
     f: impl FnMut(&mut Transaction<'_>) -> Result<T, OpsError>,
@@ -585,7 +552,6 @@ fn quarantine(
             )?
             .is_empty();
         if existing {
-            // The same request again is the first answer; a new request on a quarantined agent is refused by name.
             if exists(
                 tx,
                 "SELECT 1 FROM agents.agent_fleet_audit WHERE business_key = $1::text AND agent_ref = $2::text",
@@ -611,7 +577,6 @@ fn quarantine(
             "INSERT INTO agents.agent_switches (agent_ref, reason, set_by) VALUES ($1::text, $2::text, $3::text)",
             &[&reference, &why, &op],
         )?;
-        // A product agent's own switch goes off too, which a boot re-register keeps.
         if kind == "product" {
             tx.execute(
                 "UPDATE agents.agent_definitions SET enabled = false WHERE agent_id = $1::text",
@@ -622,8 +587,6 @@ fn quarantine(
     })
 }
 
-/// The first founder's press records the request; a different founder's press restores. The same founder again
-/// changes nothing.
 fn restore(p: &Pool, op: &str, reference: &str, request: &str) -> Result<&'static str, OpsError> {
     serializable(p, |tx| {
         let (kind, id) = assert_agent(tx, reference)?;
@@ -683,7 +646,6 @@ fn restore(p: &Pool, op: &str, reference: &str, request: &str) -> Result<&'stati
     })
 }
 
-/// Every agent of one kind off in one audited action; a restart reads the row again and never re-enables it.
 fn kill_kind(
     p: &Pool,
     op: &str,
@@ -785,7 +747,6 @@ fn restore_kind(p: &Pool, op: &str, kind: &str, request: &str) -> Result<&'stati
     })
 }
 
-/// Gives an agent with no owner an owner of record; an agent with an owner is refused, never taken from them.
 fn reassign(
     p: &Pool,
     op: &str,
@@ -829,7 +790,6 @@ fn reassign(
     })
 }
 
-/// `recordExport`: one audit row per request id, naming the filter and the row count; how many rows carry the key.
 fn record_export(
     p: &Pool,
     op: &str,
@@ -866,7 +826,6 @@ fn record_export(
     })
 }
 
-/// `readFleetAudit`: the newest `limit` rows, newest first.
 fn read_audit(p: &Pool, limit: i64) -> Result<Json, StoreError> {
     db::with_client(p, |c| {
         let rows = c.query(
@@ -926,7 +885,6 @@ fn registry_limit(ops: &Ops) -> Result<i64, OpsError> {
         .ok_or(OpsError::Refused("agents.registry_list_limit_unset"))
 }
 
-/// Answers one `fleet.*` call.
 pub fn handle(call: &str, ctx: &Ctx<'_>, store: &Store, ops: &Ops) -> Result<Json, OpsError> {
     let input = |k: &str| ctx.input.get(k).as_str();
     let op = operator(ctx);

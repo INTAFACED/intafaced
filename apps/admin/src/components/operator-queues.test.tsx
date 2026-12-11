@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { OperatorQueuesView, type OperatorQueuesViewProps } from './operator-queues';
-import { type KycQueueSnapshot } from '@/lib/operator-queue-contract';
+import { parseKycQueueRow, type KycQueueSnapshot } from '@/lib/operator-queue-contract';
 import type { ToolListItem } from '@/lib/operator-tools-browser';
 
 const receivedAt = new Date('2026-08-31T12:00:00.000Z');
@@ -57,7 +57,22 @@ function view(snapshot: KycQueueSnapshot, over: Partial<OperatorQueuesViewProps>
   };
 }
 
+describe('operator queue contract', () => {
+  it('validates rows and refuses malformed PII-bearing data', () => {
+    expect(parseKycQueueRow(row)).toEqual(row);
+    expect(parseKycQueueRow({ ...row, userId: 'not-a-uuid' })).toBeNull();
+    expect(parseKycQueueRow({ ...row, jurisdiction: 'Austria' })).toBeNull();
+    expect(parseKycQueueRow({ ...row, status: 'approved' })).toBeNull();
+    expect(parseKycQueueRow({ ...row, screeningHeld: undefined })).toBeNull();
+    expect(parseKycQueueRow({ ...row, screeningHeld: true })).toEqual({ ...row, screeningHeld: true });
+  });
+
+
+});
+
 describe('OperatorQueuesView honesty and accessibility', () => {
+
+
   it('flags rows held on a sanctions match and disables approval', () => {
     const html = renderToStaticMarkup(
       <OperatorQueuesView
@@ -73,4 +88,5 @@ describe('OperatorQueuesView honesty and accessibility', () => {
     expect(html).toContain('held · screening match');
     expect(html).toMatch(/disabled=""[^>]*>Held on match<\/button>/);
   });
+
 });

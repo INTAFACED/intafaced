@@ -30,7 +30,6 @@ const indexer: IndexerStatus = {
   chain: null,
   clob: { live: true, kind: 'sovereign-venue' },
 };
-/** svc-dex's health answer as it ships (internal book off, no external venue), with the AMM venue wired or not. */
 const dexHealth = (ammVenueWired: boolean) =>
   ({
     ok: true,
@@ -60,6 +59,7 @@ describe('Protocol blocker mapping', () => {
     expect(INTACHAIN_P1_GO).toBe(true);
   });
 
+
   it('puts the P1 GO first for INTACHAIN-native actions only when no GO is recorded, and never for Base actions', () => {
     for (const action of ['bridge', 'stake', 'unstake'] as const) {
       expect(blockersFor(action, healthy, false)[0]?.code, action).toBe('p1_go');
@@ -72,6 +72,7 @@ describe('Protocol blocker mapping', () => {
     expect(codes(healthy, 'bridge')).toContain('no_bridge_service');
     expect(codes(healthy, 'stake')).toContain('no_chain_service');
   });
+
 
   it('names an unreachable service instead of guessing', () => {
     const found = blockersFor('swap', { ...healthy, chain: down });
@@ -108,7 +109,11 @@ describe('Protocol blocker mapping', () => {
     expect(blockersFor('swap', broken)[0]!.params.reason).toBe('The network gave no usable answer.');
     expect(blockersFor('swap', broken)[1]!.params.kind).toBe('fixture');
   });
+
+
+
 });
+
 
 describe('Network label and copy honesty', () => {
   it('labels 84532 as the Base Sepolia test network, not INTACHAIN', () => {
@@ -118,6 +123,7 @@ describe('Network label and copy honesty', () => {
     expect(en.t('bannerPill')).toContain('Not INTACHAIN');
     expect(en.t('bannerPill')).toContain('not audited');
   });
+
 
   it('never states audited true or live mainnet in any English blocker sentence', () => {
     for (const action of PROTOCOL_ACTIONS)
@@ -130,3 +136,4 @@ describe('Network label and copy honesty', () => {
     expect(en.t('blk_not_audited')).toContain('Not audited');
   });
 });
+

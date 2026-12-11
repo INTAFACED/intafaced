@@ -1,10 +1,3 @@
-/**
- * Operator account directory. Search is an exact email or a handle prefix.
- * The email leaves this module only masked. Every search (and every page of
- * one) is audited as a hash. Results come a page at a time in sign-up order;
- * `nextCursor` says exactly whether more match, so a long result is paged,
- * never cut silently.
- */
 import { createHash, randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 import type { Context } from '@intafaced/contracts';
@@ -69,7 +62,6 @@ type Cursor = { readonly createdAt: string; readonly id: string };
 const CURSOR_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const CURSOR_AT = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})\.\d{6}Z$/;
 
-/** A real UTC instant in the marker's own format: a date the calendar does not have (February 30) is refused here, not by Postgres. */
 function cursorInstant(raw: string): boolean {
   const match = CURSOR_AT.exec(raw);
   if (!match) return false;
@@ -77,7 +69,6 @@ function cursorInstant(raw: string): boolean {
   return !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 19) === `${match[1]}T${match[2]}`;
 }
 
-/** The page marker is the last row's sign-up time (UTC, to the microsecond, in one fixed format) and id. */
 function encodeCursor(cursor: Cursor): string {
   return Buffer.from(JSON.stringify([cursor.createdAt, cursor.id]), 'utf8').toString('base64url');
 }
@@ -200,11 +191,6 @@ export async function searchAccounts(
   };
 }
 
-/**
- * The handle of each account id an operator's desk shows (an owner column, AG-registry-01): id and handle only, no email,
- * status or tier. An id with no account is left out, never answered with an invented handle. Every lookup writes one
- * `account_search` audit row, the same as a search, holding only a hash of the sorted ids.
- */
 export async function accountHandles(sql: Sql, context: Context, ids: readonly string[]): Promise<{ id: string; handle: string }[]> {
   const actorId = requireReader(context, 'admin:compliance');
   const unique = [...new Set(ids.map((id) => id.toLowerCase()))].sort();

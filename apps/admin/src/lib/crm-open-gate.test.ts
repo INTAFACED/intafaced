@@ -15,7 +15,6 @@ const deferred = <T>() => {
   return { promise, resolve };
 };
 
-/** The same steps CrmWorkspace.open() takes, with the screen replaced by a plain object. */
 function makeScreen() {
   const gate = createOpenGate();
   const screen = { detailId: '', draft: draftOf(toDetail(records.A!), String), mobileDetail: false };
@@ -35,14 +34,14 @@ function makeScreen() {
 describe('open gate (M1: stale responses)', () => {
   it("two opens resolving out of order end on the latest selection with that record's draft", async () => {
     const { screen, open } = makeScreen();
-    await open('A', false, async () => records.A!); // A is on screen
+    await open('A', false, async () => records.A!);
     const background = deferred<Record>();
     const click = deferred<Record>();
-    const refreshA = open('A', true, () => background.promise); // focus event: background refresh of A
-    const openB = open('B', false, () => click.promise); // founder clicks row B
+    const refreshA = open('A', true, () => background.promise);
+    const openB = open('B', false, () => click.promise);
     click.resolve(records.B!);
     await openB;
-    background.resolve(records.A!); // A's response lands last
+    background.resolve(records.A!);
     await refreshA;
     expect(screen.detailId).toBe('B');
     expect(screen.draft).toEqual({
@@ -70,7 +69,7 @@ describe('open gate (M1: stale responses)', () => {
     const { gate, screen, open } = makeScreen();
     await open('B', false, async () => records.B!);
     const late = deferred<Record>();
-    const refresh = open('A', true, () => late.promise); // silent open of an enquiry that is not on screen
+    const refresh = open('A', true, () => late.promise);
     late.resolve(records.A!);
     expect(await refresh).toBe(false);
     expect(gate.selected()).toBe('B');
@@ -83,10 +82,10 @@ describe('open gate (M2: phone back button)', () => {
     const { screen, open } = makeScreen();
     await open('A', false, async () => records.A!);
     expect(screen.mobileDetail).toBe(true);
-    screen.mobileDetail = false; // founder presses "Back to the list"
-    await open('A', true, async () => records.A!); // 60 s background refresh
+    screen.mobileDetail = false;
+    await open('A', true, async () => records.A!);
     expect(screen.mobileDetail).toBe(false);
-    await open('A', false, async () => records.A!); // founder opens it again
+    await open('A', false, async () => records.A!);
     expect(screen.mobileDetail).toBe(true);
   });
 
@@ -102,7 +101,8 @@ describe('open gate (M2: phone back button)', () => {
     const gate = createOpenGate();
     gate.settle(gate.begin(), 'A', false);
     expect(gate.settle(gate.begin(), 'A', false, false)).toEqual({ apply: true, changedRecord: false, showMobileDetail: false });
-    // Tapping a row for the enquiry already selected still opens the phone detail.
     expect(gate.settle(gate.begin(), 'A', false)).toEqual({ apply: true, changedRecord: false, showMobileDetail: true });
   });
 });
+
+

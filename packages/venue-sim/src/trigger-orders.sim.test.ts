@@ -7,10 +7,6 @@ import { TEST_VENUE_MARKETS, moveTestLadder, seedTestVenue } from './http-server
 import type { TestVenueTypedData } from './signing.js';
 import { TestVenueSimulator } from './simulator.js';
 
-// J-derivatives-03 at the venue: trigger orders on the TEST perpetual ETH-PERP (a take profit, a stop loss, a stop
-// market and a stop limit), judged on the mark or the last trade, resting on the venue until their price is crossed,
-// firing once, and failing in the venue's words when nothing is there to fill them. Every figure is TEST.
-
 const a = parseAmount;
 const ETH = 'ETH-PERP';
 
@@ -47,7 +43,6 @@ const order = (over: Partial<PlaceUserOrderIntent>): PlaceUserOrderIntent => ({
 const sl = (price: string, over: Partial<PlaceUserOrderIntent> = {}) =>
   order({ trigger: { price: a(price), source: 'mark', role: 'stop_loss' }, price: a('2900'), ...over });
 
-/** Seeded, funded, 5x isolated on ETH-PERP and long 1 ETH, bought at the TEST ladder's best ask (3001). */
 async function long() {
   const w = world();
   await seedTestVenue(w.sim);
@@ -67,6 +62,7 @@ const fillsOf = async (w: ReturnType<typeof world>, key: string) =>
   (await w.sim.fills(w.account, new Date(0))).value.filter((f) => f.venueClientOrderId === venueClientOrderId(w.sim.venue.id, key));
 
 describe('TEST venue simulator: trigger orders (J-derivatives-03)', { timeout: 60_000 }, () => {
+
   it('a TEST control turns trigger orders on for a perpetual and back off (J-cex-spot-06 #6)', async () => {
     const w = world();
     w.sim.setTriggerSources('BTC-PERP', ['mark', 'last']);
@@ -87,7 +83,6 @@ describe('TEST venue simulator: trigger orders (J-derivatives-03)', { timeout: 6
     const balance = async (asset: string) => (await w.sim.balances(w.account)).value.find((b) => b.asset === asset)!;
     const { bids, asks } = (await w.sim.book(SPOT, 10)).value;
     const bid = bids[0]!.price;
-    // Off: cash spot takes no trigger order, and a mark is never a spot source.
     expect((await w.sim.markets(null)).value.find((m) => m.symbol === SPOT)!.triggerSources).toEqual([]);
     await expect(w.sim.prepare(w.account, { role: 'owner', address: w.account.owner }, spot({ trigger: stop(bid) }))).rejects.toMatchObject(
       {
@@ -96,13 +91,11 @@ describe('TEST venue simulator: trigger orders (J-derivatives-03)', { timeout: 6
     );
     w.sim.setTriggerSources(SPOT, ['last']);
     expect((await w.sim.markets(null)).value.find((m) => m.symbol === SPOT)!.triggerSources).toEqual(['last']);
-    // A last trade to judge on: the account buys a little at the best ask.
     expect(await w.run(spot({ side: 'buy', type: 'limit', timeInForce: 'IOC', amount: a('0.01'), price: asks[0]!.price }))).toMatchObject({
       accepted: true,
       order: { status: 'filled' },
     });
     const last = asks[0]!.price;
-    // A sell stop-limit of 1 BTC, triggering a tick under the best bid, limit at the best bid: the venue locks 1 BTC now.
     const before = await balance('BTC');
     const trigger = bids[1]!.price;
     const placed = await w.run(
@@ -113,9 +106,7 @@ describe('TEST venue simulator: trigger orders (J-derivatives-03)', { timeout: 6
     expect(held.trigger).toMatchObject({ price: trigger, source: 'last', state: 'waiting' });
     expect((await balance('BTC')).locked - before.locked).toBe(a('1'));
     expect((await balance('BTC')).free).toBe(before.free - a('1'));
-    // Not on the book: the asks are exactly what they were.
     expect((await w.sim.book(SPOT, 10)).value.asks.some((l) => l.price === bids[2]!.price)).toBe(false);
-    // A buy stop locks its quote the same way; cancelled while waiting, it never fires and its lock returns whole.
     const usdc = await balance('USDC');
     const buy = await w.run(
       spot({
@@ -133,12 +124,10 @@ describe('TEST venue simulator: trigger orders (J-derivatives-03)', { timeout: 6
     expect((await byKey(w, 'order:spot-stop:buy')).locked).toBeGreaterThan(ZERO);
     expect(await w.run({ kind: 'cancel_order', symbol: SPOT, clientOrderKey: 'order:spot-stop:buy' })).toMatchObject({ accepted: true });
     expect(await balance('USDC')).toEqual(usdc);
-    // The account sells into the best bid: the last trade is now under the trigger, and the stop fires once on the venue.
     expect(last).toBeGreaterThan(trigger);
     expect(
       await w.run(spot({ type: 'limit', timeInForce: 'IOC', amount: bids[0]!.amount + bids[1]!.amount, price: bids[1]!.price })),
     ).toMatchObject({ accepted: true, order: { status: 'filled' } });
-    // The fired limit sells its 1 BTC into the next bid, no lower than its limit, and nothing stays locked.
     expect(await byKey(w, 'order:spot-stop:sell')).toMatchObject({
       status: 'filled',
       filled: a('1'),
@@ -149,6 +138,12 @@ describe('TEST venue simulator: trigger orders (J-derivatives-03)', { timeout: 6
     expect((await balance('BTC')).locked).toBe(before.locked);
     w.sim.setTriggerSources(SPOT, []);
   });
+
+
+
+
+
+
 
   it('a stop limit outside the price band cannot fill when its trigger fires (#9963)', async () => {
     const w = await long();
@@ -161,7 +156,6 @@ describe('TEST venue simulator: trigger orders (J-derivatives-03)', { timeout: 6
     w.sim.setMark(ETH, a('2980'));
     expect(await fillsOf(w, key)).toHaveLength(0);
     expect(await position(w)).toMatchObject({ size: a('1') });
-    // The band at the fire is 10 bps of the book's middle, 3000.5: 2997.4995 to 3003.5005. The order fails and frees its lock.
     expect(await byKey(w, key)).toMatchObject({
       status: 'rejected',
       filled: ZERO,
@@ -173,6 +167,11 @@ describe('TEST venue simulator: trigger orders (J-derivatives-03)', { timeout: 6
     });
     expect((await w.sim.openOrders(w.account)).value).toHaveLength(0);
   });
+
+
+
+
+
 
   it('a resting stop limit cannot close more than the position still holds (#9961)', async () => {
     const w = await long();
@@ -196,7 +195,6 @@ describe('TEST venue simulator: trigger orders (J-derivatives-03)', { timeout: 6
     await moveTestLadder(w.sim, ETH, a('3001'));
     const fills = await fillsOf(w, key);
     expect(fills.reduce((size, fill) => size + fill.amount, 0n)).toBe(a('0.4'));
-    // It closed the position, and the venue cancelled what was left of it.
     expect(await position(w)).toBeUndefined();
     expect(await byKey(w, key)).toMatchObject({ filled: a('0.4'), locked: ZERO });
   });

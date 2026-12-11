@@ -1,7 +1,3 @@
-//! The customer's address book calls (the address half of `ramps/customer-ramps.ts`, `send-destination.ts`,
-//! `withdraw-networks.ts`): the list and its views, the add form's check, save, rename, remove, whether one saved address
-//! can be sent to now, and svc-pay's question before a withdrawal to an outside wallet.
-
 use service_kit::json::Json;
 use service_kit::time::Instant;
 
@@ -20,7 +16,6 @@ use super::fraud;
 use super::ownership::{self, Ownership, ownership_of};
 use super::store::{self, Destination, SaveInput, lookalike_of};
 
-/// What the customer calls are handed.
 pub struct Book<'a> {
     pub store: &'a Store,
     pub ledger: &'a dyn Ledger,
@@ -29,12 +24,10 @@ pub struct Book<'a> {
     pub now: Instant,
 }
 
-/// `/\s/`: the whitespace JavaScript's regular expressions name, the set `trim` strips.
 fn is_js_space(c: char) -> bool {
     js_trim(c.encode_utf8(&mut [0; 4])).is_empty()
 }
 
-/// `maskRef`: the first six and last four characters, enough to recognise an address and not to copy it.
 pub fn mask_ref(r: &str) -> String {
     let compact: Vec<u16> = r
         .chars()
@@ -61,7 +54,6 @@ fn opt_at(t: Option<Instant>) -> Json {
     t.map_or(Json::Null, |t| Json::str(t.iso()))
 }
 
-/// `viewOf`, in `destinationViewOutput`'s key order.
 fn view_of(
     row: &Destination,
     hours: Option<i64>,
@@ -117,7 +109,6 @@ fn hours(b: &Book<'_>) -> Option<i64> {
     cooling::read_hours(b.settings.offramp_cooling_hours.as_deref())
 }
 
-/// `viewWithOwnership`: one entry's view with its ownership read from the latest proof.
 pub fn view_with_ownership(
     b: &Book<'_>,
     user_id: &str,
@@ -141,7 +132,6 @@ pub fn view_with_ownership(
     view_of(row, hours(b), &own, link)
 }
 
-/// `listDestinations`.
 pub fn list(b: &Book<'_>, user_id: &str) -> Result<Json, Refusal> {
     let h = hours(b);
     let rows = with(b.store, |c| store::list(c, user_id))?;
@@ -166,7 +156,6 @@ pub fn list(b: &Book<'_>, user_id: &str) -> Result<Json, Refusal> {
 
 const ADDING: &str = "adding a withdrawal address";
 
-/// `checkDestination`: the address rules `save` applies, answered as data so the form can warn before step-up.
 pub fn check(b: &Book<'_>, user_id: &str, r: &str, network: Option<&str>) -> Result<Json, Refusal> {
     assert_security_lock_open(b.lock, user_id, ADDING)?;
     let r = js_trim(r);
@@ -207,10 +196,6 @@ pub fn check(b: &Book<'_>, user_id: &str, r: &str, network: Option<&str>) -> Res
     ]))
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Which asset may be sent on which network (`withdraw-networks.ts`)
-
-/// `WithdrawAsset`.
 pub struct WithdrawAsset {
     pub asset_id: String,
     pub precision: f64,
@@ -225,7 +210,6 @@ fn registry_unavailable() -> Refusal {
     )
 }
 
-/// One registry row as the address book reads it: `None` when it does not fit the registry's wire shape.
 fn registry_row(a: &Json) -> Option<(bool, WithdrawAsset)> {
     let s = |k: &str| match a.get(k) {
         Some(Json::String(v)) => Some(v.clone()),
@@ -270,8 +254,6 @@ fn registry_row(a: &Json) -> Option<(bool, WithdrawAsset)> {
     ))
 }
 
-/// `listWithdrawNetworks`: the assets a person may save a withdrawal address for, each with its networks, in the
-/// registry's order. An unreadable registry refuses, never an empty list.
 pub fn withdraw_networks(ledger: &dyn Ledger) -> Result<Vec<WithdrawAsset>, Refusal> {
     let rows = ledger.assets().map_err(|_| registry_unavailable())?;
     let parsed = rows
@@ -286,7 +268,6 @@ pub fn withdraw_networks(ledger: &dyn Ledger) -> Result<Vec<WithdrawAsset>, Refu
         .collect())
 }
 
-/// `destinations.networks`' answer.
 pub fn networks_json(ledger: &dyn Ledger) -> Result<Json, Refusal> {
     Ok(Json::Array(
         withdraw_networks(ledger)?
@@ -319,7 +300,6 @@ pub fn networks_json(ledger: &dyn Ledger) -> Result<Json, Refusal> {
     ))
 }
 
-/// `assertWithdrawNetwork`: the registry must list `network` for `asset_id` and the asset allow withdrawals now.
 fn assert_withdraw_network(
     ledger: &dyn Ledger,
     asset_id: &str,
@@ -345,11 +325,7 @@ fn assert_withdraw_network(
     Ok(())
 }
 
-/// `saveDestination`: a new entry is saved `pending`, recording the saving sign-in and device. The network must be one
-/// the registry lists, the address clear of the sanctions and fraud lists, the security lock open, and an address that
-/// shows like a saved one is saved only after the customer confirmed it.
 pub fn save(b: &Book<'_>, input: &SaveInput<'_>, confirm_lookalike: bool) -> Result<Json, Refusal> {
-    // The look-alike record is this function's alone: whatever a caller passed is dropped.
     let book = SaveInput {
         lookalike_of: None,
         ..input.clone()
@@ -404,7 +380,6 @@ pub fn save(b: &Book<'_>, input: &SaveInput<'_>, confirm_lookalike: bool) -> Res
     view_with_ownership(b, input.user_id, &row)
 }
 
-/// `renameDestination`.
 pub fn rename(
     b: &Book<'_>,
     user_id: &str,
@@ -417,7 +392,6 @@ pub fn rename(
     view_with_ownership(b, user_id, &row)
 }
 
-/// `DestinationReadiness`: `(state, coolingOffEndsAt, lockUnlocksAt, approvalLinkExpiresAt)`.
 pub struct Readiness {
     pub destination_id: String,
     pub state: &'static str,
@@ -439,7 +413,6 @@ impl Readiness {
     }
 }
 
-/// `destinationReadiness`: whether money may be sent to one saved address now, or what stands in the way first.
 pub fn readiness(b: &Book<'_>, user_id: &str, destination_id: &str) -> Result<Readiness, Refusal> {
     let rows = with(b.store, |c| store::list(c, user_id))?;
     let lock = b.lock.read(user_id)?;
@@ -505,8 +478,6 @@ pub fn readiness(b: &Book<'_>, user_id: &str, destination_id: &str) -> Result<Re
     })
 }
 
-/// `sendableDestination`: whether money may be sent to this address of this asset on this network now, asked by
-/// svc-pay before it claims a withdrawal to a wallet outside the platform. Reads, never writes.
 pub fn sendable(
     b: &Book<'_>,
     user_id: &str,
@@ -528,16 +499,12 @@ pub fn sendable(
     ]))
 }
 
-/// What `sendable` answers: the saved address's state (`ready`, or what stands in the way first), its id and the end
-/// of its cooling-off while it cools.
 pub struct Sendable {
     pub state: &'static str,
     pub destination_id: Option<String>,
     pub cooling_off_ends_at: Option<String>,
 }
 
-/// `sendable`, typed: the one readiness check every send out to an outside address passes (svc-pay's withdrawal and
-/// the partner's send out): saved for this asset on this network, approved, past its cooling-off, and not blocked.
 pub fn sendable_state(
     b: &Book<'_>,
     user_id: &str,

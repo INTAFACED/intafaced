@@ -11,6 +11,22 @@ import { SessionProvider } from '../session';
 import { DevelopersRoutes } from './DevelopersRoutes';
 import { SECTIONS } from './developers-model';
 
+
+describe('developer portal pages', () => {
+  const visible = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  it('hosts page reads the published hosts before it draws a row, and writes no address of its own', () => {
+    const html = renderToString(
+      <SessionProvider>
+        <DevelopersRoutes path="/developers/hosts" />
+      </SessionProvider>,
+    );
+    expect(html).toContain('Base addresses');
+    expect(visible(html)).not.toContain('when the owner has set it');
+    expect(html).not.toMatch(/data-host-state=/);
+    expect(html).not.toMatch(/https?:\/\//);
+  });
+});
+
 describe('a section whose page the beta leaves out (#13188)', () => {
   afterEach(() => vi.unstubAllGlobals());
   const row = (id: string) =>
@@ -33,6 +49,8 @@ describe('a section whose page the beta leaves out (#13188)', () => {
     expect(row('sandbox')).toContain('Published');
   });
 });
+
+
 
 describe("the portal on the desk's kit (#13328)", () => {
   const items = () =>

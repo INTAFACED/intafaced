@@ -27,7 +27,7 @@ import Fastify from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, mergeRouters, signPrincipalHeader } from '@intafaced/contracts';
-import { parseAmount as amt } from '@intafaced/ledger-client';
+import { InvalidEntryError, MemoryLedger, parseAmount as amt, recipes } from '@intafaced/ledger-client';
 import { createPayRouter } from './router.js';
 import { createSubscriptionRouter } from './subscription-router.js';
 import { createSubMerchantRouter } from './submerchant-router.js';
@@ -300,7 +300,28 @@ async function post(
   return { statusCode: res.statusCode, body: res.json() as WireBody };
 }
 
+describe('D26-P2-01b refuse-closed defaults (no invent)', () => {
+  it('chargeback recipes never invent reverse-money: no empty chargeback, no shortfall the house fund cannot pay', async () => {
+    const base = {
+      disputeId: 'dsp-invent',
+      paymentId: 'pay-invent',
+      merchantId: MERCHANT,
+      merchantUserId: USER,
+      assetId: 'USDT',
+      rail: 'card-sandbox',
+    };
+    expect(() => recipes.chargebackOpen({ ...base, fromClearing: 0n, fromMerchantBalance: 0n })).toThrow(InvalidEntryError);
+    expect(() => recipes.chargebackShortfall({ ...base, amount: 0n })).toThrow(InvalidEntryError);
+    // The house fund holds nothing here, so the book refuses the shortfall rather than inventing the money.
+    const ledger = new MemoryLedger();
+    await expect(ledger.post(recipes.chargebackShortfall({ ...base, amount: amt('5') }))).rejects.toThrow();
+    expect(ledger.journal()).toEqual([]);
+  });
+});
+
 describe('D26-P2-01b public doors — settle refuse invent fees', () => {
+
+
   it('a stranger cannot settle another merchant — ownership gate before invent', async () => {
     const settleWindow = vi.fn<PayService['settleWindow']>();
     const { app } = await mountDoors({ pay: { settleWindow } });
@@ -316,4 +337,7 @@ describe('D26-P2-01b public doors — settle refuse invent fees', () => {
     expect(settleWindow).not.toHaveBeenCalled();
     await app.close();
   });
+
 });
+
+

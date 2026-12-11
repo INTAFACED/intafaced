@@ -1,16 +1,6 @@
 import { CONTROL_COPY } from './control-copy';
 import { compareDecimal, isDecimalString } from '@/lib/money';
 
-/**
- * Venue, network and wallet-route registries (svc-pay `founderAdmin.registries.*`).
- *
- * The wire schemas live in svc-pay and are not published in `@intafaced/contracts`
- * yet, so the shapes and the field rules are mirrored here by hand. The server
- * still validates everything again; these rules only give the founder an answer
- * before the round trip, in plain English. Hoisting the schemas into contracts
- * would remove the copy (recorded as a gap).
- */
-
 export type RegistryKind = 'venue' | 'network' | 'wallet_route';
 export const REGISTRY_KINDS: readonly RegistryKind[] = ['venue', 'network', 'wallet_route'];
 
@@ -20,7 +10,6 @@ export interface RegistryInfo {
   readonly title: string;
   readonly singular: string;
   readonly purpose: string;
-  /** tRPC list procedure under `founderAdmin.registries.`. */
   readonly listProcedure: 'venues.list' | 'networks.list' | 'walletRoutes.list';
 }
 
@@ -197,7 +186,6 @@ export function viewKey(kind: RegistryKind, view: RegistryView): string {
   return (view as WalletRouteView).routeId;
 }
 
-/** Text values exactly as typed. Converted and validated by `buildChange`. */
 export interface RegistryFormValues {
   venueId: string;
   displayName: string;
@@ -212,13 +200,11 @@ export interface RegistryFormValues {
   confirmationsRequired: string;
   feeEstimateSource: string;
   feeEstimateAmount: string;
-  // wallet route
   assetCode: string;
   payoutAllowed: boolean;
   merchantAllow: string;
   merchantDeny: string;
   maxSinglePayout: string;
-  // common
   reason: string;
 }
 
@@ -300,10 +286,6 @@ const list = (text: string): string[] =>
     .map((x) => x.trim())
     .filter(Boolean);
 
-/**
- * The same tripwire patterns svc-pay applies to free text (`registries/secret-guard.ts`), so the founder hears "this looks like
- * a key" before the round trip. The server still decides; this only saves a trip.
- */
 const SECRET_PATTERNS: readonly RegExp[] = [
   /-----BEGIN [A-Z ]*(PRIVATE KEY|CERTIFICATE|PGP)/i,
   /\b0x[0-9a-fA-F]{64}\b/,
@@ -363,11 +345,6 @@ function optionalInt(
   return Number(trimmed);
 }
 
-/**
- * Turn typed values into the exact body `founderAdmin.registries.<kind>.save`
- * wants (without the approval fields), or say what is wrong with each field.
- * `expectedVersion` is null for a new entry, else the version the form loaded.
- */
 export function buildChange(kind: RegistryKind, values: RegistryFormValues, expectedVersion: number | null): BuildResult {
   const errors: FieldErrors = {};
   checkCommon(values, errors);
@@ -474,7 +451,6 @@ export function buildChange(kind: RegistryKind, values: RegistryFormValues, expe
   };
 }
 
-/** Server-side re-check of a change that arrives from the browser: keys and primitive types only. */
 const CHANGE_KEYS: Record<RegistryKind, readonly string[]> = {
   venue: ['venueId', 'displayName', 'mode', 'priority', 'enabled', 'minOrder', 'maxOrder', 'supportedPairs', 'expectedVersion', 'reason'],
   network: [
@@ -500,11 +476,6 @@ const CHANGE_KEYS: Record<RegistryKind, readonly string[]> = {
   ],
 };
 
-/**
- * The BFF accepts only the documented keys (no `apiKey`, no `secret`, no extras)
- * and then asks the service, which validates fully. Returns the change with the
- * approval pair added when both are present.
- */
 export function acceptChange(kind: RegistryKind, raw: unknown): Record<string, unknown> | null {
   if (!rec(raw)) return null;
   const allowed = new Set([...CHANGE_KEYS[kind], 'approvalId', 'operationId']);
@@ -695,7 +666,6 @@ const BY_STATUS: Record<number, PlainRefusal> = {
   },
 };
 
-/** A write whose answer never came: it may have arrived and been applied, so nothing here says it was not saved. */
 export const OUTCOME_UNKNOWN: PlainRefusal = {
   title: 'The service did not confirm this change',
   body: 'This may or may not have been saved.',
@@ -754,14 +724,12 @@ function show(value: unknown): string {
   return String(value);
 }
 
-/** Every business field of a change, in reading order, without the version or approval plumbing. */
 export function summariseChange(kind: RegistryKind, change: Record<string, unknown>): SummaryRow[] {
   return CHANGE_KEYS[kind]
     .filter((key) => key !== 'expectedVersion')
     .map((key) => ({ key, label: FIELD_LABEL[key] ?? key, value: show(change[key]) }));
 }
 
-/** Rows whose value differs from the entry as loaded; a create has no "before", so every row is new. */
 export function changedKeys(kind: RegistryKind, before: Record<string, unknown> | null, after: Record<string, unknown>): Set<string> {
   const out = new Set<string>();
   for (const row of summariseChange(kind, after)) {

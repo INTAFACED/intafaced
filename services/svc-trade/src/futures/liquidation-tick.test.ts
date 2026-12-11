@@ -1,19 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { LedgerError, parseAmount as amt, type AccountRef, type Amount, type Balance, type PostRequest } from '@intafaced/ledger-client';
-import {
-  memoryLiquidationAttemptStore,
-  runLiquidationTick,
-  type LiquidationPositionRow,
-  type QuotedMarkSource,
-} from './liquidation-tick.js';
+import { memoryLiquidationAttemptStore, runLiquidationTick, type LiquidationPositionRow, type QuotedMarkSource } from './liquidation-tick.js';
 import { memoryAcceptedMarkStore } from './accepted-mark.js';
 import { deepFullCloseLadder } from './ladder-policy.test-harness.js';
+import { loadsRefusing } from './testing/module-fence.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 
 function underwaterLong(): LiquidationPositionRow {
-  // entry 100, size 1, margin 10 → at mark 80, uPnL=-20, equity=-10 → liquidate
   return {
     positionId: 'pos-1',
     userId: USER,
@@ -27,11 +22,7 @@ function underwaterLong(): LiquidationPositionRow {
   };
 }
 
-/**
- * Recording ledger for path tests. `insuranceAvailable` defaults to a large
- * pot so existing "liquidates when underwater" controls still post; set to `0n`
- * to prove the insurance shortfall bound parks without inventing cover.
- */
+
 function recordingLedger(opts?: { insuranceAvailable?: Amount }) {
   const posts: PostRequest[] = [];
   const insuranceAvailable = opts?.insuranceAvailable ?? amt('1000000');
@@ -43,8 +34,6 @@ function recordingLedger(opts?: { insuranceAvailable?: Amount }) {
         return { id: `tx-${posts.length}`, idempotencyKey: req.idempotencyKey } as never;
       },
       async balance(ref: AccountRef): Promise<Balance> {
-        // A position's collateral pot: ample, so the tick plans against the row's own margin (the ledger-pot
-        // divergence guard takes min(row, pot)). The guard itself is proven in liquidation-rung-machine.test.ts ("divergence guard: the plan is taken against min(row margin, ledger pot)").
         const amount =
           ref.ownerType === 'house' && ref.ownerId === 'insurance-fund'
             ? insuranceAvailable
@@ -57,10 +46,6 @@ function recordingLedger(opts?: { insuranceAvailable?: Amount }) {
   };
 }
 
-/**
- * Labelled mid quote for the suite's default money-path marks.
- * Bare markPrice-only (no invent mid) is `markPriceOnly` below.
- */
 function fixedMark(price: string | null): QuotedMarkSource {
   return {
     async markPrice() {
@@ -73,14 +58,8 @@ function fixedMark(price: string | null): QuotedMarkSource {
   };
 }
 
-/**
- * THE GATES ON THE SEIZURE PATH.
- *
- * `docs/adr/2026-08-05-futures-risk-and-mark-law.md`, done bar items 3 and 4.
- * Every assertion below checks that NOTHING WAS POSTED and NOTHING WAS CLOSED,
- * not merely that an outcome string changed — a refusal that still moves money
- * is not a refusal.
- */
+
+
 describe('runLiquidationTick — one position cannot stop the others', () => {
   const rowFor = (positionId: string): LiquidationPositionRow => ({ ...underwaterLong(), positionId });
 
@@ -160,7 +139,7 @@ describe('runLiquidationTick — one position cannot stop the others', () => {
 describe('runLiquidationTick — a parked rung is counted', () => {
   it('a claim that exists while the position is still open is skipped_already and counted as parked', async () => {
     const attempts = memoryLiquidationAttemptStore();
-    await attempts.tryClaim('liq:pos-1'); // a worker claimed, then died before closing
+    await attempts.tryClaim('liq:pos-1');
     const { ledger, posts } = recordingLedger();
     const result = await runLiquidationTick({
       marks: fixedMark('80'),
@@ -198,4 +177,15 @@ describe('runLiquidationTick — a parked rung is counted', () => {
     });
     expect(result.parked).toBe(0);
   });
+});
+
+
+
+describe('the tick has no placeholder ladder to fall back to', () => {
+  it('liquidation-tick.ts loads with the test-only ladder numbers refused, so no omitted policy can become them', async () => {
+    const fence = await loadsRefusing('futures/liquidation-tick.ts', ['futures/ladder-policy.test-harness.ts']);
+    expect(fence.reached).toEqual([]);
+    expect(fence.error).toBeNull();
+    expect(fence.notInForce).toEqual([]);
+  }, 60_000);
 });

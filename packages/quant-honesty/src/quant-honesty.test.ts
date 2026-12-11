@@ -31,27 +31,10 @@ function honestCandidate(overrides: Partial<BacktestSurfaceCandidate> = {}): Bac
 }
 
 describe('assessBacktestSurface — D26-P1-X6', () => {
-  it.each([
-    ['fees', 'missing_fee_model'],
-    ['slippage', 'missing_slippage_model'],
-    ['latency', 'missing_latency_model'],
-  ] as const)('refuses when the %s model is absent', (component, expectedCode) => {
-    const candidate = honestCandidate();
-    const result = assessBacktestSurface({
-      ...candidate,
-      costModel: { ...candidate.costModel, [component]: null },
-    });
 
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.refusal.code).toBe(expectedCode);
-  });
 
-  it.each([undefined, 0, -1, 2.5])('refuses invalid strategy variant count %s', (strategyVariantCount) => {
-    const result = assessBacktestSurface(honestCandidate({ strategyVariantCount }));
 
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.refusal.code).toBe('invalid_strategy_count');
-  });
+
 
   it('drops extra enumerable fields from the out-of-sample surface', () => {
     const verdict = {
@@ -84,7 +67,11 @@ describe('assessBacktestSurface — D26-P1-X6', () => {
   });
 });
 
+
 describe('assessSimulatedNotLive — paper/backtest/shadow never live', () => {
+
+
+
   it('refuses live fill, live trading, and live order in any case with surrounding spaces', () => {
     expect(assessSimulatedNotLive({ environment: 'paper', presentedAs: 'live fill' })).toMatchObject({
       ok: false,

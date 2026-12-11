@@ -3,6 +3,8 @@ import { generateKeyPairSync } from 'node:crypto';
 import { edgeEd25519Config } from './edge-ed25519-config.js';
 
 describe('edgeEd25519Config', () => {
+
+
   it('refuses boot on a key that is not a PKCS8 Ed25519 private key', () => {
     expect(() => edgeEd25519Config({ EDGE_PRINCIPAL_PRIVATE_KEY: 'k'.repeat(64), EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: 60 })).toThrow(
       /EDGE_PRINCIPAL_PRIVATE_KEY/,

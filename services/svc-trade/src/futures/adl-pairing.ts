@@ -1,39 +1,3 @@
-/**
- * ADL AS A PAIR: BOTH SIDES SHRINK, AT THE BANKRUPTCY PRICE.
- *
- * docs/adr/2026-10-20-futures-matched-traders.md section 6. When the insurance
- * fund cannot cover a bankrupt position, ADL closes part of it against an
- * opposite-side position at the bankruptcy price, so the bankrupt trader loses
- * exactly their margin and the insurance fund pays nothing. Before this, the
- * reducer port shrank only the candidate and left the bankrupt side parked.
- *
- * For a pair of `size`:
- *   · the bankrupt side pays its margin share into the clearing pot
- *     (`futuresRealizeLoss`, fromMargin only, never insurance) — FIRST;
- *   · the candidate's margin share is released to them (`futuresMarginRelease`);
- *   · the candidate's profit at the bankruptcy price goes through the payout
- *     bound (`payOrOweProfit`): paid if the pot holds it, otherwise owed.
- *     ADL never fails because a payout is short.
- *
- * THE PLAN IS COMMITTED BEFORE ANYTHING POSTS. `trade.futures_adl_pairs` holds
- * every amount the three legs are built from, under both row locks taken in
- * position-id order. Posting and applying then replay from that row, so a crash
- * anywhere re-posts the same bodies under the same keys and the rows catch up
- * once. A planned pair blocks every trader change on both positions, top-ups
- * included (`assertLiquidationHold`), as well as funding, dated settlement and new
- * liquidation rungs. The liquidation tick (which still lists the pair after a dated
- * expiry) drives it before deciding anything else for either position. A funding
- * period frozen before the plan can still post against the rows; the driver then
- * abandons a pair whose loss the ledger refuses for funds (nothing posted), and
- * releases what the candidate actually holds once the loss has posted (`drive`).
- *
- * Keys: `futures.adl:<bankruptPositionId>:<ordinal>:<candidatePositionId>` with
- * `:loss` and `:profit` legs. The ordinal is the bankrupt position's ADL count
- * (the ADR's rung id): a business key, never a random id.
- *
- * Ranking is the owner's formula and stays blank on live (`trade.adl_unconfigured`).
- * `TEST_ADL_RANKING` exists for the test rig and says so in its label.
- */
 import { claimRow } from '@intafaced/db';
 import {
   div,
@@ -56,27 +20,19 @@ export const ADL_PAIR_REPLAYED = 'trade.adl_pair_replayed' as const;
 
 type Side = 'long' | 'short';
 
-/** A candidate as the ranking sees it, at the bankruptcy price. */
 export interface AdlRankInput {
   readonly positionId: string;
   readonly size: Amount;
   readonly entryPrice: Amount;
   readonly margin: Amount;
-  /** Profit of the whole candidate at the bankruptcy price. Always > 0 here. */
   readonly profitAtBankruptcy: Amount;
 }
 
-/** The owner's ADL ranking formula. Higher score is reduced first. */
 export interface AdlRanking {
   readonly label: string;
   score(candidate: AdlRankInput): Amount;
 }
 
-/**
- * TEST ranking: profit percentage times leverage, highest first.
- * Not the owner's formula. It exists so the test rig can exercise ADL; live
- * passes no ranking and refuses `trade.adl_unconfigured`.
- */
 export const TEST_ADL_RANKING: AdlRanking = {
   label: 'TEST',
   score(c) {
@@ -87,31 +43,18 @@ export const TEST_ADL_RANKING: AdlRanking = {
   },
 };
 
-/**
- * The price at which a position's loss equals its margin. Null when there is no
- * such positive price (a long whose margin covers its whole notional).
- */
-function bankruptcyPrice(side: Side, size: Amount, entryPrice: Amount, margin: Amount): Amount | null {
+export function bankruptcyPrice(side: Side, size: Amount, entryPrice: Amount, margin: Amount): Amount | null {
   if (size <= 0n || margin < 0n) return null;
   const perUnit = div(margin, size, 'floor');
   const price = side === 'long' ? entryPrice - perUnit : entryPrice + perUnit;
   return price > 0n ? price : null;
 }
 
-/** `amount × part / whole`, floored; the whole amount when the part is the whole. */
 function share(amount: Amount, part: Amount, whole: Amount): Amount {
   if (part >= whole) return amount;
   return (amount * part) / whole;
 }
 
-/**
- * Nothing else is moving this position (`p`): no live or abandoned rung, no old claim, no planned pair.
- *
- * `ownBookDone` is for the BANKRUPT side of a pair only: its own liquidation rung of kind `matched` that has reached
- * `posted` does not count. That rung is the one handing its remainder to ADL (`matched-liquidation.ts`), and `posted`
- * means every fill of its IOC has settled into the row, so the row is what the pair should be planned from. A matched
- * rung still in the book (`planned`), any other kind of rung, and every rung on a candidate still hold.
- */
 function holdFree(db: Sql | TransactionSql, ownBookDone = false) {
   return db`
     NOT EXISTS (SELECT 1 FROM trade.liquidation_rungs r WHERE r.position_id = p.id::text AND r.state IN ('planned', 'posted')
@@ -140,7 +83,6 @@ interface PositionRow {
   margin_adjust_seq: number;
   margin_adjust_request: string | null;
   hold_free: boolean;
-  /** `hold_free`, letting through the position's own matched rung once its book is done (the bankrupt side only). */
   hold_free_bankrupt?: boolean;
 }
 
@@ -161,11 +103,6 @@ interface PairRow {
   state: 'planned' | 'applied';
 }
 
-/**
- * Opposite-side candidates for one bankrupt position, ranked. Same market and
- * margin asset, another user, open with nothing in flight, and in profit at
- * the bankruptcy price. Disclosure acks are checked by `runAdlLastResort`.
- */
 export function sqlAdlCandidates(sql: Sql, ranking: AdlRanking): (bankrupt: AdlBankruptPosition) => Promise<readonly AdlCandidate[]> {
   return async (bankrupt) => {
     const [b] = await sql<PositionRow[]>`
@@ -201,7 +138,6 @@ export function sqlAdlCandidates(sql: Sql, ranking: AdlRanking): (bankrupt: AdlB
 }
 
 export interface AdlPairReducer extends AdlReducePort {
-  /** Drive any planned pair touching this position. True when one was driven. */
   replayPlanned(positionId: string): Promise<boolean>;
 }
 
@@ -214,10 +150,6 @@ async function listPlannedPairIds(sql: Sql, positionId: string): Promise<readonl
   return rows.map((r) => r.pair_id);
 }
 
-/**
- * The ADL reducer on Postgres and the ledger: plan the pair under both row
- * locks, post its legs, then apply both rows. See the header.
- */
 export function sqlAdlPairReducer(sql: Sql, ledger: Pick<LedgerClient, 'balance' | 'getTxByKey'> & RecipePoster): AdlPairReducer {
   async function readLockedPair(tx: TransactionSql, a: string, b: string): Promise<Map<string, PositionRow>> {
     const rows = await tx<PositionRow[]>`
@@ -238,7 +170,6 @@ export function sqlAdlPairReducer(sql: Sql, ledger: Pick<LedgerClient, 'balance'
     return readLockedPair(tx, a, b);
   }
 
-  /** Plan one pair. Null when the rows no longer allow one (nothing is written). */
   async function plan(input: { bankruptPositionId: string; candidatePositionId: string; maxSize: Amount; disclosureEventId: string }) {
     return claimRow(sql, {
       lock: (tx) => tx`
@@ -294,26 +225,10 @@ export function sqlAdlPairReducer(sql: Sql, ledger: Pick<LedgerClient, 'balance'
     });
   }
 
-  /** What the ledger holds as a position's collateral right now. */
   async function collateral(userId: string, assetId: string, positionId: string): Promise<Amount> {
     return (await ledger.balance(positionCollateralAccount(userId, assetId, positionId))).amount;
   }
 
-  /**
-   * Post the pair's legs (loss first) and move both rows, all under the pair row lock. Safe to run again:
-   * each leg is looked up by its key before it posts.
-   *
-   * The plan fixed its amounts from the rows. A funding period frozen before the plan can still post
-   * against either position afterwards. If it leaves the bankrupt short of the planned loss, the ledger
-   * refuses the loss for funds; a refusal for funds means the key had not posted, so (after one more
-   * look, for an earlier attempt that may have landed meanwhile) the pair is abandoned with nothing
-   * posted and the next tick plans afresh from the moved rows. Once the loss has posted the pair goes
-   * ahead, and the candidate's release is the collateral it actually holds (all of it on a full close,
-   * never more than planned on a partial one), read back from the ledger on a replay.
-   *
-   * Not covered: funding that pays the bankrupt after the plan stays in its collateral when the pair
-   * closes it, as it does for any position a frozen period pays after its close.
-   */
   async function drive(pairId: string): Promise<'applied' | 'abandoned' | 'gone'> {
     return claimRow(sql, {
       lock: (tx) => tx<PairRow[]>`

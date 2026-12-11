@@ -186,6 +186,10 @@ describe('a send out of the platform confirms later (W-withdraw-06, real Postgre
     expect((await available()) + holds + (await railOut()) + (await feePot())).toBe(amt('300'));
   }
 
+
+
+
+
   it('a send the chain reverted stays held below the settle depth, then goes back whole and once at it', async () => {
     const service = money();
     const made = await send(service, 'w-1');
@@ -235,4 +239,9 @@ describe('a send out of the platform confirms later (W-withdraw-06, real Postgre
     expect(chain.outboundTransfers()).toHaveLength(1);
     await invariant(made);
   });
+
+
+
+
+
 });

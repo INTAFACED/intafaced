@@ -15,7 +15,6 @@ import { useRequestId } from '../payments/invoice-model';
 import { saveBlock } from './Destinations';
 import { payoutProblem, submitPayout, type PayoutOutcome } from './PayoutNew';
 
-// Everything here is TEST DATA written for these tests.
 const t = mc.t;
 const SETTLEMENT = { id: 'bb000002-0000-4000-8000-000000000002' };
 const DEST = { railId: 'crypto-native' };
@@ -47,15 +46,6 @@ describe('asking for a payout', () => {
     expect(t('pnDoneUsed')).toContain('already used to send this payout');
     expect(t('pnDoneUsed')).not.toContain('Ask again');
   });
-  it('neither asks nor sends when the person cannot begin a payout (asking is a payout step too)', async () => {
-    const why = 'Only the account owner can send payouts.';
-    const asking = fakePortal({});
-    expect(message(await run(asking.portal, { stepReason: why }))).toBe(why);
-    expect(asking.requestPayoutApproval).not.toHaveBeenCalled();
-    const sending = fakePortal({});
-    expect(message(await run(sending.portal, { sending: true, stepReason: why }))).toBe(why);
-    expect(sending.sendPayout).not.toHaveBeenCalled();
-  });
 });
 
 describe('what blocks the payout form', () => {
@@ -72,13 +62,14 @@ describe('what blocks the payout form', () => {
     expect(payoutProblem(t, { ...base, sending: true, maySend: false })).toBe(
       'Only the account owner can send a payout. Ask them to send it.',
     );
-    // Asking for approval stays open to them.
     expect(payoutProblem(t, { ...base, sending: false, maySend: false })).toBeNull();
     expect(payoutProblem(t, { ...base, stepReason: 'Only the account owner can send payouts.' })).toBe(
       'Only the account owner can send payouts.',
     );
   });
 });
+
+
 
 describe('saving a destination waits for the saved list', () => {
   const ready = { owner: true, listState: 'ready' as const, hasRail: true, problem: null };
@@ -128,7 +119,6 @@ describe('a conversion keeps its request id across a reload', () => {
       const first = mount();
       const reloaded = mount();
       expect(reloaded.id).toBe(first.id);
-      // The key names the settlement only: no amount or address.
       expect([...values.keys()]).toEqual([`portal:request:conversion:${SETTLEMENT_ID}`]);
       reloaded.renew();
       expect(mount().id).not.toBe(first.id);

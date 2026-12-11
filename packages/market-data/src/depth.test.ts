@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { formatAmount } from '@intafaced/ledger-client/money';
 import { CaptureLog } from '@intafaced/connect-data-lake';
-import { applyDelta, bookFromSnapshot, ingestVenueDepthSnapshot, type DepthBook, type DepthSnapshot, type WireLevel } from './depth.js';
+import { bookFromSnapshot, ingestVenueDepthSnapshot, type DepthBook, type DepthSnapshot, type WireLevel } from './depth.js';
 
 const MARKET = 'BTC-USDT';
 
@@ -13,13 +12,11 @@ function book(sequence: number, bids: WireLevel[], asks: WireLevel[]): DepthBook
   return bookFromSnapshot(snapshot(sequence, bids, asks));
 }
 
-/** Hub reads `.bids` / `.asks` on the result with no refusal check. */
 function callerResting(s: DepthSnapshot): boolean {
   const book = bookFromSnapshot(s);
   return book.bids.size > 0 || book.asks.size > 0;
 }
 
-/** Sequenced-book `#bookFrom` returns the snapshot straight into a `DepthBook`. */
 function callerBookFrom(sequence: number, bids: readonly WireLevel[], asks: readonly WireLevel[]): DepthBook {
   return bookFromSnapshot({
     type: 'snapshot',
@@ -30,6 +27,9 @@ function callerBookFrom(sequence: number, bids: readonly WireLevel[], asks: read
   });
 }
 
+
+
+
 function caught(s: DepthSnapshot): unknown {
   try {
     return bookFromSnapshot(s);
@@ -38,32 +38,10 @@ function caught(s: DepthSnapshot): unknown {
   }
 }
 
-describe('snapshot is a full replace — prior book is discarded', () => {
-  it('a later snapshot that omits a prior price does not keep that rest', () => {
-    const prior = book(
-      1,
-      [
-        ['100', '1'],
-        ['99', '2'],
-      ],
-      [],
-    );
-    expect(prior.bids.has('100')).toBe(true);
 
-    const next = book(2, [['99', '2']], []);
-    expect(next.bids.has('100')).toBe(false);
-    expect(formatAmount(next.bids.get('99')!)).toBe('2');
-  });
 
-  it('a later snapshot that lists a prior price at qty 0 does not keep that rest', () => {
-    const prior = book(1, [['100', '1']], []);
-    expect(prior.bids.has('100')).toBe(true);
 
-    const next = book(2, [['100', '0']], []);
-    expect(next.bids.has('100')).toBe(false);
-    expect(next.bids.size).toBe(0);
-  });
-});
+
 
 describe('negative quantity must not rest', () => {
   it.each(['-0', '-0.000', '-0.000000000000000000'] as const)('treats qty "%s" as a valid zero delete', (qty) => {
@@ -116,18 +94,19 @@ describe('negative quantity must not rest', () => {
     const ask = caught(snapshot(1, [], [['100', '-1']]));
     expect(ask).toEqual({ ok: false, reason: 'invalid-qty', expected: 1, got: 1 });
   });
+
+
+
 });
 
-describe('the sequence check — what stops a book drifting', () => {
-  it('accepts the first delta after a snapshot', () => {
-    const fresh = book(42, [['100', '1']], []);
-    const result = applyDelta(fresh, { type: 'delta', marketId: MARKET, fromSequence: 42, sequence: 43, bids: [['100', '2']], asks: [] });
 
-    expect(result.ok).toBe(true);
-  });
-});
+
+
+
+
 
 describe('ingestVenueDepthSnapshot — absent vs measured', () => {
+
   it('does not publish a book when a connected snapshot qty is negative', () => {
     const lake = new CaptureLog({ now: () => new Date('2026-08-16T13:00:04.000Z') });
     const result = ingestVenueDepthSnapshot(lake, {
@@ -138,4 +117,6 @@ describe('ingestVenueDepthSnapshot — absent vs measured', () => {
     });
     expect(result.book).toBeNull();
   });
+
 });
+

@@ -1,9 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { VenueWireError, decodeVenueWire, encodeVenueWire } from './user-venue-wire.js';
-import type { UserVenueBalance, UserVenueMarket } from './user-venue.js';
+import type { PreparedVenueAction, UserVenueBalance, UserVenueMarket } from './user-venue.js';
 
 describe('user-venue wire', () => {
+  const prepared: PreparedVenueAction = {
+    venueId: 'v',
+    account: { venueId: 'v', owner: '0xabc', subAccount: null },
+    signer: { role: 'owner', address: '0xabc' },
+    intent: { kind: 'approve_agent', agentAddress: '0xdef', agentName: 'bot', validUntil: new Date('2026-12-01T00:00:00.000Z') },
+    nonce: '1762628400000000',
+    venueClientOrderId: null,
+    typedData: { message: { amount: 1, nonce: '1' } },
+    digest: '0x1',
+    builderFee: { builder: '0xb', feeBps: parseAmount('0.000000000000000001') },
+    preparedAt: new Date('2026-11-08T19:00:00.000Z'),
+  };
+
+
   it("carries a fill's position before it (#13794) as a decimal string both ways, and a fill without one stays without", () => {
     const fill = { fillId: 'f1', price: parseAmount('2000'), amount: parseAmount('0.02'), positionBefore: parseAmount('-0.05') };
     const json = JSON.parse(JSON.stringify(encodeVenueWire(fill)));
@@ -13,6 +27,7 @@ describe('user-venue wire', () => {
     expect(decodeVenueWire(JSON.parse(JSON.stringify(encodeVenueWire(without))))).toEqual(without);
     expect(() => decodeVenueWire({ positionBefore: 0.05 })).toThrow(/decimal string/);
   });
+
 
   it("carries a balance's lock split (J-portfolio-01 #4) as decimal strings both ways", () => {
     const balance: UserVenueBalance = {
@@ -28,9 +43,10 @@ describe('user-venue wire', () => {
     expect(() => decodeVenueWire({ ...wire, lockedBy: { ...wire.lockedBy, staked: 100 } })).toThrow(VenueWireError);
   });
 
+
+
   it('round-trips a funding payment the venue booked with no mark as null, and a named mark as a decimal string', () => {
     const payment = { paymentId: '1:ETH', markPrice: null, amount: parseAmount('-0.5'), periodAt: new Date('2026-12-03T23:00:00.000Z') };
-    // What the codec decodes, or the words it refused with: a refusal fails the check, never passes it.
     const decoded = (wire: unknown) => {
       try {
         return decodeVenueWire(wire);
@@ -42,6 +58,7 @@ describe('user-venue wire', () => {
     expect(decoded({ markPrice: '2000.5' })).toEqual({ markPrice: parseAmount('2000.5') });
     expect(() => decodeVenueWire({ markPrice: 2000 })).toThrow(/decimal string/);
   });
+
 
   it("round-trips a market's dynamic price band (J-derivatives-02 #8) as decimal strings and refuses JSON numbers", () => {
     const band = {
@@ -80,7 +97,6 @@ describe('user-venue wire', () => {
       }),
     ).toThrow(VenueWireError);
     expect(() => decodeVenueWire({ fee: { known: true, value: 'n/a' } })).toThrow(VenueWireError);
-    // A `value` that is a venue's own word, not money, still passes through.
     expect(decodeVenueWire({ selfTrade: { known: true, value: 'cancel_new' } })).toEqual({
       selfTrade: { known: true, value: 'cancel_new' },
     });

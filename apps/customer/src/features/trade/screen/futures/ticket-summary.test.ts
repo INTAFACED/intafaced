@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { VenueMarket } from '../../venue-api';
 import { ticketSummary } from './ticket-summary';
 
-// Desk A's ticket summary: value, margin, liquidation and the opening fee, from the venue's published rules only.
-
 const MARKET: Pick<VenueMarket, 'marginTiers' | 'maintenanceMarginRate' | 'maxLeverageBps' | 'makerFeeBps' | 'takerFeeBps'> = {
   maxLeverageBps: 200_000,
   makerFeeBps: { known: true, value: '1.5' },
@@ -25,7 +23,6 @@ const base = {
 
 describe('ticketSummary', () => {
   it('an isolated 5x long: value, margin, liquidation and one opening fee', () => {
-    // 10 @ 100 = 1000; 5x -> 200 margin; maintenance 25 -> cushion 17.5 -> 82.5; fee 1000 * 5 bps = 0.5.
     expect(ticketSummary({ ...base, position: { leverageBps: 50_000, marginMode: 'isolated' } })).toEqual({
       value: '1000',
       leverage: '5',
@@ -44,7 +41,6 @@ describe('ticketSummary', () => {
   });
 
   it('J-derivatives-01 #6 (#14642): a cross long still gets a liquidation price, that of its own margin alone', () => {
-    // The isolated case's figures: 10 @ 100 at 5x -> margin 200, maintenance 25 -> 82.5, shown with its condition.
     const s = ticketSummary({ ...base, position: { leverageBps: 50_000, marginMode: 'cross' } });
     expect(s).toMatchObject({ liquidation: null, liquidationMarginAlone: '82.5', liquidationGap: null });
   });
@@ -68,11 +64,10 @@ describe('ticketSummary', () => {
     });
   });
 
-  // A limit buy below the best ask rests on the book, so the venue charges it as maker, as its review says.
+
   it('a limit buy below the best ask rests: the maker rate, named as maker', () => {
     const book = { bestBid: '59990', bestAsk: '60010' };
     const s = ticketSummary({ ...base, type: 'limit', book, size: '0.002', entry: '40000', position: undefined });
-    // 80 * (1.5 + 0.5) bps = 0.016, the review's 0.012 venue fee plus 0.004 builder fee.
     expect(s).toMatchObject({ value: '80', fee: '0.016', feeRole: 'maker' });
   });
 
@@ -117,6 +112,7 @@ describe('ticketSummary', () => {
       expect(ticketSummary({ ...base, type: 'limit', book, entry, position: undefined })).toBeNull();
     }
   });
+
 
   describe('an order against the position needs margin only for the part past it (#12979)', () => {
     const long = { leverageBps: 100_000, marginMode: 'cross' as const };

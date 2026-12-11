@@ -1,28 +1,20 @@
 import { PositionService } from '../controls/test-admission.js';
-/**
- * Position open/close against real trade schema + MemoryLedger.
- * H8a PG-hard: never skip-green when Postgres is down.
- */
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import {
-  MemoryLedger,
-  formatAmount,
-  parseAmount as amt,
-  positionCollateralAccount,
-  recipes,
-  futuresLossSink,
-  InsufficientFundsError,
-  stampPostAttempts,
-  type MemoryLedgerBook,
-} from '@intafaced/ledger-client';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MemoryLedger, formatAmount, parseAmount as amt, positionCollateralAccount, recipes, userAvailable, futuresLossSink, InsufficientFundsError, stampPostAttempts, type MemoryLedgerBook } from '@intafaced/ledger-client';
 import { MemoryEventBus } from '@intafaced/events';
 import { memoryMarkBook } from './mark-source.js';
+import { markSourceFromDepth } from './mark-from-depth.js';
+import { runLiquidationTick, memoryLiquidationAttemptStore } from './liquidation-tick.js';
+import { sqlLiquidationPositionLoader } from './position-loaders.js';
+import { sqlPositionCloser, sqlPositionReducer } from './tick-stores.js';
+import { sqlAcceptedMarkStore } from './accepted-mark.js';
+import type { EngineDepth } from '../spot/matching-client.js';
 import { formatAccountRef, profitSourceFromConfig, recipeProfitFundingAccount } from './profit-source.js';
 import { TEST_MAX_LEVERAGE_AMOUNT } from './initial-margin.test-harness.js';
 import { CLEARING_POT_SHORT, listPayoutsForUser, payOrOweProfit, pendingPayoutTotals, runPayoutTick } from './futures-payouts.js';
@@ -83,15 +75,10 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
 }
 
 const ALICE = '11111111-1111-4111-8111-111111111111';
+const BOB = '22222222-2222-4222-8222-222222222222';
 
-/** A trader who is not asserted on anywhere: the loser whose realised loss fills the clearing pot. */
 const POT_LOSER = '99999999-9999-4999-8999-999999999999';
 
-/**
- * Fund the clearing pot (`futuresLossSink`, the account losers pay into and
- * winners are paid from) the way it fills in production: a loser's deposit,
- * margin lock and realised loss.
- */
 async function fundClearingPot(
   ledger: Pick<MemoryLedgerBook, 'post'>,
   input: { loserUserId: string; assetId: string; amount: bigint; seedId: string },
@@ -134,15 +121,6 @@ describe('svc-trade position-service (H8a PG-hard)', () => {
   let positions: PositionService;
   let marks: ReturnType<typeof memoryMarkBook>;
 
-  /**
-   * THE MARK FEED THE CALLER CANNOT REACH.
-   *
-   * Every price in this suite is set here, on the feed, and never passed to
-   * `open()` or `close()` — because after
-   * `docs/adr/2026-08-05-futures-risk-and-mark-law.md` neither method takes one.
-   * A test that wants a different exit price moves the FEED, which is exactly
-   * the distinction the ADR draws.
-   */
   const NOW = new Date('2026-08-06T12:00:00.000Z');
   const MARKET = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 
@@ -150,7 +128,6 @@ describe('svc-trade position-service (H8a PG-hard)', () => {
     marks.set({ marketId: MARKET, price, quality, asOfMs: at.getTime() });
   }
 
-  /** The pot realised profit is paid from — named, never defaulted. */
   const PROFIT_SOURCE = formatAccountRef(recipeProfitFundingAccount('USDT'));
 
   function build() {
@@ -163,10 +140,6 @@ describe('svc-trade position-service (H8a PG-hard)', () => {
     });
   }
 
-  /**
-   * Fund the clearing pot (the account losers pay into and winners are paid
-   * from) the way it fills: a loser's deposit, margin lock and realised loss.
-   */
   async function fundProfitSource(amount: string) {
     const seedId = `pot-seed-${randomUUID()}`;
     await fundClearingPot(ledger, { loserUserId: POT_LOSER, assetId: 'USDT', amount: amt(amount), seedId: seedId });
@@ -212,24 +185,186 @@ describe('svc-trade position-service (H8a PG-hard)', () => {
     );
   });
 
-  /**
-   * 30s, not vitest's default 10s. Dropping a DATABASE is heavier than closing a
-   * pool, and when several suite files tear down at the same moment Postgres
-   * serialises the drops. The work still finishes well inside this; the default
-   * was sized for `sql.end()`, which is all this hook used to do.
-   */
+  it('open prices from the feed, locks margin, and listOpen returns the row', async () => {
+    feed('50000');
+    const pos = await positions.open({
+      clientOpenId: 't-open-position-service.test-1',
+      userId: ALICE,
+      symbol: 'BTC/USDT-PERP',
+      side: 'long',
+      size: amt('1'),
+      leverage: amt('10'),
+    });
+    expect(pos.side).toBe('long');
+    expect(pos.contracts).toBe('1');
+    expect(pos.entryPrice).toBe('50000');
+    expect(pos.initialMargin).toBe('5000');
+    expect(formatAmount((await ledger.balance(userAvailable(ALICE, 'USDT'))).amount)).toBe('95000');
+    expect(formatAmount((await ledger.balance(positionCollateralAccount(ALICE, 'USDT', pos.id!))).amount)).toBe('5000');
 
-  // ── D-S-01: a price that moves money is never supplied by the party it pays ──
+    const listed = await positions.listOpen(ALICE);
+    expect(listed).toHaveLength(1);
+    expect(listed[0]!.id).toBe(pos.id);
 
-  // ── D-S-07: a missing mark is not a zero mark ────────────────────────────────
+    const got = await positions.get(ALICE, pos.id!);
+    expect(got.id).toBe(pos.id);
+    expect(got.entryPrice).toBe('50000');
+    expect(got.markPrice).toBe('50000');
+  });
 
-  // ── The payout bound ─────────────────────────────────────────────────────────
 
-  /**
-   * Two winners race for one pot under their own position locks: the bound
-   * read passes for both, and the ledger refuses the second. That refusal
-   * becomes an owed profit, never an error after the close's margin moved.
-   */
+
+
+  it('listClosed returns settled rows and stays empty for another user', async () => {
+    feed('40000');
+    const pos = await positions.open({
+      clientOpenId: 't-list-closed-position',
+      userId: ALICE,
+      symbol: 'BTC/USDT-PERP',
+      side: 'short',
+      size: amt('0.5'),
+      leverage: amt('5'),
+    });
+    expect(await positions.listClosed(ALICE, { limit: 100 })).toEqual([]);
+    await positions.close(ALICE, pos.id!);
+    expect(await positions.listOpen(ALICE)).toEqual([]);
+    const closed = await positions.listClosed(ALICE, { limit: 100 });
+    expect(closed).toHaveLength(1);
+    expect(closed[0]!.id).toBe(pos.id);
+    expect(closed[0]!.status).toBe('closed');
+    expect(closed[0]!.markPrice).toBe('40000');
+    expect(await positions.listClosed(BOB, { limit: 100 })).toEqual([]);
+  });
+
+
+
+  it('publishes positionUpdated on open and close (F4 private WS feed)', async () => {
+    feed('50000');
+    const seen: Array<{ status: string; side: string }> = [];
+    const payloads: Array<Record<string, unknown>> = [];
+    await bus.subscribe(
+      'positionUpdated',
+      async (payload) => {
+        seen.push({ status: payload.status, side: payload.side });
+        payloads.push({ ...payload });
+      },
+      { durable: 'test-position-updated' },
+    );
+    const pos = await positions.open({
+      clientOpenId: 't-open-position-service.test-3',
+      userId: ALICE,
+      symbol: 'BTC/USDT-PERP',
+      side: 'long',
+      size: amt('1'),
+      leverage: amt('10'),
+    });
+    await positions.close(ALICE, pos.id!);
+    expect(seen).toEqual([
+      { status: 'open', side: 'long' },
+      { status: 'closed', side: 'long' },
+    ]);
+    for (const payload of payloads) {
+      expect(payload.unrealizedPnl).toBeNull();
+      expect(payload).not.toHaveProperty('nextFundingTimestamp');
+    }
+    expect(bus.emitted('positionUpdated')).toHaveLength(2);
+  });
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  it('pays an owed profit exactly once when the clearing pot fills, under the close key', async () => {
+    feed('50000');
+    const pos = await positions.open({
+      clientOpenId: 't-open-position-service.test-14b',
+      userId: ALICE,
+      symbol: 'BTC/USDT-PERP',
+      side: 'long',
+      size: amt('1'),
+      leverage: amt('10'),
+    });
+    feed('51000');
+    await positions.close(ALICE, pos.id!);
+    const afterClose = (await ledger.balance(userAvailable(ALICE, 'USDT'))).amount;
+
+    await fundProfitSource('999');
+    expect(await runPayoutTick({ sql, ledger: tradeLedgerOver(ledger) })).toMatchObject({ paid: [], errored: [] });
+    expect((await ledger.balance(userAvailable(ALICE, 'USDT'))).amount).toBe(afterClose);
+
+    await fundProfitSource('1');
+    const [row] = await listPayoutsForUser(sql, ALICE);
+    const posts = vi.spyOn(ledger, 'post');
+    expect(await runPayoutTick({ sql, ledger: tradeLedgerOver(ledger) })).toEqual({ paid: [row!.profitId], stillPending: [], errored: [] });
+    expect((await ledger.balance(userAvailable(ALICE, 'USDT'))).amount - afterClose).toBe(amt('1000'));
+    expect(formatAmount((await ledger.balance(profitPot())).amount)).toBe('0');
+
+    expect(await runPayoutTick({ sql, ledger: tradeLedgerOver(ledger) })).toEqual({ paid: [], stillPending: [], errored: [] });
+    const profitPosts = posts.mock.calls.map(([req]) => req).filter((req) => req.reason === 'futures.profit.realized');
+    expect(profitPosts).toHaveLength(1);
+    expect(profitPosts[0]!.idempotencyKey).toBe(`futures.profit:${row!.profitId}`);
+    expect((await listPayoutsForUser(sql, ALICE))[0]).toMatchObject({ state: 'paid', refusalCode: null });
+    expect(await pendingPayoutTotals(sql)).toEqual([]);
+  });
+
+  it('a concurrent runPayoutTick skips a payout whose payOrOweProfit post is already in flight', async () => {
+    feed('50000');
+    const pos = await positions.open({
+      clientOpenId: 't-open-payout-race',
+      userId: ALICE,
+      symbol: 'BTC/USDT-PERP',
+      side: 'long',
+      size: amt('1'),
+      leverage: amt('10'),
+    });
+    await fundProfitSource('500');
+    let profitPosts = 0;
+    let tickResult: Awaited<ReturnType<typeof runPayoutTick>> | null = null;
+    const racingClient: MemoryLedgerBook = {
+      ...ledger,
+      balance: (ref) => ledger.balance(ref),
+      balances: (t, id) => ledger.balances(t, id),
+      getTx: (id) => ledger.getTx(id),
+      getTxByKey: (k) => ledger.getTxByKey(k),
+      post: async (req) => {
+        if (req.reason === 'futures.profit.realized') {
+          profitPosts += 1;
+          if (profitPosts === 1) {
+            tickResult = await runPayoutTick({ sql, ledger: racingLedger });
+          }
+        }
+        return ledger.post(req);
+      },
+    };
+    const racingLedger = tradeLedgerOver(racingClient);
+
+    const state = await payOrOweProfit({
+      tx: sql,
+      ledger: racingLedger,
+      profitId: `race:${pos.id!}`,
+      positionId: pos.id!,
+      userId: ALICE,
+      assetId: 'USDT',
+      amount: amt('500'),
+    });
+    expect(state).toBe('paid');
+    expect(tickResult).toEqual({ paid: [], stillPending: [], errored: [] });
+    expect(profitPosts).toBe(1);
+    expect(await pendingPayoutTotals(sql)).toEqual([]);
+    expect((await listPayoutsForUser(sql, ALICE))[0]).toMatchObject({ state: 'paid', amount: '500' });
+  });
+
+
   it('turns a ledger insufficient-funds answer on the profit leg into an owed profit', async () => {
     feed('50000');
     await fundProfitSource('1000');
@@ -238,7 +373,6 @@ describe('svc-trade position-service (H8a PG-hard)', () => {
         if (prop === 'post') {
           return async (req: Parameters<MemoryLedgerBook['post']>[0]) => {
             if (req.reason === 'futures.profit.realized') {
-              // One attempt, refused: the ledger proves nothing booked.
               const err = new InsufficientFundsError(formatAccountRef(profitPot()), 'USDT', '1000', '0');
               stampPostAttempts(err, 1);
               throw err;
@@ -271,15 +405,10 @@ describe('svc-trade position-service (H8a PG-hard)', () => {
     expect(formatAmount((await ledger.balance(positionCollateralAccount(ALICE, 'USDT', pos.id!))).amount)).toBe('0');
     expect((await listPayoutsForUser(sql, ALICE))[0]).toMatchObject({ state: 'pending', refusalCode: CLEARING_POT_SHORT });
 
-    // The real ledger pays it on the next tick.
     expect((await runPayoutTick({ sql, ledger: tradeLedgerOver(ledger) })).paid).toHaveLength(1);
     expect(formatAmount((await ledger.balance(profitPot())).amount)).toBe('0');
   });
 
-  /**
-   * The profit's first attempt booked and its reply was lost; the client's retry is refused for funds. That refusal
-   * proves nothing: the profit is never recorded as owed while it was paid, and the payout tick never counts it short.
-   */
   it('a retried profit refused after its earlier attempt booked: never owed, and a later try finds it paid', async () => {
     feed('50000');
     const pos = await positions.open({
@@ -321,7 +450,6 @@ describe('svc-trade position-service (H8a PG-hard)', () => {
     await expect(owe(retrying)).rejects.toMatchObject({ code: 'ledger.insufficient_funds' });
     expect(await listPayoutsForUser(sql, ALICE)).toMatchObject([{ state: 'pending' }]);
 
-    // The payout tick meets the same lost reply: it reports the row errored, never short, and the next tick pays it once.
     lostReply = true;
     const tick = await runPayoutTick({ sql, ledger: tradeLedgerOver(retrying) });
     expect(tick.stillPending).toEqual([]);
@@ -332,42 +460,156 @@ describe('svc-trade position-service (H8a PG-hard)', () => {
     expect(await pendingPayoutTotals(sql)).toEqual([]);
   });
 
-  // ── Futures with no profit source named: the FEATURE is off, not the service ──
 
-  /**
-   * `index.ts` used to call `profitSourceFromConfig` at module scope, which
-   * throws on an empty value — and `.env.example` ships the variable commented
-   * out while compose passes `${TRADE_FUTURES_PROFIT_SOURCE:-}`. So a clean
-   * clone crash-looped svc-trade: spot orders, ticker, orderbook, balances,
-   * fees, positions and the websocket feeds, all down over a futures payout pot.
-   *
-   * The blast radius now matches the scope of the decision. These three tests
-   * are what "futures is disabled" means, stated in balances.
-   */
 
-  // ── D-S-07: the deviation breaker, armed ────────────────────────────────────
 
-  // ── D-S-07: the mid is not size-blind ────────────────────────────────────────
 
-  /** A service priced off the MATCHING BOOK — the production depth mark path. */
 
-  // ── D-S-07: the breaker on the LIQUIDATION path, against the real schema ─────
 
-  /**
-   * The tick wired the way `futures-jobs.ts` wires it — the SQL loader, the SQL
-   * closer and `sqlAcceptedMarkStore` reading the same `trade.positions` row
-   * `open()` wrote. That wiring is the fix: `previousMarkFor` was optional,
-   * this call site never passed it, and so `acceptableForLiquidation` received
-   * `null` for every position on every tick and the breaker never fired once.
-   */
 
-  /**
-   * entry 100, size 10, leverage 10 → margin 100, maintenance 50 (named 5000 bps
-   * fixture on the tick; omitted MM no longer invents 50%).
-   * At mark 95 equity is exactly 50, below the tick policy's maintenance (600 bps), so the
-   * ladder partially liquidates: it closes the minimum that restores maintenance margin
-   * (DIRECTION-2026-07-31 §1; ADR 2026-08-05 futures-risk-and-mark-law; ladder #1136).
-   */
 
-  // ── Exit-when-dark: liq + funding skip `closing` through public loaders ─────
+  function withoutProfitSource() {
+    return new PositionService(sql, tradeLedgerOver(ledger), {
+      marks: marks.source(),
+      profitSource: null,
+      bus,
+      now: () => NOW,
+    });
+  }
+
+
+  function withoutMaxLeverage() {
+    return new PositionService(sql, tradeLedgerOver(ledger), {
+      marks: marks.source(),
+      profitSource: profitSourceFromConfig(PROFIT_SOURCE),
+      bus,
+      now: () => NOW,
+    });
+  }
+
+
+
+
+
+
+
+
+
+  function onDepth(readDepth: () => Promise<EngineDepth | null>) {
+    return new PositionService(sql, tradeLedgerOver(ledger), {
+      marks: markSourceFromDepth(async () => {
+        const book = await readDepth();
+        if (!book) return null;
+        return { ...book, observedAt: NOW };
+      }),
+      profitSource: profitSourceFromConfig(PROFIT_SOURCE),
+      maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,
+      bus,
+      now: () => NOW,
+    });
+  }
+
+
+
+
+  function tick() {
+    return runLiquidationTick({
+      marks: marks.source(),
+      positions: sqlLiquidationPositionLoader(sql),
+      closer: sqlPositionCloser(sql, null),
+      attempts: memoryLiquidationAttemptStore(),
+      acceptedMarks: sqlAcceptedMarkStore(sql),
+      ledger: tradeLedgerOver(ledger),
+      now: () => NOW,
+      ladder: {
+        depth: {
+          async depthNotional() {
+            return amt('1000000');
+          },
+        },
+        reducer: sqlPositionReducer(sql),
+        policy: {
+          tiers: [{ uptoDepthBps: Number.MAX_SAFE_INTEGER, maintenanceBps: 600 }],
+          marginCallBps: 12_000,
+          targetBps: 15_000,
+          maxTrancheBps: 10_000,
+        },
+      },
+    });
+  }
+
+  async function marginal() {
+    feed('100');
+    return positions.open({
+      clientOpenId: 't-open-position-service.test-32',
+      userId: ALICE,
+      symbol: 'BTC/USDT-PERP',
+      side: 'long',
+      size: amt('10'),
+      leverage: amt('10'),
+    });
+  }
+
+  it('the tick liquidates on a mark inside the breaker (the control)', async () => {
+    const pos = await marginal();
+    expect(formatAmount((await ledger.balance(positionCollateralAccount(ALICE, 'USDT', pos.id!))).amount)).toBe('100');
+
+    feed('95');
+    const result = await tick();
+    expect(result.liquidated).toBe(0);
+    expect(result.partial).toBe(1);
+    expect(result.items[0]!.outcome).toBe('partially_liquidated');
+    expect(result.items[0]!.reason).toBe('ladder_partial');
+    expect(formatAmount((await ledger.balance(positionCollateralAccount(ALICE, 'USDT', pos.id!))).amount)).toBe('79.239766081871345025');
+    expect(formatAmount((await ledger.balance(userAvailable(ALICE, 'USDT'))).amount)).toBe('99900');
+    const open = await positions.listOpen(ALICE);
+    expect(open).toHaveLength(1);
+    expect(open[0]!.contracts).toBe('5.847953216374269005');
+  });
+
+
+
+
+
+
+
+  it('re-leverage moves the isolated margin through futures.margin.add and futures.margin.release', async () => {
+    feed('50000');
+    const pos = await positions.open({
+      clientOpenId: 't-set-leverage-add-release',
+      userId: ALICE,
+      symbol: 'BTC/USDT-PERP',
+      side: 'long',
+      size: amt('1'),
+      leverage: amt('10'),
+    });
+    const moves = () => ledger.journal().filter((tx) => tx.reason === 'futures.margin.add' || tx.reason === 'futures.margin.release');
+    await positions.setLeverage({ userId: ALICE, symbol: 'BTC/USDT-PERP', positionId: pos.id!, leverage: amt('5') });
+    expect(moves().map((tx) => tx.reason)).toEqual(['futures.margin.add']);
+    const back = await positions.setLeverage({ userId: ALICE, symbol: 'BTC/USDT-PERP', positionId: pos.id!, leverage: amt('10') });
+    expect(back.collateral).toBe('5000');
+    expect(moves().map((tx) => tx.reason)).toEqual(['futures.margin.add', 'futures.margin.release']);
+    expect(formatAmount((await ledger.balance(userAvailable(ALICE, 'USDT'))).amount)).toBe('95000');
+    expect(formatAmount((await ledger.balance(positionCollateralAccount(ALICE, 'USDT', pos.id!))).amount)).toBe('5000');
+  });
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 });

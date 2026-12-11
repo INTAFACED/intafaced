@@ -1,25 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Principal } from '@intafaced/auth';
-import {
-  createEdgeContext,
-  encodePrincipal,
-  signPrincipalHeader,
-  staffHoldReleaseFields,
-  staffHoldTargetId,
-  type ActionApproval,
-  type ActionApprovalConsumeInput,
-} from '@intafaced/contracts';
-import {
-  LedgerError,
-  MemoryLedger,
-  formatAmount,
-  parseAmount,
-  recipes,
-  stampPostAttempts,
-  staffHoldAccount,
-  userAvailable,
-  type LedgerTx,
-} from '@intafaced/ledger-client';
+import { createEdgeContext, encodePrincipal, signPrincipalHeader, staffHoldReleaseFields, staffHoldTargetId, type ActionApproval, type ActionApprovalConsumeInput } from '@intafaced/contracts';
+import { LedgerError, MemoryLedger, formatAmount, parseAmount, recipes, stampPostAttempts, staffHoldAccount, userAvailable, type LedgerTx } from '@intafaced/ledger-client';
 import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { approvalPayloadHash } from '../operator-desks.js';
 import { OpsService } from '../ops-service.js';
@@ -54,7 +36,6 @@ async function signed(scopes: string[]) {
   });
 }
 
-/** A stand-in for identity: an approval names one action, hold and payload, is approved by a second founder, and is spent once. */
 function identity() {
   const rows = new Map<string, { approval: ActionApproval; approved: boolean; spent: boolean }>();
   let n = 0;
@@ -87,10 +68,8 @@ function identity() {
     },
     async consume(input: ActionApprovalConsumeInput): Promise<ActionApproval> {
       const row = rows.get(input.approvalId) ?? reject('action_approval.not_found');
-      // Only a second founder's approval makes it spendable: the asker alone cannot.
       if (!row!.approved) reject('action_approval.not_approved');
       if (row!.spent) {
-        // A retry under the same request id gets the spent row back (identity's consume idempotency).
         if (input.requestId && input.requestId === (row as { requestId?: string }).requestId) return row!.approval;
         reject('action_approval.consumed');
       }
@@ -104,23 +83,15 @@ function identity() {
   };
 }
 
-/** A ledger whose next posts can be made to fail the way a real one does. */
 class TestLedger implements StaffHoldLedger {
   readonly book = new MemoryLedger();
   frozen = false;
-  /** Post, then lose the reply this many times. */
   loseReplies = 0;
-  /** Fail before sending this many times (the reply proves nothing either way). */
   timeouts = 0;
-  /** Refuse the next post with this engine code. */
   refuseNext: string | null = null;
-  /** Refuse the next post with this engine code on the transport's second attempt: its first may still book. */
   refuseRetried: string | null = null;
-  /** Fail this many times with a connection that was never made (the request never left the process). */
   unsent = 0;
-  /** Reads by key that fail, by key. */
   readFails = new Set<string>();
-  /** Every key read, in order. */
   reads: string[] = [];
   posts = 0;
 
@@ -154,7 +125,6 @@ class TestLedger implements StaffHoldLedger {
     return tx;
   }
 
-  /** The `txByKey` door: who booked the key, never the entries. */
   async findByKey(key: string) {
     this.reads.push(key);
     if (this.readFails.has(key)) throw new Error('svc-ledger read timed out');
@@ -186,7 +156,6 @@ async function build(
     ledger: ledger ?? undefined,
     approvals: ids,
     settings: options.settings ?? SETTINGS,
-    // `ticking`: every reading of the clock is a millisecond later, as in a running process.
     now: () => new Date(options.ticking ? clock++ : clock),
     onWorkerError: (holdNo) => errors.push(holdNo),
   });
@@ -220,6 +189,15 @@ const release = (ids: ReturnType<typeof identity>, holdNo: string, amount: strin
 });
 
 describe('staff holds on funds (OPS-accounts-desk-01)', () => {
+
+
+
+
+
+
+
+
+
   it('under the posting freeze the place waits as pending_retry under the same key, and posts once the freeze lifts', async () => {
     const { caller, ledger, desk, advance } = await build();
     ledger.frozen = true;
@@ -229,7 +207,6 @@ describe('staff holds on funds (OPS-accounts-desk-01)', () => {
     expect(waiting.hold.movements[0]).toMatchObject({ status: 'pending_retry', code: 'ledger.frozen', idempotencyKey: 'ops:hold:1' });
     await expect(c.staffHolds.release(release(identity(), '1', '1'))).rejects.toThrow(/ops\.hold_state_illegal/);
     ledger.frozen = false;
-    // A movement turned back waits 5 s after its first send before it is sent again.
     expect(await desk.resolve()).toBe(0);
     advance(5_000);
     expect(await desk.resolve()).toBe(1);
@@ -237,6 +214,8 @@ describe('staff holds on funds (OPS-accounts-desk-01)', () => {
     expect(hold).toMatchObject({ state: 'active', movements: [{ status: 'posted', idempotencyKey: 'ops:hold:1' }] });
     expect(await ledger.balance(held('1'))).toBe('40');
   });
+
+
 
   it('a funds refusal after the transport retried proves nothing: the hold stays in doubt, never refused', async () => {
     const { caller, ledger } = await build();
@@ -249,13 +228,15 @@ describe('staff holds on funds (OPS-accounts-desk-01)', () => {
     });
   });
 
+
+
+
   it('a request that never left waits longer after each send, up to a minute, then posts once under the same key', async () => {
     const { caller, ledger, desk, advance } = await build();
     ledger.unsent = 4;
     const c = await caller();
     const waiting = await c.staffHolds.place(place());
     expect(waiting.hold.movements[0]).toMatchObject({ status: 'pending_retry', code: 'ledger.post_unsent' });
-    // Sends 2 to 5 wait 5, 10, 20 and 40 seconds after the one before; a tick before then sends nothing.
     for (const wait of [5_000, 10_000, 20_000, 40_000]) {
       advance(wait - 1_000);
       await desk.resolve();
@@ -276,7 +257,6 @@ describe('staff holds on funds (OPS-accounts-desk-01)', () => {
     await c.staffHolds.place(place('10'));
     await c.staffHolds.place(place('10', { idempotencyKey: 'console:place:0002' }));
     await c.staffHolds.place(place('10', { idempotencyKey: 'console:place:0003' }));
-    // Two a tick, three waiting: each is read in turn, and none waits more than one tick.
     for (let i = 0; i < 3; i++) {
       advance(5_000);
       await desk.resolve(2);
@@ -297,7 +277,6 @@ describe('staff holds on funds (OPS-accounts-desk-01)', () => {
     advance(5_000);
     expect(await asked()).toMatchObject({ outcome: 'settling' });
     expect(ledger.posts).toBe(2);
-    // The second wait is 10 s, so a tick 5 s later sends nothing.
     advance(5_000);
     expect(await desk.resolve()).toBe(0);
     expect(ledger.posts).toBe(2);
@@ -324,16 +303,13 @@ describe('staff holds on funds (OPS-accounts-desk-01)', () => {
     advance(8 * 60_000);
     await desk.resolve();
     expect((await c.staffHolds.list({ userId: CUSTOMER })).holds[0]).toMatchObject({ state: 'refused', remaining: '0' });
-    // The post was queued, not dead: it commits under its key after the bound.
     await ledger.book.post(recipes.staffHoldPlace({ holdNo: '1', userId: CUSTOMER, assetId: 'USD', amount: parseAmount('40') }));
-    // Not read again before 10 minutes have passed since it was declared lost.
     expect(await desk.recheckLost()).toBe(0);
     advance(10 * 60_000);
     expect(await desk.recheckLost()).toBe(1);
     const [hold] = (await c.staffHolds.list({ userId: CUSTOMER })).holds;
     expect(hold).toMatchObject({ state: 'active', remaining: '40', movements: [{ status: 'posted', code: null }] });
     expect(hold!.movements[0]!.txId).toBeTruthy();
-    // The held funds are within reach again: a founder release gives them back.
     expect(await c.staffHolds.release(release(ids, '1', '40.00'))).toMatchObject({ outcome: 'done', hold: { state: 'released' } });
     expect(await ledger.balance(held('1'))).toBe('0');
     expect(await ledger.balance(available())).toBe('100');
@@ -402,7 +378,6 @@ describe('staff holds on funds (OPS-accounts-desk-01)', () => {
     await c.staffHolds.release(release(ids, '1', '15'));
     advance(8 * 60_000);
     await desk.resolve();
-    // The release was queued, not dead.
     await ledger.book.post(
       recipes.staffHoldRelease({
         holdNo: '1',
@@ -414,7 +389,6 @@ describe('staff holds on funds (OPS-accounts-desk-01)', () => {
       }),
     );
     advance(60 * 60_000);
-    // The expiry release is sized from the desk's 40; the ledger holds 25 and refuses it.
     expect(await desk.expireDue()).toBe(1);
     expect(await desk.expireDue()).toBe(0);
     advance(1_000);
@@ -425,4 +399,7 @@ describe('staff holds on funds (OPS-accounts-desk-01)', () => {
     expect(await ledger.balance(held('1'))).toBe('0');
     expect(await ledger.balance(available())).toBe('100');
   });
+
+
+
 });

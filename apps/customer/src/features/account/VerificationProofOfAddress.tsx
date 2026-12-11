@@ -11,17 +11,9 @@ import { verificationPoaCopy as copy } from './verification-poa-copy';
 import { IDENTITY_KYC_PROOF_OF_ADDRESS_READ, IDENTITY_KYC_PROOF_OF_ADDRESS_SUBMIT } from '@intafaced/contracts/identity-kyc-procedures';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
-/** A refusal from the service keeps its typed code beside the plain words; a check made here before sending has none. */
 type Problem = { kind: 'copy'; text: string; code?: string } | { kind: 'failure'; result: Refusal };
 const statusKey = { submitted: 'statusSubmitted', accepted: 'statusAccepted', rejected: 'statusRejected' } as const;
 
-/**
- * I-kyc-compliance-11 (J-identity-08 #5): proof of address on /verification, asked for once level Basic is approved.
- * It shows the owner's recency rule, and for the chosen country which documents count and which never do; a country
- * with no list says none is published. The file is checked against the owner's caps before it is sent and again by
- * the service. A document from another country than the residence is sent flagged, and the page says the reviewer
- * checks it. `recordsKey` is the page's status read, so an approval reads this again.
- */
 export function VerificationProofOfAddress({ recordsKey, disabled }: { recordsKey: string; disabled: boolean }) {
   const { api, userId } = useSession();
   const { t, Copy } = copy.useCopy();
@@ -37,8 +29,6 @@ export function VerificationProofOfAddress({ recordsKey, disabled }: { recordsKe
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [sent, setSent] = useState<KycPoaSubmission | null>(null);
-  // A re-read (another country, a send) keeps the form on screen with the last answer for this person and status, so
-  // typing and the chosen file are never thrown away, even when the re-read fails; only the first read shows loading.
   const owner = `${userId}:${recordsKey}`;
   const last = useRef<{ owner: string; data: KycPoaRead } | null>(null);
   if (resource.status === 'ready') last.current = { owner, data: resource.data };
@@ -212,7 +202,6 @@ export function VerificationProofOfAddress({ recordsKey, disabled }: { recordsKe
             )}
           </div>
           {documents.published && (
-            // Held while another country's list is read, and only a type on the list shown counts as chosen.
             <SelectField
               label={<Copy k="typeField" />}
               required

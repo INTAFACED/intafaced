@@ -11,12 +11,11 @@ import {
   type PqWithdrawApproval,
 } from './pq-withdraw-approval';
 
-// J-wallet-27 #6: the room asks the signing page to approve one withdrawal by address only; the page shows what is sent,
-// how much and to where, and signs the bytes it works out itself from those fields, the account's own encoding.
 const VISIT = 'ef'.repeat(16);
 const SEND: PqWithdrawApproval = {
   account: '0x00000000000000000000000000000000000c0de1',
   chainId: 84532,
+  from: 'venue',
   to: '0x00000000000000000000000000000000000000c8',
   amount: '20',
   amountWei: '2000000000',
@@ -45,6 +44,7 @@ describe('the withdrawal approval link to the signing page', () => {
     expect(withdrawApprovalOf(link({ ...SEND, amount: '2' }))).toBeNull();
     expect(withdrawApprovalOf(link({ ...SEND, amount: '-20' }))).toBeNull();
     expect(withdrawApprovalOf(link({ ...SEND, test: 'yes' } as never))).toBeNull();
+    expect(withdrawApprovalOf(link({ ...SEND, from: 'core' } as never))).toBeNull();
   });
 
   it('sends the prepared fields, the TEST flag and the two keys only: the service’s digest stays behind', () => {
@@ -83,8 +83,36 @@ describe('the withdrawal approval link to the signing page', () => {
       { chainId: 998 },
       { nonce: '6' },
       { deadline: '1800000901' },
+      { from: 'evm' },
     ];
     for (const change of changed) expect(withdrawApprovalDigest({ ...SEND, ...change })).not.toBe(expected);
+  });
+
+  it('signs the account’s own HyperEVM-side encoding for a send from there (J-wallet-27 #9)', () => {
+    expect(withdrawApprovalDigest({ ...SEND, from: 'evm' })).toBe(
+      keccak256(
+        encodeAbiParameters(
+          [
+            { type: 'bytes32' },
+            { type: 'uint256' },
+            { type: 'address' },
+            { type: 'address' },
+            { type: 'uint64' },
+            { type: 'uint256' },
+            { type: 'uint256' },
+          ],
+          [
+            keccak256(toHex('INTAFACED post-quantum account v1: withdraw from HyperEVM')),
+            84532n,
+            SEND.account as `0x${string}`,
+            SEND.to as `0x${string}`,
+            2_000_000_000n,
+            5n,
+            1800000900n,
+          ],
+        ),
+      ),
+    );
   });
 
   it('reads a decimal USDC amount as the venue’s 8-decimal wei, and nothing else', () => {

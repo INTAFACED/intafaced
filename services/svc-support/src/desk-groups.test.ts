@@ -41,7 +41,6 @@ async function desk(allGroupsRoles: StaffRole[] = []) {
   return { support, groups, staff, as, lead, ticket };
 }
 
-/** Two groups, one ticket in each, one ungrouped, agent A in group one. */
 async function twoGroups() {
   const d = await desk();
   const one = await d.lead.groupsSave({ name: 'Trading', idempotencyKey: 'group-trading-1' });
@@ -57,6 +56,26 @@ async function twoGroups() {
 }
 
 describe('desk groups and visibility (SP-desk-04)', () => {
+
+
+
+
+
+  it("a request a chat left unassigned and ungrouped is the lead's on the request-source door once any group exists", async () => {
+    const { support, loose } = await twoGroups();
+    await expect(support.assertDeskVisible(LEAD, loose.id)).resolves.toBeUndefined();
+    await expect(support.assertDeskVisible(AGENT_A, loose.id)).rejects.toMatchObject({ code: 'support.not_found' });
+    const open = await desk();
+    const alone = await open.ticket('No groups yet');
+    await expect(open.support.assertDeskVisible(AGENT_A, alone.id)).resolves.toBeUndefined();
+  });
+
+
+
+
+
+
+
   it('keeps a linked chat transcript inside ticket group scope', async () => {
     const d = await twoGroups();
     const { MemoryChatBook, SupportChat } = await import('./chat.js');

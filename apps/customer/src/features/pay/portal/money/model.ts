@@ -1,35 +1,38 @@
 import { formatAmount, parseAmount } from '../../../../shared/money';
 import type { PayStatementLine as StatementLine, PayStatementPage as StatementPage } from '@intafaced/contracts/pay-portal-reads';
-import type { Approval, AssetAmount, CapKind, ControlProfile, MemberRole, PricingRule, Settlement, Usage, UsageRow } from '../schemas';
+import type {
+  Approval,
+  AssetAmount,
+  CapKind,
+  ControlProfile,
+  Freshness,
+  MemberRole,
+  PricingRule,
+  Settlement,
+  Usage,
+  UsageRow,
+} from '../schemas';
 import { capKinds } from '../schemas';
-import { type PayoutState, type DecisionBlock, usagePct } from '../model';
+import { shortId, type PayoutState, type DecisionBlock, usagePct } from '../model';
 import { PAYOUT_RETRY_ENABLED } from './payout-retry';
 
-/** Amounts of one asset as `1,234.50`; an empty list is "nothing yet", never a made-up zero. */
 export function amountFor(list: readonly AssetAmount[], assetCode: string): string | null {
   return list.find((entry) => entry.assetCode === assetCode)?.amount ?? null;
 }
 
-/** Gross less fees must equal net, to the last decimal. A statement that does not add up is flagged, not smoothed over. */
 export function statementTies(s: Pick<Settlement, 'gross' | 'fees' | 'net'>): boolean {
   return parseAmount(s.gross) - parseAmount(s.fees) === parseAmount(s.net);
 }
 
-/** The newest approval request for one settlement, or null. */
 export function latestApproval(approvals: readonly Approval[], settlementId: string): Approval | null {
   return (
     approvals.filter((a) => a.settlementId === settlementId).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0] ?? null
   );
 }
 
-/**
- * A payout has no record of its own: it is the second half of a settlement. Its state is read from the settlement and
- * the newest approval request. A voided or expired request counts for nothing, so the payout is back to "ready".
- */
 export function payoutState(
   settlement: Pick<Settlement, 'status'>,
   approval: Pick<Approval, 'status'> | null,
-  /** False when the approvals could not be read: a posted settlement is then "unknown", never "ready". */
   approvalsKnown = true,
 ): PayoutState {
   if (settlement.status === 'paid_out') return 'paid_out';
@@ -55,13 +58,10 @@ export type PayoutRow = {
 
 export type RoleLike = MemberRole | null;
 
-/** Owner, admin and finance can decide payouts. Developers and viewers cannot. A role we could not read is left to the service. */
-const roleMayDecide = (role: RoleLike) => role === null || role === 'owner' || role === 'admin' || role === 'finance';
+export const roleMayDecide = (role: RoleLike) => role === null || role === 'owner' || role === 'admin' || role === 'finance';
 
-/** A teammate has already approved it and it waits for INTAFACED's sign-off: nothing is left for this person to decide. */
 export const isCheckedPending = (a: Pick<Approval, 'status' | 'checkerUserId'>) => a.status === 'pending' && a.checkerUserId !== null;
 
-/** Why this person cannot decide this request, or null when they can. The service enforces all of it again. */
 export function decisionBlock(
   a: Pick<Approval, 'status' | 'makerUserId' | 'checkerUserId' | 'expiresAt'>,
   me: string | null,
@@ -76,9 +76,12 @@ export function decisionBlock(
   return null;
 }
 
-/** Whether a decision the service answered actually took effect. A request that was voided or expired in the meantime did not. */
 export function decisionLanded(decision: 'approve' | 'reject', status: Approval['status']): boolean {
   return decision === 'approve' ? status === 'approved' || status === 'pending' || status === 'consumed' : status === 'rejected';
+}
+
+export function actorName(id: string, names: ReadonlyMap<string, string>): string {
+  return names.get(id) ?? shortId(id);
 }
 
 export const minReasonOk = (reason: string) => reason.trim().length >= 3 && reason.trim().length <= 500;
@@ -91,11 +94,9 @@ export type LimitRow = {
   used: string | null;
   remaining: string | null;
   resetsAt: string | null;
-  /** 0 to 100, only used to size a bar; null when there is no usage to show. */
   pct: number | null;
 };
 
-/** Every kind of limit appears, in a fixed order; one nobody configured says so instead of being left out. */
 export function limitRows(usage: Pick<Usage, 'rows'> | null, profile: Pick<ControlProfile, 'caps'> | null): LimitRow[] {
   const rows: LimitRow[] = [];
   for (const kind of capKinds) {
@@ -138,7 +139,11 @@ export function closestToLimit(rows: readonly LimitRow[]): LimitRow | null {
   return rows.filter((r) => r.pct !== null).sort((a, b) => b.pct! - a.pct!)[0] ?? null;
 }
 
-/** Basis points as a percentage with two places, by integer arithmetic: 150 is "1.50%". */
+export function freshnessAt(asOf: string, now: number): Freshness {
+  const at = Date.parse(asOf);
+  return Number.isFinite(at) ? { asOf, lagSeconds: Math.max(0, Math.round((now - at) / 1000)) } : { asOf: null, lagSeconds: null };
+}
+
 export const bpsPercent = (bps: number): string => `${Math.floor(bps / 100)}.${String(bps % 100).padStart(2, '0')}%`;
 
 export const isCalcAmount = (value: string) => /^\d+(\.\d{1,18})?$/.test(value.trim()) && /[1-9]/.test(value);
@@ -147,36 +152,26 @@ export function pricingAssets(rules: readonly PricingRule[] | null): string[] {
   return rules ? [...new Set(rules.map((r) => r.assetCode))].sort() : [];
 }
 
-/** True when the exact amount has digits beyond `places`, so a compact figure would hide something. */
 export const hasHiddenDigits = (value: string, places: number): boolean => /[1-9]/.test((value.split('.')[1] ?? '').slice(places));
 
-/** Exact subtraction, floored at zero: how much of a captured payment can still be refunded. */
 export function refundableAmount(captured: string, refunded: string): string {
   const left = parseAmount(captured) - parseAmount(refunded);
   return formatAmount(left > 0n ? left : 0n);
 }
 
 export type RailWords = 'crypto' | 'bank' | 'other';
-/** The kind of destination a rail takes. The service holds the same map; this only picks the words and the form. */
 export function destinationKindOfRail(railId: string): 'crypto' | 'bank' {
   return railId === 'crypto-native' ? 'crypto' : 'bank';
 }
 
-/** The one Settlement-like and Payout-like row the lists share. */
 export type PayoutLike = { id: string; status: 'pending' | 'posted' | 'paid_out' | 'failed' };
 
-/** The newest approval per settlement, so a list can say "waiting for approval" without a second read per row. */
 export function approvalsBySettlement(approvals: readonly Approval[]): Map<string, Approval> {
   const by = new Map<string, Approval>();
   for (const a of [...approvals].sort((x, y) => Date.parse(x.createdAt) - Date.parse(y.createdAt))) by.set(a.settlementId, a);
   return by;
 }
 
-/**
- * Settlements a payout can be started from: finalised ("posted"), plus one that did not complete ("failed") only while
- * PAYOUT_RETRY_ENABLED, less those that already have a request waiting for approval. `waitingN` counts the ones left out for
- * that reason.
- */
 export function splitPayable<S extends { id: string; status: string }>(
   items: readonly S[],
   waiting: ReadonlyMap<string, Pick<Approval, 'status'>> | null,
@@ -190,11 +185,6 @@ export function payoutRowState(item: PayoutLike, approvals: ReadonlyMap<string, 
   return payoutState({ status: item.status }, approvals?.get(item.id) ?? null, approvals !== null);
 }
 
-/**
- * How many payouts are in each state, by the one derivation every page uses (`payoutState`). A settlement with an open
- * approval is counted where that approval puts it ("waiting" or "approved"), never also as "ready". `approvals` is null
- * when they could not be read, which turns every finalised settlement into "unknown" rather than a confident "ready".
- */
 export type PayoutTally = Record<PayoutState, number>;
 export function tallyPayouts(items: readonly PayoutLike[], approvals: ReadonlyMap<string, Approval> | null): PayoutTally {
   const tally: PayoutTally = {
@@ -211,15 +201,12 @@ export function tallyPayouts(items: readonly PayoutLike[], approvals: ReadonlyMa
   return tally;
 }
 
-/** An approval that has been decided and not yet used: the payout it allows still has to be sent. */
 export const isApprovedToSend = (approval: Pick<Approval, 'status'> | null | undefined): boolean => approval?.status === 'approved';
 
-/** The destination the owner marked as the default, if any. */
 export function defaultDestination<D extends { defaultFlag?: string }>(list: readonly D[] | null): D | null {
   return list?.find((d) => d.defaultFlag === 'default') ?? null;
 }
 
-/** The saved destination an approval was made for (same network and same masked number), or null if it is gone. */
 export function destinationOfApproval<D extends { railId: string; destinationMasked: string }>(
   list: readonly D[] | null,
   approval: Partial<Pick<Approval, 'railId' | 'destinationMasked'>> | null,
@@ -229,23 +216,14 @@ export function destinationOfApproval<D extends { railId: string; destinationMas
 }
 
 export const ageOf = (a: Pick<Approval, 'createdAt'>, now: number) => Math.max(0, now - Date.parse(a.createdAt));
-/** Pending and ending within a day of `now`. */
 export const expiresToday = (a: Pick<Approval, 'status' | 'expiresAt'>, now: number) => {
   const left = Date.parse(a.expiresAt) - now;
   return a.status === 'pending' && left > 0 && left <= 86_400_000;
 };
-/** "Waiting for approval from Finance": who can decide it. */
 export const waitingFrom = (a: Pick<Approval, 'status' | 'checkerUserId'>): 'team' | 'intafaced' | null =>
   a.status !== 'pending' ? null : a.checkerUserId !== null ? 'intafaced' : 'team';
 
 export type RunningView = { shown: true } | { shown: false; reason: 'no_opening' | 'order_ambiguous' | 'none' | 'unavailable' };
-/**
- * A running balance is drawn only when every line in view followed ledger order. One ambiguous or opening-less line
- * hides the column for the whole range, and the reason is said in words. Only lines on the two accounts that carry a
- * running balance count: a fee line on the fees account never has one. When a counted line has no figure and the
- * service gave no reason, the column is hidden without inventing one ("we don't have your opening balance" would
- * contradict an opening balance the page shows).
- */
 export function runningView(
   lines: readonly (Pick<StatementLine, 'runningOrder' | 'runningReason' | 'runningClearing' | 'runningProceeds'> &
     Partial<Pick<StatementLine, 'account'>>)[],
@@ -260,12 +238,6 @@ export function runningView(
     : { shown: false, reason: 'unavailable' };
 }
 
-/**
- * +1 when a line adds to the account it names, -1 when it takes away. In this ledger a debit raises these balances and
- * a credit lowers them (the service applies them the same way when it builds the running balance). A fee line on the
- * fees account is money taken from the merchant, so it is -1 whichever way the ledger books it. Other accounts have no
- * sign shown.
- */
 export const lineSign = (l: Pick<StatementLine, 'direction' | 'account'> & { kind?: string }): 1 | -1 | 0 =>
   l.account === 'houseFees' && l.kind === 'fee'
     ? -1
@@ -276,7 +248,6 @@ export const lineSign = (l: Pick<StatementLine, 'direction' | 'account'> & { kin
         : -1;
 
 export type TieView = 'matches' | 'differs' | 'unknown';
-/** Does the statement agree with the balances? Any account that differs wins; any unknown makes the answer unknown. */
 export function tieView(tie: StatementPage['tieOut'] | undefined, assetId: string): TieView {
   const rows = tie?.accounts.filter((a) => !assetId || a.assetId === assetId) ?? [];
   if (rows.length === 0) return 'unknown';
@@ -285,7 +256,6 @@ export function tieView(tie: StatementPage['tieOut'] | undefined, assetId: strin
   return flags.every((f) => f === true) ? 'matches' : 'unknown';
 }
 
-/** The default statement window: the last 30 whole days, ending tomorrow's midnight UTC. Both bounds are required by the service. */
 export function defaultStatementRange(now: number): { from: string; to: string } {
   const day = 86_400_000;
   const start = Math.floor(now / day) * day;
@@ -295,7 +265,6 @@ export const STATEMENT_MAX_DAYS = 92;
 export const statementRangeTooWide = (r: { from?: string; to?: string }) =>
   r.from && r.to ? Date.parse(r.to) - Date.parse(r.from) > STATEMENT_MAX_DAYS * 86_400_000 : false;
 
-/** Refund rate as a percentage with two places, refunded over captured, by integer arithmetic. Null when nothing was captured. */
 export function refundRate(refunded: string, captured: string): string | null {
   const cap = parseAmount(captured);
   if (cap <= 0n) return null;
@@ -304,10 +273,6 @@ export function refundRate(refunded: string, captured: string): string | null {
 }
 
 export type PayoutBlock = 'nothing' | 'paused' | 'kyb' | 'noDestination' | 'overCap' | null;
-/**
- * Why a payout cannot be started now, in the order a merchant would fix it. The service checks every one again, so
- * this only decides what to explain before the button, never what is allowed.
- */
 export function payoutBlock(input: {
   settlement: { net: string; assetId: string } | null;
   paused: boolean;
@@ -323,12 +288,10 @@ export function payoutBlock(input: {
   return null;
 }
 
-/** True when a payout of `amount` is more than `remaining` of today's payout limit (exact decimals, no rounding). */
 export function overRemaining(amount: string, remaining: string): boolean {
   return parseAmount(amount) > parseAmount(remaining);
 }
 
-/** What is left today of the daily payout limit for one asset, or null when none is set or no usage was read. */
 export function payoutHeadroom(usage: Pick<Usage, 'rows'> | null, assetId: string): { limit: string; remaining: string | null } | null {
   const row = usage?.rows.find((r) => r.kind === 'daily_payout' && r.assetCode === assetId);
   return row ? { limit: row.limit, remaining: row.remaining } : null;
@@ -344,11 +307,6 @@ export type TrailEvent = {
   terminal?: boolean;
 };
 
-/**
- * One chronological trail, oldest first, with the final state last. Events whose time was not recorded keep the order
- * the service gave them and sit after the timed ones they follow. A payout that was rejected once and later paid ends
- * on "Paid out", never on "Rejected".
- */
 export function orderTrail(events: readonly TrailEvent[], finalState: 'paid_out' | 'failed' | 'other'): TrailEvent[] {
   const indexed = events.map((e, i) => ({ e, i }));
   indexed.sort((a, b) => {

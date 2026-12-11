@@ -15,7 +15,6 @@ export function MarginCallsTab({ positions, calls }: { positions: Loadable<Posit
   const { t } = tabsCopy.useCopy();
   const { timeZone } = usePreferences();
   const callOf = (p: Position) => (calls.status === 'ready' && p.id !== null ? calls.data[p.id] : undefined);
-  // A call the service has not delivered is a real answer (null); a position past the cap was not asked (undefined).
   const none = (p: Position) => (callOf(p) === undefined ? t('Calls not checked') : t('Calls none'));
   const time = (iso: string | undefined) => (iso === undefined ? null : dayTime(Date.parse(iso), timeZone));
 

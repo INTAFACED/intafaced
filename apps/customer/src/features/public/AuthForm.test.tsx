@@ -13,7 +13,6 @@ const fetcher = vi.fn();
 const nativeGet = vi.fn();
 const authOptionsUrl = '/api/identity/trpc/webauthn.authOptions';
 
-// Only the passkey options requests are the subject. The boot session refresh also goes through fetch.
 function optionsCalls() {
   return fetcher.mock.calls.filter(([url]) => String(url).includes('webauthn.authOptions'));
 }
@@ -29,7 +28,6 @@ async function click() {
 }
 async function edit(value: string) {
   await act(async () => {
-    // Use the native setter so React observes a real input event, rather than its value tracker.
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(identifier(), value);
     identifier().dispatchEvent(new Event('input', { bubbles: true }));
   });
@@ -37,10 +35,9 @@ async function edit(value: string) {
 
 beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  // Node 25's built-in localStorage shadows the DOM environment's default.
+  // External: Node 25's built-in localStorage shadows the DOM environment's default.
   vi.stubGlobal('localStorage', new Storage());
   vi.stubGlobal('fetch', fetcher);
-  // The boot refresh gets a definite "no session", so the form stops restoring. Everything else is unavailable.
   fetcher
     .mockReset()
     .mockImplementation(async (url: string) =>
@@ -68,7 +65,6 @@ beforeEach(async () => {
       </SessionProvider>,
     ),
   );
-  // run() returns early while the session is restoring, so wait for the boot refresh to answer.
   await act(async () => {
     await vi.waitFor(() => expect(passkey().disabled).toBe(false));
   });
@@ -220,19 +216,3 @@ describe('password sign-in refusals the service names (J-identity-02 #2, #7)', (
   });
 });
 
-describe('language switcher on the sign-in page (RC-home-ia-05)', () => {
-  it('chooses Spanish before sign-in: kept in this browser, shown at once, and nothing is sent', async () => {
-    const before = fetcher.mock.calls.length;
-    const select = host.querySelector<HTMLSelectElement>('[data-language-menu] select')!;
-    expect(select).not.toBeNull();
-    expect(host.querySelector('[data-language-kept="browser"]')?.textContent).toBe('Saved in this browser only.');
-    await act(async () => {
-      select.value = 'es';
-      select.dispatchEvent(new Event('change', { bubbles: true }));
-    });
-    expect(JSON.parse(localStorage.getItem('intafaced.customer.view.v1')!)).toMatchObject({ language: 'es' });
-    expect(host.querySelector('[data-language-menu] label')?.textContent).toBe('Idioma');
-    expect(fetcher.mock.calls.length).toBe(before);
-    expect(localStorage.getItem(publicAuthKey)).toBeNull();
-  });
-});

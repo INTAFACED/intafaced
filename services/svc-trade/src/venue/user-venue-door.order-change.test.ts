@@ -15,10 +15,6 @@ import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryPreparedActionStore, ordersOf } from './prepared-action-store.js';
 import { UserVenueDoor, UserVenueDoorError, type BuilderFeeValue } from './user-venue-door.js';
 
-// J-cex-spot-05 at the door: a resting venue order lowered in place, refused a raise before the wallet is asked, replaced
-// at a new price in one signed action (a retry is the stored action), and several cancelled in one signed action. Against
-// the TEST venue simulator over loopback HTTP. Every figure is TEST.
-
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111c5';
 const principal = {
@@ -84,6 +80,7 @@ describe('UserVenueDoor: changing and cancelling resting orders (J-cex-spot-05)'
   const cloid = (k: string) => venueClientOrderId(venue.sim.venue.id, `order:${owner}:${k}`);
   const account = () => ({ venueId: venue.sim.venue.id, owner, subAccount: null });
   const resting = async (k: string) => (await venue.sim.orderByClientId(account(), cloid(k))).value;
+  const usdcLocked = async () => (await venue.sim.balances(account())).value.find((b) => b.asset === 'USDC')!.locked;
 
   beforeAll(async () => {
     venue = await startTestVenueServer({
@@ -114,6 +111,7 @@ describe('UserVenueDoor: changing and cancelling resting orders (J-cex-spot-05)'
     const prepared = await d.prepare(principal, { owner, signer, intent, ...(actionKey ? { actionKey } : {}) });
     return d.submit(principal, prepared.actionKey, await sign(prepared.prepared));
   }
+
 
   it('refuses an amend to a new price before the venue is asked: a new price is a replacement, with every new-order check (#13300)', async () => {
     await run(buy('p'));
@@ -150,18 +148,15 @@ describe('UserVenueDoor: changing and cancelling resting orders (J-cex-spot-05)'
     const again = await d.prepare(principal, { owner, signer, intent, actionKey: `replace:${owner}:b:1` });
     expect(again).toMatchObject({ reused: true, signed: true });
     expect(again.lastOutcome).toEqual(first.outcome);
-    // The replacement is an order of ours exactly as one placed alone (the builder-fee poster and the recon read it).
     const row = (await store.find(USER, `replace:${owner}:b:1`))!;
     expect(ordersOf(row)).toEqual([{ venueClientOrderId: cloid('b2'), feeBps: null, accepted: true }]);
     const open = (await venue.sim.openOrders(account())).value.filter((o) => o.venueClientOrderId === cloid('b2'));
     expect(open).toHaveLength(1);
   });
+
+
 });
 
-// On the Hyperliquid TEST network (its answers replayed from J-derivatives-03's live run, through the real
-// adapter behind the HTTP venue protocol) a one-action replacement carries no builder fee, and every perp order carries
-// ours. The door refuses such a replacement in its own words before anything is signed, and its status says so, so the
-// desk cancels and then places instead.
 describe('UserVenueDoor: a replacement on a venue whose replace carries no builder fee (#12904)', { timeout: 60_000 }, () => {
   let hl: http.Server;
   let d: UserVenueDoor;

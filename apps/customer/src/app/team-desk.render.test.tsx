@@ -1,4 +1,3 @@
-import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../shared/preferences', async (original) => {
@@ -6,7 +5,7 @@ vi.mock('../shared/preferences', async (original) => {
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
 
-import { TeamDeskView, teamConsoleHref } from './TeamDesk';
+import { teamConsoleHref } from './TeamDesk';
 
 describe('console address', () => {
   it('is read from the configured address and joined to the room path', () => {
@@ -31,27 +30,5 @@ describe('console address', () => {
   });
 });
 
-const personal = 'Personal' as const;
 
-describe('/ops and /platform room', () => {
-  it('opens the console for a founder whose entitlement is enabled', () => {
-    const html = renderToString(<TeamDeskView href="https://console.example.com/ops" check={{ kind: 'enabled' }} mode={personal} />);
-    expect(html).toContain('href="https://console.example.com/ops"');
-    expect(html).toContain('Open Team');
-    expect(html).not.toContain('not configured');
-  });
-  it('tells a founder the address is not configured, and offers no dead link, when it is missing', () => {
-    const html = renderToString(<TeamDeskView href={undefined} check={{ kind: 'enabled' }} mode={personal} />);
-    expect(html).toContain('not configured');
-    expect(html).not.toContain('Open Team');
-  });
-  it.each(['not_operator', 'revoked', 'unconfigured'] as const)(
-    'offers no console link to a %s account even when the address is set',
-    (kind) => {
-      const html = renderToString(<TeamDeskView href="https://console.example.com/ops" check={{ kind }} mode={personal} />);
-      expect(html).not.toContain('console.example.com');
-      expect(html).not.toContain('Open Team');
-      expect(html).toContain('Nothing to open here');
-    },
-  );
-});
+

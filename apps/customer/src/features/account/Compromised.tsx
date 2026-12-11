@@ -20,13 +20,11 @@ import {
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
-/** Typed refusals the page words itself; anything else falls through to the shared failure view. */
 const START_REFUSALS: Readonly<Record<string, 'refusedPassword' | 'refusedDelegated'>> = {
   'auth.invalid_credentials': 'refusedPassword',
   'auth.mfa_required': 'refusedDelegated',
 };
 
-/** Where each checklist item is worked. The review items are marked by the person after they look. */
 const ITEM_LINKS: Readonly<Record<CompromiseChecklistItem, string>> = {
   password: '/uc/safe#password',
   second_factor: '/uc/safe',
@@ -35,7 +33,6 @@ const ITEM_LINKS: Readonly<Record<CompromiseChecklistItem, string>> = {
   addresses: '/uc/withdraw/address',
 };
 
-/** The person's open case, as identity answers it; null when none is open. */
 export function useCompromiseCase() {
   const { api, userId } = useSession();
   return useResource(
@@ -45,17 +42,9 @@ export function useCompromiseCase() {
   );
 }
 
-/**
- * "My account is compromised" (`/uc/safe/compromised`, I-signin-sessions-28, J-identity-13 #3 to #5). Before a case: what
- * pressing does, then the password and one button that ends every sign-in and key, freezes the account and opens the
- * case (identity does all of it in one step). With a case: the checklist, which ticks from what identity sees, and the
- * stolen-funds report, a note that moves no money. Nothing here promises funds back.
- */
 export function Compromised() {
   const { t, languageFor } = copy.useCopy();
   const { resource, reload } = useCompromiseCase();
-  // While the case reloads after a change (a report filed, a review made), the page keeps showing the case it has, so the
-  // forms and what they just said ("Report filed on your case.") stay; only the first read shows the loading state.
   const last = useRef<{ case: CompromiseCase | null } | null>(null);
   if (resource.status === 'ready') last.current = { case: resource.data?.case ?? null };
   const shown = resource.status === 'ready' || resource.status === 'loading' ? last.current : null;
@@ -113,7 +102,6 @@ function Start() {
     try {
       const answer = await api.call(IDENTITY_ACCOUNT_COMPROMISED_START, proof);
       if (!answer.ok) return setFailure(answer);
-      // This sign-in ended too, so the page says so and reads nothing more: the next sign-in shows the case.
       setSecured(true);
     } finally {
       setBusy(false);
@@ -202,7 +190,6 @@ function OpenCase({ open, reload }: { open: CompromiseCase; reload: () => void }
               <div>
                 <strong>{t(item)}</strong> <span className="lt-chip">{doneAt ? t('done') : t('pending')}</span>
                 {doneAt && <span className="lt-hint"> · {t('doneOn', { date: stamp(doneAt, timeZone) })}</span>}
-                {/* The beta leaves the item's page out (app/beta-links.ts): it says so, and offers no review of a page it cannot open. */}
                 {betaDropsLink(ITEM_LINKS[item]) ? (
                   !doneAt && <p className="lt-hint">{t('notInBeta')}</p>
                 ) : (
@@ -239,8 +226,6 @@ function StolenFunds({ open, onFiled }: { open: CompromiseCase; onFiled: () => v
   const [failure, setFailure] = useState<Failed | null>(null);
   const [filed, setFiled] = useState(false);
   const [busy, setBusy] = useState(false);
-  // One request id per report text: a resend of the same words after a lost answer is the same note, and edited words
-  // are a new note, never dropped as a repeat.
   const request = useRef<{ text: string; id: string } | null>(null);
 
   async function submit(event: FormEvent<HTMLFormElement>) {

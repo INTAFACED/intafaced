@@ -1,7 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
-// Server rendering has no browser store; read the stored preferences once.
 vi.mock('./preferences', async (original) => {
   const real = await original<typeof import('./preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
@@ -58,7 +57,6 @@ describe('Try again is for trouble that can clear, not for a missing setting', (
     expect(html).not.toContain('fee_discount_schedule');
     expect(html).toContain('Not switched on');
     expect(html).not.toContain('Try again');
-    // Ordinary text that looks like a setting name is left alone, with or without a code.
     const file = renderToStaticMarkup(<Failure result={refusal({ message: 'Upload id_card.png failed' })} retry={() => undefined} />);
     expect(file).toContain('Upload id_card.png failed');
     const plain = renderToStaticMarkup(<Failure result={refusal({ message: 'Version 1.2 is not available' })} retry={() => undefined} />);

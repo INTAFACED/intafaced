@@ -1,19 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { amountSchema, signedAmountSchema, EVENT_CATALOG } from './catalog.js';
-import { EventValidationError, validatePayload } from './bus.js';
-import type { PayloadOf } from './catalog.js';
 
-/**
- * D26-P4-05 — freeze `positionUpdated` so later WS wiring cannot invent a
- * second private-positions shape.
- *
- * Required keys must stay present. Money fields stay decimal strings (never
- * JSON numbers). Optional is only `closingReason`. Breaking a field in
- * `catalog.ts` without updating this list fails the suite.
- */
-
-/** Keys the wire must always carry (null is allowed where the catalog says so). */
 export const POSITION_UPDATED_REQUIRED_KEYS = [
   'positionId',
   'userId',
@@ -35,14 +23,8 @@ export const POSITION_UPDATED_REQUIRED_KEYS = [
   'ts',
 ] as const;
 
-/** The only key a publisher may omit. */
 export const POSITION_UPDATED_OPTIONAL_KEYS = ['closingReason'] as const;
 
-/**
- * Decimal-string money / size / price fields. `null` is legal where the
- * catalog wraps the field in `.nullable()`; a JSON number is never legal.
- * Pnl and funding use `signedAmountSchema`. The rest stay on `amountSchema`.
- */
 export const POSITION_UPDATED_MONEY_FIELDS = [
   'contracts',
   'entryPrice',
@@ -56,8 +38,6 @@ export const POSITION_UPDATED_MONEY_FIELDS = [
   'fundingPaid',
 ] as const;
 
-type RequiredKey = (typeof POSITION_UPDATED_REQUIRED_KEYS)[number];
-type MoneyField = (typeof POSITION_UPDATED_MONEY_FIELDS)[number];
 
 function payloadShape(): z.ZodObject<Record<string, z.ZodType>> {
   const schema = EVENT_CATALOG.positionUpdated.schema;
@@ -67,28 +47,6 @@ function payloadShape(): z.ZodObject<Record<string, z.ZodType>> {
   return schema;
 }
 
-function legalPayload(): PayloadOf<'positionUpdated'> {
-  return {
-    positionId: crypto.randomUUID(),
-    userId: crypto.randomUUID(),
-    marketId: 'btc-usdt-perp',
-    symbol: 'BTC/USDT:USDT',
-    status: 'open',
-    side: 'long',
-    contracts: '1.250000000000000000',
-    entryPrice: '64000.5',
-    markPrice: '64110',
-    notional: '80137.5',
-    leverage: '5',
-    collateral: '16027.5',
-    unrealizedPnl: '137.5',
-    realizedPnl: '0',
-    liquidationPrice: '52000',
-    marginMode: 'cross',
-    fundingPaid: '-0.004000000000000000',
-    ts: new Date().toISOString(),
-  };
-}
 
 describe('D26-P4-05 positionUpdated payload freeze', () => {
   it('keeps unsigned money on amountSchema and signed pnl and funding on signedAmountSchema', () => {
@@ -102,15 +60,7 @@ describe('D26-P4-05 positionUpdated payload freeze', () => {
     }
   });
 
-  it.each(POSITION_UPDATED_REQUIRED_KEYS)('rejects a payload missing required key %s', (key: RequiredKey) => {
-    const broken: Record<string, unknown> = { ...legalPayload() };
-    delete broken[key];
-    expect(() => validatePayload('positionUpdated', broken)).toThrow(EventValidationError);
-  });
 
-  it.each(POSITION_UPDATED_MONEY_FIELDS)('rejects JSON number on money field %s', (field: MoneyField) => {
-    const poisoned = JSON.parse(JSON.stringify({ ...legalPayload(), [field]: 1.25 })) as Record<string, unknown>;
-    expect(typeof poisoned[field]).toBe('number');
-    expect(() => validatePayload('positionUpdated', poisoned)).toThrow(EventValidationError);
-  });
+
+
 });

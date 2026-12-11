@@ -13,7 +13,6 @@ vi.mock('./WalletProvider', async (actual) => ({ ...(await actual<typeof import(
 vi.mock('../api', () => ({ createProtocolApi: () => ({ predictAccount }) }));
 const venueStatus = vi.fn();
 const venueSubs = vi.fn();
-// The venue is faked at the session's transport, so trade's own venue client and venue mode run as they do in the app.
 type RestOptions = { query?: Record<string, string | undefined>; signal?: AbortSignal };
 const rest = (path: string, _schema: unknown, options: RestOptions = {}) => {
   if (path === '/venue/status') return venueStatus(options.signal);
@@ -48,6 +47,11 @@ afterEach(() => {
 });
 
 describe('wallet Accounts (D-portfolio-wallet-02)', () => {
+
+
+
+
+
   it('says it is reconnecting while the venue status read keeps failing and is retried (#13031)', async () => {
     vi.useFakeTimers();
     try {
@@ -66,4 +70,6 @@ describe('wallet Accounts (D-portfolio-wallet-02)', () => {
       vi.useRealTimers();
     }
   });
+
 });
+

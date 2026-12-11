@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { shownMarketAt } from './venue-flow';
 
+
+
 describe('the venue market as the desk shows its prices (#13866)', () => {
   const purr = { symbol: 'PURR-USDC', tickSize: '0.00000001', priceSignificantFigures: 5 };
   it('steps a spot price by the venue’s significant figures, not its 8-place tick', () => {
@@ -14,3 +16,4 @@ describe('the venue market as the desk shows its prices (#13866)', () => {
     expect(shownMarketAt(purr, null)).toBe(purr);
   });
 });
+

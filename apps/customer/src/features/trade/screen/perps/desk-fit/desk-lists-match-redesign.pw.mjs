@@ -1,9 +1,3 @@
-// The desk's lists as the redesign draws them (intafaced issue 13014), measured in a production build on the demo world
-// (perps-fit.playwright.config.mjs): the positions and recent orders 16px in from their panel's edge with the first
-// header's words 8px further in, the empty list's 16x20 icon and 24px bold key, the watchlist's chosen row tinted 13% in
-// its panel's link colour with a 13px quiet rank, and the market search 324.5px wide, 4px under the column's head, one
-// key in its field, 24px bold chips 4px apart, 13px bold group titles in the first text colour, names in the second and
-// symbols at 400. At a computer's two sizes and on a phone, nothing of them is cut.
 import { expect, test } from '@playwright/test';
 import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/page.mjs';
 import { connectDeskWallet, node, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
@@ -24,7 +18,6 @@ async function openDesk(page, width, height, { wallet = true } = {}) {
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 }
 
-/** A colour as the page draws it: a probe given `value` as its colour, inside `el`, so the panel's own tokens apply. */
 function drawn(el, value, property = 'color') {
   const probe = document.createElement('span');
   probe.style.setProperty(property, value);
@@ -34,7 +27,6 @@ function drawn(el, value, property = 'color') {
   return out;
 }
 
-/** Where an element's words start, and whether any of it or its parts is cut. */
 function words(el) {
   const range = document.createRange();
   range.selectNodeContents(el);
@@ -52,7 +44,6 @@ for (const [width, height] of COMPUTERS) {
     const seen = await blotter.evaluate((root, source) => {
       const words = new Function(`return ${source}`)();
       const box = root.closest('.pd-panel');
-      // The panel's inner edge: inside its hairline.
       const panelStart = box.getBoundingClientRect().left + box.clientLeft;
       const table = root.querySelector('[data-testid="venue-positions"] .lt-table');
       const cell = table.querySelector('tbody tr td:first-child');
@@ -84,7 +75,6 @@ for (const [width, height] of COMPUTERS) {
       return {
         inset: range.getBoundingClientRect().left - panel.getBoundingClientRect().left - panel.clientLeft,
         group,
-        // The row and each of its cells, which the kit fills on their own.
         fills: [...new Set([row, ...row.querySelectorAll('td')].map((el) => getComputedStyle(el).backgroundColor))],
         tint: drawn(row, `color-mix(in srgb, var(${link}) 13%, var(--lit-solid-bg))`, 'background-color'),
         rankSize: parseFloat(getComputedStyle(rank).fontSize),
@@ -103,7 +93,7 @@ for (const [width, height] of COMPUTERS) {
     page,
   }) => {
     await openDesk(page, width, height);
-    await page.getByTestId('perps-market-search-open').click();
+    await page.getByTestId('perps-watchlist-add').click();
     const search = page.getByRole('dialog', { name: 'Search markets' });
     await expect(search.locator('.pdm-hit').first()).toBeVisible();
     const seen = await search.evaluate(
@@ -160,7 +150,6 @@ for (const [width, height] of COMPUTERS) {
     expect(seen.rowHeight, all).toBeCloseTo(32, 0);
     if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/search-${width}.png` });
 
-    // Typed into, the one key clears; with nothing typed, the same key closes the search.
     const field = search.getByRole('textbox', { name: 'Search markets', exact: true });
     await field.fill('eth');
     await expect(search.locator('.pdm-search-field button')).toHaveCount(1);
@@ -206,7 +195,7 @@ for (const [width, height] of [...COMPUTERS, [390, 844]]) {
 test('desk at 390x844: the market search lies whole in the window, its chips and its one key uncut', async ({ page }) => {
   await openDesk(page, 390, 844);
   await showPart(page, 'Markets');
-  const open = page.getByTestId('perps-market-search-open');
+  const open = page.getByTestId('perps-watchlist-add');
   await open.scrollIntoViewIfNeeded();
   await open.click();
   const search = page.getByRole('dialog', { name: 'Search markets' });

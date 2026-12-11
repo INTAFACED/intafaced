@@ -47,6 +47,9 @@ describe('embedded wallet store (Postgres)', () => {
     await db.close();
   });
 
+
+
+
   it('two first presses at once: every call gets the row that won, one is created, none raises (#8906)', async () => {
     // The idempotent provider gives both presses the same wallet, so the rows clash on every unique key at once.
     const store = new PostgresEmbeddedWalletStore(sql);

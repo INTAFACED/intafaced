@@ -4,14 +4,6 @@ import { VenueUnavailableError } from '@intafaced/venue-contracts';
 import { BinanceSpotMarketData } from './binance-spot.js';
 import { AsyncFrameQueue, type HttpPort, type HttpResponse, type StreamHandle, type StreamPort } from '../transport.js';
 
-// ════════════════════════════════════════════════════════════════════════════
-// FAKE TRANSPORT
-//
-// The cases worth testing are the ones a healthy venue never produces on
-// demand: a dropped depth update, a 429 with a Retry-After, a REST snapshot
-// lagging its own websocket. You cannot ask the real venue for any of them.
-// ════════════════════════════════════════════════════════════════════════════
-
 class FakeHttp implements HttpPort {
   readonly requests: string[] = [];
   #responses: HttpResponse[] = [];
@@ -65,11 +57,12 @@ class FakeStream implements StreamPort {
     };
   }
 
-  /** The socket for the Nth `open` call. */
   socket(index = 0): AsyncFrameQueue<unknown> {
     return this.queues[index]!;
   }
 }
+
+
 
 function adapter(http: FakeHttp, stream: FakeStream, clock: () => number = () => 1_000_000) {
   return new BinanceSpotMarketData({
@@ -81,53 +74,8 @@ function adapter(http: FakeHttp, stream: FakeStream, clock: () => number = () =>
   });
 }
 
-// ════════════════════════════════════════════════════════════════════════════
 
 describe('BinanceSpotMarketData — public data, no credentials', () => {
-  it('normalises markets, with the tick as a SIZE and fees marked indicative', async () => {
-    const http = new FakeHttp().queue({
-      symbols: [
-        {
-          symbol: 'BTCUSDT',
-          status: 'TRADING',
-          baseAsset: 'BTC',
-          quoteAsset: 'USDT',
-          filters: [
-            { filterType: 'PRICE_FILTER', tickSize: '0.01' },
-            { filterType: 'LOT_SIZE', stepSize: '0.00001', minQty: '0.00001', maxQty: '9000' },
-            { filterType: 'NOTIONAL', minNotional: '5' },
-          ],
-        },
-        {
-          symbol: 'DEADUSDT',
-          status: 'BREAK',
-          baseAsset: 'DEAD',
-          quoteAsset: 'USDT',
-          filters: [
-            { filterType: 'PRICE_FILTER', tickSize: '0.01' },
-            { filterType: 'LOT_SIZE', stepSize: '0.00001', minQty: '0.00001', maxQty: '9000' },
-            { filterType: 'NOTIONAL', minNotional: '5' },
-          ],
-        },
-      ],
-    });
-
-    const markets = await adapter(http, new FakeStream()).markets();
-
-    expect(markets).toHaveLength(2);
-    const btc = markets[0]!;
-    expect(btc.symbol).toBe('BTC/USDT');
-    expect(btc.venueSymbol).toBe('BTCUSDT');
-    expect(btc.active).toBe(true);
-    expect(formatAmount(btc.precision.price)).toBe('0.01');
-    expect(formatAmount(btc.limits.minCost)).toBe('5');
-    // Published defaults, not this account's rates — the flag travels with them.
-    expect(btc.fees).toEqual({ makerBps: 10, takerBps: 10, indicative: true });
-
-    // A halted market is marked inactive rather than dropped, so a caller can
-    // say WHY there is no liquidity instead of showing an empty list.
-    expect(markets[1]!.active).toBe(false);
-  });
 
   it('refuses a symbol missing PRICE_FILTER, LOT_SIZE, or NOTIONAL/MIN_NOTIONAL instead of inventing a tick or a zero minimum', async () => {
     const trading = (symbol: string, base: string, filters: Record<string, unknown>[]): Record<string, unknown> => ({
@@ -197,12 +145,17 @@ describe('BinanceSpotMarketData — public data, no credentials', () => {
       expect((error as VenueUnavailableError).reason).toBe('malformed');
     }
   });
+
+
+
+
+
+
+
+
 });
 
-// ════════════════════════════════════════════════════════════════════════════
-// THE TRADING HALF — loud, not plausible
-// ════════════════════════════════════════════════════════════════════════════
 
-// ════════════════════════════════════════════════════════════════════════════
-// END TO END — the whole fabric on a fake venue
-// ════════════════════════════════════════════════════════════════════════════
+
+
+

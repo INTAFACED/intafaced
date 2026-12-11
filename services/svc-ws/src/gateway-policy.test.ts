@@ -1,19 +1,24 @@
 import net from 'node:net';
 import { describe, expect, it } from 'vitest';
-import {
-  DEPTH_L3_UNAVAILABLE,
-  DEPTH_BINARY_UNAVAILABLE,
-  DEPTH_ENTITLEMENT_UNAUTHORIZED,
-  DEPTH_PUSH_UNAVAILABLE,
-  marketDataFeedRefuse,
-  writeMarketDataFeedRefuse,
-  sbeL2EntitlementRefuse,
-} from './gateway-policy.js';
+import { DEPTH_L3_UNAVAILABLE, DEPTH_BINARY_UNAVAILABLE, DEPTH_ENTITLEMENT_UNAUTHORIZED, DEPTH_PUSH_UNAVAILABLE, marketDataFeedRefuse, writeMarketDataFeedRefuse, sbeL2EntitlementRefuse } from './gateway-policy.js';
+
+
+
+
+
 
 describe('marketDataFeedRefuse', () => {
   function q(search: string): URLSearchParams {
     return new URLSearchParams(search);
   }
+
+
+
+
+
+
+
+
 
   it('sees a later alias and a repeated key as the binary, L3, push, or L4 ask', () => {
     expect(marketDataFeedRefuse(q('format=json&encoding=sbe'))).toBe(DEPTH_BINARY_UNAVAILABLE);
@@ -38,10 +43,6 @@ describe('marketDataFeedRefuse', () => {
   });
 });
 
-/**
- * Cork holds the response in the writable buffer. Node drops that buffer on
- * destroy, so the peer reads bytes only when the refuse is flushed first.
- */
 function readBufferedRefuse(code: Parameters<typeof writeMarketDataFeedRefuse>[1]): Promise<string> {
   return new Promise((resolve, reject) => {
     let settled = false;

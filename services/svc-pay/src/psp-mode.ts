@@ -36,7 +36,7 @@ export class PspModeError extends Error {
 }
 
 /** psp.pricingHistory page size unpublished. Blank / non-finite / <1 refuses. Never invent 50. */
-function assertPricingHistoryLimit(limit: number | undefined): number {
+export function assertPricingHistoryLimit(limit: number | undefined): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new PspModeError(
       'psp.pricingHistory page size is unset. Blank refuses — never 50. Pass a positive integer (50 is allowed if explicit).',
@@ -59,7 +59,7 @@ function assertPricingHistoryLimit(limit: number | undefined): number {
  * adding a name here is how we keep Doctrine 5 honest when a future PR tries
  * to "just wire Stripe".
  */
-const FORBIDDEN_THIRD_PARTY_MONEY_LIBS = [
+export const FORBIDDEN_THIRD_PARTY_MONEY_LIBS = [
   'hyperswitch',
   '@juspay/hyperswitch',
   'juspay',

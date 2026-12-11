@@ -10,6 +10,9 @@ const abi = parseAbi([
 ]);
 
 describe('revertReasonFromData', () => {
+
+
+
   it('names a Panic or Error whose payload is missing or cut short, never as a custom error', () => {
     const panic = encodeErrorResult({ abi, errorName: 'Panic', args: [0x11n] });
     const error = encodeErrorResult({ abi, errorName: 'Error', args: ['too little'] });
@@ -18,4 +21,9 @@ describe('revertReasonFromData', () => {
     expect(revertReasonFromData(error.slice(0, 10))).toBe('Error with an unreadable message');
     expect(revertReasonFromData(error.slice(0, 74))).toBe('Error with an unreadable message');
   });
+
+
 });
+
+
+

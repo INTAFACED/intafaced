@@ -8,19 +8,6 @@ import {
 } from './submerchants.js';
 import type { MerchantAreaFence } from './merchant-ownership.js';
 
-/**
- * D26-P1-P2 — PayFac sub-merchant permissions product path.
- *
- * Trees + journal + `assertMerchantAreaAccess` already exist on tip. This module
- * is the **product map** those surfaces share: which gateway/REST procedure needs
- * which area, which areas move value, and which PayFac residuals are honest §13
- * (not inventable here).
- *
- * REST and tRPC both read this map. Do not inline a second vocabulary in
- * `router.ts` — a drifted string is a grant that does nothing.
- */
-
-/** Areas that move value or control money-out. Never in DEFAULT_GRANTED_AREAS. */
 const MONEY_PERMISSION_AREAS = [
   'payment',
   'payment.refund',
@@ -30,13 +17,6 @@ const MONEY_PERMISSION_AREAS = [
 
 export type MoneyPermissionArea = (typeof MONEY_PERMISSION_AREAS)[number];
 
-/**
- * Tracker title still says "14 permission areas". The shipped vocabulary is
- * `PERMISSION_AREAS` in `submerchants.ts` — eleven surfaces this service has
- * today. This number is that list's length, not a second taxonomy and not a
- * product target. Padding to fourteen (or inventing `underwriting`) is refused
- * at typecheck; adding a real twelfth is a one-line change on `PERMISSION_AREAS`.
- */
 const SHIPPED_PAYFAC_AREA_COUNT = 11;
 
 type _ShippedAreaCount = (typeof PERMISSION_AREAS)['length'];
@@ -48,13 +28,6 @@ void _pinShippedCount;
 void _pinNotInventedFourteenth;
 void _pinNoUnderwritingArea;
 
-/**
- * Gateway / public REST surface → required area.
- *
- * Hosted `checkout.open` is a public payer door (no principal) and is not here.
- * Webhook + permission REST stay REST-only; tRPC money/profile doors share the
- * same eleven areas — never a twelfth.
- */
 const PAYFAC_SURFACE_AREAS = {
   'rest.payments.read': 'payment',
   'rest.payments.list': 'payment',
@@ -109,7 +82,6 @@ const PAYFAC_SURFACE_AREAS = {
 
 export type PayfacSurface = keyof typeof PAYFAC_SURFACE_AREAS;
 
-/** Narrow port REST uses when the boot path passes SubMerchantService as `trees`. */
 export interface PayfacPermissionPort extends MerchantAreaFence {
   grantPermission(input: PermissionChangeInput): Promise<PermissionEventRecord>;
   revokePermission(input: PermissionChangeInput): Promise<PermissionEventRecord>;
@@ -133,10 +105,6 @@ export function areaForSurface(surface: PayfacSurface): PermissionArea {
   return PAYFAC_SURFACE_AREAS[surface];
 }
 
-/**
- * Resolve the caller's merchant node from the principal. Never from the body —
- * same rule as `submerchant-router.ts` `actor()`.
- */
 export async function resolveActorMerchantId(
   pay: { getMerchantByUserId(userId: string): Promise<{ id: string } | null> },
   principalUserId: string | undefined,

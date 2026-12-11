@@ -5,6 +5,7 @@ import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { formatAmount, MemoryLedger, merchantProceeds, parseAmount as amt, type MemoryLedgerBook } from '@intafaced/ledger-client';
+import { payEnv } from './env.testkit.js';
 import { PayService, type PaymentView } from './payment-service.js';
 import { installPayoutDestinationShim } from './payout-destination.testkit.js';
 import { truncatePayForTest } from './payment-events-test-reset.js';
@@ -18,10 +19,6 @@ import { REFERENCE_RAIL_ROUTING_PROFILES } from './routing/decide.js';
 import { runPayoutReconcilePass } from './payout-reconciler.js';
 import { payLedgerOver } from './ledger-client.js';
 
-/**
- * A dispatched payout is finished by a scheduled job, not only by a hand call.
- * Blank interval or batch limit means off with a named blocker (no invented magnitude).
- */
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', 'drizzle');
 const migrations = readdirSync(drizzle)
@@ -135,7 +132,6 @@ describe('payout reconciler job', { timeout: 30_000 }, () => {
     return { settlementId, railId: 'crypto-native' as const, destination: DEST };
   }
 
-  /** Crash after the rail send: the dispatched marker and the hold are committed, the answer is lost. */
   async function crashedAfterSend(window: string) {
     const made = await readySettlement(window);
     const original = crypto.payout.bind(crypto);
@@ -148,6 +144,23 @@ describe('payout reconciler job', { timeout: 30_000 }, () => {
     return made;
   }
 
+  const log = { info: () => undefined, warn: () => undefined };
+
+
+
+  it('index.ts starts the job and env.ts has no default for either setting', () => {
+    const unset = payEnv({ PAY_PAYOUT_RECONCILE_INTERVAL_MS: undefined, PAY_PAYOUT_RECONCILE_BATCH_LIMIT: undefined });
+    expect(unset.PAY_PAYOUT_RECONCILE_INTERVAL_MS).toBeUndefined();
+    expect(unset.PAY_PAYOUT_RECONCILE_BATCH_LIMIT).toBeUndefined();
+    const blank = payEnv({ PAY_PAYOUT_RECONCILE_INTERVAL_MS: '', PAY_PAYOUT_RECONCILE_BATCH_LIMIT: '  ' });
+    expect(blank.PAY_PAYOUT_RECONCILE_INTERVAL_MS).toBeUndefined();
+    expect(blank.PAY_PAYOUT_RECONCILE_BATCH_LIMIT).toBeUndefined();
+    const set = payEnv({ PAY_PAYOUT_RECONCILE_INTERVAL_MS: '5000', PAY_PAYOUT_RECONCILE_BATCH_LIMIT: '10' });
+    expect(set.PAY_PAYOUT_RECONCILE_INTERVAL_MS).toBe(5000);
+    expect(set.PAY_PAYOUT_RECONCILE_BATCH_LIMIT).toBe(10);
+  });
+
+
   it('shows a payout settled inside the statement window', async () => {
     const { merchant, settlement } = await crashedAfterSend('statement-late-payout');
     const [admission] = await sql<Array<{ admitted_at: Date }>>`
@@ -155,7 +168,6 @@ describe('payout reconciler job', { timeout: 30_000 }, () => {
     expect(await runPayoutReconcilePass(sql, pay, { batchLimit: 10 })).toMatchObject({ paidOut: 1 });
     const post = await ledger.getTxByKey(`pay.proceeds.payout.settle:${settlement.id}:0`);
     expect(post).not.toBeNull();
-    // The window opens after the admission, so only the later settle can bring the payout in.
     const from = new Date(admission!.admitted_at.getTime() + 1);
     expect(post!.postedAt.getTime()).toBeGreaterThanOrEqual(from.getTime());
 
@@ -168,7 +180,7 @@ describe('payout reconciler job', { timeout: 30_000 }, () => {
     expect(page.items).toContainEqual(expect.objectContaining({ kind: 'payout', account: 'payoutHold', ledgerTxId: post!.id }));
   });
 
-  // A send the chain mined and reverted moved nothing, so its hold never settles.
+
   it('a payout the chain reverted is never settled: the hold stays below the rail depth and goes back at it, once', async () => {
     const { merchant, settlement } = await readySettlement('recon-reverted');
     crypto.payout = async (s) => {
@@ -211,6 +223,10 @@ describe('payout reconciler job', { timeout: 30_000 }, () => {
     expect((await pay.getSettlement(settlement.id)).status).toBe('posted');
     expect(ledger.journal().filter((tx) => tx.reason === 'pay.proceeds.payout.settled')).toHaveLength(0);
   });
+
+
+
+
 
   it('reconciles a dispatched payout retry', async () => {
     const { merchant, settlement } = await readySettlement('recon-dispatched-retry');

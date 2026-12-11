@@ -1,12 +1,3 @@
-/**
- * Payment link share (M-adv-payments-core-19).
- *
- * A deactivated link can carry the merchant's own message. A confirmation is
- * either that message or an https redirect. A blank message or a non-https
- * redirect is refused. An embed snippet exists only for a stored checkout path
- * and a fixed amount: no host and no price is invented here.
- */
-
 const MESSAGE_MAX = 500;
 const URL_MAX = 2048;
 
@@ -39,7 +30,6 @@ export function parseLinkConfirmation(
   return { ok: true, message: null, url: parsed.href };
 }
 
-/** Blank or whitespace is no message. A message over the cap is refused. */
 export function parseInactiveMessage(
   raw: string | undefined,
 ): { ok: true; message: string | null } | { ok: false; code: 'pay.link_confirmation_unset' } {
@@ -50,7 +40,6 @@ export function parseInactiveMessage(
   return { ok: true, message };
 }
 
-/** Stable fingerprint fragment. Omitted confirmation is not part of the body. */
 export function confirmationFingerprint(message: string | null, url: string | null): string {
   if (url) return `redirect:${url}`;
   return `message:${message ?? ''}`;
@@ -64,10 +53,6 @@ function escapeText(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-/**
- * Button that opens the hosted page. Null unless the link has a stored path
- * and a fixed amount. The amount is the one stored on the link.
- */
 export function paymentLinkEmbedSnippet(input: {
   checkoutUrl: string | null;
   amount: string | null;

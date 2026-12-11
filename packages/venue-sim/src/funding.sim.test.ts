@@ -7,12 +7,6 @@ import { TestVenueSimulator } from './simulator.js';
 import { TEST_VENUE_MARKETS } from './http-server.js';
 import type { TestVenueTypedData } from './signing.js';
 
-/**
- * J-derivatives-08 at the venue: the TEST venue builds XFND-PERP's funding rate from its mark and index, publishes its
- * inputs, and closes a period on its TEST control, booking one payment per open position on its margin: longs pay on a
- * positive rate and receive on a negative one. A period with no published rate books nothing. Every figure is TEST.
- */
-
 const a = parseAmount;
 const XFND = TEST_VENUE_MARKETS.find((m) => m.symbol === 'XFND-PERP')!;
 const BTC = TEST_VENUE_MARKETS.find((m) => m.symbol === 'BTC-PERP')!;
@@ -75,6 +69,34 @@ async function world() {
 }
 
 describe('TEST venue funding (J-derivatives-08)', () => {
+
+  it('closes a period: one payment per position, longs paying shorts on a positive rate, on the margin, kept in its history', async () => {
+    const w = await world();
+    const before = { person: await w.margin(w.main), maker: await w.margin(w.makerAccount) };
+    const closed = w.sim.settleFunding('XFND-PERP');
+    expect(closed).toMatchObject({ payments: 2 });
+    expect(closed.periodAt.toISOString()).toBe('2026-11-18T07:00:00.000Z');
+    const [paid] = (await w.sim.fundingPayments(w.main, w.since)).value;
+    expect(paid).toMatchObject({ symbol: 'XFND-PERP', side: 'long', asset: 'USDC' });
+    expect(formatAmount(paid!.amount)).toBe('-0.0125');
+    expect(formatAmount(paid!.size)).toBe('10');
+    expect(paid!.markPrice === null ? null : formatAmount(paid!.markPrice)).toBe('100');
+    const [received] = (await w.sim.fundingPayments(w.makerAccount, w.since)).value;
+    expect(formatAmount(received!.amount)).toBe('0.0125');
+    expect(await w.margin(w.main)).toBe(add(before.person, paid!.amount));
+    expect(await w.margin(w.makerAccount)).toBe(add(before.maker, received!.amount));
+    const m = await w.market();
+    expect(m.funding.known && m.funding.value.nextFundingAt.toISOString()).toBe('2026-11-18T08:00:00.000Z');
+    const history = (await w.sim.fundingHistory('XFND-PERP', w.since)).value;
+    expect(
+      history.map((r) => [r.fundingAt.toISOString(), formatAmount(r.rate), r.premium === null ? null : formatAmount(r.premium!)]),
+    ).toEqual([['2026-11-18T07:00:00.000Z', '0.0000125', '0']]);
+  });
+
+
+
+
+
   it('pays funding only from what the position holds: repeated settlements never leave its margin below zero (#9962)', async () => {
     const w = await world();
     w.sim.setMark('XFND-PERP', a('110'));
@@ -89,15 +111,14 @@ describe('TEST venue funding (J-derivatives-08)', () => {
   it('a period whose payer is capped at its margin shares only what was paid, and books no row for nothing paid (#11726)', async () => {
     const w = await world();
     w.sim.setMark('XFND-PERP', a('110'));
-    // 10 × 110 × 0.04 = 44 a period against the long's 200 of margin: four full periods, a fifth capped at 24, then none.
     const closed = Array.from({ length: 6 }, () => w.sim.settleFunding('XFND-PERP').payments);
     expect(closed).toEqual([2, 2, 2, 2, 2, 0]);
     const paid = (await w.sim.fundingPayments(w.main, w.since)).value.map((f) => formatAmount(f.amount));
     const received = (await w.sim.fundingPayments(w.makerAccount, w.since)).value.map((f) => formatAmount(f.amount));
     expect(paid).toEqual(['-44', '-44', '-44', '-44', '-24']);
     expect(received).toEqual(['44', '44', '44', '44', '24']);
-    // The venue's booked funding on the market nets to zero in every period, the capped one included.
     const all = [...paid, ...received].map((x) => a(x)).reduce((sum, x) => add(sum, x), a('0'));
     expect(all).toBe(a('0'));
   });
+
 });

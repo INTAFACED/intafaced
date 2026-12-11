@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ledgerFeeRevenueAssetSchema } from './ledger-fee-revenue.js';
 
 describe('ledger fee revenue contract', () => {
+
   it('carries amounts as decimal strings and allows a negative net', () => {
     const row = { venueId: null, assetId: 'USDT', earned: '1.5', returned: '2', net: '-0.5', collected: null };
     expect(ledgerFeeRevenueAssetSchema.safeParse(row).success).toBe(true);

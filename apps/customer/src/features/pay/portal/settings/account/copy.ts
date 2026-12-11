@@ -1,10 +1,5 @@
 import { defineCopy } from '../../../../../shared/i18n';
 
-/**
- * Words only the account pages use (setup, business details, team, security, activity, network). Add new wording for
- * those pages here, never in a shared file. A key lives here or in a shared catalog, never both (`account.test.ts`).
- * Plain English: what happened, why, what to do next. No engineer words (the same lint as the shared catalogs).
- */
 const en = {
   actorYou: 'You',
   actorIntafaced: 'INTAFACED',
@@ -347,5 +342,4 @@ const en = {
 } as const;
 
 export const accountCopy = defineCopy('pay.portal.settings.account', en);
-/** The wording as written, for the copy lint. */
 export const accountMessages: Record<string, string> = en;

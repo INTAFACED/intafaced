@@ -5,14 +5,8 @@ import { LOADING } from '../../../../../../tests/demo-world/page.mjs';
 useDemoNode();
 test.use({ actionTimeout: 15_000 });
 
-// Issue 12966: a trader changes a desk key in the keyboard shortcuts, and it is kept with the account: after a reload and
-// in a second browser signed in as the same person. A key another action holds is refused with that action's name, and
-// nothing is swapped. With the desk's keys switched off, only Ctrl or ⌘ with / (the way back to the list) works. The
-// account's records (the desk settings and the view) are answered from one store in memory both browsers share.
-
 const SHARED = new Set(['trade.desk.settings', 'ui.view']);
 
-/** The account's records in one store both browsers read and write. */
 function accountStore() {
   const records = new Map();
   return async (page) => {
@@ -63,7 +57,6 @@ for (const [width, height] of [
       await expect(shortcuts(p)).toHaveCount(0);
     };
     const settingsKey = (p) => shortcuts(p).getByTestId('perps-shortcuts-key-settings').locator('kbd');
-    /** A press that must do nothing: Ctrl / is pressed after it, so once the list is open the first press was handled too. */
     const pressesNothing = async (p, press) => {
       await p.keyboard.press(press);
       await openList(p);
@@ -77,7 +70,6 @@ for (const [width, height] of [
       await expect(settings(p)).toHaveCount(0);
     };
 
-    // Open Settings, the comma today, is changed to O. B, which Buy at market holds, is refused with that action's name.
     await openList(page);
     await expect(settingsKey(page)).toHaveText([',']);
     await shortcuts(page).getByRole('button', { name: 'Change the key for Open Settings', exact: true }).click();
@@ -86,7 +78,6 @@ for (const [width, height] of [
     await page.keyboard.press('o');
     await expect(shortcuts(page).getByRole('status').filter({ hasText: 'Open Settings is now O.' })).toBeVisible();
     await expect(settingsKey(page)).toHaveText(['O']);
-    // Nothing was swapped: Buy at market keeps B.
     await shortcuts(page).getByRole('tab', { name: 'Trading', exact: true }).click();
     await expect(shortcuts(page).getByTestId('perps-shortcuts-key-buyMarket').locator('kbd')).toHaveText(['B']);
     await closeList(page);
@@ -98,7 +89,6 @@ for (const [width, height] of [
       await closeList(page);
     }
 
-    // A reload: O is still the Settings key.
     await page.reload();
     await connectDeskWallet(page);
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
@@ -107,7 +97,6 @@ for (const [width, height] of [
     await closeList(page);
     await opensSettings(page, 'o');
 
-    // A second browser, signed in as the same person: O there too.
     const other = await browser.newContext({ timezoneId: 'UTC', locale: 'en-US', colorScheme: 'dark', reducedMotion: 'reduce' });
     const elsewhere = await other.newPage();
     await openDesk(elsewhere, width, height, () => store(elsewhere));
@@ -117,7 +106,6 @@ for (const [width, height] of [
     await opensSettings(elsewhere, 'o');
     await other.close();
 
-    // Switched off: the Settings key, the layout keys and the search key do nothing; Ctrl / still opens the list.
     await openList(page);
     const on = shortcuts(page).getByRole('switch', { name: 'Desk keys' });
     await on.click();
@@ -138,14 +126,12 @@ for (const [width, height] of [
     await closeList(page);
     await opensSettings(page, 'o');
 
-    // Delete while a key waits takes the action's key away; Restore puts every key back, the comma for Settings too.
     await openList(page);
     await shortcuts(page).getByRole('button', { name: 'Change the key for New layout', exact: true }).click();
     await page.keyboard.press('Delete');
     await expect(shortcuts(page).getByTestId('perps-shortcuts-key-newLayout')).toHaveText('No key');
     await shortcuts(page).getByRole('button', { name: 'Restore the default keys', exact: true }).click();
     await expect(settingsKey(page)).toHaveText([',']);
-    // The layout key's modifier is named as this browser's own keyboard names it: Option on a Mac, Alt elsewhere.
     const alt = (await page.evaluate(() => /mac|iphone|ipad/i.test(navigator.platform))) ? 'Option' : 'Alt';
     await expect(shortcuts(page).getByTestId('perps-shortcuts-key-newLayout').locator('kbd')).toHaveText([alt, 'N']);
     await closeList(page);

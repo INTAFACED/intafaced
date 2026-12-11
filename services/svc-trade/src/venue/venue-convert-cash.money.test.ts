@@ -15,12 +15,6 @@ import { MemoryConvertQuoteStore, VenueConverts, cashLegKey } from './venue-conv
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 
-/**
- * J-cex-spot-11 #11: a cash currency converts to a coin as two linked legs shown as one record, where the partner offers
- * the cash leg; otherwise it is refused by name. The partner (svc-bank) is a fake port that pays the coin into the TEST venue
- * once per key, as the TEST partner does. Money invariants: one accepted quote is one cash leg and one venue order however
- * often it is accepted; a price past its window takes nothing; the venue order never spends more coin than the leg paid.
- */
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111c1';
 const principal = {
@@ -55,7 +49,7 @@ afterAll(
     }),
 );
 
-/** The partner as svc-bank answers for it: 100 TEST EUR held, 1.08 USDC a euro, paid into the venue once per key. */
+
 function partner(opts: { offered?: boolean; loseNext?: number; dropNext?: number; unreadable?: boolean } = {}) {
   const legs = new Map<string, BankCashLeg>();
   const asked: string[] = [];
@@ -72,7 +66,6 @@ function partner(opts: { offered?: boolean; loseNext?: number; dropNext?: number
     async carry(forwarded, ask) {
       expect(forwarded).toEqual(FWD);
       asked.push(ask.legKey);
-      // A request lost before the partner recorded it: nothing moved and nothing is held under the key.
       if (drop > 0) {
         drop -= 1;
         return { state: 'unknown' };
@@ -145,6 +138,8 @@ const nextKey = () => `cash-key-${String(++n).padStart(4, '0')}`;
 const usdc = async () => (await sim.balances(account)).value.find((b) => b.asset === 'USDC')?.total ?? 0n;
 
 describe('venue Convert: cash through a coin (#11)', () => {
+
+
   it('past the window, a carried cash leg is read back, never carried again, and named in the refusal', async () => {
     const p = partner({ loseNext: 1 });
     let t = Date.now();
@@ -158,7 +153,6 @@ describe('venue Convert: cash through a coin (#11)', () => {
     const late = converts.accept(door, principal, input);
     await expect(late).rejects.toMatchObject({ code: 'trade.convert_quote_expired' });
     await expect(late).rejects.toThrow(/cash leg was carried: 10 EUR became 10\.8 USDC/);
-    // Read back, not carried: the partner was asked to carry once, inside the window.
     expect(p.asked).toEqual([cashLegKey(owner, q.quoteId)]);
     expect(p.legs.size).toBe(1);
     expect(p.held()).toBe(a('90'));
@@ -197,4 +191,7 @@ describe('venue Convert: cash through a coin (#11)', () => {
     expect(p.legs.size).toBe(1);
     expect(p.held()).toBe(a('90'));
   });
+
+
+
 });

@@ -16,11 +16,18 @@ async function fundMm(ledger: MemoryLedger, asset: string, amount: string, seedI
   await ledger.post(recipes.marketMakerSeedFund({ assetId: asset, amount: amt(amount), seedId }));
 }
 
-/** Active spot — the only market users can trade by default. */
 const ACTIVE_SPOT: SeedTradableMarket = {
   symbol: 'BTC/USDT',
   assetClass: 'crypto',
   kind: 'spot',
+  status: 'active',
+};
+
+
+const ACTIVE_FUTURES: SeedTradableMarket = {
+  symbol: 'BTC/USDT-PERP',
+  assetClass: 'crypto',
+  kind: 'futures',
   status: 'active',
 };
 
@@ -30,11 +37,9 @@ const readySeedDeps = (market: SeedTradableMarket, marketId = 'btc-usdt') => ({
   now: READY_MARKET_NOW,
 });
 
-/** Minimal matching double — avoids pulling contracts via spot/testing. */
 class SeedStubMatching implements Pick<MatchingClient, 'submit' | 'cancel'> {
   readonly submitted: Array<{ marketId: string; request: EngineSubmitRequest }> = [];
   readonly cancelled: Array<{ marketId: string; orderId: string }> = [];
-  /** Live order ids after successful submit (cleared on cancel). */
   readonly live = new Set<string>();
   private seq = 0;
   private readonly scripts: Array<(req: EngineSubmitRequest) => EngineSubmitResult> = [];
@@ -93,7 +98,53 @@ class SeedStubMatching implements Pick<MatchingClient, 'submit' | 'cancel'> {
   }
 }
 
+
+
+describe('seedMarket', () => {
+
+
+
+  it('refuses futures when futuresEnabled is omitted and the published flag is off', async () => {
+    const previous = process.env.TRADE_FUTURES_ENABLED;
+    process.env.TRADE_FUTURES_ENABLED = 'false';
+    try {
+      const ledger = tradeLedgerOver(new MemoryLedger());
+      const matching = new SeedStubMatching();
+      const result = await seedMarket(
+        {
+          marketId: 'btc-usdt-perp',
+          baseAsset: 'BTC',
+          quoteAsset: 'USDT',
+          midPrice: '100',
+          halfSpreadBps: 100,
+          stepBps: 0,
+          levels: 1,
+          qtyPerLevel: '1',
+          runId: 'run-fut-default',
+        },
+        { ledger, matching, market: ACTIVE_FUTURES },
+      );
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.reason).toBe('trade.futures_disabled');
+      expect(matching.submitted).toHaveLength(0);
+    } finally {
+      if (previous === undefined) delete process.env.TRADE_FUTURES_ENABLED;
+      else process.env.TRADE_FUTURES_ENABLED = previous;
+    }
+  });
+
+
+
+
+
+
+
+});
+
 describe('cancelSeedMarket', () => {
+
+
   it('not-live cancel leaves a positive hold in place (levels already off the book)', async () => {
     const ledger = tradeLedgerOver(new MemoryLedger());
     await fundMm(ledger, 'USDT', '1000', 'fund-nl');
@@ -116,7 +167,6 @@ describe('cancelSeedMarket', () => {
     );
     expect(seeded.ok).toBe(true);
     if (!seeded.ok) return;
-    // Order is already off the book (just filled, or already gone) while the hold remains.
     matching.live.clear();
 
     const cancelled = await cancelSeedMarket(
@@ -133,7 +183,6 @@ describe('cancelSeedMarket', () => {
     expect(cancelled.ok).toBe(true);
     expect(cancelled.placements.every((p) => p.engineCancelled === false)).toBe(true);
     expect(cancelled.placements.every((p) => p.status === 'not_live_hold_kept')).toBe(true);
-    // Inventory stays on the order hold for the fill. It is not paid back to the pot.
     expect(formatAmount((await ledger.balance(marketMaker('USDT'))).amount)).toBe('901');
     expect(formatAmount((await ledger.balance(marketMaker('BTC'))).amount)).toBe('9');
     for (const placement of seeded.placements) {
@@ -204,4 +253,6 @@ describe('cancelSeedMarket', () => {
     }
     expect(ledger.journal().some((tx) => tx.reason === 'order.hold.mm.released')).toBe(false);
   });
+
+
 });

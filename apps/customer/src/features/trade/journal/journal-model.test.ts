@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { JournalTrade } from '@intafaced/contracts/trade-journal-procedures';
 import { tradePrice } from './journal-model';
 
-// The beta short's exit, a size-weighted average of fills priced to 0.1, read "1,407.208333333333333333";
-// the journal shows it to the fills' own step.
+
+
 describe('a trade price as the journal shows it', () => {
   const fills = (...prices: string[]) => ({ fills: prices.map((price) => ({ price })) }) as Pick<JournalTrade, 'fills'>;
 

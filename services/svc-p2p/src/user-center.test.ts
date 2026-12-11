@@ -3,20 +3,16 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
-import { MemoryLedger, parseAmount } from '@intafaced/ledger-client';
+import { MemoryLedger, parseAmount, recipes } from '@intafaced/ledger-client';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import type { Principal } from '@intafaced/auth';
 import { describe, expect, it, beforeAll, beforeEach, afterAll, vi } from 'vitest';
 import { P2pService } from './p2p-service.js';
+import { rateOf } from './user-center.js';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { createP2pRouter } from './router.js';
 import { p2pLedgerOver } from './ledger-client.js';
-
-/**
- * P-ads-merchant-20: user center stats and the counterparty card, recomputed from trades.
- * Postgres is the shared test server (TEST_DATABASE_URL). No balances are invented.
- */
 
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = readdirSync(join(here, '..', 'drizzle'))
@@ -85,6 +81,18 @@ describe('svc-p2p user center (P-ads-merchant-20)', () => {
     await db?.drop();
   }, 30_000);
 
+  async function fund(userId: string, amount: string) {
+    await ledger.post(
+      recipes.deposit({
+        userId,
+        assetId: ASSET,
+        amount: parseAmount(amount),
+        rail: 'test',
+        railRef: `${userId}:${amount}:${crypto.randomUUID()}`,
+      }),
+    );
+  }
+
   async function sell(overrides: Partial<Parameters<P2pService['createOffer']>[0]> = {}) {
     return p2p.createOffer({
       makerId: MAKER,
@@ -128,22 +136,71 @@ describe('svc-p2p user center (P-ads-merchant-20)', () => {
     });
   }
 
-  /** TAKER takes from MAKER's sell offer and drives it to the given outcome. */
+  async function trade(outcome: 'released' | 'cancelled' | 'paid', amount: string) {
+    const offer = await sell();
+    const t = await p2p.takeOffer({
+      offerId: offer.id,
+      takerId: TAKER,
+      amount: parseAmount(amount),
+      method: 'sepa',
+      tradeId: crypto.randomUUID(),
+    });
+    if (outcome === 'cancelled') {
+      await p2p.cancelTrade(t.id, TAKER);
+      return t.id;
+    }
+    await p2p.markFiatSent(t.id, TAKER);
+    if (outcome === 'released') await p2p.confirmFiatReceived(t.id, MAKER);
+    return t.id;
+  }
 
-  // A blocked pair cannot see each other's ads, by id included, either direction (README: a blocked pair cannot see each other's ads).
+
+  it('zero history is honest zeros, null rates and null averages', async () => {
+    const stats = await createP2pRouter(p2p, instruments)
+      .createCaller(sign(['p2p:read'], OTHER))
+      .merchants.stats();
+    expect(stats).toEqual({
+      ordersTotal: 0,
+      completed: 0,
+      cancelled: 0,
+      disputed: 0,
+      completionRate: null,
+      cancelRate: null,
+      avgReleaseSecs: null,
+      avgPaySecs: null,
+      volume: [],
+    });
+  });
+
+
+
+
+
+
+
   it('refuses offers.get p2p.blocked to a viewer in a blocked pair, either direction', async () => {
     const router = createP2pRouter(p2p, instruments);
     const offer = await sell();
     const otherOffer = await sell({ makerId: OTHER });
     const refused = { code: 'FORBIDDEN', cause: expect.objectContaining({ code: 'p2p.blocked' }) };
     await p2p.setContact({ ownerId: MAKER, peerId: OTHER, kind: 'block', present: true, idempotencyKey: 'block-other-ad' });
-    // The blocked viewer reads the blocker's ad by id; the blocker reads the blocked one's.
     await expect(router.createCaller(sign(['p2p:read'], OTHER)).offers.get({ offerId: offer.id })).rejects.toMatchObject(refused);
     await expect(router.createCaller(sign(['p2p:read'], MAKER)).offers.get({ offerId: otherOffer.id })).rejects.toMatchObject(refused);
-    // The maker still reads their own ad; an unrelated viewer still sees it.
     await expect(router.createCaller(sign(['p2p:read'], MAKER)).offers.get({ offerId: offer.id })).resolves.toMatchObject({ id: offer.id });
     await expect(router.createCaller(sign(['p2p:read'], TAKER)).offers.get({ offerId: offer.id })).resolves.toMatchObject({ id: offer.id });
     await p2p.setContact({ ownerId: MAKER, peerId: OTHER, kind: 'block', present: false, idempotencyKey: 'unblock-other-ad' });
     await expect(router.createCaller(sign(['p2p:read'], OTHER)).offers.get({ offerId: offer.id })).resolves.toMatchObject({ id: offer.id });
+  });
+});
+
+describe('rateOf', () => {
+  it('is null with no denominator, never a false 0%', () => {
+    expect(rateOf(0, 0)).toBeNull();
+    expect(rateOf(3, 0)).toBeNull();
+  });
+  it('a real zero stays 0 and other rates round to four decimals', () => {
+    expect(rateOf(0, 4)).toBe(0);
+    expect(rateOf(1, 3)).toBe(0.3333);
+    expect(rateOf(4, 4)).toBe(1);
   });
 });

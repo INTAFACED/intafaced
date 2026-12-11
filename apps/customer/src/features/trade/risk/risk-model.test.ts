@@ -3,7 +3,10 @@ import type { VenueLegOutcome, VenueOrder, VenuePosition } from '../venue-api';
 import type { ActionResult } from '../venue/VenueKit';
 import { cancelBatches, judgeVenueCancel, openVenuePositions, summariseVenueOrders } from './risk-model';
 
-// TEST venue orders and answers: only the fields the model reads.
+
+
+
+
 const venueOrder = (id: string | null, symbol: string, status: VenueOrder['status']): VenueOrder =>
   ({ venueClientOrderId: id, symbol, status }) as VenueOrder;
 const asOf = '2026-11-24T00:00:00Z';

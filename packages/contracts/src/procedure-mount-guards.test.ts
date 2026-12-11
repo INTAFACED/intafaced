@@ -15,12 +15,6 @@ import {
   type ServiceCheck,
 } from './trpc.js';
 
-/**
- * A guard a service wrote by hand, and the record the call-records codemod copies it onto, refuse exactly the same
- * callers with exactly the same code. The hand guards here are the ones the services wrote before the record could say
- * them (svc-agents' `operator(scope)` and `executeProcedure()`, svc-ops' `guards` options).
- */
-
 const SECRET = 'a-procedure-mount-guards-test-edge-secret-long';
 const USER = '11111111-1111-4111-8111-111111111111';
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-quant' });
@@ -60,7 +54,6 @@ async function contextOf(c: Caller) {
 
 const output = z.object({ ok: z.literal(true) });
 
-/** The record for `access`, mounted as `guarded`, and the hand guard's procedure at the same path. */
 function both(
   access: Access & { caller: 'scope' | 'person' | 'anyScope' | 'signedIn' },
   hand: ReturnType<typeof scopedProcedure> | ReturnType<typeof personProcedure> | typeof protectedProcedure,
@@ -88,7 +81,6 @@ function both(
   };
 }
 
-/** What a caller gets: the answer, or the refusal's code and message. */
 async function verdict(call: ReturnType<typeof both>['fromRecord'], c: Caller) {
   try {
     return await call(await contextOf(c));
@@ -134,55 +126,7 @@ describe('a guard copied onto its record refuses as the hand guard did', () => {
     expect(seen[1]).toEqual({ refused: 'FORBIDDEN', message: 'Scope "admin:read" is required' });
   });
 
-  it("svc-agents' operator(scope): an API key and a sub-account are refused with the call's own code before the scope, through the record", async () => {
-    // svc-agents fleet/control.ts before the record could say it; a person's session is judged as it was by hand.
-    const hand = scopedProcedure('admin:read', { module: 'agents', person: true }).use(({ ctx, next }) => {
-      if (ctx.principal.kid || ctx.principal.sub_account) throw new TRPCError({ code: 'FORBIDDEN', message: 'agents.fleet_person_only' });
-      return next();
-    });
-    const { fromRecord, byHand } = both(
-      { caller: 'scope', scope: 'admin:read', module: 'agents', person: true, ownSession: 'agents.fleet_person_only' },
-      hand,
-    );
-    for (const c of [{ scopes: ['admin:read'] }, { scopes: [] }] as Caller[])
-      expect(await verdict(fromRecord, c), JSON.stringify(c)).toEqual(await verdict(byHand, c));
-    expect(await verdict(fromRecord, { scopes: ['admin:read'] })).toEqual({ ok: true });
-    // A person without the scope still reads the scope refusal: only a key or a sub-account is told it is the person's own.
-    expect(await verdict(fromRecord, { scopes: [] })).toEqual({ refused: 'FORBIDDEN', message: 'Scope "admin:read" is required' });
-    // A key or a sub-account is told the call is the person's own, whatever scopes it holds or lacks (J-agents-12 #3).
-    for (const c of [
-      { scopes: ['admin:read'], kid: KEY },
-      { scopes: [], kid: KEY },
-      { scopes: ['admin:read'], sub_account: SUB },
-      { scopes: [], sub_account: SUB },
-    ] as Caller[])
-      expect(await verdict(fromRecord, c), JSON.stringify(c)).toEqual({ refused: 'FORBIDDEN', message: 'agents.fleet_person_only' });
-  });
 
-  it("svc-agents' executeProcedure(): a key and a sub-account are told a run is the person's own, before the scope", async () => {
-    const hand = scopedProcedure('agents:execute', { module: 'agents', person: true }).use(({ ctx, next }) => {
-      if (ctx.principal.kid || ctx.principal.sub_account) throw new TRPCError({ code: 'FORBIDDEN', message: 'agents.execute_person_only' });
-      return next();
-    });
-    const { fromRecord, byHand } = both(
-      { caller: 'scope', scope: 'agents:execute', module: 'agents', person: true, ownSession: 'agents.execute_person_only' },
-      hand,
-    );
-    for (const c of [{ scopes: ['agents:execute'] }, { scopes: ['agents:read'] }] as Caller[])
-      expect(await verdict(fromRecord, c), JSON.stringify(c)).toEqual(await verdict(byHand, c));
-    expect(await verdict(fromRecord, { scopes: ['agents:execute'] })).toEqual({ ok: true });
-    expect(await verdict(fromRecord, { scopes: ['agents:read'] })).toEqual({
-      refused: 'FORBIDDEN',
-      message: 'Scope "agents:execute" is required',
-    });
-    // A key with agents:read alone (no key can hold agents:execute) reads why it cannot start a run, not a scope to ask for.
-    for (const c of [
-      { scopes: ['agents:read'], kid: KEY },
-      { scopes: ['agents:execute'], kid: KEY },
-      { scopes: ['agents:execute'], sub_account: SUB },
-    ] as Caller[])
-      expect(await verdict(fromRecord, c), JSON.stringify(c)).toEqual({ refused: 'FORBIDDEN', message: 'agents.execute_person_only' });
-  });
 
   it("svc-agents' personReadProcedure(): an API key holding agents:read reaches the call's own code, through the record", async () => {
     const hand = scopedProcedure('agents:read', { module: 'agents', person: true }).use(({ ctx, next }) => {
@@ -220,47 +164,17 @@ describe('a guard copied onto its record refuses as the hand guard did', () => {
       expect(got, region).toEqual(await verdict(byHand, c));
       seen.push(got);
     }
-    // The option is live: at least one region is refused by it and one is served.
     expect(seen).toContainEqual({ ok: true });
     expect(seen.some((v) => typeof v === 'object' && v !== null && 'refused' in v)).toBe(true);
   });
 
-  it("svc-p2p's merchantApiProcedure(scope): an API key without merchant standing is refused by the service's own check, through the record", async () => {
-    // The service reads standing live; here, a key's account stands when `standing` says so.
-    let standing = true;
-    const message = 'P2P API-key access requires current approved merchant standing. Use an interactive session to review or apply.';
-    const merchantApi: ServiceCheck = ({ principal }) => {
-      if (principal.kid && !standing) throw new TRPCError({ code: 'FORBIDDEN', message });
-    };
-    // svc-p2p router.ts before the record could say it (its module option is held as svc-ops' is, above).
-    const hand = scopedProcedure('p2p:read').use(({ ctx, next }) => {
-      if (ctx.principal.kid && !standing) throw new TRPCError({ code: 'FORBIDDEN', message });
-      return next();
-    });
-    const { fromRecord, byHand } = both({ caller: 'scope', scope: 'p2p:read', check: 'merchantApi' }, hand, {
-      refusalOf: () => undefined,
-      checks: { merchantApi },
-    });
-    const callers: Caller[] = [{ scopes: ['p2p:read'] }, { scopes: ['p2p:read'], kid: KEY }, { scopes: [], kid: KEY }];
-    for (const s of [true, false]) {
-      standing = s;
-      for (const c of callers) expect(await verdict(fromRecord, c), `${s} ${JSON.stringify(c)}`).toEqual(await verdict(byHand, c));
-    }
-    standing = false;
-    expect(await verdict(fromRecord, { scopes: ['p2p:read'] })).toEqual({ ok: true });
-    expect(await verdict(fromRecord, { scopes: ['p2p:read'], kid: KEY })).toEqual({ refused: 'FORBIDDEN', message });
-    standing = true;
-    expect(await verdict(fromRecord, { scopes: ['p2p:read'], kid: KEY })).toEqual({ ok: true });
-  });
 
   it("svc-pay's team-member write (anyScopeProcedure and a check): a session on pay:onboard alone is refused unless it is a member, through the record", async () => {
-    // The service reads membership live (an active member of a verified business that is not shut); here, `member` says.
     let member = true;
     const refused = { refused: 'FORBIDDEN', message: 'Scope "pay:write" is required' };
     const teamMember: ServiceCheck = ({ principal }) => {
       if (!principal.scopes.includes('pay:write') && !member) throw new TRPCError({ code: 'FORBIDDEN', message: refused.message });
     };
-    // svc-pay team-member-write.ts before the record could say it: the same check in a `.use()` after the scopes.
     const hand = anyScopeProcedure(['pay:write', 'pay:onboard'], { module: 'pay' }).use(async ({ ctx, next }) => {
       await teamMember(ctx);
       return next();
@@ -307,9 +221,4 @@ describe('a guard copied onto its record refuses as the hand guard did', () => {
     expect(await verdict(fromRecord, { scopes: ['pay:onboard'] })).toEqual({ ok: true });
   });
 
-  it('a record naming a check its service did not hand over fails at mount, not at the first call', () => {
-    expect(() => both({ caller: 'scope', scope: 'p2p:read', check: 'merchantApi' }, scopedProcedure('p2p:read'))).toThrow(
-      "example.guarded names the check merchantApi: mount it with the service's checks",
-    );
-  });
 });

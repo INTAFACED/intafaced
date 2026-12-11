@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import { MemoryLedger, parseAmount, recipes } from '@intafaced/ledger-client';
+import { MemoryLedger, formatAmount, houseFees, marketPurchaseEscrowAccount, parseAmount, recipes, userAvailable, type AccountRef } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MARKET_OPS_SCOPE, VendorService } from '../vendor-service.js';
 import type { SlotEntitlementSource, VendorEntitlement } from '../stake-source.js';
@@ -11,12 +11,6 @@ import type { AffiliateMarketFeeLeg } from '../affiliate-accrue.js';
 import { CommerceService } from './commerce-service.js';
 import type { PurchaseHoldConfig } from './held-purchase.js';
 import { marketLedgerOver } from '../ledger-client.js';
-
-/**
- * MC-market-02 (J-more-catalogue-02 #4 to #6): a purchase held until its refund window ends, then released to the seller
- * or refunded to the buyer, exactly once. Postgres-backed (TEST_DATABASE_URL, a `*_test` admin URL) with the in-memory
- * ledger, so each step reads real balances: the buyer's, the purchase's pot, the seller's and the house's.
- */
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -60,6 +54,11 @@ describe('market held purchase (MC-market-02)', () => {
       onSweepError: (purchaseId, err) => sweepErrors.push({ purchaseId, err }),
     });
 
+  const balance = async (account: AccountRef) => formatAmount((await ledger.balance(account)).amount);
+  const buyer = () => balance(userAvailable(BUYER, 'USDT'));
+  const seller = () => balance(userAvailable(SELLER, 'USDT'));
+  const house = () => balance(houseFees('market', 'USDT'));
+  const pot = (purchaseId: string) => balance(marketPurchaseEscrowAccount(BUYER, 'USDT', purchaseId));
   const later = (seconds: number) => {
     now = new Date(now.getTime() + seconds * 1000);
   };
@@ -82,11 +81,25 @@ describe('market held purchase (MC-market-02)', () => {
     return created.id;
   }
 
+  async function rows(purchaseId: string): Promise<number> {
+    const [row] = await sql<Array<{ n: string }>>`SELECT count(*)::text AS n FROM market.purchases WHERE id = ${purchaseId}`;
+    return Number(row!.n);
+  }
+
   async function held(listingId: string, commerce = service(ON)) {
     const purchaseId = randomUUID();
     const purchase = await commerce.purchase({ buyerId: BUYER, listingId, purchaseId });
     expect(purchase.status).toBe('held');
     return purchase;
+  }
+
+  async function sqlState(run: () => Promise<unknown>): Promise<string | undefined> {
+    try {
+      await run();
+    } catch (err) {
+      return (err as { code?: string }).code;
+    }
+    return undefined;
   }
 
   beforeAll(async () => {
@@ -119,7 +132,13 @@ describe('market held purchase (MC-market-02)', () => {
     await db?.drop();
   }, 30_000);
 
+
+
+
+
   describe('refund', () => {
+
+
     it('refuses a pay-through purchase, an expired window and a released purchase (market.refund_not_held)', async () => {
       const listingId = await listing();
       const paid = await service(undefined).purchase({ buyerId: BUYER, listingId, purchaseId: randomUUID() });
@@ -137,5 +156,11 @@ describe('market held purchase (MC-market-02)', () => {
       });
       expect(await ledger.getTxByKey(`market:refund:${purchase.id}:1`)).toBeNull();
     });
+
   });
+
+
+
+
+
 });

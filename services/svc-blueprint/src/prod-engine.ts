@@ -14,7 +14,6 @@ export const PROD_ENGINE_CONFIG_CODE = 'blueprint.prod_engine_config' as const;
 
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '0.0.0.0']);
 
-/** True for any address in 127.0.0.0/8, including 127.0.0.2. */
 function isIpv4Loopback(host: string): boolean {
   const parts = host.split('.');
   if (parts.length !== 4) return false;
@@ -28,11 +27,6 @@ function isIpv4Loopback(host: string): boolean {
   return octets[0] === 127;
 }
 
-/**
- * IPv4-mapped IPv6 loopback. Node canonicalizes `[::ffff:127.0.0.1]` to
- * hostname `::ffff:7f00:1` (127.0.0.1). The high octet of that pair is 0x7f
- * for every address in 127.0.0.0/8.
- */
 function isIpv4MappedLoopback(host: string): boolean {
   const match = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(host);
   if (!match) return false;
@@ -42,7 +36,7 @@ function isIpv4MappedLoopback(host: string): boolean {
   return hi >> 8 === 0x7f;
 }
 
-class ProdEngineConfigError extends Error {
+export class ProdEngineConfigError extends Error {
   readonly code = PROD_ENGINE_CONFIG_CODE;
 
   constructor(message: string) {
@@ -57,14 +51,13 @@ export interface ProdEngineEnv {
   readonly BLUEPRINT_ENGINE_URL?: string;
 }
 
-function isLoopbackEngineUrl(url: string): boolean {
+export function isLoopbackEngineUrl(url: string): boolean {
   let host: string;
   try {
     host = new URL(url).hostname.toLowerCase();
   } catch {
     return true;
   }
-  // Node keeps brackets on IPv6 hostnames (`[::1]`, `[::ffff:7f00:1]`).
   if (host.startsWith('[') && host.endsWith(']')) host = host.slice(1, -1);
   // `http://localhost.` keeps the trailing dot; it is still localhost.
   if (host === 'localhost.') return true;

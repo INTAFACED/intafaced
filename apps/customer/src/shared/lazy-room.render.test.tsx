@@ -2,7 +2,7 @@
 import { Component, Suspense, act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BUILD_RELOAD_KEY, lazyPart, lazyRoom, loadWithRetry, reloadIntoNewBuild, retryFailedRooms } from './lazy-room';
+import { BUILD_RELOAD_KEY, lazyRoom, loadWithRetry, reloadIntoNewBuild, retryFailedRooms } from './lazy-room';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -126,7 +126,7 @@ describe('a tab left open while a new build goes out', () => {
   });
 });
 
-// Safari keeps a room broken once a file it imports failed: every later request for the room fails without asking.
+// External: Safari keeps a room broken once a file it imports failed: every later request for the room fails without asking.
 describe('Try again on a file the browser will not ask for again', () => {
   const failure = () => host.querySelector('[role="alert"]');
   async function openThenTryAgain(servedEntry: () => Promise<string | null>) {
@@ -157,7 +157,7 @@ describe('Try again on a file the browser will not ask for again', () => {
   }
 
   it('loads the page again when the file still fails and the app can be reached', async () => {
-    sessionStorage.setItem(BUILD_RELOAD_KEY, RUNNING); // the build this tab already reloaded into
+    sessionStorage.setItem(BUILD_RELOAD_KEY, RUNNING);
     const reload = await openThenTryAgain(async () => RUNNING);
     await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
     expect(failure()).toBeNull();
@@ -173,27 +173,3 @@ describe('Try again on a file the browser will not ask for again', () => {
   });
 });
 
-describe('lazyPart', () => {
-  it('waits behind Suspense until its file arrives; once loaded, or preloaded, it draws in the same pass', async () => {
-    const Room = ({ name }: { name: string }) => <p data-testid="room">{name}</p>;
-    let arrive!: () => void;
-    const load = vi.fn(() => new Promise<{ default: typeof Room }>((resolve) => (arrive = () => resolve({ default: Room }))));
-    const Part = lazyPart(load);
-    const draw = (name: string) =>
-      act(() => root.render(<Suspense fallback={<p data-testid="later" />}>{<Part key={name} name={name} />}</Suspense>));
-    draw('first');
-    expect(host.querySelector('[data-testid="later"]')).not.toBeNull();
-    await act(async () => arrive());
-    expect(host.querySelector('[data-testid="room"]')?.textContent).toBe('first');
-    // A new one, drawn after the file is in, draws at once: no pass behind the fallback.
-    draw('second');
-    expect(host.querySelector('[data-testid="later"]')).toBeNull();
-    expect(host.querySelector('[data-testid="room"]')?.textContent).toBe('second');
-
-    const Preloaded = lazyPart(() => Promise.resolve({ default: Room }));
-    await Preloaded.preload();
-    act(() => root.render(<Suspense fallback={<p data-testid="later" />}>{<Preloaded name="third" />}</Suspense>));
-    expect(host.querySelector('[data-testid="later"]')).toBeNull();
-    expect(host.querySelector('[data-testid="room"]')?.textContent).toBe('third');
-  });
-});

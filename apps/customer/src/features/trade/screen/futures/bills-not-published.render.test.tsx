@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// Your venue accounts → Bills. A venue that publishes no liquidations (`trade.venue.not_offered`) adds no
-// liquidation line and says so; every other line still lists as the venue reports it, and no code name shows.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

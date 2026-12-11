@@ -13,14 +13,6 @@ import { TEST_ALERT_LIMITS } from './test-limits.js';
 import type { MarkSource } from './types.js';
 import { MemoryAlertWebhookStore, type AlertWebhookPolicy, type Resolve } from './webhook.js';
 
-/**
- * J-charts-desk-10: an alert reaches the person on the channels they chose for it, and nowhere else.
- *   #1 in-app and email, no email sender: the in-app row is written and the email row says why it did not go; nothing reads as emailed.
- *   #2 push, no push gateway: the same, naming push.
- *   #3 a webhook: one POST per firing, logged; a firing replayed after a crash posts nothing new.
- *   #5 the TEST email stand-in set: one email, labelled TEST, with the market, level and time; the replayed firing sends none.
- */
-
 const USER = '11111111-1111-4111-8111-111111111111';
 const BTC = '22222222-2222-4222-8222-222222222222';
 const publicHost: Resolve = async () => [{ address: '93.184.216.34', family: 4 }];
@@ -100,6 +92,12 @@ async function harness(
 const rule = { userId: USER, marketId: BTC, direction: 'above' as const, targetPrice: '100' };
 
 describe('per-alert channels', () => {
+
+
+
+
+
+
   it('a one-shot alert whose email failed transiently stays active, so the next sweep sends it; one trigger, one email', async () => {
     const { ChannelDeliveryError } = await import('../channels/channel.js');
     class RetryEmail extends SentEmail {
@@ -144,11 +142,9 @@ describe('per-alert channels', () => {
     await h.alerts.evaluateDueAlerts();
     expect((await h.alertStore.get(USER, alert.id))!.status).toBe('active');
     expect(email.sent).toHaveLength(0);
-    // The mark falls back below the level before the next sweep: the email does not wait for another crossing.
     mark.price = '99';
     await h.alerts.evaluateDueAlerts();
     expect(email.sent).toHaveLength(1);
-    // The email is the first firing's, at the mark that fired it, not the mark of the retry.
     expect(email.sent[0]!.body).toMatch(/^BTC\/USDT crossed above 100 \(mark 101\)/);
     const { triggers } = await h.alerts.triggers(USER, { limit: 10 });
     expect(triggers).toHaveLength(1);
@@ -156,7 +152,6 @@ describe('per-alert channels', () => {
       expect.objectContaining({ channel: 'email', status: 'accepted', attempts: 2 }),
     );
     expect((await h.alertStore.get(USER, alert.id))!.status).toBe('fired');
-    // Fired: later sweeps send nothing more.
     mark.price = '102';
     await h.alerts.evaluateDueAlerts();
     expect(email.sent).toHaveLength(1);
@@ -185,6 +180,61 @@ describe('per-alert channels', () => {
     expect(email.attempts).toBe(1);
     expect(email.sent).toHaveLength(0);
     expect((await h.alertStore.get(USER, alert.id))!.status).toBe('cancelled');
+  });
+
+  it("two checks racing, each holding the other's channel, mark the alert fired once both sends are in (#11768)", async () => {
+    const gate = () => {
+      let open!: () => void;
+      let entered!: () => void;
+      const opened = new Promise<void>((r) => (open = r));
+      const waiting = new Promise<void>((r) => (entered = r));
+      return { open, waiting, opened, entered };
+    };
+    const inappGate = gate();
+    const emailGate = gate();
+    class GatedInApp extends InAppChannel {
+      calls = 0;
+      override async deliver(message: OutboundMessage) {
+        if (++this.calls === 1) {
+          inappGate.entered();
+          await inappGate.opened;
+        }
+        return super.deliver(message);
+      }
+    }
+    class GatedEmail extends SentEmail {
+      calls = 0;
+      override async deliver(message: OutboundMessage) {
+        if (++this.calls === 1) {
+          emailGate.entered();
+          await emailGate.opened;
+        }
+        return super.deliver(message);
+      }
+    }
+    const email = new GatedEmail();
+    const h = await harness({ email, inapp: new GatedInApp(), confirmedEmail: true });
+    const alert = await h.alerts.create({ ...rule, channels: ['email'] });
+    const first = h.alerts.evaluateAlert(USER, alert.id);
+    await inappGate.waiting;
+    const second = h.alerts.evaluateAlert(USER, alert.id);
+    await emailGate.waiting;
+    inappGate.open();
+    const one = await first;
+    expect(one.outcome.kind).toBe('fire');
+    expect((await h.alertStore.get(USER, alert.id))!.status).toBe('active');
+    emailGate.open();
+    await second;
+    expect(email.sent).toHaveLength(1);
+    expect((await h.alertStore.get(USER, alert.id))!.status).toBe('fired');
+    const { triggers } = await h.alerts.triggers(USER, { limit: 10 });
+    expect(triggers).toHaveLength(1);
+    expect(await h.deliveries.listForNotification(triggers[0]!.notificationId!)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ channel: 'inapp', status: 'accepted', attempts: 1 }),
+        expect.objectContaining({ channel: 'email', status: 'accepted', attempts: 1 }),
+      ]),
+    );
   });
 
   it('a one-shot alert whose email failed permanently is marked fired and never tried again', async () => {
@@ -218,7 +268,6 @@ describe('per-alert channels', () => {
     const h = await harness({ email, confirmedEmail: true });
     const alert = await h.alerts.create({ ...rule, channels: ['email'] });
     for (let i = 0; i < 5; i++) await h.alerts.evaluateDueAlerts();
-    // maxAttempts is 3 in the harness: the third failure abandons the row and the alert is fired.
     expect(email.attempts).toBe(3);
     expect((await h.alertStore.get(USER, alert.id))!.status).toBe('fired');
     const { triggers } = await h.alerts.triggers(USER, { limit: 10 });
@@ -228,8 +277,6 @@ describe('per-alert channels', () => {
 
 describe('the trigger history after a replayed firing', () => {
   it('a firing replayed after its inbox write still names its notification, so the history shows where it went (J-charts-desk-10 #5)', async () => {
-    // The first pass writes the inbox and sends, then fails before the trigger is logged; the next pass finds the notification
-    // already written and logs the trigger.
     const log = new (class extends MemoryAlertTriggerLog {
       failed = false;
       override async record(trigger: Parameters<MemoryAlertTriggerLog['record']>[0]) {
@@ -253,3 +300,6 @@ describe('the trigger history after a replayed firing', () => {
     expect(delivered?.channels.map((c) => [c.channel, c.status])).toContainEqual(['email', 'accepted']);
   });
 });
+
+
+

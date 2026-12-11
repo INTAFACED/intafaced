@@ -4,6 +4,8 @@ import {
   PROTOCOL_PQ_ACCOUNT_PREPARE,
   PROTOCOL_PQ_ACCOUNT_STATUS,
   PROTOCOL_PQ_ACCOUNT_TURN_ON,
+  PROTOCOL_PQ_EVM_MOVE_PREPARE,
+  PROTOCOL_PQ_EVM_MOVE_SEND,
   PROTOCOL_PQ_PASSKEY_REMOVE_PREPARE,
   PROTOCOL_PQ_PASSKEY_REMOVE_SEND,
   PROTOCOL_PQ_TRADING_KEY_APPROVE,
@@ -21,6 +23,8 @@ import { embeddedWalletTrpcError } from '../embedded-wallet/router.js';
 import { mountProtocolRecord } from '../record-mount.js';
 import {
   approvePqTradingKey,
+  moveToEvmToSign,
+  sendMoveToEvm,
   ownPqAccount,
   pqRefusal,
   readPqAccount,
@@ -39,18 +43,14 @@ import {
 } from './pq-account.js';
 import { takeRelaySend, type RelaySendStore } from './relay-cap.js';
 
-/** `pqAccount.*` (J-wallet-27). The person comes from the signed principal, and their wallet from svc-protocol's own record. */
 export interface PqAccountRouterDeps {
   chain: () => PqAccountChain;
   chainId: () => number;
   rpcUrl: () => string;
-  /** Null while the owner's settings are blank or the chain is a mainnet. */
   setting: () => PqAccountSetting | null;
   wallets: Pick<EmbeddedWalletStore, 'find'>;
-  /** Counts the signature when it is made at the owner's paid wallet provider. */
   spend: (input: { userId: string; address: string; key: string; now: Date }) => Promise<unknown>;
   post: (url: string, body: unknown) => Promise<{ status: number; body: unknown }>;
-  /** Counts each relayer send against the day's cap. */
   relaySends: RelaySendStore;
   toTrpcError: (err: unknown) => TRPCError;
 }
@@ -68,7 +68,6 @@ export function createPqAccountRouter(deps: PqAccountRouterDeps) {
     if (!owner) throw pqRefusal('PRECONDITION_FAILED', 'protocol.pq_account_no_wallet', 'make your own wallet first; it owns the account.');
     return { setting, owner };
   };
-  /** The relayer for one person's call: it sends nothing the day's cap does not allow. */
   const relayFor = (userId: string, setting: PqAccountSetting) => ({
     chain: deps.chain(),
     setting,
@@ -177,6 +176,7 @@ export function createPqAccountRouter(deps: PqAccountRouterDeps) {
           account: getAddress(account.address),
           to: getAddress(input.to),
           amount: input.amount,
+          from: input.from,
         });
       });
     }),
@@ -186,6 +186,22 @@ export function createPqAccountRouter(deps: PqAccountRouterDeps) {
         const chain = deps.chain();
         const account = await ownPqAccount(chain, setting.factory, owner);
         return sendPqWithdrawal({ ...relayFor(ctx.principal.userId, setting), chain }, getAddress(account.address), input);
+      });
+    }),
+    evmMovePrepare: mountProtocolRecord(PROTOCOL_PQ_EVM_MOVE_PREPARE, async ({ ctx, input }) => {
+      const { setting, owner } = await ready(ctx.principal.userId);
+      return onChain('pqAccount.evmMovePrepare', async () => {
+        const chain = deps.chain();
+        const account = await ownPqAccount(chain, setting.factory, owner);
+        return moveToEvmToSign({ chain, chainId: deps.chainId(), account: getAddress(account.address), amount: input.amount });
+      });
+    }),
+    evmMoveSend: mountProtocolRecord(PROTOCOL_PQ_EVM_MOVE_SEND, async ({ ctx, input }) => {
+      const { setting, owner } = await ready(ctx.principal.userId);
+      return onChain('pqAccount.evmMoveSend', async () => {
+        const chain = deps.chain();
+        const account = await ownPqAccount(chain, setting.factory, owner);
+        return sendMoveToEvm({ ...relayFor(ctx.principal.userId, setting), chain }, getAddress(account.address), input);
       });
     }),
     passkeyRemovePrepare: mountProtocolRecord(PROTOCOL_PQ_PASSKEY_REMOVE_PREPARE, async ({ ctx, input }) => {

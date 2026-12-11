@@ -3,6 +3,7 @@ import type postgres from 'postgres';
 import { partial } from '@intafaced/service-kit/testing';
 import { createNavigatorSessionStore, NavigatorSessionPublishError } from './navigator-session-store.js';
 
+
 describe('createNavigatorSessionStore error controls', () => {
   it('propagates database failures instead of converting unknown outcomes into missing authority', async () => {
     const dbFailure = new Error('connection reset by peer');

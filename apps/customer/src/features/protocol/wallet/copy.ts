@@ -94,7 +94,6 @@ const en = {
   hdr_allowance: 'Allowance',
   hdr_name: 'Name',
   hdr_address: 'Address',
-  // Sign sheet
   sheetTitle: 'Check before you sign',
   sheetSignsData: 'Your wallet will ask you to sign this. A signature proves it was you and is not sent by itself.',
   sheetSignsMessage: 'Your wallet will ask you to sign this message. It moves no funds.',
@@ -239,7 +238,6 @@ const en = {
   connectBlocked: 'This page connects only a wallet in this browser, not one on another device by QR code.',
   connectApprove: 'Connect',
   connectCancel: 'Cancel',
-  // Address book and wallet groups
   bookTitle: 'Address book',
   bookNote:
     'Your contacts and wallet groups are kept by us for this wallet address only. To open them, your wallet signs a sign-in message that proves you own this address. It moves no funds and grants no permission.',

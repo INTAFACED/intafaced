@@ -1,11 +1,6 @@
-/**
- * Spec ids for trade refusals. Customer text must not carry these.
- * One line per code per process, on stderr, when a refusal is built.
- */
-
 const logged = new Set<string>();
 
-const REFUSAL_SPEC_NOTES = {
+export const REFUSAL_SPEC_NOTES = {
   'trade.copy_fee_share_blank': 'DIRECTION §8 / D26-P0-02 leader_share_bps',
   'trade.copy_jurisdiction_blank': 'DIRECTION §8 / D26-P0-15 served-jurisdiction list',
   'trade.copy_pnl_fee_forbidden': 'SPEC-SOVEREIGN §3 P&L-linked copy fees forbidden',
@@ -34,4 +29,8 @@ export function logRefusalSpec(code: RefusalSpecCode): void {
   const spec = REFUSAL_SPEC_NOTES[code];
   logged.add(code);
   process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.refusal.spec', code, spec })}\n`);
+}
+
+export function resetRefusalSpecLogForTests(): void {
+  logged.clear();
 }

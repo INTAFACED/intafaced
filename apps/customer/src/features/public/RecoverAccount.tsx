@@ -9,14 +9,10 @@ import type { ApiResult } from '../../shared/api';
 import { FailureNote } from '../../shared/failure-note';
 import { supportRecoveryCopy } from './support-recovery-copy';
 import { IDENTITY_SUPPORT_RECOVERY_REDEEM } from '@intafaced/contracts/identity-support-recovery-procedures';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 
-/**
- * /recover-account?token=… : the page Support's one-time recovery link opens (I-signin-sessions-24, J-identity-05 #5).
- * Opening the page spends nothing, so a mail scanner that fetches the link does not use it up; the person presses Recover.
- * The token leaves the address bar once read and is never shown. A wrong, used, expired or closed link is one refusal.
- */
 export function RecoverAccount() {
   const { t } = supportRecoveryCopy.useCopy();
   const { api } = useSession();
@@ -68,11 +64,11 @@ export function RecoverAccount() {
             </div>
             {refusal?.code === 'identity.security_locked' ? (
               <p className="lt-refusal" role="alert">
-                {t('locked')} <small lang="zxx">{refusal.code}</small>
+                {t('locked')} <RefusalReference code={refusal.code} />
               </p>
             ) : refusal?.code === 'auth.codes_unwired' ? (
               <p className="lt-refusal" role="alert">
-                {t('unwired')} <small lang="zxx">{refusal.code}</small>
+                {t('unwired')} <RefusalReference code={refusal.code} />
               </p>
             ) : (
               refusal && <FailureNote result={refusal} />

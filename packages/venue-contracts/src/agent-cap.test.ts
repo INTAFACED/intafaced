@@ -1,24 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { parseAmount, type Amount } from '@intafaced/ledger-client/money';
-import {
-  CappedAgentSigner,
-  VenueRefusalError,
-  venueClientOrderId,
-  type AgentCap,
-  type AgentDrainBounds,
-  type AgentCapVenue,
-  type MaybeKnown,
-  type PendingAgentOrder,
-  type PreparedVenueAction,
-  type UserVenueAccount,
-  type UserVenueBalance,
-  type UserVenueMarket,
-  type UserVenueOrder,
-  type UserVenuePosition,
-  type VenueIntent,
-  type VenueSignature,
-  type VenueSigner,
-} from './index.js';
+import { CappedAgentSigner, VenueRefusalError, venueClientOrderId, type AgentCap, type AgentDrainBounds, type AgentCapVenue, type MaybeKnown, type PendingAgentOrder, type PreparedVenueAction, type UserVenueAccount, type UserVenueBalance, type UserVenueMarket, type UserVenueOrder, type UserVenuePosition, type VenueIntent, type VenueSignature, type VenueSigner } from './index.js';
 
 const A = (s: string): Amount => parseAmount(s);
 const T0 = new Date('2026-11-08T19:00:00Z');
@@ -26,13 +8,11 @@ const sub: UserVenueAccount = { venueId: 'test-sim', owner: '0xowner', subAccoun
 const agent: VenueSigner = { role: 'agent', address: '0xagent' };
 const cap: AgentCap = { account: sub, agentAddress: '0xagent', asset: 'USDC', cap: A('200'), validUntil: null, revokedAt: null };
 
-/** Bounds wide enough that only the cap decides, for the cap's own tests; the bounds have their own tests below. */
 const OPEN_BOUNDS: AgentDrainBounds = {
   maxOrderNotional: A('1000000000'),
   worstPriceBps: A('9999'),
   markets: ['ETH-USDC', 'BTC-PERP', 'SOL-USDT'],
 };
-/** The order marks those bounds are judged against: every price these tests sign is within them. */
 const ORDER_MARKS = (asset: string): MaybeKnown<Amount> => ({
   known: true,
   value: A(asset === 'BTC' ? '60000' : asset === 'ETH' ? '2000' : '1'),
@@ -145,6 +125,7 @@ function buy(
   };
 }
 
+
 async function refusal(promise: Promise<unknown>): Promise<{ code: string; detail: string }> {
   try {
     await promise;
@@ -155,13 +136,29 @@ async function refusal(promise: Promise<unknown>): Promise<{ code: string; detai
   throw new Error('expected a VenueRefusalError, the action was signed');
 }
 
+
+
 describe('council round 1 (#7577): the ways past the cap it found', () => {
+  const cap300: AgentCap = { ...cap, cap: A('300') };
+  const rich = [{ asset: 'USDC', free: A('10000'), locked: A('0'), total: A('10000') }];
+
+
+
+
+
+
+
+
+
+
+
+
   it('#12651: counts durable pending orders and leverage cuts from the pending loader, without double-counting in-memory reservations', async () => {
     const w: World = {
       balances: [{ asset: 'USDC', free: A('350'), locked: A('0'), total: A('350') }],
       openOrders: [],
       positions: [],
-      leverageBps: 20_000, // 2x on BTC-PERP
+      leverageBps: 20_000,
     };
     const raw = vi.fn(async (p: PreparedVenueAction): Promise<VenueSignature> => ({
       digest: p.digest,
@@ -182,26 +179,22 @@ describe('council round 1 (#7577): the ways past the cap it found', () => {
       now: () => T0,
     });
 
-    // Stored 300 notional perp at 2x venue leverage commits 150 USDC, even when the incoming order is spot ETH-USDC.
     const r1 = await refusal(signer.sign(prepared(buy('ETH-USDC', '0.03', '2000', 'order:agent-1:p:1')), cap));
     expect(r1.code).toBe('agent_cap_exceeded');
     expect(r1.detail).toContain('50 USDC of room');
     expect(raw).not.toHaveBeenCalled();
 
-    // A stored unsettled leverage cut to 1x makes the same 300 notional perp commit 300 USDC (0 room left).
     storedLeverage = [{ symbol: 'BTC-PERP', leverageBps: 10_000 }];
     const r2 = await refusal(signer.sign(prepared(buy('ETH-USDC', '0.01', '2000', 'order:agent-1:p:2')), cap));
     expect(r2.code).toBe('agent_cap_exceeded');
     expect(r2.detail).toContain('0 USDC of room');
     expect(raw).not.toHaveBeenCalled();
 
-    // Once settled (no longer returned by pending), room opens back up.
     storedOrders = new Map();
     storedLeverage = [];
     const p3 = prepared(buy('ETH-USDC', '0.05', '2000', 'order:agent-1:p:3'));
     const ok = await signer.sign(p3, cap);
     expect(ok.check.inUse).toBe(A('0'));
-    // If the same cloid is in BOTH in-memory #orders and durable pending, it is counted once (100, not 200).
     storedOrders = new Map([[p3.venueClientOrderId!, [{ symbol: 'ETH-USDC', side: 'buy', reduceOnly: false, notional: A('100') }]]]);
     const ok2 = await signer.sign(prepared(buy('ETH-USDC', '0.05', '2000', 'order:agent-1:p:4')), cap);
     expect(ok2.check.inUse).toBe(A('100'));
@@ -232,3 +225,5 @@ describe('council round 1 (#7577): the ways past the cap it found', () => {
     expect(raw).not.toHaveBeenCalled();
   });
 });
+
+

@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-// Every time on the trading desk's money tables reads in the trader's own clock, never as a raw UTC code.
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -159,7 +158,6 @@ it('settlements', async () => {
   expect(said('[data-settled] time')).toMatch(OWN);
 });
 
-// These two go to the second, with the zone left on "this device".
 const local = new Date(AT);
 const DEVICE = new RegExp(
   `^${local.getDate()} Dec( 2026)?, ${[local.getHours(), local.getMinutes(), 56].map((n) => String(n).padStart(2, '0')).join(':')}$`,

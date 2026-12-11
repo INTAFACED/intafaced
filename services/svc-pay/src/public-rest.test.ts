@@ -28,6 +28,7 @@ const TEST_RETRY_SCHEDULE = [60, 300, 1_800, 7_200, 43_200, 86_400, 86_400] as c
 
 const SECRET = 'a-pay-public-rest-edge-secret-long-enough-x';
 const OWNER = '11111111-1111-4111-8111-111111111111';
+const STRANGER = '22222222-2222-4222-8222-222222222222';
 const MERCHANT = '33333333-3333-4333-8333-333333333333';
 const PAYMENT = '44444444-4444-4444-8444-444444444444';
 const LINK = '66666666-6666-4666-8666-666666666666';
@@ -184,6 +185,158 @@ afterEach(async () => {
   await app?.close();
   app = undefined;
 });
+
+describe('ownership — the only thing standing between a query string and another merchant', () => {
+  it('REFUSES a payment belonging to a merchant the caller does not own', async () => {
+    app = await build();
+
+    const res = await app.inject({
+      method: 'GET',
+      url: `/v1/payments/${PAYMENT}`,
+      headers: signed(principal({ sub: STRANGER, userId: STRANGER })),
+    });
+
+    expect(res.statusCode).toBe(404);
+    expect(res.json().error.code).toBe('pay.payment_not_found');
+    expect(res.body).not.toContain(MERCHANT);
+    expect(res.body).not.toContain('1.10');
+  });
+
+  it('REFUSES a list for a merchant the caller does not own', async () => {
+    app = await build();
+
+    const res = await app.inject({
+      method: 'GET',
+      url: `/v1/payments?merchantId=${MERCHANT}`,
+      headers: signed(principal({ sub: STRANGER, userId: STRANGER })),
+    });
+
+    expect(res.statusCode).toBe(404);
+    expect(res.json().error.code).toBe('pay.merchant_not_found');
+  });
+
+  it('REFUSES a balance for a merchant the caller does not own', async () => {
+    app = await build();
+
+    const res = await app.inject({
+      method: 'GET',
+      url: `/v1/balances?merchantId=${MERCHANT}&assetId=USD`,
+      headers: signed(principal({ sub: STRANGER, userId: STRANGER })),
+    });
+
+    expect(res.statusCode).toBe(404);
+    expect(res.body).not.toContain('7.25');
+  });
+
+});
+
+
+
+
+
+describe('step 2 — mutating paths + Idempotency-Key (ADR §2.2)', () => {
+  const createBody = {
+    merchantId: MERCHANT,
+    amount: '1.10',
+    assetId: 'USD',
+    method: 'card',
+    railAdapter: 'card-sandbox',
+  };
+
+  /** Step-2 fixtures use a sandbox key so createPayment may name card-sandbox. */
+  function sandboxSigned(p: Principal = principal({ key_env: 'sandbox', kid: 'key-sandbox' })): Record<string, string> {
+    return signed(p);
+  }
+
+
+
+
+
+  it('REFUSES create/capture/authorize on another merchant BEFORE the service mutates', async () => {
+    const pay = stubPay();
+    app = await build(pay);
+    const stranger = signed(principal({ sub: STRANGER, userId: STRANGER, key_env: 'sandbox' }));
+
+    const create = await app.inject({
+      method: 'POST',
+      url: '/v1/payments',
+      headers: { ...stranger, 'content-type': 'application/json', 'idempotency-key': 'stranger:create' },
+      payload: createBody,
+    });
+    expect(create.statusCode).toBe(404);
+    expect(pay.calls.filter((c) => c.method === 'createPayment')).toHaveLength(0);
+
+    const capture = await app.inject({
+      method: 'POST',
+      url: `/v1/payments/${PAYMENT}/capture`,
+      headers: { ...stranger, 'content-type': 'application/json', 'idempotency-key': 'stranger:capture' },
+      payload: {},
+    });
+    expect(capture.statusCode).toBe(404);
+    expect(pay.calls.filter((c) => c.method === 'capture')).toHaveLength(0);
+  });
+
+
+
+
+
+});
+
+describe('webhooks step 3 — register + ownership + dashboard', () => {
+  it('REFUSES webhook registration for a merchant the caller does not own', async () => {
+    app = await build();
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/v1/webhook-endpoints',
+      headers: {
+        ...signed(principal({ sub: STRANGER, userId: STRANGER })),
+        'content-type': 'application/json',
+      },
+      payload: { merchantId: MERCHANT, url: 'https://evil.example/x' },
+    });
+
+    expect(res.statusCode).toBe(404);
+    expect(res.json().error.code).toBe('pay.merchant_not_found');
+  });
+
+
+
+});
+
+
+describe('payment-links — REST translation of createLink / listLinks / deactivateLink', () => {
+  it('returns 400 when the JSON body is empty, not a serializer 500', async () => {
+    app = await build();
+    const res = await app.inject({
+      method: 'POST',
+      url: '/v1/payment-links',
+      headers: { 'content-type': 'application/json' },
+      payload: '',
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error.code).toBe('pay.validation');
+    expect(res.body).not.toContain('FST_ERR_FAILED_ERROR_SERIALIZATION');
+  });
+
+  const linkBody = {
+    merchantId: MERCHANT,
+    label: 'Invoice 42',
+    amount: '10.50',
+    currency: 'USDT',
+    maxUses: 1,
+  };
+
+
+
+
+
+
+
+
+
+});
+
 
 describe('the sandbox fence (#12767): a sandbox key never reaches a live merchant record', () => {
   const sandboxKey = () => signed(principal({ key_env: 'sandbox', kid: 'k-sandbox-fence' }));

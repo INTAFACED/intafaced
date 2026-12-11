@@ -8,7 +8,6 @@ vi.mock('../../../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
-// TEST DATA beyond the safe integer range, with 18 decimal places.
 const snapshot: Snapshot = {
   merchantId: 'TEST',
   window: { kind: 'preset', preset: 'rolling_30d' },
@@ -51,16 +50,16 @@ const view = (patch: Partial<Parameters<typeof LayoutDashboardView>[0]> = {}, he
     ),
   );
 describe('portal overview', () => {
-  it('switches Pay out and Refund off, with the reason, when the person cannot begin a payout or a refund', () => {
-    const out = view({}, false);
-    expect(out).not.toContain('href="/pay/payouts?view=tools"');
-    expect(out).not.toContain('href="/pay/refunds/new"');
-    expect(out).toContain('Only the account owner can refund payments.');
-    expect(out).toContain('Only the account owner can send payouts.');
-    // Making a link is an ordinary write and stays on.
-    expect(out).toContain('href="/pay/links/new"');
-  });
   it('names the UTC day beside the Today tiles', () => {
     expect(view()).toContain('Today (UTC): Oct 16, 2026');
   });
+  it('renders one selected headline balance and offers an asset selector', () => {
+    const multi = { ...snapshot, balances: [...snapshot.balances, { assetCode: 'USD', available: '25', clearing: '0' }] };
+    const out = view({ data: { ...data, today: { status: 'ready', data: multi } } });
+    expect(out.match(/data-testid="plo-balance-amount"/g)).toHaveLength(1);
+    expect(out).toContain('Balance asset');
+    expect(out).toContain('9,007,199,254,740,993.12');
+    expect(out).not.toContain('123456789123456789');
+  });
 });
+

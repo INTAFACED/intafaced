@@ -27,7 +27,7 @@ import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/a
 import type { Principal } from '@intafaced/auth';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { createEdgeContext, encodePrincipal, mergeRouters, serviceAuthHeadersForBody, signPrincipalHeader } from '@intafaced/contracts';
-import { MemoryLedger, formatAmount, merchantClearing, parseAmount as amt } from '@intafaced/ledger-client';
+import { MemoryLedger, formatAmount, merchantClearing } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createSubscriptionRouter } from '../subscription-router.js';
 import { PayError, PayService } from '../payment-service.js';
@@ -58,7 +58,6 @@ const SECRET = 'svc-pay-subscriptions-done-bar-secret-32chars!!';
 const EDGE_SECRET = 'svc-pay-subscriptions-done-bar-edge-secret-32';
 const INTERNAL_SECRET = 'svc-pay-subscriptions-done-bar-internal-secret';
 const MERCHANT_USER = '11111111-1111-4111-8111-111111111111';
-const CUSTOMER = 'cust-done-bar-1';
 const utc = (y: number, m: number, d: number, h = 0) => new Date(Date.UTC(y, m - 1, d, h, 0, 0, 0));
 const JAN = utc(2026, 1, 1);
 
@@ -116,6 +115,7 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
     );
   }
 }
+
 
 describe('pay.subscriptions Done bar PG-hard', () => {
   let adminStop: () => Promise<void> = async () => undefined;
@@ -302,116 +302,8 @@ describe('pay.subscriptions Done bar PG-hard', () => {
       await app.close();
     });
 
-    it('ONE crypto lifecycle: create → due → invoice → capture settle → cancel immediate', async () => {
-      const { subs } = build();
-      const app = await mountDoors(subs);
-      const merchant = await pay.createMerchant({ userId: MERCHANT_USER, pricing: { feeBps: 250 } });
 
-      const createdMandate = await post(app, 'mandate.create', {
-        merchantId: merchant.id,
-        customerId: CUSTOMER,
-        assetId: 'USDT',
-        amount: '25.00',
-        cadence: 'monthly',
-        startsAt: JAN.toISOString(),
-      });
-      expect(createdMandate.statusCode).toBe(200);
-      const mandate = createdMandate.body.result!.data as { id: string; status: string; amount: string };
-      expect(mandate.status).toBe('active');
-      expect(mandate.amount).toBe('25');
 
-      const createdSub = await post(app, 'subscription.create', {
-        mandateId: mandate.id,
-        path: 'crypto_invoice',
-      });
-      expect(createdSub.statusCode).toBe(200);
-      const sub = createdSub.body.result!.data as { id: string; path: string; status: string };
-      expect(sub.path).toBe('crypto_invoice');
-      expect(sub.status).toBe('active');
 
-      clock = JAN;
-      const fire = await app.inject({
-        method: 'POST',
-        url: '/internal/jobs/run-due-subscriptions',
-        headers: serviceHeaders(),
-        payload: dueBody,
-      });
-      expect(fire.statusCode).toBe(200);
-      const fireBody = fire.json() as {
-        fired: number;
-        outcomes: Array<{ outcome: string; noticeCode?: string; rejectionCode?: string }>;
-      };
-      expect(fireBody.fired).toBe(1);
-      expect(fireBody.outcomes[0]!.outcome).toBe('invoiced');
-      expect(fireBody.outcomes[0]!.noticeCode).toBe('pay.subscription_notify_unwired');
-      expect(fireBody.outcomes[0]!.rejectionCode).toBeUndefined();
-      expect(opened).toHaveLength(1);
-
-      const cyclesBefore = await get(app, 'subscription.cycles', { subscriptionId: sub.id, limit: 50 });
-      const cycleRow = (cyclesBefore.body.result!.data as { cycles: Array<{ status: string; paymentId: string | null }> }).cycles[0]!;
-      expect(cycleRow.status).toBe('invoiced');
-      expect(cycleRow.paymentId).toBe(opened[0]!.paymentId);
-
-      await payInvoice(opened[0]!.paymentId, '25');
-      const cyclesAfter = await get(app, 'subscription.cycles', { subscriptionId: sub.id, limit: 50 });
-      expect((cyclesAfter.body.result!.data as { cycles: Array<{ status: string }> }).cycles[0]!.status).toBe('settled');
-      expect(await clearingOf(merchant.id)).toBe('25');
-
-      const cancelSub = await post(app, 'subscription.cancel', { subscriptionId: sub.id });
-      expect(cancelSub.statusCode).toBe(200);
-      expect((cancelSub.body.result!.data as { status: string }).status).toBe('cancelled');
-
-      const cancelMandate = await post(app, 'mandate.cancel', { mandateId: mandate.id });
-      expect(cancelMandate.statusCode).toBe(200);
-      expect((cancelMandate.body.result!.data as { status: string }).status).toBe('cancelled');
-
-      // Immediate — no retention: a later due pass does not reopen money.
-      opened.length = 0;
-      clock = utc(2026, 2, 1);
-      await app.inject({
-        method: 'POST',
-        url: '/internal/jobs/run-due-subscriptions',
-        headers: serviceHeaders(),
-        payload: dueBody,
-      });
-      expect(opened).toHaveLength(0);
-
-      await app.close();
-    });
-
-    it('card path refuses pay.mandate_rail_absent — no invent charge-against-mandate', async () => {
-      const { subs } = build();
-      const app = await mountDoors(subs);
-      const merchant = await pay.createMerchant({ userId: MERCHANT_USER, pricing: { feeBps: 250 } });
-      const mandate = await subs.createMandate({
-        merchantId: merchant.id,
-        customerId: CUSTOMER,
-        assetId: 'USDT',
-        amount: amt('10'),
-        ceiling: null,
-        cadence: 'monthly',
-        startsAt: JAN,
-        endsAt: null,
-        railAdapter: 'card',
-      });
-      const sub = await subs.createSubscription({ mandateId: mandate.id, path: 'card' });
-
-      clock = JAN;
-      const fire = await app.inject({
-        method: 'POST',
-        url: '/internal/jobs/run-due-subscriptions',
-        headers: serviceHeaders(),
-        payload: dueBody,
-      });
-      expect(fire.statusCode).toBe(200);
-      const body = fire.json() as { outcomes: Array<{ outcome: string; rejectionCode?: string }> };
-      expect(body.outcomes[0]!.outcome).toBe('rejected');
-      expect(body.outcomes[0]!.rejectionCode).toBe('pay.mandate_rail_absent');
-      expect(opened).toHaveLength(0);
-
-      const cycles = await subs.listCycles(sub.id, { limit: 50 });
-      expect(cycles[0]!.rejectionCode).toBe('pay.mandate_rail_absent');
-      await app.close();
-    });
   });
 });

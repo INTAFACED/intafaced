@@ -10,10 +10,8 @@ import { formatAsOf, formatWhen } from '@/lib/as-of';
 export interface ModuleKillDeskProps {
   readonly module: ModuleId;
   readonly snapshot: KillSwitchSnapshot | null;
-  /** When this console received the snapshot. */
   readonly readAt: string | null;
   readonly loading: boolean;
-  /** Deployment reason the control is off (missing edge address or operator credential), or null. */
   readonly writesBlocked: string | null;
   readonly userId: string;
   readonly onReload: () => void;

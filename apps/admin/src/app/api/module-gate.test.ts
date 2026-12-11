@@ -32,6 +32,7 @@ const nonCrm = [
   ['analytics/warehouse', warehouse, '/api/analytics/warehouse'],
 ] as const;
 
+
 describe('route-level module gate', () => {
   it('ADMIN_MODULES=crm: non-CRM API handlers answer 404 before doing anything', async () => {
     process.env.ADMIN_MODULES = 'crm';
@@ -42,6 +43,7 @@ describe('route-level module gate', () => {
       }
     }
   });
+
 
   it('ADMIN_MODULES=crm: CRM handlers are not 404 (they reach their own auth)', async () => {
     process.env.ADMIN_MODULES = 'crm';

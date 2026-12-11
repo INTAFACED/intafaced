@@ -25,23 +25,12 @@ type AccountList<T> =
   | { status: 'loading' }
   | { status: 'failed'; failure: Failure; reload: () => void }
   | { status: 'ready'; items: T[] };
-/**
- * How a change ended: stored; refused before sending because the list would pass its guard; not stored (the account said no,
- * or the newer record could not be read); or unknown, when the reply was lost after sending, so the list was read again and
- * shows what the account now holds.
- */
 export type ListWrite = 'saved' | 'full' | 'not-saved' | 'unknown';
 
 const isConflict = (result: Failure) => result.status === 409 || result.code === 'CONFLICT' || result.message.includes(CONFLICT);
-/** The request went out and no answer came back: the write may or may not have landed. */
 const isUncertain = (result: Failure) => result.reason === 'uncertain' || result.reason === 'unreachable';
 const UNKNOWN = 'reply.unknown';
 
-/**
- * One of the account's Web3 lists, read and written through the identity preferences door with compare-and-set on `version`
- * (the same write path as the account's watchlists, `rebaseAndWrite`): a change runs on the list as read, and on a conflict
- * on the newer list once more. Only the signed-in account's own list is ever read.
- */
 function useAccountList<T extends JsonValue>(
   namespace: Namespace,
   schema: ZodType<{ version: number; value: T[] | null }>,
@@ -119,9 +108,7 @@ function useAccountList<T extends JsonValue>(
 
 const storedTokens = tokenWatchlistPreferenceSchema.extend({ outcome: z.literal('stored') });
 const storedWatches = addressWatchesPreferenceSchema.extend({ outcome: z.literal('stored') });
-/** The signed-in account's token watchlist (`protocol.token-watchlist`). */
 export const useAccountTokenWatchlist = () =>
   useAccountList<string>(TOKEN_WATCHLIST_NAMESPACE, tokenWatchlistPreferenceSchema, storedTokens);
-/** The signed-in account's private address watches (`protocol.address-watches`). */
 export const useAccountAddressWatches = () =>
   useAccountList<AddressWatch>(ADDRESS_WATCHES_NAMESPACE, addressWatchesPreferenceSchema, storedWatches);

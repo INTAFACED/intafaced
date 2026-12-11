@@ -4,10 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// Issue 12921, set beside the redesign's workspace and scanner pictures (shots/ S01, S03 at 1710x985): the chart foot ends
-// on the lock and the word "Auto-scale" beside it, 13px bold. Measured on S01: the lock's middle at 1177, the word from
-// 1190 to 1256, 24 before the tile's edge at 1280. The lock key stays the reference's 36-wide key (issue 13769); the word
-// is its label, so pressing the word presses the key, and the key's name is the word.
 const footOf = (chart) =>
   chart.evaluate((panel) => {
     const foot = panel.querySelector('.chart-footer');
@@ -36,7 +32,6 @@ test('desk at 1710x985: the chart foot shows the word Auto-scale beside its lock
   const on = await footOf(chart);
   const at = JSON.stringify(on);
   expect(on.keyWidth, at).toBe(36);
-  // The word is drawn, not only read out: a 13px bold word as wide as S01's 66.
   expect(on.word.font, at).toBe('13px 700');
   expect(on.word.width, at).toBeGreaterThan(55);
   expect(on.word.left - on.lockMiddle, at).toBeGreaterThanOrEqual(11.5);
@@ -44,7 +39,6 @@ test('desk at 1710x985: the chart foot shows the word Auto-scale beside its lock
   expect(on.footEnd - on.word.right, at).toBeGreaterThanOrEqual(21.5);
   expect(on.footEnd - on.word.right, at).toBeLessThanOrEqual(25.5);
 
-  // A drag on the price axis turns auto-scale off: the word dims with its lock; a press on the word turns it on again.
   const plot = chart.getByTestId('pc-host');
   await expect(plot.locator('canvas').first()).toBeAttached();
   const box = await plot.boundingBox();
@@ -63,23 +57,23 @@ test('desk at 1710x985: the chart foot shows the word Auto-scale beside its lock
   await expect(key).toHaveAttribute('aria-pressed', 'true');
 });
 
-// A chart narrower than the word's room (the spot desk at 1440, its book beside it) keeps the foot inside its own column:
-// every part whole, Auto-scale never running past the chart into the book, and the key still named Auto-scale.
-for (const [where, path] of [
-  ['futures', '/trade/futures'],
-  ['spot', '/trade/spot/PURR-USDC'],
+// Catches: a foot key added past the room the 487-wide chart has (S01's 5Y), where the interval favourites then lie over
+for (const [where, path, signedIn] of [
+  ['futures', '/trade/futures', true],
+  ['spot', '/trade/spot/PURR-USDC', true],
+  ['signed-out home', '/', false],
 ])
   test(`${where} desk at 1440x900: the chart foot, Auto-scale included, lies whole inside the chart's column (#12921)`, async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await prepareDemoPage(page, {
-      signedIn: true,
+      signedIn,
       node: node.url,
       refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
     });
     await page.goto(path);
-    await connectDeskWallet(page);
+    if (signedIn) await connectDeskWallet(page);
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
     const chart = page.getByTestId('perps-chart');
     await expect(chart.locator('.chart-footer')).toBeVisible();
@@ -97,7 +91,14 @@ for (const [where, path] of [
           const box = el.getBoundingClientRect();
           return { text: el.textContent.trim(), left: box.left, right: box.right, cut: el.scrollWidth > el.clientWidth + 1 };
         });
-      return { start: column.left, end: column.right, spill: row.scrollWidth - row.clientWidth, parts };
+      const keys = [...row.querySelectorAll('button, a')]
+        .filter((el) => drawn.includes(el))
+        .map((el) => {
+          const box = el.getBoundingClientRect();
+          return { name: el.getAttribute('aria-label') ?? el.textContent.trim(), left: box.left, right: box.right };
+        })
+        .sort((a, b) => a.left - b.left);
+      return { start: column.left, end: column.right, spill: row.scrollWidth - row.clientWidth, parts, keys };
     });
     const at = JSON.stringify(foot);
     expect(foot.spill, at).toBeLessThanOrEqual(0);
@@ -106,4 +107,6 @@ for (const [where, path] of [
       expect(part.left, `${part.text}: ${at}`).toBeGreaterThanOrEqual(foot.start - 0.5);
       expect(part.right, `${part.text}: ${at}`).toBeLessThanOrEqual(foot.end + 0.5);
     }
+    for (const [before, after] of foot.keys.slice(0, -1).map((key, i) => [key, foot.keys[i + 1]]))
+      expect(after.left, `${after.name} over ${before.name}: ${at}`).toBeGreaterThanOrEqual(before.right - 0.5);
   });

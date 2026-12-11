@@ -1,10 +1,5 @@
-/**
- * COPYLIMITS acceptance. Amounts are worked by hand:
- * follower limit 100.5 against leader price 100 is 50 bps
- * (0.5 / 100 × 10000). Peak 100 minus current 60 is 40.
- */
 import { describe, expect, it } from 'vitest';
-import { MemoryLedger, parseAmount, type Amount } from '@intafaced/ledger-client';
+import { MemoryLedger, formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { CopyService } from '../controls/test-admission.js';
 import type { LookupLeaderFillPort } from './copy-service.js';
 import type { PlaceFollowerOrderInput } from './auto-mirror-place.js';
@@ -84,6 +79,8 @@ function service(options: {
   });
 }
 
+
+
 describe('concurrency cap holds new buys only (#12975)', () => {
   it("plans the leader's sell on a follow at its limit, while a new buy is still refused", async () => {
     const store = new MemoryCopyFollowStore();
@@ -92,7 +89,6 @@ describe('concurrency cap holds new buys only (#12975)', () => {
       fill('b2', { qty: '0.01', notional: '10', price: '1000' }),
       fill('s1', { qty: '0.01', notional: '10', price: '1000', side: 'sell' }),
     ];
-    // The b1 copy, bought and still open: what the leader's sell closes.
     const copied: CopiedPosition[] = [];
     const copy = service({ store, rows, copied });
     const followed = await copy.follow(principal, { ...baseFollow(), maxConcurrent: 1 });
@@ -145,3 +141,33 @@ describe('concurrency cap holds new buys only (#12975)', () => {
     expect(closed.orderId).toBe('ord-2');
   });
 });
+
+
+describe('leverage is a typed door only', () => {
+  it('refuses maxLeverage and creates no follow', async () => {
+    const copy = service({});
+    await expect(copy.follow(principal, { ...baseFollow(), maxLeverage: '2' })).rejects.toMatchObject({
+      code: 'trade.copy_leverage_unsupported',
+    });
+    expect(await copy.listMyFollows(principal, 10)).toEqual([]);
+    const placed: PlaceFollowerOrderInput[] = [];
+    const plain = service({ rows: [fill('lev-0', { qty: '1', notional: '100', price: '100' })], placed });
+    const followed = await plain.follow(principal, baseFollow());
+    await plain.planMirrorForFollow(principal, {
+      followId: followed.followId,
+      fillId: 'lev-0',
+      marketId: 'BTC-USDT',
+      side: 'buy',
+      qty: '1',
+      notional: '100',
+    });
+    await plain.grantSessionKey(principal, { followId: followed.followId });
+    await plain.placeMirrorForFollow(principal, { followId: followed.followId, fillId: 'lev-0', leaderPaper: false });
+    expect(placed).toHaveLength(1);
+    expect(formatAmount(placed[0]!.price)).toBe('100');
+    expect(Object.keys(placed[0]!).filter((key) => /leverage|margin/i.test(key))).toEqual([]);
+  });
+});
+
+
+

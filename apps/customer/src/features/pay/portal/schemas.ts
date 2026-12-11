@@ -52,20 +52,14 @@ import {
 import { onboardingDraftFieldsSchema, merchantRecordSchema } from '@intafaced/contracts/customer-pay-portal-schemas';
 export { page } from '@intafaced/contracts/customer-pay-portal-schemas';
 
-// Browser projections of svc-pay `merchantMetrics.*`, `merchantOps.*` and `merchant.*`.
-// Authorities: packages/contracts/src/merchant-metrics.ts, svc-pay/src/merchant-ops/*.
-// Money is always a decimal string here. Nothing in this folder converts it to a JS number.
+export { paymentEventSchema };
 
 export type Page<T> = { items: T[]; nextCursor: string | null };
 
-// Authorities: packages/contracts/src/pay-merchant-reads.ts and merchant-control.ts. Foundation only parses them;
-// the pages decide how to show them.
 export const paymentSchema = basePaymentSchema.extend({
-  /** payment.list only: the payer email, masked for every role (M-adv-payments-core-01). */
   customerEmail: paymentListPrivacySchema.shape.customerEmail.optional(),
   pricingSnapshot: payPricingSnapshotViewSchema.nullable().optional(),
   failure: payMerchantFailureSchema.nullable().optional(),
-  /** payment.get only: while an open payment waits for confirmations (svc-pay router `payment.get`). */
   confirmations: payPaymentConfirmationsSchema.nullable().optional(),
 });
 const settlementSchema = baseSettlementSchema.extend({
@@ -82,7 +76,6 @@ const metricPresets = PAY_METRIC_PRESETS;
 export type MetricPreset = (typeof metricPresets)[number];
 export const paymentStatuses = PAY_PAYMENT_STATUSES;
 
-// svc-pay `merchantMetrics.snapshot` and `.series` answer with these, checked against them on the server.
 export type Freshness = MetricsFreshness;
 export type Snapshot = MerchantMetricsSnapshot;
 export type Series = MerchantMetricsSeries;
@@ -117,18 +110,14 @@ export type Preference = z.infer<typeof preferenceSchema>;
 export type PreferenceChange = z.infer<typeof preferenceChangeSchema>;
 
 export type MerchantRecord = NonNullable<z.infer<typeof merchantRecordSchema>>;
-/** The fee INTAFACED has published for new accounts, exactly as the service states it. `local_test` marks a TEST value. */
 export type StarterFee = { bps: number; source: 'local_test' };
 
-// `payment.*` and `settlement.*` are the pay service's own reads; both are checked on the server against the signed session.
 export type Payment = z.infer<typeof paymentSchema>;
 export type PaymentEvent = z.infer<typeof paymentEventSchema>;
 export type Settlement = z.infer<typeof settlementSchema>;
 export type SettlementStatus = Settlement['status'];
 export const settlementStatuses = ['pending', 'posted', 'paid_out', 'failed'] as const;
 
-// Authority: packages/contracts/src/merchant-control.ts and svc-pay/src/control/schemas.ts. Every number here comes from
-// an operator; a null section is "not configured" and is shown as such, never as a default.
 export const capKinds = PAY_CAP_KINDS;
 export type CapKind = PayCapKind;
 export type PricingRule = PayPricingRule;

@@ -33,4 +33,5 @@ describe('operator authenticate requires a live session when wired', () => {
     );
     await expect(admin.authenticate(`Bearer ${token}`)).rejects.toMatchObject({ code: 'token.invalid' });
   });
+
 });

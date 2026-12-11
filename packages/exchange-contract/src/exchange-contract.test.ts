@@ -3,16 +3,34 @@ import { parseSymbol, symbolsEqual, SymbolError } from './symbols.js';
 import { createOrderRequestSchema } from './schemas.js';
 
 describe('CCXT unified symbols', () => {
+
+
+
+
+
+
+
+
+
   it('rejects a fifth hyphen segment instead of the four-field call', () => {
     const extra = 'BTC/USDT:USDT-251226-90000-C-EXTRA';
     const call = 'BTC/USDT:USDT-251226-90000-C';
     expect(() => parseSymbol(extra)).toThrow(SymbolError);
     expect(symbolsEqual(extra, call)).toBe(false);
   });
+
 });
+
 
 describe('order validation at the boundary', () => {
   const base = { symbol: 'BTC/USDT', side: 'buy', amount: '1', clientOrderId: 'cli-1' } as const;
+
+
+
+
+
+
+
 
   it('refuses a zero or negative amount, price, or stopPrice, and refuses postOnly on a market order when time in force is omitted', () => {
     const nonPositive = ['0', '0.0', '000', '-0', '-1'] as const;
@@ -66,7 +84,6 @@ describe('order validation at the boundary', () => {
     const stop = createOrderRequestSchema.safeParse({ ...base, type: 'stop', side: 'sideways', stopPrice: '-5' });
     expect(stop.success).toBe(false);
     if (!stop.success) expect(stop.error.issues.map((issue) => issue.path[0]).sort()).toEqual(['side', 'stopPrice']);
-    // A sign failure does not stop the cross-field checks: a negative amount on a priceless limit names both.
     const both = createOrderRequestSchema.safeParse({ ...base, type: 'limit', amount: '-1' });
     expect(both.success).toBe(false);
     if (!both.success) {
@@ -76,6 +93,9 @@ describe('order validation at the boundary', () => {
       ]);
     }
   });
+
+
+
 
   it('rejects a GTD order with expireAt "soon"', () => {
     const result = createOrderRequestSchema.safeParse({
@@ -112,3 +132,7 @@ describe('order validation at the boundary', () => {
     }
   });
 });
+
+
+
+

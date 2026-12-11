@@ -17,16 +17,6 @@ import { WITHDRAWAL_CANCELED_CODE } from './status.js';
 
 type WithdrawAdvanceErrorCode = 'pay.withdraw_advance_interval_unset' | 'pay.withdraw_advance_batch_limit_unset';
 
-export class WithdrawAdvanceError extends Error {
-  constructor(
-    message: string,
-    readonly code: WithdrawAdvanceErrorCode,
-  ) {
-    super(message);
-    this.name = 'WithdrawAdvanceError';
-  }
-}
-
 export type WithdrawAdvanceConfig =
   | { readonly mode: 'off'; readonly blocker: WithdrawAdvanceErrorCode; readonly message: string }
   | { readonly mode: 'on'; readonly intervalMs: number; readonly batchLimit: number };
@@ -105,7 +95,7 @@ export interface WithdrawAdvanceReport {
  * One bounded pass. One withdrawal's failure is counted; the rest still run. A full page hands back a cursor so a send the
  * chain cannot resolve does not starve newer ones behind it; a short page returns null and the next pass starts again.
  */
-async function runWithdrawAdvancePass(
+export async function runWithdrawAdvancePass(
   sql: Sql,
   money: Pick<UserMoneyService, 'advanceWithdrawal'>,
   input: { batchLimit: number; after?: WithdrawAdvanceCursor | null; heldForMs?: number },

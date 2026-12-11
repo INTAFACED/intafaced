@@ -1,7 +1,3 @@
-/**
- * Exact-decimal helpers the rooms share. Everything is a decimal string in and out; arithmetic is scaled bigint
- * (`data/decimal.ts`). No `Number`, no float, no `toFixed`. Unknown or malformed input is `null`, never zero.
- */
 import { SCALE, dec, ratio, str, sub, times, type Scaled } from '../../../../data/decimal';
 
 export type Decimal = string;
@@ -11,14 +7,12 @@ export function positive(value: string | null | undefined): Scaled | null {
   return parsed !== null && parsed > 0n ? parsed : null;
 }
 
-/** price x amount, half-up at the ledger scale. Valuation for display only. */
 export function notional(price: Decimal | null, amount: Decimal | null): Decimal | null {
   const p = dec(price);
   const a = dec(amount);
   return p === null || a === null ? null : str(times(p, a));
 }
 
-/** Round DOWN to a whole number of steps. Null when the step or the value is not usable. */
 export function floorToStep(value: Decimal, step: Decimal): Decimal | null {
   const v = positive(value);
   const s = positive(step);
@@ -32,7 +26,6 @@ export function onStep(value: Decimal, step: Decimal): boolean {
   return v !== null && s !== null && v % s === 0n;
 }
 
-/** a - b, null if either is unusable. */
 export function minus(a: Decimal | null, b: Decimal | null): Decimal | null {
   const x = dec(a);
   const y = dec(b);
@@ -46,7 +39,6 @@ export function compareDecimals(a: Decimal | null, b: Decimal | null): -1 | 0 | 
   return x < y ? -1 : x > y ? 1 : 0;
 }
 
-/** Share of `part` in `whole` as a percent string with `places` decimals, half-up. Null when whole is zero or unknown. */
 export function percentOf(part: Decimal | null, whole: Decimal | null, places = 2): Decimal | null {
   const p = dec(part);
   const w = dec(whole);
@@ -60,10 +52,6 @@ export function percentOf(part: Decimal | null, whole: Decimal | null, places = 
   return str(rounded);
 }
 
-/**
- * Split `total` into `count` parts that sit on `lot` and add up to `total` exactly: equal parts rounded down to the lot,
- * and the remainder goes on the last part. Returns null when total or lot is unusable, count < 1, or a part would be 0.
- */
 export function splitEqual(total: Decimal, count: number, lot: Decimal): Decimal[] | null {
   const t = positive(total);
   const l = positive(lot);
@@ -75,10 +63,6 @@ export function splitEqual(total: Decimal, count: number, lot: Decimal): Decimal
   return parts.map(str);
 }
 
-/**
- * Split `total` into `count` parts with weights (any positive integers), rounded down to the lot, remainder on the last
- * part. Weights let the caller ask for ascending, descending or ratio sizes without any float.
- */
 export function splitWeighted(total: Decimal, weights: readonly number[], lot: Decimal): Decimal[] | null {
   const t = positive(total);
   const l = positive(lot);
@@ -91,7 +75,6 @@ export function splitWeighted(total: Decimal, weights: readonly number[], lot: D
   return parts.map(str);
 }
 
-/** `count` prices from `start` to `end` inclusive, evenly spaced, each rounded to the nearest tick. Null if unusable. */
 export function priceLadder(start: Decimal, end: Decimal, count: number, tick: Decimal): Decimal[] | null {
   const a = positive(start);
   const b = positive(end);

@@ -1,12 +1,3 @@
-/**
- * Buy and Sell under the hood (UI-SPEC 5.9, brief): a MARKET order on the coin's USDT market (else USDC), through the
- * same trade client the old desk uses (`features/trade/trade-api.ts`). That client already
- *   - asks the service for a preview (fee, the funds it will reserve, the protection price: the service's slippage cap),
- *   - re-previews right before sending and refuses to send if anything moved (the customer reviews the new numbers),
- *   - checks the answer names the order we sent (client order id), and
- *   - looks an order up by that id after a network failure instead of sending it again.
- * This file wires those to the screen and to the shared device note (`write-lock.ts`). It never sends an order twice.
- */
 import { useState } from 'react';
 import type { Trade } from '@intafaced/exchange-contract/schemas';
 import type { RefusalCopy } from '../../../../data/types';
@@ -23,11 +14,9 @@ import { useSettledRead } from '../../../../shared/settled-read';
 export interface OrderRequest {
   symbol: string;
   side: 'buy' | 'sell';
-  /** Coin amount, a whole number of the market's lot. */
   base: string;
 }
 
-/** A market order never rests on the book, so it is immediate-or-cancel. */
 export function buildDraft(request: OrderRequest, clientOrderId: string): Draft {
   return draftSchema.parse({
     symbol: request.symbol,
@@ -45,10 +34,8 @@ export const newClientOrderId = () => `buy:${crypto.randomUUID()}`;
 export type PreviewOutcome =
   | { kind: 'ok'; preview: Preview }
   | { kind: 'refused'; copy: RefusalCopy; code: string | null }
-  /** Network or service failure: nothing was sent, and nothing is claimed. */
   | { kind: 'failed' };
 
-/** Ask the service what this order would do. Safe to repeat: a preview changes nothing. */
 export async function previewOrder(
   api: TradeApi,
   draft: Draft,
@@ -64,7 +51,6 @@ export async function previewOrder(
     const code = preview.refusals[0]?.code ?? null;
     return { kind: 'refused', copy: refusalCopy(readableCode(code), context), code };
   }
-  // Same bar the desk sets before it will send: the fee and the reservation must be known.
   if (preview.holdAmount === null || preview.holdAsset === null || preview.estimatedFee === null || preview.feeAsset === null)
     return { kind: 'refused', copy: refusalCopy('', context), code: null };
   return { kind: 'ok', preview };
@@ -79,10 +65,6 @@ export type Estimate =
 
 const ESTIMATE_DELAY_MS = 500;
 
-/**
- * The service's own numbers for the size that is typed (fee, protection price), refreshed 500 ms after the last keystroke.
- * Previews are read-only questions; a failed one shows nothing rather than guessing.
- */
 export function useEstimate(api: TradeApi, request: OrderRequest | null, context: { asset?: string; available?: string }): Estimate {
   const key = request ? `${request.symbol}|${request.side}|${request.base}` : '';
   const answer = useSettledRead<Estimate>(request ? keyOf(api, key) : null, ESTIMATE_DELAY_MS, async () => {
@@ -105,16 +87,10 @@ export function useEstimate(api: TradeApi, request: OrderRequest | null, context
 export type PlaceOutcome =
   | { kind: 'blocked'; reason: BlockReason; pending?: Pending }
   | { kind: 'placed'; order: Order }
-  /** The numbers moved since the customer looked: nothing was sent; review these and confirm again. */
   | { kind: 'changed'; preview: Preview }
   | { kind: 'refused'; copy: RefusalCopy; code: string | null }
-  /** The outcome is unknown. The note stays, so no other order goes out until this one is looked up. */
   | { kind: 'uncertain'; clientOrderId: string };
 
-/**
- * Send ONE order. `api.place` re-previews first and sends only if the preview still equals the one the customer
- * confirmed. Any unknown outcome keeps the device note; nothing here ever sends the same order again.
- */
 export async function placeOrder(
   api: TradeApi,
   userId: string | null,
@@ -141,10 +117,6 @@ export async function placeOrder(
 
 export type CheckOutcome = { kind: 'found'; order: Order } | { kind: 'notFound' } | { kind: 'failed' };
 
-/**
- * After an unknown outcome: look the order up by the id we sent (a read, never a second order). Only a found order
- * that has finished recovering clears the device note.
- */
 export async function checkOrder(api: TradeApi, userId: string | null, pending: Pending): Promise<CheckOutcome> {
   const result = await api.reconcile(pending.id, pending.symbol);
   if (!result.ok) return result.reason === 'uncertain' ? { kind: 'notFound' } : { kind: 'failed' };
@@ -152,12 +124,6 @@ export async function checkOrder(api: TradeApi, userId: string | null, pending: 
   return { kind: 'found', order: result.data };
 }
 
-/**
- * The fills of a just-placed order: the ledger's record of what was really paid. They can lag the order by a moment, so
- * this reads (never writes) up to four times, 350 ms apart. The fills are accepted only when they ADD UP to what the
- * order says it filled: the list is newest-first and capped, so a partial view must never pass for the whole.
- * The window starts just before the order, and asks for 500. Otherwise null; the receipt then shows "—" for money.
- */
 export async function fetchFills(api: TradeApi, order: Order, pauseMs = 350): Promise<Trade[] | null> {
   const filled = dec(order.filled);
   if (filled === null || filled === 0n) return null;
@@ -169,8 +135,7 @@ export async function fetchFills(api: TradeApi, order: Order, pauseMs = 350): Pr
   return null;
 }
 
-/** True when this order's fills in `trades` add up exactly to the order's filled amount. */
-function fillsComplete(order: Pick<Order, 'id' | 'filled'>, trades: readonly Trade[]): boolean {
+export function fillsComplete(order: Pick<Order, 'id' | 'filled'>, trades: readonly Trade[]): boolean {
   const filled = dec(order.filled);
   if (filled === null) return false;
   let sum = 0n;
@@ -185,22 +150,15 @@ function fillsComplete(order: Pick<Order, 'id' | 'filled'>, trades: readonly Tra
 
 export type MaxOutcome = { kind: 'ok'; base: string } | { kind: 'refused'; copy: RefusalCopy } | { kind: 'none' };
 
-/**
- * "Max": the available balance minus the fee, in whole lots (brief money rules). A buy reserves funds at the
- * protection price, so the size is worked out from the service's own preview and then confirmed with a second one;
- * it never assumes a fee or a price. Up to three read-only previews.
- */
 export async function computeMax(
   api: TradeApi,
   input: {
     symbol: string;
     side: 'buy' | 'sell';
     available: string | null;
-    /** The price the first guess is sized from: the ask for a buy. Unused for a sell. */
     price: string | null;
     lot: string;
     spendAsset: string;
-    /** The smallest size the market accepts (see `smallestOrder`); the first question is never smaller than this. */
     smallest?: string | null;
   },
 ): Promise<MaxOutcome> {
@@ -217,11 +175,8 @@ export async function computeMax(
   }
   if (guess <= 0n) return { kind: 'none' };
 
-  // The first question is about half the size: a full-size guess reserves more than the account holds (the hold is at the
-  // protection price, above the ask), and the service would only answer "not enough". Half learns the fee and the price.
   const half = floorToStep(guess / 2n, lot);
   const smallest = dec(input.smallest) ?? 0n;
-  // Never below the smallest valid order (a balance near the minimum would otherwise be refused as "too small"), never above the guess.
   const probeSize = half > smallest ? half : smallest <= guess ? (smallest > 0n ? smallest : guess) : guess;
   const probe = await previewOrder(
     api,
@@ -247,7 +202,6 @@ export async function computeMax(
   if (candidate === null) return { kind: 'none' };
   if (input.side === 'sell') return { kind: 'ok', base: candidate };
 
-  // Confirm with the service that this size's reservation (and fee, if it is taken in the paying asset) fits.
   let size = dec(candidate)!;
   for (let attempt = 0; attempt < 2 && size > 0n; attempt += 1) {
     const check = await previewOrder(
@@ -262,17 +216,14 @@ export async function computeMax(
       const fee = check.preview.feeAsset === input.spendAsset ? (dec(check.preview.estimatedFee) ?? available) : 0n;
       if (hold + fee <= available) return { kind: 'ok', base: str(size) };
     } else if (check.kind === 'failed') return { kind: 'none' };
-    // Refused (usually "not enough") or too big by a hair: one lot smaller, then ask again.
     size -= lot;
   }
   return { kind: 'none' };
 }
 
-/** The device note for an order or conversion left unresolved, kept in step with other tabs. */
 export function usePendingNote(userId: string | null) {
   const [note, setNote] = useState(() => readPending(userId));
   const refresh = () => setNote(readPending(userId));
-  // Read again once the room is on screen and whenever the person changes, then on every change another tab or room makes.
   useWhenSet(userId ?? '', refresh);
   useEventListener(window, 'storage', refresh);
   useEventListener(window, 'trade-pending-change', refresh);

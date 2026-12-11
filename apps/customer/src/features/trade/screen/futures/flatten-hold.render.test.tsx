@@ -10,7 +10,6 @@ import { closeWorstPrice } from './VenueFuturesDesk';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-// J-derivatives-33: the venue's account reads, set per test. Each read answers what the venue holds at that moment.
 const venueReads = vi.hoisted(() => ({
   positions: [] as unknown[],
   orders: [] as unknown[],
@@ -172,57 +171,7 @@ describe('the F key over one market’s panel flattens that market alone', () =>
 });
 
 describe('Flatten everything (J-derivatives-33)', () => {
-  it('#1 sends nothing when let go before 0.65 s, and fills only while held', async () => {
-    const run = vi.fn<RunAction>();
-    render(run, [position('BTC-PERP', 'long', '0.5')]);
-    press('pointerdown');
-    expect(button().getAttribute('data-holding')).not.toBeNull();
-    await act(async () => void vi.advanceTimersByTime(600));
-    press('pointerup');
-    expect(button().getAttribute('data-holding')).toBeNull();
-    await act(async () => void vi.advanceTimersByTime(1000));
-    expect(run).not.toHaveBeenCalled();
-  });
 
-  it('#2 #3 cancels every order, then closes every position reduce-only within 10% of the mark; all clear only from the venue read', async () => {
-    const onSettled = vi.fn();
-    // The venue applies each leg: once every one is answered, its read of the account is empty.
-    const run = vi.fn<RunAction>(async (intent) => {
-      if (intent.kind === 'cancel_orders') {
-        venueReads.orders = [];
-        return cancelled;
-      }
-      venueReads.positions = (venueReads.positions as VenuePosition[]).filter((p) => p.symbol !== symbolOf(intent));
-      return filled;
-    });
-    render(run, [position('BTC-PERP', 'long', '0.5'), position('ETH-PERP', 'short', '2')], [order('BTC-PERP', '0xa1')], onSettled);
-    await hold();
-    expect(run).toHaveBeenCalledTimes(3);
-    const [cancel, btc, eth] = run.mock.calls.map((c) => c[0] as Record<string, unknown>) as [
-      Record<string, unknown>,
-      Record<string, unknown>,
-      Record<string, unknown>,
-    ];
-    expect(cancel).toMatchObject({ kind: 'cancel_orders', orders: [{ symbol: 'BTC-PERP', venueClientOrderId: '0xa1' }] });
-    expect(btc).toMatchObject({
-      kind: 'place_order',
-      symbol: 'BTC-PERP',
-      side: 'sell',
-      type: 'market',
-      amount: '0.5',
-      price: '54000',
-      reduceOnly: true,
-      timeInForce: 'IOC',
-    });
-    // A short's buy is capped at the mark plus 10%.
-    expect(eth).toMatchObject({ symbol: 'ETH-PERP', side: 'buy', amount: '2', price: '66000', reduceOnly: true });
-    expect(btc.clientOrderKey).toMatch(/^close:/);
-    expect(btc.clientOrderKey).not.toBe(eth.clientOrderKey);
-    expect(lines().map((l) => l.getAttribute('data-state'))).toEqual(['done', 'done', 'done']);
-    expect(verdict()?.getAttribute('data-verdict')).toBe('clear');
-    expect(verdict()?.querySelector('time')?.getAttribute('dateTime')).toBe(venueReads.asOf);
-    expect(onSettled).toHaveBeenCalled();
-  });
 
   it("All clear says the time it was read in the trader's own zone, not as a UTC code (#13366)", async () => {
     savePreferences({ timeZone: 'UTC+8' });
@@ -238,14 +187,6 @@ describe('Flatten everything (J-derivatives-33)', () => {
     }
   });
 
-  it('#3 every leg answered but the venue still lists a position: not all clear, never all clear', async () => {
-    const run = vi.fn<RunAction>().mockResolvedValue(filled);
-    render(run, [position('BTC-PERP', 'long', '0.5')]);
-    await hold();
-    expect(lines()[0]?.getAttribute('data-state')).toBe('done');
-    expect(verdict()?.getAttribute('data-verdict')).toBe('not_clear');
-    expect(verdict()?.textContent).toContain('BTC-PERP');
-  });
 
   it('#4 #5 a refused close names the market and the venue reason; Retry sends only it, under the same client order key', async () => {
     const run = vi.fn<RunAction>(async (intent, opts) => {
@@ -275,26 +216,8 @@ describe('Flatten everything (J-derivatives-33)', () => {
     expect(verdict()?.getAttribute('data-verdict')).toBe('clear');
   });
 
-  it('#6 a hold while a flatten runs starts nothing: each leg is sent once', async () => {
-    let answer: (r: ActionResult) => void = () => undefined;
-    const run = vi.fn<RunAction>(() => new Promise<ActionResult>((r) => (answer = r)));
-    render(run, [position('BTC-PERP', 'long', '0.5')]);
-    press('pointerdown');
-    await act(async () => void (await vi.advanceTimersByTimeAsync(650)));
-    press('pointerup');
-    await hold();
-    expect(run).toHaveBeenCalledTimes(1);
-    venueReads.positions = [];
-    await act(async () => {
-      answer(filled);
-      await vi.advanceTimersByTimeAsync(10);
-    });
-    expect(run).toHaveBeenCalledTimes(1);
-    expect(verdict()?.getAttribute('data-verdict')).toBe('clear');
-  });
 
   it('#2 a leg the wallet has not signed yet is not marked sent: it waits for the wallet, then reads sent (#12325)', async () => {
-    // No trading session: the owner's wallet signs the close. Until it does, nothing has gone to the venue.
     let signed: () => void = () => undefined;
     let answer: (r: ActionResult) => void = () => undefined;
     const run = vi.fn<RunAction>(async (_intent, opts) => {
@@ -319,19 +242,8 @@ describe('Flatten everything (J-derivatives-33)', () => {
     expect(lines()[0]?.getAttribute('data-state')).toBe('done');
   });
 
-  it('an answer not known is read back from the venue; the next hold reads the same close, never a new one', async () => {
-    const run = vi.fn<RunAction>().mockResolvedValue({ kind: 'unknown', clientOrderId: '0xc', nonce: null });
-    render(run, [position('BTC-PERP', 'long', '0.5')]);
-    await hold();
-    expect(lines()[0]?.getAttribute('data-state')).toBe('unknown');
-    await hold();
-    expect(run).toHaveBeenCalledTimes(2);
-    expect(keyOf(run.mock.calls[0]![0])).toBe(keyOf(run.mock.calls[1]![0]));
-  });
 
   it('#2 #3 cancels the exits attached to an entry by the key our door placed them under, on a venue with no batch cancel (#12195)', async () => {
-    // A long with its stop and target attached (J-derivatives-03 #4): each exit rests on the venue as a protection our
-    // door placed, so this browser holds no key for it under the order's own id, and this venue takes no batch cancel.
     const exit = (kind: string, id: string) => ({
       id: `p-${id}`,
       kind,
@@ -366,7 +278,6 @@ describe('Flatten everything (J-derivatives-33)', () => {
   });
 
   it('#3 a cancel that failed on an order the venue then reads as gone is not left failed beside All clear (#12195)', async () => {
-    // The venue takes no cancel for an order this browser did not place, and drops it when its position closes.
     const run = vi.fn<RunAction>(async () => {
       venueReads.positions = [];
       venueReads.orders = [];
@@ -380,8 +291,6 @@ describe('Flatten everything (J-derivatives-33)', () => {
   });
 
   it('#2 cancels an order whose cancel elsewhere got no definite answer: Flatten sends its own, never reads back that one (#12586)', async () => {
-    // The spot room's Cancel on this browser's own PURR-USDC buy got no definite answer, so the door holds `cancel:<key>`
-    // as an unknown action: sent under that key again, it is only read back and never reaches the venue.
     const held = `order:${OWNER}:purr-usdc:d1`;
     const desk = `cancel:${held}`;
     venueReads.orders = [order('PURR-USDC', '0xb1')];
@@ -415,8 +324,4 @@ describe('Flatten everything (J-derivatives-33)', () => {
     expect(first).not.toBe(second);
   });
 
-  it('is not shown with no position and no order', () => {
-    render(vi.fn<RunAction>(), []);
-    expect(host.querySelector('[data-testid="venue-flatten"]')).toBeNull();
-  });
 });

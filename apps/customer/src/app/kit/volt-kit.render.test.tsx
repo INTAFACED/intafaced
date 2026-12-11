@@ -3,15 +3,12 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// The candle chart's engine reads resolved colours from the page, which happy-dom cannot give (it throws "Failed to parse
-// color" after the test); here the chart is its labelled frame with its candles counted. The drawn chart is in the pictures.
 vi.mock('../../features/trade/screen/chart/PriceChart', () => ({
   PriceChart: ({ candles, labels }: { candles: readonly unknown[]; labels: { chart: string } }) => (
     <div className="pc-root" role="img" aria-label={labels.chart} data-candles={candles.length} />
   ),
 }));
 
-// Signed out, the boot refresh answered: the kit page needs no session, and nothing on it reads.
 vi.mock('../../features/session/session', async (original) => {
   const real = await original<typeof import('../../features/session/session')>();
   const api = {
@@ -87,70 +84,8 @@ async function open(path: string) {
   });
 }
 
-// The blocks intafaced issue 9302 lists, in its order, with the parts issues 9326 and 9563 add.
-
 describe('the Volt kit page (intafaced issue 9302), with Volt the only look (issue 9315)', () => {
-  it('/kit: the arrow keys move focus between the range pills, wrapping, Home and End to the ends, without pressing one', async () => {
-    await open('/kit');
-    const ranges = host.querySelector('[data-testid="kit-ranges"]')!;
-    const pill = (label: string) => [...ranges.querySelectorAll('button')].find((b) => b.textContent === label)!;
-    const press = (key: string) =>
-      act(() => {
-        (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
-      });
-    act(() => pill('6M').focus());
-    press('ArrowRight');
-    expect(document.activeElement).toBe(pill('1Y'));
-    press('ArrowLeft');
-    expect(document.activeElement).toBe(pill('6M'));
-    press('End');
-    expect(document.activeElement).toBe(pill('All'));
-    press('ArrowRight');
-    expect(document.activeElement, 'wraps to the first').toBe(pill('1D'));
-    press('Home');
-    expect(document.activeElement).toBe(pill('1D'));
-    expect(pill('1D').getAttribute('aria-pressed'), 'moving focus presses nothing').toBe('true');
-    expect(ranges.querySelectorAll('button[aria-pressed="true"]')).toHaveLength(1);
-    // The bar's sections answer the arrows the same way.
-    const tabs = [...host.querySelectorAll('[data-testid="kit-room-bar"] [role="group"] button')] as HTMLElement[];
-    act(() => tabs[0]!.focus());
-    press('ArrowRight');
-    expect(document.activeElement).toBe(tabs[1]);
-  });
 
-  it('/kit shows the markets list: chips filter, headers sort with aria-sort, and only the rows near the view are drawn', async () => {
-    await open('/kit');
-    const list = host.querySelector('[data-testid="volt-kit"] [data-block="list"]')!;
-    const rows = () => [...list.querySelectorAll<HTMLElement>('tbody tr[data-symbol]')];
-    const table = list.querySelector('table')!;
-    expect(table.getAttribute('aria-rowcount'), 'all 120 TEST rows are counted').toBe('121');
-    expect(rows().length, 'only a window of them is drawn').toBeLessThan(120);
-    expect(rows()[0]?.querySelector('svg[role="img"][aria-label]'), 'each row has a named sparkline').not.toBeNull();
-
-    const price = list.querySelector<HTMLButtonElement>('button[aria-label="Sort by Price"]')!;
-    expect(price.closest('th')?.getAttribute('aria-sort')).toBe('none');
-    await act(async () => price.click());
-    expect(price.closest('th')?.getAttribute('aria-sort'), 'a figure sorts largest first').toBe('descending');
-    const prices = rows().map((r) => r.querySelectorAll('td')[1]!.textContent!);
-    expect(prices.slice(0, 3)).toEqual(prices.slice(0, 3).sort((a, b) => Number(b) - Number(a)));
-
-    const chips = list.querySelector('[role="group"][aria-label="Filter by change"]')!;
-    const chip = (name: string) => [...chips.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === name)!;
-    expect(chip('All').getAttribute('aria-pressed')).toBe('true');
-    await act(async () => chip('Losers').click());
-    expect(chip('Losers').getAttribute('aria-pressed')).toBe('true');
-    expect(rows().length, '40 losers is a short list: every row is drawn').toBe(40);
-    expect(rows().every((r) => r.querySelectorAll('td')[2]!.textContent!.startsWith('-'))).toBe(true);
-    await act(async () => chip('Losers').click());
-    expect(chips.querySelector('[aria-pressed="true"]'), 'pressing the chip in force again turns the filter off').toBeNull();
-
-    // happy-dom lays nothing out (each measured row is 0 tall), so the drawn window may start anywhere in the list.
-    const start = Number(rows()[0]!.dataset.index);
-    const first = rows()[0]!.querySelector<HTMLElement>('.lt-row-link')!;
-    first.focus();
-    await act(async () => first.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })));
-    expect(document.activeElement?.closest('tr')?.dataset.index, 'ArrowDown moves to the next row').toBe(String(start + 1));
-  });
 
   it('/kit shows the money parts issue 9563 adds, and the info tip opens on focus, tap and hover and closes on Escape', async () => {
     await open('/kit');

@@ -12,12 +12,6 @@ import { attachUserVenueRoutes } from './user-venue-rest.js';
 import { UserVenueRouter } from './venue-router.js';
 import { memoryVenueAdlAcks, type VenueAdlAcks } from './venue-adl-acks.js';
 
-/**
- * J-derivatives-07 through svc-trade's venue door: a liquidation's state, parts and fee, the venue's insurance fund, its
- * auto-deleveraging rules with the person's acknowledged version, the person's deleveragings, and the public alerts, each
- * the TEST venue's own figure passed through, never computed here. Every figure is TEST.
- */
-
 const USER = { userId: '11111111-1111-4111-8111-1111111111d7', sid: 's-7', scopes: ['trade:read', 'trade:write'] } as Principal;
 
 let app: FastifyInstance;
@@ -58,9 +52,12 @@ async function mount(acks: VenueAdlAcks | null = memoryVenueAdlAcks(), fetchVia?
   return app;
 }
 
+
 const get = async (path: string) => app.inject({ method: 'GET', url: path });
 
 describe('J-derivatives-07 through the venue door', () => {
+
+
   it('#4 an adapter whose venue offers no fund (422 not_offered, as the Hyperliquid adapter answers) reads known: false, never a failure (#13863)', async () => {
     const noFund: typeof fetch = async (input, init) => {
       if (new URL(String(input)).pathname === '/insurance-fund')
@@ -76,4 +73,6 @@ describe('J-derivatives-07 through the venue door', () => {
     expect(res.json().value).toEqual({ known: false });
     expect(JSON.stringify(res.json())).not.toContain('insuranceFund');
   });
+
+
 });

@@ -4,12 +4,6 @@ import { assertMerchantAreaAccess, assertMerchantOwnership } from './merchant-ow
 import { PayError } from './payment-service.js';
 import { SubMerchantError, type PermissionArea } from './submerchants.js';
 
-/**
- * PayFac area residual on the gateway surface (README): money paths used to
- * authorize with ownership alone. These pins prove self still wins, a parent
- * without a grant is refused by area name, and a grant / root path succeeds.
- */
-
 const ROOT = '11111111-1111-4111-8111-111111111111';
 const LEAF = '22222222-2222-4222-8222-222222222222';
 const ROOT_USER = 'user-root';
@@ -42,7 +36,6 @@ function fence(held: Partial<Record<string, PermissionArea[]>>) {
   return {
     async assertHolds(actor: string, subject: string, area: PermissionArea) {
       if (actor === subject) return;
-      // Root holds everything over descendants (mirrors SubMerchantService.holds).
       if (actor === ROOT && subject === LEAF) return;
       const areas = held[`${actor}->${subject}`] ?? [];
       if (areas.includes(area)) return;
@@ -51,7 +44,9 @@ function fence(held: Partial<Record<string, PermissionArea[]>>) {
   };
 }
 
+
 describe('assertMerchantOwnership (self only)', () => {
+
   it('refuses a stranger exactly like a merchant that does not exist (no existence oracle)', async () => {
     await expect(assertMerchantOwnership(payStub() as never, STRANGER, LEAF)).rejects.toMatchObject({
       code: 'pay.merchant_not_found',
@@ -77,6 +72,7 @@ describe('assertMerchantOwnership (self only)', () => {
 });
 
 describe('assertMerchantAreaAccess — self and stranger', () => {
+
   it('stranger without a fence is refused as not-found (merchant_not_found)', async () => {
     await expect(assertMerchantAreaAccess(payStub(), STRANGER, LEAF, 'payment', null)).rejects.toMatchObject({
       code: 'pay.merchant_not_found',
@@ -91,6 +87,9 @@ describe('assertMerchantAreaAccess — self and stranger', () => {
 });
 
 describe('assertMerchantAreaAccess — PayFac tree', () => {
+
+
+
   it('out-of-scope sibling looks like a stranger (merchant_not_found)', async () => {
     const trees = {
       async assertHolds() {

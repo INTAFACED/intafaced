@@ -16,13 +16,6 @@ import {
   type RulebookPublished,
 } from './rulebook-model';
 
-/**
- * The rulebook room's calls (RC-cex-spot-08, J-cex-spot-20 #6). Reads go to the public `GET /api/v1/rulebook/versions`
- * (svc-trade passes svc-matching's answer on); the draft check and the publish go to svc-edge's founder doors onto
- * svc-matching (`/admin/matching/rulebook/check`, `/publish`); the approval is filed with identity. svc-matching checks the
- * draft and consumes the approval itself: nothing here decides that a version is whole or approved.
- */
-
 export interface RulebookDeskView {
   readonly history: Outcome<RulebookHistory>;
   readonly asOf: string;
@@ -46,14 +39,12 @@ function answered<T>(o: Outcome<MatchingAnswer<T>>): Outcome<T> {
   return o.data.accepted ? ok(o.data.data, o.asOf) : refused(o.data.code, o.data.message, 409, null, o.asOf);
 }
 
-/** svc-matching reads the draft: a blank section or an edit of a published version is refused by its own code. */
 export async function checkRulebookDraft(ctx: TradeCtx, draft: RulebookDraft): Promise<Outcome<RulebookCheck>> {
   return answered(
     await edgeCall(ctx, { method: 'POST', path: '/admin/matching/rulebook/check', body: draftBody(draft), parse: parseRulebookCheck }),
   );
 }
 
-/** File the two-person request for exactly the draft svc-matching checked: its target and payload hash. */
 export async function proposeRulebook(ctx: TradeCtx, check: RulebookCheck): Promise<Outcome<ActionApproval>> {
   const o = await edgeCall(
     ctx,
@@ -77,7 +68,6 @@ export async function proposeRulebook(ctx: TradeCtx, check: RulebookCheck): Prom
   return code === o.code ? o : { ...o, code };
 }
 
-/** Publish an approved draft. svc-matching recomputes the payload hash and consumes the approval. */
 export async function publishRulebook(
   ctx: TradeCtx,
   draft: RulebookDraft,

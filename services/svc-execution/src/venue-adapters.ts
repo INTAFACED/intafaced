@@ -1,11 +1,3 @@
-/**
- * Wire `createVenueTradeAdapter` into OMS submit/cancel/fetch/openOrders maps.
- *
- * Venue ids from EXECUTION_VENUE_IDS. Per-venue credentials from
- * EXECUTION_VENUE_{ID}_API_KEY / _API_SECRET / optional _PASSPHRASE (id dashes →
- * underscores, uppercased). Blank credential env → refuse-closed (venue not wired).
- * Unknown ids skipped (no map entry).
- */
 import { buildOperatorVenueTradeMaps, createVenueTradeAdapter, loadVenueOperatorCredentials } from '@intafaced/venue-adapter';
 import { assertTradeOnly, type TradeAdapter, type VenueCredentials } from '@intafaced/venue-contracts';
 import type { OmsCancelFn } from './oms-cancel.js';
@@ -43,7 +35,7 @@ export class ExecutionVenueCredentialsUnsetError extends Error {
   }
 }
 
-type ExecutionVenueTradeWire = {
+export type ExecutionVenueTradeWire = {
   readonly submit: OmsSubmitFn;
   readonly cancel: OmsCancelFn;
   readonly fetch: OmsFetchFn;
@@ -77,11 +69,11 @@ export function parseExecutionVenueIds(raw: string): readonly string[] {
   return out;
 }
 
-function executionVenueCredentialEnvPrefix(venueId: string): string {
+export function executionVenueCredentialEnvPrefix(venueId: string): string {
   return `EXECUTION_VENUE_${venueId.trim().toUpperCase().replace(/-/g, '_')}`;
 }
 
-export function loadExecutionVenueCredentialsFromEnv(venueId: string, env: NodeJS.ProcessEnv = process.env): VenueCredentials | null {
+function loadExecutionVenueCredentialsFromEnv(venueId: string, env: NodeJS.ProcessEnv = process.env): VenueCredentials | null {
   const prefix = executionVenueCredentialEnvPrefix(venueId);
   const apiKey = env[`${prefix}_API_KEY`]?.trim() ?? '';
   const apiSecret = env[`${prefix}_API_SECRET`]?.trim() ?? '';
@@ -99,14 +91,13 @@ export function loadExecutionVenueCredentialsFromEnv(venueId: string, env: NodeJ
   return credentials;
 }
 
-/** EXECUTION_VENUE_* first; falls back to VENUE_AGGREGATION_* operator keys — never invents. */
 export function loadExecutionVenueCredentials(venueId: string, env: NodeJS.ProcessEnv = process.env): VenueCredentials | null {
   const execution = loadExecutionVenueCredentialsFromEnv(venueId, env);
   if (execution) return execution;
   return loadVenueOperatorCredentials(venueId, env);
 }
 
-function describeExecutionVenueCredentialSources(
+export function describeExecutionVenueCredentialSources(
   venueId: string,
   env: NodeJS.ProcessEnv = process.env,
 ): {
@@ -130,7 +121,7 @@ function describeExecutionVenueCredentialSources(
   };
 }
 
-type ExecutionVenueCredentialBoardEntry = ReturnType<typeof describeExecutionVenueCredentialSources>;
+export type ExecutionVenueCredentialBoardEntry = ReturnType<typeof describeExecutionVenueCredentialSources>;
 
 export type ExecutionVenueCredentialBoard = {
   readonly venues: readonly ExecutionVenueCredentialBoardEntry[];
@@ -138,7 +129,6 @@ export type ExecutionVenueCredentialBoard = {
   readonly inventsCredentials: false;
 };
 
-/** Dedupe venue ids for credential board union (execution list + operator supplements). */
 export function unionExecutionVenueIds(...lists: readonly (readonly string[])[]): readonly string[] {
   const seen = new Set<string>();
   const out: string[] = [];
@@ -153,7 +143,6 @@ export function unionExecutionVenueIds(...lists: readonly (readonly string[])[])
   return out;
 }
 
-/** Operator board for EXECUTION_VENUE_IDS — per-venue credential source honesty. */
 export function describeExecutionVenueCredentialBoard(
   venueIds: readonly string[],
   env: NodeJS.ProcessEnv = process.env,
@@ -180,7 +169,7 @@ function openOrdersBridge(adapter: TradeAdapter): OmsOpenOrdersFn {
   };
 }
 
-export function wireTradeAdapter(adapter: TradeAdapter): ExecutionVenueTradeWire {
+function wireTradeAdapter(adapter: TradeAdapter): ExecutionVenueTradeWire {
   return {
     submit: tradeAdapterSubmit(adapter),
     cancel: tradeAdapterCancel(adapter),
@@ -189,7 +178,7 @@ export function wireTradeAdapter(adapter: TradeAdapter): ExecutionVenueTradeWire
   };
 }
 
-export function wireExecutionVenueTradeAdapter(
+function wireExecutionVenueTradeAdapter(
   venueId: string,
   credentials: VenueCredentials | null,
   options: Pick<BuildExecutionVenueTradeMapsOptions, 'createAdapter'> = {},
@@ -210,7 +199,7 @@ export function wireExecutionVenueTradeAdapter(
   return wireTradeAdapter(adapter);
 }
 
-function buildExecutionVenueTradeMaps(
+export function buildExecutionVenueTradeMaps(
   venueIds: readonly string[],
   options: BuildExecutionVenueTradeMapsOptions = {},
 ): ExecutionVenueTradeMaps {
@@ -244,7 +233,6 @@ function buildExecutionVenueTradeMaps(
   return { submitByVenue, cancelByVenue, fetchByVenue, openOrdersByVenue, wiredVenueIds, operatorSupplementVenueIds: [] };
 }
 
-/** EXECUTION_VENUE_IDS first; supplements unwired public MD venues from VENUE_AGGREGATION_* operator env. */
 export function buildExecutionVenueTradeMapsWithOperatorSupplement(
   venueIds: readonly string[],
   options: BuildExecutionVenueTradeMapsOptions = {},

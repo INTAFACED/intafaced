@@ -65,7 +65,6 @@ describe('candleGaps (J-charts-desk-18 #1 drill-down)', () => {
   });
 
   it('caps the list and says it did', () => {
-    // Every other minute filled over 500 minutes: 250 one-minute gaps.
     const start = ms('2026-11-07T00:00:00Z');
     const filled = new Set(Array.from({ length: 250 }, (_, i) => start + i * 120_000));
     const { gaps, truncated } = candleGaps(filled, start, start, start + 500 * 60_000);

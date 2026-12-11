@@ -14,26 +14,15 @@ import { deskSettingsPreferenceSchema } from './desk-settings-preferences.js';
 import { favoritesPreferenceSchema } from './favorites-preferences.js';
 import { socialSettingsPreferenceSchema } from './social-settings-preferences.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** The schemas svc-identity's records share, moved from the service so the records and every caller read one copy. */
-
 export const sessionOutput = z.object({
   accessToken: z.string(),
-  /**
-   * Present for a native or API client (no Origin). Omitted when the
-   * request is a browser session: the refresh token is only in the
-   * httpOnly `ifc_rt` cookie. Optional so both shapes parse.
-   */
   refreshToken: z.string().optional(),
   expiresAt: z.string(),
   userId: z.string().guid(),
-  /** A device key just trusted, for a native or API client only (a browser gets the `ifc_dk` cookie instead). */
   deviceKey: z.string().optional(),
-  /** Present only when this sign-in's second step spent a recovery code: how many codes the account has left. */
   recoveryCodesLeft: z.number().int().min(0).optional(),
 });
 
-/** Blank / non-integer / out of 1..200 KYC pending queue limit. Never invent 50. */
 export const SELF_FREEZE_REASONS = ['compromise', 'temporary', 'personal'] as const;
 
 export const loginCodeAccepted = z.object({
@@ -42,40 +31,14 @@ export const loginCodeAccepted = z.object({
   resendAfterSeconds: z.number().int().positive(),
 });
 
-/**
- * Sign-up by email, with the code before the first session (I-signin-sessions-18) and the eligibility check
- * at the door (I-kyc-compliance-06).
- *
- * `start` checks, in this order: age (owner `IDENTITY_SIGNUP_MIN_AGE_YEARS`), then the country of residence and
- * the optional nationality (a real ISO country, not switched off by the owner, not on the screening list), then
- * the password. Nothing is written on a refusal. A good record writes one `auth_flows` row, one `signup_drafts`
- * row and one `mail_outbox` row, and answers `{ accepted, next: 'confirm_email', flowId }` with no session.
- *
- * A new address and an address that already has an account get the same answer and the same work: the
- * password is hashed, the three rows are written. The new address is mailed a six-digit code; the known one is
- * mailed a "someone tried to sign up with your address" notice, and its flow is `suppressed`, so no code
- * finishes it. `confirm` makes the account only when the right code is entered, inside one transaction with
- * the flow consumed and the draft (and its password hash) deleted.
- *
- * Blank owner numbers refuse every caller the same way (`identity.signup_unwired`, `identity.age_rule_unset`);
- * nothing here invents a lifetime, a cap or an age. The date of birth is used for the age check and, with the KYC
- * document key set (`birthDateKey`), kept sealed for the trading checks' sanctions screen (`birth_dates`, J-cex-spot-01
- * #3); never in plaintext, and with the key unset it is not kept at all.
- */
 export const ACCOUNT_TYPES = ['individual', 'business'] as const;
 
-/** `auth.loginWithCode` for a new address: no account and no session yet, and the ticket its details finish with. */
 export const signUpOpened = z.object({ next: z.literal('about_you'), flowId: z.string().guid(), ticket: z.string() });
 
-/**
- * How a new account's trading checks ended. `held`: a person reviews it, and nothing says why. `not_run`: nothing was
- * cleared (`code` says why, such as the owner's blank list), and the person gives their name and country again later.
- */
 export const signUpTradingSchema = z.object({ state: z.enum(['cleared', 'held', 'not_run']), code: z.string().optional() });
 
 export const socialProviderName = z.string().regex(/^[a-z0-9-]{1,32}$/);
 
-/** The most account ids one handle lookup takes: a desk asks for the owners on the page it shows, never the whole base. */
 export const HANDLES_CAP = 200;
 
 export const waveOutput = z.object({
@@ -93,7 +56,6 @@ export const waitlistPlaceOutput = z.object({
   referralCode: z.string(),
   referredCount: z.number().int().min(0),
   queueLength: z.number().int().min(0),
-  /** Place among those still waiting (more referrals first, ties by join order); null once released. */
   rank: z.number().int().positive().nullable(),
   waiting: z.number().int().min(0),
   release: z.object({ waveNumber: z.number().int().positive(), releasedAt: z.string() }).nullable(),
@@ -110,16 +72,10 @@ export const kycRecordOutput = z.object({
   createdAt: z.string(),
 });
 
-/**
- * One row of the compliance review queue (`kyc.pending`, `admin:compliance`): the pending record plus
- * staff-only screening hold state. Never placed on customer-facing `kycRecordOutput` (`kyc.status`, `kyc.submit`).
- */
 export const kycPendingRecordOutput = kycRecordOutput.extend({
-  /** True when the account has an undecided sanctions match (`trading_checks.outcome = 'held'`). */
   screeningHeld: z.boolean(),
 });
 
-/** The tiers a user can ask for. `none` is the absence of a record, not a request. */
 export const submittableTier = z.enum(['basic', 'full', 'institutional']);
 
 export const profileOutput = z.object({
@@ -148,10 +104,6 @@ export const blocker = z.object({ code: z.string(), count: z.number().int() });
 
 export const balance = z.object({ assetId: assetIdSchema, amount: z.string() });
 
-/**
- * The trading products svc-trade serves today: spot, convert, futures, algo (TWAP) and copy. Margin is not listed: the
- * margin terms are stored but no borrow door exists. Bots trade through API keys, not a separate product.
- */
 export const SUB_ACCOUNT_FEATURES = ['spot', 'convert', 'futures', 'algo', 'copy'] as const;
 
 export const feature = z.enum(SUB_ACCOUNT_FEATURES);
@@ -171,10 +123,6 @@ export const code = z.string().trim().min(6).max(64);
 
 export const PARTNER_REJECT_CATEGORIES = ['not_enough_activity', 'incomplete_application', 'compliance', 'other'] as const;
 
-/**
- * What the person sees of their own partner application (CM-referral-05). An approval shows its reason; a rejection
- * shows its category and the reapply date, never the operator's notes or name.
- */
 export const partnerForCustomer = z.object({
   applicationId: z.string().uuid(),
   state: z.enum(['submitted', 'approved', 'rejected']),
@@ -187,7 +135,6 @@ export const partnerForCustomer = z.object({
   decidedAt: z.string().nullable(),
 });
 
-/** An ended referral relationship (CM-referral-01 RF-4): who it was with, from when, the last activity and the end. */
 export const lapseOutput = z.object({
   userId: z.string().uuid(),
   referrerId: z.string().uuid(),
@@ -197,12 +144,10 @@ export const lapseOutput = z.object({
   lapsedAt: z.string(),
 });
 
-/** Where a link can be shared from. A closed list, so a count always names a real place. */
 export const SHARE_SURFACES = ['promotion', 'card', 'token', 'strategy', 'receipt'] as const;
 
 export const rebindStateSchema = z.enum(['submitted', 'under_review', 'approved', 'rejected', 'withdrawn', 'expired']);
 
-/** What the person sees of their own referrer change request. The deciding operator is not named. */
 export const rebindForCustomer = z.object({
   requestId: z.string().uuid(),
   state: rebindStateSchema,
@@ -216,7 +161,6 @@ export const rebindForCustomer = z.object({
   appliedAt: z.string().nullable(),
 });
 
-/** A browser session's own random key: one visit per session per surface. */
 export const SESSION_KEY_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
 
 export const changeSchema = securityLockSchema.extend({ changed: z.boolean() }).strict();
@@ -246,7 +190,6 @@ export const stepUpApprovalId = z.string().min(1).max(128).nullish();
 
 export const phone = z.string().regex(/^\+[1-9][0-9]{6,14}$/);
 
-/** A wallet's signed answer, for linking it here and for signing in with it (`auth.walletSignIn`): one shape for both. */
 export const walletAnswerFields = {
   flowId: z.string().guid(),
   message: z.string().min(1).max(2000),
@@ -255,7 +198,6 @@ export const walletAnswerFields = {
 
 export const walletAnswer = z.object(walletAnswerFields).strict();
 
-/** The wallet asking for a message to sign, to link it or to sign in with it. */
 export const walletChallengeInput = z
   .object({
     address: z.string().min(1).max(64),
@@ -293,7 +235,6 @@ export const factorProofSchema = z.union([
   z.object({ proofId: z.string().guid() }).strict(),
 ]);
 
-/** Optional on the wire so a missing proof is the typed refusal, not a parse error. */
 export const optionalFactorProof = factorProofSchema.optional();
 
 export const credentialDescriptor = z.object({ id: z.string(), type: z.literal('public-key'), transports: z.array(z.string()).optional() });
@@ -306,7 +247,6 @@ export const authenticationOptions = z.object({
   userVerification: z.enum(['required', 'preferred', 'discouraged']).optional(),
 });
 
-/** svc-identity `webauthn.registerOptions`: what `navigator.credentials.create()` is given, ids base64url. */
 export const registrationOptions = z.object({
   challenge: z.string(),
   rp: z.object({ id: z.string().optional(), name: z.string() }),
@@ -388,10 +328,6 @@ export const webauthnShape = z.object({
   clientExtensionResults: z.record(z.string(), jsonValueSchema).optional(),
 });
 
-/**
- * A call's own fields beside the person's proof that the account is theirs: its password, or the answer of one of its
- * passkeys. Signed in, the challenge comes from `auth.ownerProofOptions`; signed out, from `webauthn.authOptions`.
- */
 export function withOwnerProof<Shape extends z.core.$ZodLooseShape>(shape: Shape, passwordMax = 200) {
   return z.union([
     z.object({ ...shape, password: z.string().min(1).max(passwordMax) }).strict(),
@@ -406,7 +342,6 @@ export const completeInput = z
       .string()
       .regex(/^\d{6}$/)
       .optional(),
-    /** Only for the authenticator's own replace and turn-off: the person who lost the app proves with a recovery code. */
     recoveryCode: z.string().trim().min(6).max(64).optional(),
     webauthn: webauthnShape.optional(),
   })
@@ -424,19 +359,6 @@ export const approvalOutput = z.object({
   target: z.string().nullable(),
 });
 
-/**
- * Passkeys bound to a purpose, and a passkey as the second step after the password (I-signin-sessions-10).
- *
- * A passkey may be bound to any of three purposes: `signin` (the second step after the password, and passkey sign-in),
- * `money_out` (confirming money leaving the account) and `security_change` (confirming a change to how the account
- * signs in or is secured). The last two are the floor actions of the Security checklist (factor-status.ts). The
- * binding lives on the credential itself in `users.webauthn_creds` (`purposes`), so every passkey writer already
- * holds the users row lock that guards it.
- *
- * For one purpose, the passkeys bound to it are the only ones offered and the only ones accepted. When none is bound to
- * it, the passkeys bound to nothing answer, so a passkey kept for signing in does not confirm money out; with no
- * purposes set anywhere every passkey works, as before.
- */
 export const PASSKEY_PURPOSES = ['signin', 'money_out', 'security_change'] as const;
 
 export const row = z.object({

@@ -25,14 +25,6 @@ import { totp } from './totp.js';
 import { encodeCbor } from './cbor.js';
 import { b64urlEncode, buildAuthenticatorData, buildClientDataJSON, coseKeyFromJwk, type RegistrationResponseJSON } from './webauthn.js';
 
-/**
- * Adding or removing a second factor requires a fresh action-bound step-up (never just
- * `mfa: true` on the session), except the FIRST factor on an account that has none (and
- * not even that for privileged identities or delegated principals).
- *
- * Real Postgres + the real routers + real signed access tokens + real customer step-up.
- */
-
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', 'drizzle');
@@ -169,9 +161,7 @@ if (!available) {
     identity(privileged).createCaller(await ctx(userId, { mfa: false, extraScopes }));
   const asMfa = async (userId: string) => identity().createCaller(await ctx(userId, { mfa: true }));
 
-  /** Delegated / privileged refusals: 403 FORBIDDEN + typed code. */
   const forbiddenWith = (code: string) => ({ code: 'FORBIDDEN', cause: { code } });
-  /** Step-up / security-lock refusals: 412 PRECONDITION_FAILED + typed code. */
   const preconditionWith = (code: string) => ({ code: 'PRECONDITION_FAILED', cause: { code } });
 
   const factors = async (userId: string) => {
@@ -180,7 +170,6 @@ if (!available) {
     return row!;
   };
 
-  /** An account whose only factor is a passkey. */
   async function accountWithPasskey() {
     const { userId } = await register();
     const options = await auth.startWebauthnRegistration(userId, PASSWORD_SESSION);
@@ -188,11 +177,9 @@ if (!available) {
     return userId;
   }
 
-  /** An account whose only factor is TOTP (returns secret for minting fresh step-ups). */
   async function accountWithTotp() {
     const { userId } = await register();
     const { secret } = await auth.startTotpEnrolment(userId, PASSWORD_SESSION);
-    // Confirm on the previous 30s window so steps 0 and +1 remain unused for two step-ups in one test.
     const prev = (Math.floor(Date.now() / 30_000) - 1) * 30_000;
     await auth.confirmTotpEnrolment(userId, PASSWORD_SESSION, secret, totp(secret, { at: new Date(prev) }));
     return { userId, secret };
@@ -304,7 +291,6 @@ if (!available) {
       await expect(attacker.enrollPasskey(response)).rejects.toMatchObject(preconditionWith('identity.step_up_required'));
       expect(await factors(userId)).toEqual({ totp: true, passkeys: 0 });
 
-      // The refusal is the gate, not a bad ceremony: the same response passes with the fresh step-up.
       await expect(owner.enrollPasskey({ ...response, label: '', clientRequestId, stepUpApprovalId })).resolves.toMatchObject({
         credentialId: response.id,
       });
@@ -490,7 +476,6 @@ if (!available) {
     it('cannot be doubled up: two parallel first-factor enrolments under one password session add only one', async () => {
       const { userId } = await register();
       const api = await asPassword(userId);
-      // Both ceremonies are prepared while the account still has no factor.
       const started = await api.totp.enrol();
       const options = await api.webauthn.registerOptions();
       const passkey = softAuthenticator().registrationResponse(options.challenge);
@@ -514,7 +499,6 @@ if (!available) {
       for (const attempt of [() => api.totp.enrol(), () => api.webauthn.registerOptions()]) {
         await expect(attempt()).rejects.toMatchObject(forbiddenWith('auth.privileged_enrolment_requires_invite'));
       }
-      // The write path itself refuses too, not only the options step.
       const { secret } = await auth.startTotpEnrolment(userId, PASSWORD_SESSION);
       await expect(api.totp.confirm({ secret, code: totp(secret) })).rejects.toMatchObject(
         forbiddenWith('auth.privileged_enrolment_requires_invite'),
@@ -547,7 +531,6 @@ if (!available) {
       const { userId, secret } = await accountWithTotp();
       const ownerCtx = await ctx(userId, { mfa: true });
       const user = identity().createCaller(ownerCtx);
-      // Add a passkey first via step-up.
       const addReq = randomUUID();
       const addApproval = await mintStepUp(ownerCtx, secret, 'identity.step_up.passkey_add', 'account.passkey.add', addReq, {
         label: '',
@@ -561,7 +544,6 @@ if (!available) {
         stepUpApprovalId: addApproval,
       });
 
-      // Without step-up, both mfa: false and mfa: true are refused before any lookup.
       for (const caller of [await asPassword(userId), user]) {
         await expect(caller.webauthn.remove({ credentialId })).rejects.toMatchObject(preconditionWith('identity.step_up_required'));
         await expect(caller.webauthn.remove({ credentialId: 'nope' })).rejects.toMatchObject(preconditionWith('identity.step_up_required'));
@@ -574,7 +556,6 @@ if (!available) {
       );
       expect(await factors(userId)).toEqual({ totp: true, passkeys: 1 });
 
-      // With a fresh passkey_remove step-up, removal succeeds.
       const rmReq = randomUUID();
       const rmApproval = await mintStepUp(ownerCtx, secret, 'identity.step_up.passkey_remove', 'account.passkey.remove', credentialId, {
         credentialId,
@@ -606,7 +587,6 @@ if (!available) {
             createEnrollPasskeyRouter(db.sql, rp, [], {}, securityStepUp).createCaller(c).beginEnrollPasskey(),
           ).rejects.toMatchObject(forbiddenWith('auth.mfa_required'));
         }
-        // The write paths refuse too, holding a valid pending secret / challenge.
         const { secret } = await auth.startTotpEnrolment(userId, PASSWORD_SESSION);
         const api = identity().createCaller(await ctx(userId, { mfa: false, ...delegate }));
         await expect(api.totp.confirm({ secret, code: totp(secret) })).rejects.toMatchObject(forbiddenWith('auth.mfa_required'));

@@ -1,9 +1,3 @@
-/**
- * Applying to lead and the founders' lead desk on Postgres (CB-copy-12, CB-ops-01, J-copy-bots-otc-10): one open
- * application per person, the queue oldest first, approving refuses while the criteria are unset, approval needs a
- * second founder's approval bound to the application and lists the applicant once, a rejection keeps its reason for
- * the applicant, and every refusal writes nothing. TEST people and TEST names only.
- */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { TestDatabase } from '@intafaced/db';
 import { principalFor } from '../spot/testing.js';
@@ -41,7 +35,6 @@ beforeEach(async () => {
 let tick = Date.parse('2026-10-29T00:00:00.000Z');
 const now = () => new Date((tick += 1_000));
 
-/** The lead conditions a harness applies under; by default every applicant meets them (TEST figures). */
 interface Conditions {
   minVenueUsdc?: bigint | null;
   following?: (userId: string) => Promise<LeadFollowing | null>;
@@ -60,6 +53,8 @@ function harness(reapplyWaitSeconds: number | null = null, conditions: Condition
   const c = { ...MET, ...conditions };
   return { approvals, desk: new LeadDesk({ sql: sql(), approvals, directory, now, reapplyWaitSeconds, ...c }) };
 }
+
+
 
 describe('the lead conditions (J-copy-bots-otc-04 #1)', () => {
   const rows = async () => (await sql()`SELECT id FROM trade.copy_lead_applications`).length;

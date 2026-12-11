@@ -7,7 +7,14 @@ import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
-import { MemoryLedger, type MemoryLedgerBook, type PostRequest } from '@intafaced/ledger-client';
+import {
+  MemoryLedger,
+  formatAmount,
+  merchantClearing,
+  merchantProceeds,
+  type MemoryLedgerBook,
+  type PostRequest,
+} from '@intafaced/ledger-client';
 import { PayService } from './payment-service.js';
 import { registerPublicPayRest } from './public-rest.js';
 import { MemoryRestIdempotencyStore, type RestIdempotencyStore } from './rest-idempotency.js';
@@ -121,6 +128,7 @@ const MIGRATIONS = [
 const EDGE_SECRET = 'a-pay-public-rest-money-edge-secret-long-enough';
 const RAIL_SECRET = 'svc-pay-money-rest-test-secret-32-characters-x';
 const OWNER = '11111111-1111-4111-8111-111111111111';
+const STRANGER = '22222222-2222-4222-8222-222222222222';
 const ASSET = 'USDT';
 
 function principal(overrides: Partial<Principal> = {}): Principal {
@@ -257,32 +265,152 @@ describe('svc-pay public REST money paths PG-hard', { timeout: 30_000 }, () => {
     return built;
   }
 
+  const clearingOf = async (merchantId: string) => formatAmount((await ledger.balance(merchantClearing(merchantId, ASSET))).amount);
+  const proceedsOf = async (merchantId: string) => formatAmount((await ledger.balance(merchantProceeds(merchantId, ASSET))).amount);
+  const keysMatching = (prefix: string) => postedKeys.filter((k) => k.startsWith(prefix));
+
   /** Merchant with a zero fee: this suite is about movement and identity, not pricing. */
   async function merchant() {
     return pay.createMerchant({ userId: OWNER, pricing: { feeBps: 0 } });
   }
 
   /** Create + authorize over HTTP, so the row under test was made by a caller. */
+  async function authorizedPayment(http: FastifyInstance, merchantId: string, amount = '100'): Promise<string> {
+    const created = await http.inject({
+      method: 'POST',
+      url: '/v1/payments',
+      headers: { ...signed(), 'idempotency-key': `create:${merchantId}:${amount}` },
+      payload: {
+        merchantId,
+        amount,
+        assetId: ASSET,
+        method: 'card',
+        railAdapter: 'card-acquirer',
+        instrument: { kind: 'card', token: 'tok_ok' },
+      },
+    });
+    expect(created.statusCode, created.payload).toBe(200);
+    const id = created.json().id as string;
+
+    const authorized = await http.inject({
+      method: 'POST',
+      url: `/v1/payments/${id}/authorize`,
+      headers: { ...signed(), 'idempotency-key': `authorize:${id}` },
+      payload: {},
+    });
+    expect(authorized.statusCode, authorized.payload).toBe(200);
+    return id;
+  }
 
   // ═══════════════════════════════════════════════════════════════════════════
   // 1 · REACHABLE, AND IT MOVES REAL VALUE
   // ═══════════════════════════════════════════════════════════════════════════
 
+
   // ═══════════════════════════════════════════════════════════════════════════
   // 2 · A REPLAYED WRITE ACTS ONCE — PROVEN ON KEYS AND BALANCES
   // ═══════════════════════════════════════════════════════════════════════════
+
 
   // ═══════════════════════════════════════════════════════════════════════════
   // 3 · A WRITE WITHOUT AUTHORITY MOVES NOTHING
   // ═══════════════════════════════════════════════════════════════════════════
 
+  describe('authority is asserted before value moves, not after', () => {
+    it('a stranger capturing another merchant’s payment is told it does not exist, BY CODE and moves nothing', async () => {
+      const http = await build(new MemoryRestIdempotencyStore());
+      const m = await merchant();
+      const id = await authorizedPayment(http, m.id, '100');
+
+      const res = await http.inject({
+        method: 'POST',
+        url: `/v1/payments/${id}/capture`,
+        headers: { ...signed(principal({ sub: STRANGER, userId: STRANGER })), 'idempotency-key': `capture:${id}` },
+        payload: {},
+      });
+
+      expect(res.json().error.code).toBe('pay.payment_not_found');
+      expect(await clearingOf(m.id)).toBe('0');
+      expect(keysMatching('payment.capture:')).toEqual([]);
+    });
+
+  });
+
   // ═══════════════════════════════════════════════════════════════════════════
   // 4 · REFUND IDENTITY — THE OUTBOUND PATH
   // ═══════════════════════════════════════════════════════════════════════════
 
+  describe('a replayed refund acts once', () => {
+    async function captured(http: FastifyInstance, merchantId: string) {
+      const id = await authorizedPayment(http, merchantId, '100');
+      await http.inject({
+        method: 'POST',
+        url: `/v1/payments/${id}/capture`,
+        headers: { ...signed(), 'idempotency-key': `capture:${id}` },
+        payload: {},
+      });
+      return id;
+    }
+
+
+    /**
+     * THE HOLE THIS SUITE WAS WRITTEN TO FIND.
+     *
+     * `PayService.refund` defaults `refundId` to `${paymentId}:${sequence + 1}`
+     * — an ATTEMPT ORDINAL. The REST surface passes the caller's
+     * `Idempotency-Key` to the journal and nowhere else, so with the journal
+     * lost, one business event retried becomes `…:1` and then `…:2`: two
+     * distinct ledger keys, two real movements out of the merchant's clearing.
+     *
+     * A FULL refund is saved by `pay.refund_exceeds_captured` (refundable is
+     * zero the second time). A PARTIAL refund is not, which is why this test is
+     * partial. The fix is in `public-rest.ts`: the default refund identity is
+     * derived from the caller's key plus the payment, so the ledger sees one key.
+     */
+    it('partial refund retried with the journal LOST refunds exactly once', async () => {
+      const http = await build(new MemoryRestIdempotencyStore());
+      const m = await merchant();
+      const id = await captured(http, m.id);
+      const headers = { ...signed(), 'idempotency-key': `refund:${id}:partial` };
+
+      const first = await http.inject({ method: 'POST', url: `/v1/payments/${id}/refund`, headers, payload: { amount: '10' } });
+      expect(first.statusCode, first.payload).toBe(200);
+      const retried = await build(new MemoryRestIdempotencyStore());
+      const second = await retried.inject({ method: 'POST', url: `/v1/payments/${id}/refund`, headers, payload: { amount: '10' } });
+      expect(second.statusCode, second.payload).toBe(200);
+
+      // 90, not 80. One business event, one movement.
+      expect(await clearingOf(m.id)).toBe('90');
+      expect(new Set(keysMatching('payment.refund:')).size).toBe(1);
+
+      // AND the projection agrees with the book. A stable ledger key alone would
+      // leave the balance right and `refundedAmount` doubled, because
+      // `totalsFor` sums every `refunded` event — which is why the replay is
+      // refused in `refundInner` rather than left to the ledger to absorb.
+      expect(second.json().refundedAmount).toBe('10');
+      const read = await retried.inject({ method: 'GET', url: `/v1/payments/${id}`, headers: signed() });
+      expect(read.json().refundedAmount).toBe('10');
+    });
+
+    /**
+     * The other half of deriving identity from the caller's key: a DIFFERENT
+     * key is a different business event and must still be able to refund again.
+     * Without this, the fix above would turn "stable identity" into "one refund
+     * per payment, ever".
+     */
+
+    /**
+     * An explicit `refundId` in the body is the merchant's own business key and
+     * must keep winning over anything derived from the header.
+     */
+
+
+  });
+
   // ═══════════════════════════════════════════════════════════════════════════
   // 5 · DOCTRINE §0.6 — THE SURFACE HOLDS NO BALANCE OF ITS OWN
   // ═══════════════════════════════════════════════════════════════════════════
+
 
   // ═══════════════════════════════════════════════════════════════════════════
   // 6 · HTTP CREATE REPLAY RECOVERY AND LIVE/SANDBOX IDENTITY ISOLATION

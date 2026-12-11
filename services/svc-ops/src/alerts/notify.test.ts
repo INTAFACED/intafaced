@@ -5,9 +5,14 @@ import { createMemoryNotify } from './notify-store.js';
 
 const labels = { team: 'ops', env: 'test' };
 
+
+
+
+
 describe('alert desk idempotency (review fixes)', () => {
   const at = '2026-10-23T00:00:00.000Z';
   const who = { actor: 'operator-1', reason: 'review fix', at };
+
 
   it('replays a grouped send under its key after a silence starts, and refuses that key for another rule and labels', async () => {
     const store = createMemoryNotify();
@@ -48,11 +53,12 @@ describe('alert desk idempotency (review fixes)', () => {
     );
     expect(reused).toMatchObject({ error: { code: OPS_IDEMPOTENCY_CONFLICT } });
     expect(await store.groupingSend(input)).toEqual(first);
-    // The same labels in another key order are the same change and replay.
     const reordered = await store.groupingSend({ ...input, labels: { env: 'test', team: 'ops' } }).then(
       (receipt) => ({ receipt }),
       (error: unknown) => ({ error }),
     );
     expect(reordered).toEqual({ receipt: first });
   });
+
 });
+

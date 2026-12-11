@@ -6,6 +6,7 @@ import { SupportService } from './support-service.js';
 
 const SECRET = 'a-support-mount-test-edge-secret-long';
 const USER = '11111111-1111-4111-8111-111111111111';
+const OP = '33333333-3333-4333-8333-333333333333';
 
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-support' });
 
@@ -21,6 +22,7 @@ function principal(overrides: Partial<Principal> = {}): Principal {
     ...overrides,
   } as Principal;
 }
+
 
 function signed(p: Principal = principal()) {
   const raw = encodePrincipal(p);
@@ -136,6 +138,16 @@ describe('svc-support mount', () => {
     expect(await caller.events({ ticketId: opened.id, limit: 100 })).toMatchObject([{ kind: 'opened', actorId: USER, actorRole: 'user' }]);
   });
 
+  it('refuses operator rating and attachment reads without support:ops', async () => {
+    const caller = createSupportRouter(stubSupport()).createCaller(signed());
+    const ticketId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    await expect(caller.ratingOps({ ticketId })).rejects.toMatchObject({ code: 'FORBIDDEN', cause: { code: 'scope.denied' } });
+    await expect(caller.attachmentOps({ attachmentId: ticketId })).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+      cause: { code: 'scope.denied' },
+    });
+  });
+
   it('refuses signed unauthorized ops and settlement before effects with strict policy flags', async () => {
     vi.stubEnv('INTAFACED_SCREENING_FAIL_CLOSED', 'true');
     vi.stubEnv('INTAFACED_REGION_FAIL_CLOSED', 'true');
@@ -153,12 +165,46 @@ describe('svc-support mount', () => {
     expect(attemptSettlement).not.toHaveBeenCalled();
   });
 
-  /* ----------------------------------------------------------------- *
-   * Stage-4 — audit trail, grounding, case file
-   *
-   * These hit the ROUTE through the real edge context and the real scope
-   * middleware. A test that constructed the router and called the service
-   * directly would pass on a procedure nothing had mounted, which is how seven
-   * guards in this repo were correct in isolation and unreachable in place.
-   * ----------------------------------------------------------------- */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  const TICKET = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+
+
+
+
+
+
+
+
+  it('accountState takes NO userId — there is no platform-wide account lookup here', async () => {
+    const support = stubSupport();
+    const op = principal({ userId: OP, sub: OP, scopes: ['support:read', 'support:write', 'support:ops'] });
+    const caller = createSupportRouter(support).createCaller(signed(op));
+    // The input schema is strict about this on purpose: `support:ops` plus a
+    // free-text user id would be an authority no scope grants.
+    await expect(caller.accountState({ ticketId: TICKET, userId: USER } as { ticketId: string })).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+    });
+    expect(support.readAccountState).not.toHaveBeenCalled();
+  });
+
+
 });

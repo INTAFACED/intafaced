@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { assertTradeOnly, withdrawalPermissionHits, WithdrawalPermissionRefusedError } from './permissions.js';
 
 describe('S-L6 venue key permissions — refuse at registration', () => {
+
   it('refuses withdraw scopes and enableWithdraw flags', () => {
     expect(withdrawalPermissionHits({ scopes: ['trade', 'withdraw'] })).toEqual(['scope:withdraw']);
     expect(withdrawalPermissionHits({ scopes: ['spot'], flags: { enableWithdraw: true } })).toEqual(['flag:enableWithdraw']);
@@ -23,6 +24,7 @@ describe('S-L6 venue key permissions — refuse at registration', () => {
   it.each(['1', 'yes', 'enabled', '', -1, 2])('refuses an ambiguous withdrawal flag value %s', (value) => {
     expect(() => assertTradeOnly({ scopes: ['trade'], flags: { enableWithdraw: value } })).toThrow(WithdrawalPermissionRefusedError);
   });
+
 
   it('refuses separated transfer scopes, funds_out, and matching flags', () => {
     const blocked = [

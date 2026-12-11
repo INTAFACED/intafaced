@@ -7,14 +7,8 @@ import { MemoryLedger, parseAmount, recipes } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
-import { P2pService, type ContractDealRead } from './p2p-service.js';
+import { P2pError, P2pService, type ContractDealRead } from './p2p-service.js';
 import { p2pLedgerOver } from './ledger-client.js';
-
-/**
- * RC-p2p-02 (J-p2p-21): a contract-escrow order beside the ledger escrow. The seller's coins sit in the SovereignEscrow
- * contract; this service records the deal, checks it against the order, and follows its chain state. Invariant: a
- * contract order never reaches the ledger, through any door (take, release, cancel, dispute, sweep, settle).
- */
 
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = readdirSync(join(here, '..', 'drizzle'))
@@ -31,6 +25,15 @@ const SELLER_WALLET = '0x3333333333333333333333333333333333333333';
 const CHAIN = 84532;
 const WINDOW = 300;
 const CONTRACT = { chainId: CHAIN, token: TOKEN, decimals: 6, buyerWallet: BUYER_WALLET, disputeWindowSeconds: WINDOW };
+
+async function refusal(p: Promise<unknown>): Promise<string> {
+  const err = await p.then(
+    () => null,
+    (e: unknown) => e,
+  );
+  expect(err).toBeInstanceOf(Error);
+  return (err as P2pError).code;
+}
 
 describe('svc-p2p contract escrow (RC-p2p-02, J-p2p-21)', () => {
   let db: TestDatabase | undefined;
@@ -53,7 +56,6 @@ describe('svc-p2p contract escrow (RC-p2p-02, J-p2p-21)', () => {
     await db!.truncateAll();
     ledger = new MemoryLedger();
     posts = [];
-    // Every post the service sends, by its business key: a contract order must add none.
     const post = ledger.post.bind(ledger);
     ledger.post = (tx: Parameters<MemoryLedger['post']>[0]) => {
       posts.push(tx.idempotencyKey);
@@ -139,6 +141,32 @@ describe('svc-p2p contract escrow (RC-p2p-02, J-p2p-21)', () => {
     ...over,
   });
 
+
+
+  it('custody off, the ledger escrow is refused by name before anything is locked; the contract escrow still takes', async () => {
+    p2p = build({ ledgerEscrow: false });
+    expect(p2p.ledgerEscrowOffered).toBe(false);
+    const { id } = await offer();
+    const tradeId = crypto.randomUUID();
+    const ledgerTake = p2p.takeOffer({ tradeId, offerId: id, takerId: BUYER, amount: parseAmount('20'), method: 'sepa', tier: 'basic' });
+    expect(await refusal(ledgerTake)).toBe('p2p.ledger_escrow_off');
+    expect(posts).toEqual([]);
+    expect(await sql`SELECT id FROM p2p.p2p_trades WHERE id = ${tradeId}`).toHaveLength(0);
+    expect((await p2p.getOffer(id, BUYER)).remainingAmt).toBe(parseAmount('200'));
+    const trade = await takeContract(id);
+    expect(trade).toMatchObject({ status: 'created', escrowKind: 'contract' });
+    expect(posts).toEqual([]);
+  });
+
+  it('custody on (unset), the ledger escrow is offered', () => {
+    expect(build().ledgerEscrowOffered).toBe(true);
+    expect(build({ ledgerEscrow: true }).ledgerEscrowOffered).toBe(true);
+  });
+
+
+
+
+
   it('keeps ledger integrity clean while a contract holds escrow', async () => {
     const ad = await offer();
     const trade = await takeContract(ad.id);
@@ -164,6 +192,9 @@ describe('svc-p2p contract escrow (RC-p2p-02, J-p2p-21)', () => {
     });
   });
 
+
+
+
   it('syncs a contract refund after recording the dispute', async () => {
     const ad = await offer();
     const trade = await takeContract(ad.id);
@@ -174,7 +205,6 @@ describe('svc-p2p contract escrow (RC-p2p-02, J-p2p-21)', () => {
     const sync = (chainDeal: ContractDealRead) => p2p.syncContractDeal({ tradeId: trade.id, actorId: BUYER, deal: chainDeal });
 
     expect(await sync(disputedDeal)).toMatchObject({ status: 'disputed' });
-    // Caught, not thrown: on the code before the fix the trigger's refusal is the value this expect reads.
     const refunded = await sync({ ...disputedDeal, state: 'refunded' }).catch((e: unknown) => e);
     expect(refunded).toMatchObject({
       status: 'cancelled',
@@ -184,4 +214,7 @@ describe('svc-p2p contract escrow (RC-p2p-02, J-p2p-21)', () => {
     expect((await p2p.getOffer(ad.id, SELLER)).remainingAmt).toBe(ad.totalAmt);
     expect(posts).toEqual([]);
   });
+
+
+
 });

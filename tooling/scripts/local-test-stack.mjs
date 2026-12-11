@@ -870,7 +870,6 @@ const BACKEND_PKGS = [
   'svc-ops',
   'svc-protocol',
   'svc-indexer',
-  'svc-dex',
   'svc-campaigns',
   'svc-ws',
 ];
@@ -3752,13 +3751,21 @@ export function apiCacheControl(pathname, upstream) {
   return pathname === STATUS_BADGE_PATH && typeof upstream === 'string' && upstream.length > 0 ? upstream : 'no-store';
 }
 
+/**
+ * The request-signing headers an API client sends itself (INTAFACED-REQ-V1, svc-edge api-key-request-sign.ts): Edge
+ * checks them, so they pass as nginx passes them. Dropping them made every signed key call through the Customer origin
+ * `auth.request_unsigned`, the copied MCP setup's included.
+ */
+const CLIENT_SIGNING_HEADERS = new Set(['x-intafaced-request-timestamp', 'x-intafaced-request-nonce', 'x-intafaced-request-signature']);
+
 /** Request headers to forward upstream: no hop-by-hop headers, and none only Edge may mint. */
-function proxyHeaders(req, { upgrade = false } = {}) {
+export function proxyHeaders(req, { upgrade = false } = {}) {
   const headers = {};
   for (const [k, v] of Object.entries(req.headers)) {
     const lk = k.toLowerCase();
     if (['connection', 'keep-alive', 'transfer-encoding', 'upgrade'].includes(lk) && !upgrade) continue;
-    if (lk.startsWith('x-intafaced-') || lk.startsWith('x-service-')) continue; // only Edge may mint these
+    // Only Edge may mint these, but for the client's own request signature.
+    if ((lk.startsWith('x-intafaced-') && !CLIENT_SIGNING_HEADERS.has(lk)) || lk.startsWith('x-service-')) continue;
     headers[k] = v;
   }
   headers['x-forwarded-for'] = forwardedFor(req.headers['x-forwarded-for'], req.socket.remoteAddress ?? HOST, publicOrigin() !== null);

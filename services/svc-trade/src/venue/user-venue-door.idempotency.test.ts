@@ -5,17 +5,13 @@ import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
 import { parseAmount } from '@intafaced/ledger-client/money';
-import { type PlaceUserOrderIntent, type PreparedVenueAction } from '@intafaced/venue-contracts';
-import { startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
+import { encodeVenueWire, type PlaceUserOrderIntent, type PreparedVenueAction } from '@intafaced/venue-contracts';
+import { answerTestVenue, startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { HttpUserVenue } from './http-user-venue.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor } from './user-venue-door.js';
-
-// J-developer-05 (DV-auth-03, DV-rest-01): an order placed over the API with an Idempotency-Key is placed on the venue
-// once per key, however it is retried, and the person's orders list a page at a time with each order once. Against the
-// TEST venue simulator over loopback HTTP, with its per-account switches.
 
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111d5';
@@ -44,7 +40,6 @@ const noStepUp: StepUpCheck = {
   },
 };
 
-/** A limit buy resting under the TEST ladder, so it stays open. The header supplies its key. */
 const buy = (amount = '0.01'): PlaceUserOrderIntent =>
   ({
     kind: 'place_order',
@@ -76,6 +71,39 @@ describe('UserVenueDoor: an order over the API with an Idempotency-Key (J-develo
         server.close(() => resolve());
       }),
   );
+
+  const switches = async (body: Record<string, unknown>) => {
+    const [status] = await answerTestVenue(sim, 'POST', '/test/account-switches', JSON.stringify(encodeVenueWire({ owner, ...body })));
+    expect(status).toBe(200);
+  };
+
+  function door(ordersPageMax: number | null = 50) {
+    const store = new InMemoryPreparedActionStore();
+    return {
+      store,
+      d: new UserVenueDoor({
+        connect: () => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 }),
+        appEnv: 'test',
+        store,
+        stepUp: noStepUp,
+        builder: null,
+        now: () => new Date(),
+        listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC'])),
+        ordersPageMax,
+        slippageCapBps: null,
+        closeSlippageBps: 1000,
+      }),
+    };
+  }
+
+  const openWithId = async (cloid: string) =>
+    (await sim.openOrders({ venueId: sim.venue.id, owner, subAccount: null })).value.filter((o) => o.venueClientOrderId === cloid);
+
+
+
+
+
+
 
   it('a finished order is read from the venue once; an open one on every list (#11264: an open desk polls every 2 s)', async () => {
     const store = new InMemoryPreparedActionStore();
@@ -120,9 +148,9 @@ describe('UserVenueDoor: an order over the API with an Idempotency-Key (J-develo
     ]);
     expect(sent() - before).toBe(2);
     const second = await d.orders(viewer, owner, undefined, undefined);
-    // Only the open order is asked again: a filled order's record never changes.
     expect(sent() - before).toBe(3);
     expect(second.orders.map((o) => [o.actionKey, o.order?.status])).toEqual(first.orders.map((o) => [o.actionKey, o.order?.status]));
     expect(second.orders[0]).toEqual(first.orders[0]);
   });
+
 });

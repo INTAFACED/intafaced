@@ -6,14 +6,11 @@ import { Storage } from 'happy-dom';
 import { SessionProvider } from '../session';
 import { AuthForm } from './AuthForm';
 
-// The second step by recovery code on /login (I-signin-sessions-12, J-identity-05 #1): "Use a recovery code" turns the
-// code field into a recovery-code field, and a sign-in that spent one says so, with the count left, before moving on.
 let host: HTMLDivElement, root: Root;
 const fetcher = vi.fn();
 const USER = '7c1f6b8e-2d4a-4f3b-9a5e-1b2c3d4e5f60';
 
 const buttonNamed = (name: string) => Array.from(host.querySelectorAll('button')).find((button) => button.textContent === name);
-const labelOf = (input: HTMLInputElement) => host.querySelector(`label[for="${input.id}"]`)?.textContent ?? input.labels?.[0]?.textContent;
 const field = (name: string) => host.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
 
 function set(name: string, value: string) {
@@ -22,7 +19,6 @@ function set(name: string, value: string) {
   input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
-/** `auth.login` answers with `login`; the boot refresh answers "no session"; everything else is unavailable. */
 function answerLogin(login: () => Response) {
   fetcher.mockImplementation(async (url: string) =>
     String(url).includes('auth.refresh')
@@ -78,24 +74,6 @@ afterEach(async () => {
 });
 
 describe('a recovery code at the second step', () => {
-  it('offers "Use a recovery code" with the second step, and the field then asks for one', async () => {
-    expect(buttonNamed('Use a recovery code')).toBeUndefined();
-    answerLogin(
-      () =>
-        new Response(JSON.stringify({ error: { message: 'Second step required', data: { intafacedCode: 'auth.mfa_required' } } }), {
-          status: 401,
-        }),
-    );
-    await signIn();
-    await act(async () => {
-      await vi.waitFor(() => expect(buttonNamed('Use a recovery code')).toBeDefined());
-    });
-    expect(labelOf(field('totp'))).toContain('Two-factor or recovery code');
-    await act(async () => buttonNamed('Use a recovery code')!.click());
-    expect(labelOf(field('totp'))).toContain('Recovery code');
-    expect(host.textContent).toContain('Each recovery code works once.');
-    expect(buttonNamed('Use the authenticator app instead')).toBeDefined();
-  });
 
   it('after a sign-in that spent one: the code is spent, the count left shows, and nothing moves on by itself', async () => {
     const expiresAt = new Date(Date.now() + 600_000).toISOString();

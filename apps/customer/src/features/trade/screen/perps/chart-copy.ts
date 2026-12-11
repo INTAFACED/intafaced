@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-/** English source only. The perp desk's chart panel: its head, its foot and the book column beside it. */
 export const perpsChartCopy = defineCopy('trade.perps.chart', {
   'Last price': 'Last price',
   'No print': 'No trades on the venue',
@@ -110,6 +109,7 @@ export const perpsChartCopy = defineCopy('trade.perps.chart', {
   'Range 3M': 'Three months',
   'Range YTD': 'This year',
   'Range 1Y': 'One year',
+  'Range 5Y': 'Five years',
   'Range All': 'All the venue sends',
   Interval: 'Interval:',
   'Interval menu': 'Interval: {interval}. Pick another',

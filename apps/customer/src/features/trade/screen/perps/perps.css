@@ -399,6 +399,9 @@
   .pd-panel .account-head {
     margin-block-start: 1.142857143rem;
   }
+  .pd-panel > .widget-title {
+    margin-inline: var(--pd-inset);
+  }
   .pd-panel .pdm-head {
     min-block-size: 0;
     margin-block-start: calc(1.142857143rem - 0.5px);
@@ -406,10 +409,10 @@
   .pd-panel .pdm .watchlist-title {
     padding: 0;
   }
-  /* The positions' list draws its panel's edge 1px above its title: the title comes that much nearer. */
+  /* The positions' list draws its panel's edge 1px around its title: the title comes that much nearer, above and before. */
   .pd-panel .pd-blotter > .widget-title {
     margin-block-start: calc(1.142857143rem - 1px);
-    margin-inline: 0;
+    margin-inline: -1px 0;
   }
   .pd-panel .account-head > h2 {
     margin: 0;
@@ -438,6 +441,13 @@
   flex: 0 1 auto;
   min-inline-size: 0;
   padding-inline: 0.6429rem 0.8571rem;
+}
+/* A search cell showing no market, its magnifier alone, ends with no divider (S01's Recent orders); one showing a market
+   keeps it: the chart's name, the asset's or chain's, a list narrowed to one ("AAOI ×"). */
+.pd-panel:not([data-type='chart'], [data-type='asset'], [data-type='option-chain'])
+  > .pd-panel-head
+  > .pd-head-search:not(:has(.pd-narrowed)) {
+  border-inline-end: none;
 }
 /* The row's market search: the redesign's magnifier, opening into a field when it has focus. On the chart the field is
    the market's name itself. */
@@ -491,18 +501,30 @@
   inline-size: 1rem;
   block-size: 1rem;
 }
+/* The words' inset from the panel tile's edge (issue 12921): at a computer's width 17, in line with the head's link square,
+   as S01, S02 and S03 start each panel's title, figures and notes; a phone's stacked panels keep 14. A list that runs to
+   the panel's edges sets itself out by the same measure. */
+.pd-panel {
+  --pd-inset: 1rem;
+}
+@container room (min-width: 1024px) {
+  .pd-panel {
+    --pd-inset: 1.2143rem;
+  }
+}
 .pd-panel-body {
   flex: 1;
   min-block-size: 0;
   overflow: auto;
-  padding-inline: 1rem;
+  padding-inline: var(--pd-inset);
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
 }
-/* These panels bring the redesign's own insets. */
+/* These panels bring the redesign's own insets: 1rem each, which the body brings up to the desk's. */
 [data-type='account'] > .pd-panel-body {
   padding: 0;
+  padding-inline: calc(var(--pd-inset) - 1rem);
   gap: 0;
 }
 [data-type='account'] > .pd-panel-body > .lt-note {
@@ -566,16 +588,9 @@
   }
   /* The Chart part has the screen to itself: the room reaches down to the bars over the window's foot (the app's dock,
      as the page measures it), and the chart takes what its part's other panels leave, so no empty band lies between the
-     chart and the dock (issue 13514). */
-  .pd-room:has(> .pd-phone > .pd-phone-part[data-tab='chart']:not([hidden])) {
-    min-block-size: calc(100dvh - var(--pd-top, 0rem) - var(--a11y-obscured-bottom, env(safe-area-inset-bottom, 0rem)));
-  }
-  .pd-room > .pd-phone:has(> .pd-phone-part[data-tab='chart']:not([hidden])) {
-    padding-block-end: 0;
-  }
+     chart and the dock (issue 13514). When its other panels need more, the part scrolls in its own box (below). */
   .pd-phone-part[data-tab='chart']:not([hidden]) {
     display: flex;
-    flex: 1 0 auto;
     flex-direction: column;
   }
   .pd-phone-part[data-tab='chart'] > .pd-slot:has(> .pd-box > .chart-panel) {
@@ -590,18 +605,30 @@
     flex: 1 0 auto;
     flex-direction: column;
   }
-  /* Every other part but Order (whose ticket foot rests over the dock) scrolls in its own box, which ends where the bars
-     over the window's foot begin (the app's dock, as the page measures it, and Long and Short): nothing in the part is
-     ever drawn, or pressed, under them: the Scanner layout's Markets part keeps its headlines clear of the dock's keys
-     (issue 14753). The measure counts Long and Short, so the room keeps no foot of its own for them. */
-  .pd-room:has(> .pd-phone > .pd-phone-part:not([data-tab='chart'], [data-tab='order'], [hidden])) {
+  /* Every part but Order (whose ticket foot rests over the dock) scrolls in its own box, which ends where the bars over
+     the window's foot begin (the app's dock, as the page measures it, and Long and Short): nothing in the part is ever
+     drawn, or pressed, under them: the Scanner layout's Markets part keeps its headlines clear of the dock's keys (issue
+     14753), the spot desk's Chart part its Order on chart and the new tester's Make a wallet to trade (issue 14955). The
+     measure counts Long and Short, so the room keeps no foot of its own for them. */
+  .pd-room:has(> .pd-phone > .pd-phone-part:not([data-tab='order'], [hidden])) {
     block-size: calc(100dvh - var(--pd-top, 0rem) - var(--a11y-obscured-bottom, env(safe-area-inset-bottom, 0rem)));
     padding-block-end: 0;
   }
-  .pd-room > .pd-phone:has(> .pd-phone-part:not([data-tab='chart'], [data-tab='order'], [hidden])) {
+  .pd-room > .pd-phone:has(> .pd-phone-part:not([data-tab='order'], [hidden])) {
     padding-block-end: 0;
   }
-  .pd-phone-part:not([data-tab='chart'], [data-tab='order'], [hidden]) {
+  /* A next step the account panel asks for (sign in, verify, make a wallet) is the new tester's one way on: the plot
+     gives up 5rem of its held height, so the step's key and its line lie whole on the first screen, above the dock
+     (issues 13090, 14955). */
+  .pd-phone-part[data-tab='chart']:has([data-testid='venue-next-step']) .pdc-main > .chart-body {
+    min-block-size: 13rem;
+  }
+  /* The book is drawn whole in the Chart part, which scrolls: its foot stays under it, never floating at the part's edge
+     over the book head's keys (as in a scrolling panel, chart.css). */
+  .pd-phone-part[data-tab='chart'] .pdc-book-foot {
+    position: static;
+  }
+  .pd-phone-part:not([data-tab='order'], [hidden]) {
     flex: 1 1 0;
     min-block-size: 0;
     overflow-y: auto;
@@ -609,7 +636,8 @@
     /* A control scrolled to rests a little in from the part's edges, whole, never a fraction of a pixel under them. */
     scroll-padding-block: 0.5rem;
   }
-  /* The spot desk's market strip (its pair, mode and session lines) above every part, so the part shown names it. */
+  /* The market's strip above every part, so the part shown names it: the spot desk's pair, mode and session lines, the
+     perpetual's market, mark, change and funding (issue 14858). */
   .pd-room > .pd-phone-ticker {
     flex: none;
     padding-block: 0.5rem;

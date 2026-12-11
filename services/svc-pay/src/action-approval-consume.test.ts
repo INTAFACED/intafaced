@@ -1,20 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { actionApprovalSchema, type ActionApprovalConsumeInput, type ActionApprovalStatus } from '@intafaced/contracts';
-import {
-  ActionApprovalConsumeError,
-  ACTION_APPROVAL_PAYLOAD_MISMATCH,
-  PAY_APPROVAL_DIGEST_V1,
-  PAY_APPROVAL_DIGEST_V2,
-  consumePayApproval,
-  payActionApprovalDigest,
-  payActionPayloadHash,
-  payActionPayloadHashV1,
-  payActionPayloadHashV2,
-  type ActionApprovalConsumer,
-} from './action-approval-consume.js';
+import { ActionApprovalConsumeError, ACTION_APPROVAL_PAYLOAD_MISMATCH, PAY_APPROVAL_DIGEST_V1, PAY_APPROVAL_DIGEST_V2, consumePayApproval, createIdentityApprovalClient, payActionApprovalDigest, payActionPayloadHash, payActionPayloadHashV1, payActionPayloadHashV2, type ActionApprovalConsumer } from './action-approval-consume.js';
 
 type Attestation = { approverIsFounder?: boolean; requesterIsFounder?: boolean };
-/** What identity attests on a consume of a founder-only row: both parties are live founders. */
 const FOUNDERS: Attestation = { approverIsFounder: true, requesterIsFounder: true };
 
 function consumeResult(
@@ -38,7 +26,117 @@ function consumeResult(
   });
 }
 
+function consumerReturning(
+  status: ActionApprovalStatus,
+  approverId: string | null,
+  attestation: Attestation = FOUNDERS,
+  requesterId = 'requester',
+): ActionApprovalConsumer {
+  return {
+    async consume(input) {
+      return consumeResult(input, status, approverId, attestation, requesterId);
+    },
+  };
+}
+
 describe('pay action-approval consume', () => {
+
+
+
+  it('a fetch that never resolves is aborted by the signal', async () => {
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = ((_input: unknown, init?: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        const signal = init?.signal;
+        if (signal == null) return;
+        const fail = () => reject(signal.reason);
+        if (signal.aborted) {
+          fail();
+          return;
+        }
+        signal.addEventListener('abort', fail, { once: true });
+      })) as typeof fetch;
+    try {
+      const consume = createIdentityApprovalClient('http://identity.test', 'test-internal-service-secret-32ch!!', undefined).consume({
+        approvalId: 'appr-1',
+        operationId: 'op-1',
+        payloadHash: 'sha256:abc',
+        targetService: 'svc-pay',
+        targetId: 'pay.kyb_decide',
+        expectedVersion: '1',
+      });
+      let caught: unknown;
+      try {
+        await consume;
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBeInstanceOf(Error);
+      expect(['TimeoutError', 'AbortError']).toContain((caught as Error).name);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  }, 10_000);
+
+  it('status CONSUMED and approverId null throws action_approval.consume_failed and does not resolve to the requester', async () => {
+    const settled = await consumePayApproval(
+      consumerReturning('CONSUMED', null),
+      { approvalId: 'appr-1', operationId: 'op-1' },
+      'pay.kyb_decide',
+      { decision: 'approved' },
+    ).then(
+      (approverId) => ({ kind: 'resolved' as const, approverId }),
+      (error: unknown) => ({ kind: 'rejected' as const, error }),
+    );
+    expect(settled.kind === 'resolved' ? settled.approverId : undefined).not.toBe('requester');
+    expect(settled.kind).toBe('rejected');
+    if (settled.kind === 'rejected') {
+      expect(settled.error).toBeInstanceOf(ActionApprovalConsumeError);
+      expect(settled.error).toMatchObject({ code: 'action_approval.consume_failed' });
+    }
+  });
+
+  it('status PENDING with an approverId throws action_approval.consume_failed', async () => {
+    await expect(
+      consumePayApproval(consumerReturning('PENDING', 'approver-1'), { approvalId: 'appr-1', operationId: 'op-1' }, 'pay.kyb_decide', {
+        decision: 'approved',
+      }),
+    ).rejects.toMatchObject({ code: 'action_approval.consume_failed' });
+  });
+
+  describe('founder re-check at consume (no grandfathering)', () => {
+    const cmd = { approvalId: 'appr-1', operationId: 'op-1' };
+    const consume = (consumer: ActionApprovalConsumer) => consumePayApproval(consumer, cmd, 'pay.deposit_credit', { amount: '1' });
+
+
+
+
+
+
+    it('through the identity client: a payload mismatch is typed action_approval.payload_mismatch', async () => {
+      const realFetch = globalThis.fetch;
+      globalThis.fetch = (async () =>
+        new Response(
+          JSON.stringify({
+            error: {
+              message: 'payload hash does not match the approved action [action_approval.payload_mismatch]',
+              data: { code: 'PRECONDITION_FAILED', httpStatus: 412 },
+            },
+          }),
+          { status: 412 },
+        )) as typeof fetch;
+      try {
+        const client = createIdentityApprovalClient('http://identity.test', 'test-internal-service-secret-32ch!!', undefined);
+        await expect(consume(client)).rejects.toMatchObject({ code: 'action_approval.payload_mismatch' });
+      } finally {
+        globalThis.fetch = realFetch;
+      }
+    });
+
+
+
+  });
+
   describe('versioned canonical approval digest transition (v1 -> v2)', () => {
     function statefulConsumer(row: { readonly payloadHash: string; readonly expectedVersion: string; readonly targetId: string }) {
       let consumedCount = 0;
@@ -77,14 +175,11 @@ describe('pay action-approval consume', () => {
       expect(a).toBe(b);
       expect(a).toMatch(/^sha256:[0-9a-f]{64}$/);
 
-      // Changing any field changes the digest.
       expect(payActionPayloadHashV2('pay.deposit_credit', { userId: 'u-1', amount: '11', assetId: 'USDT' })).not.toBe(a);
-      // A field literally named `actionType` cannot shadow the real actionType.
       expect(payActionPayloadHashV2('pay.real_action', { actionType: 'pay.other_action', amount: '10' })).not.toBe(
         payActionPayloadHashV2('pay.other_action', { actionType: 'pay.other_action', amount: '10' }),
       );
 
-      // Own property `__proto__` is preserved as data rather than dropped.
       const withProto = Object.defineProperty({ amount: '10' }, '__proto__', {
         value: 'evil',
         enumerable: true,
@@ -107,7 +202,6 @@ describe('pay action-approval consume', () => {
         targetId: 'pay.merchant_decide_kyb',
       });
 
-      // Tampered body must fail every version and leave the outstanding v1 approval unconsumed.
       await expect(
         consumePayApproval(
           store.consumer,
@@ -119,7 +213,6 @@ describe('pay action-approval consume', () => {
       ).rejects.toMatchObject({ code: ACTION_APPROVAL_PAYLOAD_MISMATCH });
       expect(store.consumed()).toBe(0);
 
-      // Exact original body succeeds via versioned fallback to v1.
       const approver = await consumePayApproval(
         store.consumer,
         { approvalId: 'appr-v1', operationId: 'op-v1' },
@@ -143,7 +236,6 @@ describe('pay action-approval consume', () => {
         targetId: 'pay.deposit_credit',
       });
 
-      // Explicit v1 cannot consume a v2 approval.
       await expect(
         consumePayApproval(
           store.consumer,
@@ -154,7 +246,6 @@ describe('pay action-approval consume', () => {
       ).rejects.toMatchObject({ code: ACTION_APPROVAL_PAYLOAD_MISMATCH });
       expect(store.consumed()).toBe(0);
 
-      // Transition consumer succeeds on the first try (v2) even with reordered field keys.
       const approver = await consumePayApproval(
         store.consumer,
         { approvalId: 'appr-v2', operationId: 'op-v2' },
@@ -164,7 +255,6 @@ describe('pay action-approval consume', () => {
       );
       expect(approver).toBe('founder-b');
       expect(store.consumed()).toBe(1);
-      // Last attempt was v2 directly.
       expect(store.attempts[store.attempts.length - 1]).toEqual({
         payloadHash: v2.payloadHash,
         expectedVersion: PAY_APPROVAL_DIGEST_V2,

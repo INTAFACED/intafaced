@@ -1,29 +1,3 @@
-/**
- * COPY TRADING ON THE VENUE (J-copy-bots-otc-03 #3 #4; the venue form of CB-copy-09/10, OWNER 226).
- *
- * A venue follow is a follow bound, before it is saved, to one of the follower's own open agent accounts
- * (venue/agent-account.ts): a venue sub-account under the follower's own wallet, with the agent permission their wallet
- * signed for the key INTAFACED holds for it, which can place and cancel orders there and can never withdraw. From then
- * on everything the copy desk does for that follow happens on the venue:
- *
- *   · the leader's fills are the venue's own fills on the leader's own venue account (an account the leader signed for
- *     through our door), read from the venue, never from our book;
- *   · each copy is one venue order on the follower's agent sub-account, placed by the agent permission through
- *     `AgentOrders.placeOnAccount`, held to the follower's caps before the agent key signs, and sent once under
- *     `copy-mirror:<followId>:<clientOrderId>`;
- *   · a copied position is what the venue reports that copy's fills left on the sub-account, less what the venue
- *     reports the closes of it sold;
- *   · a close of one position is one venue order placed by the agent permission and sent once under
- *     `copy.close:<followId>:<leaderFillId>` (copy-close.ts `copyCloseKey`); a close-all, after the person's step-up
- *     (copy-service.ts `flatten`), sends one such order per open position under `copy.flatten:<followId>:<leaderFillId>`.
- *
- * Money: INTAFACED holds and moves nothing, and the ledger posts nothing here. What a close frees stays on the
- * follower's own venue sub-account, as the venue reports it. A follow that is not bound keeps the existing paths.
- *
- * Crash points (whose funds are stranded?): none. Each order's bytes are stored under its business key before they are
- * sent (the user-venue door), a retry of the key reads the venue's record by its client order id first, and every
- * order can only rest or fill on the follower's own sub-account, which their wallet controls.
- */
 import type { Principal } from '@intafaced/auth';
 import { add, formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { mul } from '@intafaced/ledger-client/money';
@@ -65,10 +39,6 @@ import type { CopyCursor, CopyFollow } from './follows.js';
 import { builderFeeVenueAccount } from '../builder-fee/builder-fee-store.js';
 import type { VenueCopyFill } from './venue-fee-share.js';
 
-/**
- * The venue's own refusal of a copy close, in its words and under its own code (`trade.venue.<code>`), so the person
- * reads why nothing closed instead of a bare failure. `venue_down` stays a 503: the outcome is to try again.
- */
 export class VenueCopyRefusal extends Error {
   readonly code: string;
   readonly unavailable: boolean;
@@ -89,16 +59,13 @@ function asVenueCopyRefusal(err: unknown, venueName: string): unknown {
 export interface VenueFollowBinding {
   readonly followId: string;
   readonly followerId: string;
-  /** The follower's own agent account (venue/agent-account.ts) every copy of this follow is placed on. */
   readonly accountId: string;
   readonly createdAt: Date;
 }
 
 export interface VenueFollowStore {
   get(followId: string): Promise<VenueFollowBinding | null>;
-  /** Stores `binding` unless the follow already has one; returns the one stored (the caller refuses a different one). */
   bindOnce(binding: VenueFollowBinding): Promise<VenueFollowBinding>;
-  /** Every venue follow, or one follower's, oldest first. */
   list(followerId?: string): Promise<VenueFollowBinding[]>;
 }
 
@@ -134,7 +101,6 @@ const bindingOf = (r: BindingRow): VenueFollowBinding => ({
   createdAt: r.created_at instanceof Date ? r.created_at : new Date(r.created_at),
 });
 
-/** `trade.copy_venue_follows` (drizzle/20261112150000_copy_venue_follows.sql). */
 export class SqlVenueFollowStore implements VenueFollowStore {
   constructor(private readonly sql: Sql) {}
   async get(followId: string) {
@@ -160,12 +126,11 @@ export class SqlVenueFollowStore implements VenueFollowStore {
   }
 }
 
-/** A leader's venue fill as the copy desk names it: the leader's venue account, the fill's time and the venue's id. */
-export function venueLeaderFillId(owner: string, filledAt: Date, venueFillId: string): string {
+function venueLeaderFillId(owner: string, filledAt: Date, venueFillId: string): string {
   return `venue:${owner.toLowerCase()}:${filledAt.getTime()}:${venueFillId}`;
 }
 
-function parseVenueLeaderFillId(id: string): { owner: string; at: Date; venueFillId: string } | null {
+export function parseVenueLeaderFillId(id: string): { owner: string; at: Date; venueFillId: string } | null {
   const m = /^venue:(0x[0-9a-f]{40}):(\d{1,15}):(.+)$/.exec(id.trim());
   if (!m) return null;
   return { owner: m[1]!, at: new Date(Number(m[2])), venueFillId: m[3]! };
@@ -173,12 +138,9 @@ function parseVenueLeaderFillId(id: string): { owner: string; at: Date; venueFil
 
 export const isVenueLeaderFillId = (id: string) => parseVenueLeaderFillId(id) !== null;
 
-/** The business key a copy of one leader fill is sent once under, on the venue. */
 export const venueMirrorKey = (followId: string, clientOrderId: string) => `copy-mirror:${followId}:${clientOrderId}`;
-/** The key of a close-all's close of one copied position. */
-const venueFlattenKey = (followId: string, leaderFillId: string) => `copy.flatten:${followId}:${leaderFillId}`;
+export const venueFlattenKey = (followId: string, leaderFillId: string) => `copy.flatten:${followId}:${leaderFillId}`;
 
-/** Stored keys of `prefix`, each its own close of `leaderFillId`: the key itself, a part (`:<qty>`) or a later try (`#n`). */
 function closesOf(rows: readonly StoredVenueAction[], prefix: string): StoredVenueAction[] {
   return rows.filter((r) => r.businessKey === prefix || r.businessKey.startsWith(`${prefix}:`) || r.businessKey.startsWith(`${prefix}#`));
 }
@@ -190,17 +152,9 @@ export interface VenueCopyDeps {
   readonly actions: Pick<PreparedActionStore, 'find' | 'listByPrefix' | 'ownerSignedAccounts'>;
   readonly bindings: VenueFollowStore;
   readonly copyStore: Pick<CopyFollowStore, 'getFollow' | 'saveFollow'>;
-  /** The follow's copies: `copy_placed_mirrors` with each one's plan from `copy_mirrored_fills`. */
   readonly placedMirrors: (followId: string) => Promise<readonly VenueMirrorRow[]>;
-  /** Mirror plans, settled fee shares and reject count from Postgres (`sqlFollowResultMeta`). */
   readonly resultMeta?: (followId: string) => Promise<FollowResultMeta>;
-  /** The owner's protection floor for a close: the most below the best bid a close may sell (blank refuses). */
   readonly slippageCapBps: number | null;
-  /**
-   * The follower's account admission for one copy (freeze, restriction, screening), as every TEST-book copy gets in
-   * `placeCopyMirror`: trade-service `admitAccountOperation(principal, 'copy.mirror', businessId, payload,
-   * 'copy.follow:<followId>')`. It throws when the account may not trade; it runs before the agent key signs.
-   */
   readonly admitCopy: (
     principal: Principal,
     businessId: string,
@@ -211,7 +165,6 @@ export interface VenueCopyDeps {
 
 export interface VenueMirrorRow {
   readonly leaderFillId: string;
-  /** The business key the copy was sent under. */
   readonly orderKey: string;
   readonly symbol: string;
   readonly side: 'buy' | 'sell';
@@ -240,7 +193,6 @@ export function sqlPlacedMirrors(sql: Sql): VenueCopyDeps['placedMirrors'] {
 
 type Bound = { binding: VenueFollowBinding; account: AgentAccountRecord & { subAccount: string }; sub: UserVenueAccount; venue: UserVenue };
 
-/** What one order key comes to on the venue: what it filled, what may still fill, and whether it is final. */
 type KeyState = { filled: Amount; feeInBase: Amount; pending: Amount; final: boolean; order: UserVenueOrder | null };
 
 export class VenueCopy {
@@ -250,10 +202,6 @@ export class VenueCopy {
     return (await this.deps.bindings.get(followId)) !== null;
   }
 
-  /**
-   * Binds a new follow to the follower's own open agent account, before the follow is saved. The account's asset must
-   * be the follow's quote asset. The same follow asked again with another account is refused.
-   */
   async bind(followerId: string, followId: string, accountId: string, quoteAsset: string, at: Date): Promise<void> {
     const a = await this.deps.accounts.find(followerId, accountId);
     if (!a || a.status !== 'open' || a.subAccount === null) {
@@ -286,14 +234,12 @@ export class VenueCopy {
     };
   }
 
-  /** The leader's own venue accounts: main accounts the leader signed for through our door. */
   private async leaderAccounts(leaderId: string, venue: UserVenue): Promise<UserVenueAccount[]> {
     const signed = await this.deps.actions.ownerSignedAccounts(leaderId, venue.venue.id);
     const owners = [...new Set(signed.filter((s) => s.subAccount === null).map((s) => s.owner.toLowerCase()))];
     return owners.map((owner) => ({ venueId: venue.venue.id, owner, subAccount: null }));
   }
 
-  /** The leader's spot fills on the venue after `after`, oldest first, as the copy driver reads them. */
   async leaderFillsSince(leaderId: string, after: CopyCursor, limit: number) {
     const venue = await this.deps.venue();
     const spot = new Set((await venue.markets(null)).value.filter((m) => m.kind === 'spot').map((m) => m.symbol));
@@ -311,7 +257,6 @@ export class VenueCopy {
       .slice(0, limit);
   }
 
-  /** One leader fill, read again from the venue: only on a venue account the leader signed for. */
   async leaderFill(fillId: string, leaderId: string) {
     const parsed = parseVenueLeaderFillId(fillId);
     if (!parsed) return null;
@@ -337,7 +282,6 @@ export class VenueCopy {
     return m ? { paper: false, lotSize: m.lotSize } : null;
   }
 
-  /** One copy: a limit at the plan's price on the follower's agent sub-account, placed by the agent permission, sent once. */
   async placeMirror(principal: Principal, input: PlaceFollowerOrderInput): Promise<{ orderId: string }> {
     const b = input.followId ? await this.bound(input.followId) : null;
     if (!b || b.binding.followerId !== principal.userId) throw new CopyError('Follow not found', 'trade.copy_not_following');
@@ -349,7 +293,6 @@ export class VenueCopy {
       price: input.price,
       timeInForce: 'GTC',
     } as const;
-    // Admission was checked once when the follow was written; a follower frozen or flagged since gets no copy (#8184).
     await this.deps.admitCopy(
       principal,
       `order:${key}`,
@@ -385,14 +328,12 @@ export class VenueCopy {
     if (outcome?.definite && !outcome.accepted) return { filled, feeInBase, pending: 0n, final: true, order: null };
     const order = (await b.venue.orderByClientId(b.sub, cloid)).value;
     if (!order) {
-      // Signed and not on the venue's record yet: its outcome is not known, so all of it may still sell.
       return { filled, feeInBase, pending: intent.amount - filled > 0n ? intent.amount - filled : 0n, final: false, order: null };
     }
     const final = VENUE_ORDER_FINAL[order.status];
     return { filled, feeInBase, pending: final ? 0n : order.remaining, final, order };
   }
 
-  /** The follow's copied positions, from the venue's own record of the sub-account: every figure as the venue reports it. */
   async positions(input: { followId: string; followerId: string }): Promise<CopiedPosition[] | null> {
     const b = await this.bound(input.followId);
     if (!b) return null;
@@ -442,11 +383,6 @@ export class VenueCopy {
     return allocateCopiedPositions({ buys, targeted, untargeted }).map((p) => ({ ...p, reportedBy }));
   }
 
-  /**
-   * How many of a venue follow's copies may still fill, judged on the venue's own record of each copy's key:
-   * a copy never signed, definitely refused, or in a final venue status is closed; one signed and not on the venue's
-   * record yet counts as open, since its outcome is not known. Null when the follow is not a venue follow.
-   */
   async openCopies(followId: string, followerId: string): Promise<number | null> {
     const b = await this.bound(followId);
     if (!b) return null;
@@ -459,13 +395,11 @@ export class VenueCopy {
     return open;
   }
 
-  /** The copies of one follow as the follower sees them: each one's venue order, as the venue reports it. */
   async copiedOrders(followId: string, followerId: string) {
     const b = await this.bound(followId);
     if (!b) return null;
     const out = [];
     const mirrors = [...(await this.deps.placedMirrors(followId))].reverse();
-    // The sub-account's fills since the first copy, read once: each copy's own fills are the ones under its client order id.
     const first = mirrors.at(-1)?.placedAt ?? null;
     const fills = first ? await b.venue.fills(b.sub, new Date(first.getTime() - 60_000)) : null;
     for (const m of mirrors) {
@@ -487,7 +421,6 @@ export class VenueCopy {
           venueName: b.venue.venue.displayName,
           test: isTestVenue(b.venue.venue),
           asOf: (fills?.asOf ?? new Date()).toISOString(),
-          // Who signed the copy: the agent permission on the follower's sub-account, never the person's wallet.
           placedBy: (row?.signature?.signedBy ?? row?.prepared.signer.address ?? b.account.agentAddress).toLowerCase(),
           fills: own.map((f) => ({
             fillId: f.fillId,
@@ -504,11 +437,6 @@ export class VenueCopy {
     return out;
   }
 
-  /**
-   * Every fill our copies made on the followers' sub-accounts, as the venue reports them (venue-fee-share.ts reads them
-   * for the lead's share of our builder fee; the follower's activity lists their own). One follower's when named. A
-   * close of a copy is the follower's own order and is not a copied fill. A follow whose agent account is gone has none.
-   */
   async copiedFills(followerId?: string): Promise<VenueCopyFill[]> {
     const out: VenueCopyFill[] = [];
     for (const binding of await this.deps.bindings.list(followerId)) {
@@ -551,18 +479,11 @@ export class VenueCopy {
     return out;
   }
 
-  /** The venue's name and whether it is a TEST venue, for a reader that names its source. */
   async venueLabel(): Promise<{ name: string; test: boolean }> {
     const venue = await this.deps.venue();
     return { name: venue.venue.displayName, test: isTestVenue(venue.venue) };
   }
 
-  /**
-   * What one venue follow actually produced, read from the follower's copied venue fills and marks.
-   * Returns `null` when `follow` is not a venue follow (the caller falls back to the SQL path).
-   * When venue reads fail or an order's venue client id is missing on non-empty activity, returns a
-   * fail-closed result with `VENUE_RESULT_UNAVAILABLE` — never `0`.
-   */
   async followResult(follow: CopyFollow, now: Date): Promise<FollowResult | null> {
     const binding = await this.deps.bindings.get(follow.followId);
     if (!binding) return null;
@@ -708,7 +629,6 @@ export class VenueCopy {
     });
   }
 
-  /** The owner's floor below the venue's best bid, on the market's tick: a close sells at that price or better. */
   private async closePrice(b: Bound, symbol: string): Promise<Amount> {
     const cap = this.deps.slippageCapBps;
     if (cap === null || !Number.isInteger(cap) || cap < 1 || cap > 5000) {
@@ -764,7 +684,6 @@ export class VenueCopy {
     return key;
   }
 
-  /** copy-close.ts's port, on the venue: the close's record is the door's stored action under its key. */
   closePort(): CopyClosePort {
     return {
       latest: async (followId, closeKey) => {
@@ -809,11 +728,6 @@ export class VenueCopy {
     };
   }
 
-  /**
-   * The close-all, after the person's step-up (copy-service.ts `flatten`): new copies are fenced first, then each open
-   * copied position is closed by one venue order under `copy.flatten:<followId>:<leaderFillId>`. A replay
-   * (`lookupOnly`) only finds the closes already sent under those keys and never sends one.
-   */
   async flatten(principal: Principal, input: FlattenCopyPositionInput): Promise<FlattenCopyPositionResult | null> {
     const b = await this.bound(input.followId);
     if (!b) return null;

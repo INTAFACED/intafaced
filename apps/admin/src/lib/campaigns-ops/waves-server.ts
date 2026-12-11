@@ -38,7 +38,6 @@ function readRelease(raw: unknown): { wave: Wave; created: boolean } | null {
 
 const WRONG_WAVE: ExecuteReply = { ok: false, refusal: explainRefusal('admin.ops_invalid_response', 502, true) };
 
-/** Run an approved wave release as the signed-in founder. The wave identity returns (number and size) must be the one approved, or it is not reported done. */
 export function wavesExecute(ctx: FounderCallContext): ExecuteFn {
   return async (request, ids) => {
     if (request.kind !== 'campaigns.waitlist.wave_release') {
@@ -51,7 +50,6 @@ export function wavesExecute(ctx: FounderCallContext): ExecuteFn {
     }
     if (result.kind !== 'ok') return failureRefusal('svc-identity', 'identity', result);
     const { wave, created } = result.data;
-    // A stored wave of another size is not the release that was approved (the owner's size changed since): never done.
     if (String(wave.waveNumber) !== request.wave || String(wave.size) !== request.size) return WRONG_WAVE;
     return {
       ok: true,

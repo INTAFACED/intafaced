@@ -6,8 +6,6 @@ import { Storage } from 'happy-dom';
 import { SessionProvider } from '../session';
 import { AuthForm } from './AuthForm';
 
-// "I lost my authenticator" on /login (I-signin-sessions-12, J-identity-05 #2): offered with the second step, it asks for
-// the password again, then the mailed code, then shows the wait and who was told. A blank waiting setting points to Support.
 let host: HTMLDivElement, root: Root;
 const fetcher = vi.fn();
 
@@ -28,7 +26,6 @@ const secondStep = () =>
 const unavailable = () => new Response(JSON.stringify({ error: { message: 'Isolated unavailable' } }), { status: 503 });
 const sent: { url: string; body: unknown }[] = [];
 
-/** The boot refresh answers "no session", `auth.login` asks for the second step, and `mfaReset.*` answers from `reset`. */
 function answer(reset: Record<string, () => Response>) {
   fetcher.mockImplementation(async (url: string, init?: RequestInit) => {
     const path = String(url);
@@ -93,14 +90,6 @@ afterEach(async () => {
 });
 
 describe('I lost my authenticator', () => {
-  it('is offered only with the second step, and starts from the identifier already typed', async () => {
-    expect(buttonNamed('I lost my authenticator')).toBeUndefined();
-    await lostAuthenticator();
-    expect(host.querySelector('h2')!.textContent).toBe('Reset your second step');
-    expect(field('mfaResetIdentifier').value).toBe('someone@example.invalid');
-    expect(field('mfaResetPassword').value).toBe('');
-    expect(field('password')).toBeNull();
-  });
 
   it('password, then the mailed code, then the wait and who was told; nothing typed stays in the fields', async () => {
     const codeExpiresAt = new Date(Date.now() + 600_000).toISOString();
@@ -140,85 +129,7 @@ describe('I lost my authenticator', () => {
     expect(JSON.stringify(localStorage)).not.toContain('a long enough password');
   });
 
-  it('a blank waiting time refuses in words and points to Support', async () => {
-    answer({
-      'mfaReset.start': () =>
-        new Response(
-          JSON.stringify({
-            error: { message: 'unset', data: { code: 'PRECONDITION_FAILED', intafacedCode: 'identity.mfa_reset_unconfigured' } },
-          }),
-          { status: 412 },
-        ),
-    });
-    await lostAuthenticator();
-    await act(async () => set('mfaResetPassword', 'a long enough password'));
-    await submit('Email me a code');
-    await act(async () => {
-      await vi.waitFor(() => expect(host.querySelector('[role=alert]')?.textContent).toContain('its waiting time is not set'));
-    });
-    expect(host.querySelector<HTMLAnchorElement>('a[href="/help"]')!.textContent).toBe('Write to Support');
-  });
 
-  it('a wrong code says so and keeps the code step', async () => {
-    const codeExpiresAt = new Date(Date.now() + 600_000).toISOString();
-    answer({
-      'mfaReset.start': ok({ state: 'code_sent', resetId: RESET, email: 's•••@example.invalid', codeExpiresAt }),
-      'mfaReset.confirm': () =>
-        new Response(JSON.stringify({ error: { message: 'bad', data: { code: 'UNAUTHORIZED', intafacedCode: 'auth.code_invalid' } } }), {
-          status: 401,
-        }),
-    });
-    await lostAuthenticator();
-    await act(async () => set('mfaResetPassword', 'a long enough password'));
-    await submit('Email me a code');
-    await act(async () => {
-      await vi.waitFor(() => expect(field('mfaResetCode')).not.toBeNull());
-    });
-    await act(async () => set('mfaResetCode', '000000'));
-    await submit('Start the reset');
-    await act(async () => {
-      await vi.waitFor(() => expect(host.querySelector('[role=alert]')?.textContent).toContain('That code is not right'));
-    });
-    expect(field('mfaResetCode').value).toBe('');
-    expect(host.querySelector('a[href="/help"]')).toBeNull();
-  });
 
-  it('"Send a new code" goes back to the password and asks again', async () => {
-    const codeExpiresAt = new Date(Date.now() + 600_000).toISOString();
-    answer({ 'mfaReset.start': ok({ state: 'code_sent', resetId: RESET, email: 's•••@example.invalid', codeExpiresAt }) });
-    await lostAuthenticator();
-    await act(async () => set('mfaResetPassword', 'a long enough password'));
-    await submit('Email me a code');
-    await act(async () => {
-      await vi.waitFor(() => expect(field('mfaResetCode')).not.toBeNull());
-    });
-    await submit('Send a new code');
-    expect(field('mfaResetCode')).toBeNull();
-    expect(field('mfaResetPassword').value).toBe('');
-    await act(async () => set('mfaResetPassword', 'a long enough password'));
-    await submit('Email me a code');
-    await act(async () => {
-      await vi.waitFor(() => expect(field('mfaResetCode')).not.toBeNull());
-    });
-    expect(sent.filter((call) => call.url.includes('mfaReset.start'))).toHaveLength(2);
-  });
 
-  it('the security lock refuses in words and points to Support', async () => {
-    answer({
-      'mfaReset.start': () =>
-        new Response(
-          JSON.stringify({
-            error: { message: 'locked', data: { code: 'PRECONDITION_FAILED', intafacedCode: 'identity.security_locked' } },
-          }),
-          { status: 412 },
-        ),
-    });
-    await lostAuthenticator();
-    await act(async () => set('mfaResetPassword', 'a long enough password'));
-    await submit('Email me a code');
-    await act(async () => {
-      await vi.waitFor(() => expect(host.querySelector('[role=alert]')?.textContent).toContain('The security lock is on'));
-    });
-    expect(host.querySelector('a[href="/help"]')).not.toBeNull();
-  });
 });

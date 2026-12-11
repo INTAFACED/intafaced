@@ -1,8 +1,3 @@
-//! The advisors slice's nine calls. The door has already checked the caller, the scope, the region, the Coach run's
-//! three checks and the input; each handler here runs as `router.ts` (and `coach/router.ts`) runs it. `coach.runSession`
-//! and `portfolio.plan` run inside the router's `guard`; the others answer a thrown error as tRPC does, a 500 with its
-//! words.
-
 use service_kit::access::Jurisdiction;
 use service_kit::json::Json;
 use service_kit::schema::Value;
@@ -37,12 +32,10 @@ fn strings<'a>(v: &'a Value, key: &str) -> Vec<&'a str> {
         .unwrap_or_default()
 }
 
-/// A thrown `Error` outside the guard: tRPC's 500 with the error's words.
 fn thrown(message: String) -> TrpcError {
     TrpcError::plain("INTERNAL_SERVER_ERROR", message)
 }
 
-/// What the slice reads besides the call.
 pub struct Deps<'a> {
     pub store: &'a Store,
     pub gateway: &'a GatewaySlice,
@@ -52,7 +45,6 @@ pub struct Deps<'a> {
     pub jurisdiction: &'a Jurisdiction,
 }
 
-/// Answers one call of the slice.
 pub fn handle(ctx: &Ctx<'_>, d: &Deps<'_>) -> Result<Option<Json>, TrpcError> {
     let input = &ctx.input;
     let user = ctx.principal.map_or("", |p| p.user_id.as_str());
@@ -117,7 +109,6 @@ pub fn handle(ctx: &Ctx<'_>, d: &Deps<'_>) -> Result<Option<Json>, TrpcError> {
     Ok(Some(answer))
 }
 
-/// `coach.runSession`, inside the guard.
 fn coach_run(ctx: &Ctx<'_>, d: &Deps<'_>, user: &str) -> Result<Json, RunError> {
     let pool = d.store.pool()?;
     let x = Rt {
@@ -144,7 +135,6 @@ fn coach_run(ctx: &Ctx<'_>, d: &Deps<'_>, user: &str) -> Result<Json, RunError> 
     Ok(result.to_json())
 }
 
-/// `portfolio.plan`, inside the guard: with balances and prices wired the holdings are read first, then planned.
 fn portfolio_plan(input: &Value, a: &Advisors, user: &str) -> Result<Json, RunError> {
     let raw = input.get("targets").as_array();
     let targets: Option<Vec<Target<'_>>> = raw.map(|items| {

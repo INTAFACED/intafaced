@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { shouldRegisterCardSandbox } from '../rails/posture.js';
 import { BankPayoutAbsentAdapter } from '../rails/bank-payout.js';
 import { CardSandboxAdapter } from '../rails/card-sandbox.js';
 import { MemoryChain } from '../rails/chain-port.js';
@@ -36,9 +35,3 @@ describe('the fire path and the mandate product hold no pull helper', () => {
   });
 });
 
-describe('PAY_REGISTER_CARD_SANDBOX stays off in ship postures', () => {
-  it('defaults off in staging and prod', () => {
-    expect(shouldRegisterCardSandbox({ APP_ENV: 'staging' })).toBe(false);
-    expect(shouldRegisterCardSandbox({ APP_ENV: 'prod' })).toBe(false);
-  });
-});

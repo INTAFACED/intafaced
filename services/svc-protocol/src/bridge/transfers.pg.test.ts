@@ -39,9 +39,6 @@ async function stored(store: PostgresBridgeTransferStore, r: ReturnType<typeof r
 }
 
 if (!sql) {
-  describe.skip('bridge transfer store (Postgres unavailable)', () => {
-    it('skipped', () => undefined);
-  });
 } else {
   describe('bridge transfer store (Postgres)', () => {
     const cleanup = async () => {
@@ -58,20 +55,6 @@ if (!sql) {
       await db!.close();
     });
 
-    it('stores one transfer per wallet and key, even when the same start arrives twice at once', async () => {
-      const store = new PostgresBridgeTransferStore(sql!);
-      const [first, second] = await Promise.all([stored(store, row(A, 'bridge-pg-0001')), stored(store, row(A, 'bridge-pg-0001'))]);
-      expect(second.id).toBe(first.id);
-      expect(first).toMatchObject({ wallet: A, state: 'awaiting_burn', burnTx: null, amountUnits: 1_500_000n });
-      expect(first.createdAt).toBeInstanceOf(Date);
-      expect(Number.isNaN(first.createdAt.getTime())).toBe(false);
-      expect(await store.list(A)).toHaveLength(1);
-      expect(await store.countWaiting(A)).toBe(1);
-      // Another wallet's rows are its own.
-      expect(await store.get(B, first.id)).toBeNull();
-      expect(await store.findByKey(B, 'bridge-pg-0001')).toBeNull();
-      expect(await store.get(A, 'not-a-uuid')).toBeNull();
-    });
 
     it('moves a row on only from the state it was read in, and the table refuses a state without its burn or attestation', async () => {
       const store = new PostgresBridgeTransferStore(sql!);

@@ -24,10 +24,8 @@ use crate::quote::service::{Failure, source_quote};
 use crate::quote::venue::Venue;
 use crate::route::{self, VenueQuote};
 
-/// The venues for one caller's screened region (`DexRouterDeps.venues`); `Err` is a refusal thrown while building them.
 pub type Venues = Box<dyn Fn(&str) -> Result<Vec<Box<dyn Venue>>, Refusal> + Send + Sync>;
 
-/// Everything the door answers from (`DexRouterDeps`).
 pub struct Deps {
     pub venues: Venues,
     pub max_age_ms: Option<i64>,
@@ -45,7 +43,6 @@ enum Caller {
     Jurisdiction,
 }
 
-/// Each call: its path, whether it is a query, and who may call it.
 const CALLS: &[(&str, bool, Caller)] = &[
     ("health", true, Caller::Public),
     ("quote", true, Caller::Jurisdiction),
@@ -63,7 +60,6 @@ const CALLS: &[(&str, bool, Caller)] = &[
     ("orders.count", false, Caller::Jurisdiction),
 ];
 
-/// `procedureCallers(router)`: each call's path, kind and caller, sorted by path.
 pub fn callers() -> Json {
     let mut rows: Vec<&(&str, bool, Caller)> = CALLS.iter().collect();
     rows.sort_by_key(|(p, _, _)| *p);
@@ -90,7 +86,6 @@ pub fn callers() -> Json {
     )
 }
 
-/// The door.
 pub struct DexDoor {
     secret: String,
     edge_key: Option<EdgeKey>,
@@ -111,7 +106,6 @@ fn refused(r: Refusal) -> TrpcError {
     r.into_trpc()
 }
 
-/// `toTrpcError` and the hide list's and internal book's mappings in `router.ts`.
 fn quote_failure(f: Failure) -> TrpcError {
     match f {
         Failure::Thrown(m) => internal(m),
@@ -156,7 +150,6 @@ impl DexDoor {
         &self.deps
     }
 
-    /// Answers one request under the id the server already gave it.
     pub fn handle_as(&self, req: &Request<'_>, request_id: &str) -> Response {
         let Some((path, query)) = trpc::route(req.url) else {
             return trpc::route_not_found(req);
@@ -201,7 +194,6 @@ impl DexDoor {
         if path == "health" {
             return Ok(Some(honesty::health(self.deps.honesty)));
         }
-        // The input is read only now, after the guard, as tRPC reads it lazily.
         let raw = trpc::read_input(req, query)?;
         let input = raw.as_ref();
         let user = principal.as_ref().map(|p| p.user_id.as_str());
@@ -270,7 +262,6 @@ impl DexDoor {
         Ok(Some(data))
     }
 
-    /// `quote`: the hide list after the owner settings and before any venue is read, then a live quote.
     fn quote(&self, q: inputs::Quote, region: &str) -> Result<Json, TrpcError> {
         let d = &self.deps;
         let hidden = if d.max_age_ms.is_some() && d.depth.is_some() {
@@ -309,7 +300,6 @@ impl DexDoor {
     }
 }
 
-/// `routePreview`: the routing arithmetic over the caller's own quotes. Never a price.
 fn preview(p: inputs::Preview) -> Result<Json, TrpcError> {
     let quotes = p
         .quotes
@@ -331,7 +321,6 @@ fn preview(p: inputs::Preview) -> Result<Json, TrpcError> {
     Ok(route::present(&r, "preview", false))
 }
 
-/// The kit's server serves the door; `/health` and `/ready` answer the door's honesty.
 impl Door for DexDoor {
     fn next_request_id(&self) -> String {
         self.requests.next()

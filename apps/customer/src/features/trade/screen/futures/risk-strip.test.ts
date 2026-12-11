@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { VenueOrder, VenuePosition } from '../../venue-api';
 import { dec, str, sub, times } from '../../../../data/decimal';
-import { lossInCents, restingLines, riskOf } from './risk-strip';
+import { lossInCents, restingLines, riskOf, sizeFromRisk } from './risk-strip';
 
 const position = (over: Partial<VenuePosition>): VenuePosition =>
   ({
@@ -24,7 +24,6 @@ const trigger = (over: Partial<VenueOrder> & { at: string; role: string }): Venu
     ...over,
   }) as VenueOrder;
 
-// What closing at a price nets, here before fees (the arithmetic of the totals), and one that knows no fees at all.
 const gross = (p: VenuePosition, price: string) => {
   const move = times(sub(dec(price)!, dec(p.entryPrice)!), dec(p.size)!);
   return str(p.side === 'long' ? move : -move);
@@ -32,9 +31,35 @@ const gross = (p: VenuePosition, price: string) => {
 const unknown = () => null;
 
 describe('riskOf (J-derivatives-32 #1)', () => {
+  it('totals a long at its stop and its target, with each figure from the net it is given', () => {
+    const r = riskOf([position({})], [trigger({ at: '95000', role: 'stop_loss' }), trigger({ at: '98500', role: 'take_profit' })], gross);
+    expect(r).toMatchObject({ open: '500', ifStops: '-500', ifTargets: '1250', noStop: [], noTarget: [], feesUnknown: false, count: 1 });
+  });
+  it('signs a short the other way, and only counts triggers on the side that closes it', () => {
+    const short = position({ side: 'short', entryPrice: '3400', size: '2', unrealisedPnl: '-20' });
+    const r = riskOf(
+      [short],
+      [
+        trigger({ symbol: 'BTC-PERP', side: 'buy', at: '3500', role: 'stop_loss' }),
+        trigger({ side: 'sell', at: '3300', role: 'take_profit' }),
+      ],
+      gross,
+    );
+    expect(r.ifStops).toBe('-200');
+    expect(r.noTarget).toEqual(['BTC-PERP']);
+    expect(r.ifTargets).toBeNull();
+  });
+  it('a position with no stop is named, and there is no stop total in its place, never its open result', () => {
+    const long = position({});
+    const short = position({ symbol: 'ETH-PERP', side: 'short', entryPrice: '3000', size: '1', unrealisedPnl: '12.5' });
+    const r = riskOf([long, short], [trigger({ at: '95000', role: 'stop_loss' }), trigger({ at: '98500', role: 'take_profit' })], gross);
+    expect(r).toMatchObject({ ifStops: null, noStop: ['ETH-PERP'], ifTargets: '1250', noTarget: ['ETH-PERP'] });
+  });
+  it('with a fee not known, no total after fees is shown', () => {
+    const r = riskOf([position({})], [trigger({ at: '95000', role: 'stop_loss' })], unknown);
+    expect(r).toMatchObject({ ifStops: null, feesUnknown: true });
+  });
   it("open P&L is the close at the mark after fees in and out, never the venue's before-fee figure (#12032)", () => {
-    // The desk walk's fill: 0.01 BTC-PERP long at 60,010, mark 60,010; the venue reports 0 open, yet 0.300050 of
-    // opening fees are paid and the close at the mark pays 0.01 × 60,010 × 5.5 bps = 0.330055 more.
     const fresh = position({ size: '0.01', entryPrice: '60010', markPrice: '60010', unrealisedPnl: '0' });
     const afterFees = (p: VenuePosition, price: string) => {
       const close = times(dec(price)!, dec(p.size)!);
@@ -54,6 +79,22 @@ describe('riskOf (J-derivatives-32 #1)', () => {
     expect(riskOf([position({})], orders, unknown).unknownBecause).toEqual({ open: 'fees', ifStops: 'fees', ifTargets: 'fees' });
   });
 });
+
+describe('sizeFromRisk', () => {
+  const fees = { venueInBps: '4.5', venueOutBps: '4.5', builderBps: '1' };
+  const base = { risk: '50', entry: '3000', stop: '2950', mark: '3000', lot: '0.001', side: 'buy' as const, fees, minNotional: null };
+  it('refuses, naming why, rather than guessing', () => {
+    expect(sizeFromRisk({ ...base, stop: '' })).toEqual({ ok: false, reason: 'no_stop' });
+    expect(sizeFromRisk({ ...base, entry: null })).toEqual({ ok: false, reason: 'no_entry' });
+    expect(sizeFromRisk({ ...base, risk: 'abc' })).toEqual({ ok: false, reason: 'no_risk' });
+    expect(sizeFromRisk({ ...base, fees: { ...fees, builderBps: null } })).toEqual({ ok: false, reason: 'fee_unpublished' });
+    expect(sizeFromRisk({ ...base, fees: { ...fees, venueOutBps: null } })).toEqual({ ok: false, reason: 'fee_unpublished' });
+    const unread = { ...fees, venueUnread: true };
+    expect(sizeFromRisk({ ...base, fees: { ...unread, venueOutBps: null } })).toEqual({ ok: false, reason: 'fee_unread' });
+    expect(sizeFromRisk({ ...base, fees: { ...unread, builderBps: null } })).toEqual({ ok: false, reason: 'fee_unpublished' });
+  });
+});
+
 
 describe('restingLines', () => {
   const limit = (over: Partial<VenueOrder>): VenueOrder =>
@@ -83,7 +124,6 @@ describe('restingLines', () => {
   });
 });
 
-// The ticket's sizing line shows the loss at the stop in cents, never understated, never "249.997320192 USDC".
 describe('lossInCents', () => {
   it('rounds the loss at the stop up to the cent and writes both places', () => {
     expect(lossInCents('249.997320192', '250')).toBe('250.00');

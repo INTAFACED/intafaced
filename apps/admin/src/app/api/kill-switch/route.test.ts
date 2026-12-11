@@ -59,3 +59,5 @@ describe('kill-switch GET keeps the BFF boundary and typed read refusal', () => 
     expect(await response.json()).toMatchObject({ status: 'invalid_response', code: 'admin.kill_invalid_response' });
   });
 });
+
+

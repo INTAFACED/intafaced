@@ -1,13 +1,7 @@
-/**
- * Open a drop-copy stream on the recovered session after a recovery redeem.
- * A matching recovery code authorizes that stream. A wrong, spent, or missing
- * code does not. Refuse closed when the session or token config is unset.
- * Not a redo of recovery-open-recovered-stream (private /private/stream).
- */
 import { createHash } from 'node:crypto';
 import { issueAccessToken, type TokenConfig } from '@intafaced/auth';
 
-class RecoveryCodeOpenDropCopyError extends Error {
+export class RecoveryCodeOpenDropCopyError extends Error {
   constructor(
     message: string,
     readonly code: 'auth.recovery_missing' | 'auth.recovery_spent' | 'auth.recovery_invalid',
@@ -17,7 +11,6 @@ class RecoveryCodeOpenDropCopyError extends Error {
   }
 }
 
-/** SHA-256 hex, same lookup key as a stored recovery code hash. Not a password hash. */
 export function hashRecoveryCode(code: string): string {
   return createHash('sha256').update(code).digest('hex');
 }

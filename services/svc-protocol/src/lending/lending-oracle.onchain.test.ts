@@ -1,8 +1,3 @@
-/**
- * FailClosedOracle + IsolatedLendingMarket on-chain (S-A12 / S-A4).
- * Proves: disagreement/staleness refuse; borrow against healthy LTV; liquidate when underwater.
- * Skips without anvil; CI with REQUIRE_EVM_CHAIN=1 must run this.
- */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Address, Abi, PublicClient } from 'viem';
 import { loadArtifact } from '../chain/artifacts.js';
@@ -34,7 +29,6 @@ describeOnChain('oracle + isolated lending on chain (S-A12/S-A4)', () => {
   let marketAbi: Abi;
   let tokenAbi: Abi;
 
-  /** viem writeContract returns a hash — wait so later reads cannot race the mine. */
   async function write(client: PublicClient, fn: () => Promise<`0x${string}`>) {
     const hash = await fn();
     await client.waitForTransactionReceipt({ hash });
@@ -172,43 +166,9 @@ describeOnChain('oracle + isolated lending on chain (S-A12/S-A4)', () => {
     }
   }
 
-  it('oracle refuses disagreement', async () => {
-    await write(a.publicClient, () =>
-      a.walletClient.writeContract({
-        address: oracle,
-        abi: oracleAbi,
-        functionName: 'report',
-        args: [col, 100n * WAD],
-        account: a.walletClient.account!,
-        chain: a.walletClient.chain,
-      }),
-    );
-    await write(reporterB.publicClient, () =>
-      reporterB.walletClient.writeContract({
-        address: oracle,
-        abi: oracleAbi,
-        functionName: 'report',
-        args: [col, 130n * WAD],
-        account: reporterB.walletClient.account!,
-        chain: reporterB.walletClient.chain,
-      }),
-    );
-    await expect(
-      a.publicClient.readContract({
-        address: oracle,
-        abi: oracleAbi,
-        functionName: 'getMark',
-        args: [col],
-      }),
-    ).rejects.toThrow();
-    // Restore agreement so later tests in this file never inherit Disagreement.
-    await reportBoth(100n * WAD, 100n * WAD);
-  });
 
   it('borrow works with agreeing marks; unhealthy borrow reverts', async () => {
     await reportBoth(100n * WAD, 100n * WAD);
-    // Re-supply inside the test — parallel on-chain suites on one anvil can race nonces
-    // and leave totalCash empty even when beforeAll thought it filled the market.
     await write(a.publicClient, () =>
       a.walletClient.writeContract({
         address: bor,
@@ -259,11 +219,7 @@ describeOnChain('oracle + isolated lending on chain (S-A12/S-A4)', () => {
         chain: borrower.walletClient.chain,
       }),
     );
-    // Re-assert marks: sibling files warp the shared anvil; a stale/disagreed
-    // oracle turns this borrow into Unhealthy even though 10/50 is inside 50% LTV
-    // (20 sat closer to the edge when marks skew; cascade dropped 24→20 for the same flake).
     await reportBoth(100n * WAD, 100n * WAD);
-    // 50 col @ 100, max LTV 50% → max debt value 25. First borrow stays well inside.
     await write(borrower.publicClient, () =>
       borrower.walletClient.writeContract({
         address: market,

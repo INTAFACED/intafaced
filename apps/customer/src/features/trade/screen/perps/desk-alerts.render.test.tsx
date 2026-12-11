@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// The perp desk's alerts panel and alert dialog: create, edit and delete go through notify-api.ts to svc-notify's own
-// records, with exactly what the person chose; a refusal is named; a bad price sends nothing; signed out, a sign-in link.
 import { act, useState as useStateHook } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,7 +10,6 @@ import type { PriceAlert } from '../../../notifications';
 import { DeskAlerts, preloadAlertsPanel, type AlertDialogState } from './DeskAlerts';
 import { stepPrice } from './price-step';
 
-// The dialogs load on their first opening; these tests read them opened, as a browser shows them once they arrived.
 await preloadAlertsPanel();
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -68,7 +65,6 @@ const row = (patch: Partial<PriceAlert> = {}): PriceAlert => ({
   firedAt: null,
   createdAt: '2026-12-01T08:00:00.000Z',
   condition: 'greater_than',
-  // The rest of what svc-notify sends on every alert (`priceAlertOutput`), at a plain one-shot alert's values.
   name: null,
   message: null,
   expiresAt: null,
@@ -119,7 +115,6 @@ afterEach(() => {
   host.remove();
 });
 
-/** The desk's frame, as far as the alerts need it: the panel open, and the dialog the panel or the chart opens. */
 function Desk({ panel: open = true, start = null }: { panel?: boolean; start?: AlertDialogState | null }) {
   const [dialog, setDialog] = useStateHook<AlertDialogState | null>(start);
   const [panel, setPanel] = useStateHook(open);
@@ -137,7 +132,6 @@ function Desk({ panel: open = true, start = null }: { panel?: boolean; start?: A
   );
 }
 
-/** Lets each answer's promises run: the fake fetch answers at once, so a few turns of the microtask queue settle it. */
 const settle = async () => {
   for (let i = 0; i < 20; i++) await act(async () => await Promise.resolve());
 };
@@ -160,7 +154,6 @@ const choice = (label: string) =>
     (one) => one.previousElementSibling?.textContent === label,
   )!;
 const trigger = () => choice('Trigger');
-/** The alert's market: the key that shows it, and the desk's market search it opens. */
 const marketKey = () => q<HTMLButtonElement>('[data-testid="perps-alert-market"]')!;
 const shownMarket = () => marketKey().textContent;
 const search = () => q('[data-testid="perps-market-search"]');
@@ -264,7 +257,6 @@ describe('the perp desk alerts panel', () => {
     expect(marketKey().querySelector('svg')).not.toBeNull();
     expect(search()).toBeNull();
     act(() => marketKey().click());
-    // Every market the venue lists, perps and spot pairs, with the search's own filters.
     expect([...search()!.querySelectorAll('li[data-symbol]')].map((li) => li.getAttribute('data-symbol')).sort()).toEqual([
       'BTC-PERP',
       'ETH-PERP',
@@ -275,7 +267,6 @@ describe('the perp desk alerts panel', () => {
       'Perps',
       'Spot',
     ]);
-    // Choosing from it opens nothing: no link to another desk.
     expect(search()!.querySelector('a')).toBeNull();
     act(() => byLabel('Choose ETH-PERP')!.click());
     expect(search()).toBeNull();
@@ -285,7 +276,6 @@ describe('the perp desk alerts panel', () => {
     type(field('Target price'), '3100');
     act(() => byText('Mark: 3000')!.click());
     expect(field('Target price').value).toBe('3000');
-    // The mark is not a target of the person's own: it follows the market they pick next.
     chooseMarket('btc', 'BTC-PERP');
     expect(field('Target price').value).toBe('60000');
   });
@@ -373,7 +363,6 @@ describe('the perp desk alerts panel', () => {
     expect(q('[data-testid="perps-alert-dialog"]')!.textContent).toContain('Mark: 3000');
     act(() => byLabel('Increase target price')!.click());
     expect(field('Target price').value).toBe('3000.01');
-    // A target the person set stays theirs when the market changes back; the mark beside it follows the market.
     chooseMarket('btc', 'BTC-PERP');
     expect(field('Target price').value).toBe('3000.01');
     expect(q('[data-testid="perps-alert-dialog"]')!.textContent).toContain('Mark: 60000');
@@ -429,7 +418,6 @@ describe('the perp desk alerts panel', () => {
     act(() => byText('Activity')!.click());
     expect(q('[data-testid="perps-alerts"]')!.textContent).toContain('None of your alerts has fired.');
 
-    // It fires: the list is the first to say so, before the log is read again.
     answers['notify.alerts'] = () => trpc({ items: [fired, open], evaluation: LIVE });
     answers['notify.deleteAlert'] = () => trpc({ deleted: false });
     act(() => byText('Manage')!.click());
@@ -467,7 +455,6 @@ describe('the perp desk alerts panel', () => {
   });
 
   it('groups fired alerts under a heading for each day in the person’s zone, newest day first, each row its market, rule, price and time (#13289)', async () => {
-    // This year's days, so each heading names no year whenever the test runs.
     const year = new Date().getUTCFullYear();
     const at = (day: string, time: string) => `${year}-${day}T${time}:00.000Z`;
     const trig = (seq: number, symbol: string, firedAt: string, targetPrice: string) => ({
@@ -485,7 +472,6 @@ describe('the perp desk alerts panel', () => {
     const older = [trig(1, 'ETH-PERP', at('11-30', '08:15'), '3000'), trig(2, 'BTC-PERP', at('11-30', '10:40'), '61000')];
     const newer = [trig(3, 'PURR-USDC', at('12-02', '12:05'), '0.21')];
     answers['notify.alertTriggers'] = () => trpc({ retentionDays: 7, items: [...older, ...newer] });
-    // The person's zone in Settings: UTC, so the days and times are those above, named.
     act(() => void savePreferences({ timeZone: 'UTC', timeZoneChosen: true }));
     act(() => root.render(<Desk />));
     await settle();
@@ -507,7 +493,6 @@ describe('the perp desk alerts panel', () => {
       act(
         () => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...held })),
       );
-    /** The tab that is focused, once it is the one selected and the only one in the Tab order. */
     const chosen = () => {
       const at = tabs().findIndex((tab) => tab === document.activeElement);
       expect(tabs().map((tab) => tab.getAttribute('aria-selected'))).toEqual(tabs().map((_, i) => String(i === at)));
@@ -526,7 +511,6 @@ describe('the perp desk alerts panel', () => {
     expect(chosen()).toBe('Manage');
     press('Home');
     expect(chosen()).toBe('Activity');
-    // With Shift or Alt the arrows are the desk's own keys.
     press('ArrowRight', { shiftKey: true });
     press('ArrowRight', { altKey: true });
     expect(chosen()).toBe('Activity');

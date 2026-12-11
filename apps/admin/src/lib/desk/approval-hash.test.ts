@@ -1,14 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { marketActionPayloadHash } from '../../../../../services/svc-market/src/action-approval-consume';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { identityActionPayloadHash } from '../../../../../services/svc-identity/src/auth/privileged-dual-control';
 import { AUTH_KEY_REMOVE_OLD_TARGET, AUTH_KEY_ROTATE_TARGET } from '../../../../../services/svc-identity/src/auth/auth-key-ring';
 import { payloadHashFor, proposeInputFor } from './approval-hash';
 
-/**
- * What svc-bank (crates/svc-bank) binds an ops approval to, as its own test writes and holds it
- * (crates/svc-bank/tests/ops_approval_golden.rs): the hash for an action and its fields.
- */
 const bankBinds: { hashes: { actionType: string; fields: Record<string, string>; payloadHash: string }[] } = JSON.parse(
   readFileSync(fileURLToPath(new URL('../../../../../crates/svc-bank/tests/fixtures/ops-approval.golden.json', import.meta.url)), 'utf8'),
 );
@@ -21,11 +18,6 @@ function bankActionPayloadHash(actionType: string, fields: Record<string, string
   return found.payloadHash;
 }
 
-/**
- * svc-academy is Rust (crates/svc-academy), so its hash function cannot be imported here. These are the hashes its
- * `access::payload_hash` gives for exactly these inputs, and crates/svc-academy/tests/approval_hash.rs pins the same
- * table to that function: a change on either side fails one of the two tests.
- */
 const ACADEMY_HASHES = new Map<string, string>([
   [
     'academy.ambassador.freeze {"userId":"9f8e7d6c-1111-4222-8333-444455556666","reason":"conduct complaint review"}',
@@ -63,11 +55,7 @@ function academyActionPayloadHash(actionType: string, fields: Record<string, str
   return hash;
 }
 
-/**
- * The hash is the whole binding between what the approver read and what the service will do. If it drifts from the
- * services' own functions every approval becomes unusable (safe but broken), so it is pinned to THEIR code, not to a
- * copy of ours.
- */
+
 describe('payload hash equals the owning service’s own function', () => {
   it('academy certificate revoke and exception (J-academy-17 #5 #6): the hash svc-academy consumes, the reason inside it', () => {
     const publicId = '0123456789abcdef0123456789abcdef';
@@ -96,6 +84,21 @@ describe('payload hash equals the owning service’s own function', () => {
 });
 
 describe('card freeze and listing takedown hashes equal the services’ own functions', () => {
+  const cardId = '9f8e7d6c-1111-4222-8333-444455556666';
+  const listingId = '5a3b9c10-1111-4222-8333-444455556666';
+  it('bank.ops.setCardStatus binds the card and the status, with fields sorted under `fields`; the reason is not in it', () => {
+    for (const status of ['frozen', 'active'] as const) {
+      expect(payloadHashFor({ kind: 'bank.card.status', cardId, status, reason: 'owner reported the card stolen' })).toBe(
+        bankActionPayloadHash('bank.ops.setCardStatus', { cardId, status }),
+      );
+    }
+    expect(payloadHashFor({ kind: 'bank.card.status', cardId, status: 'frozen', reason: 'owner reported the card stolen' })).toBe(
+      payloadHashFor({ kind: 'bank.card.status', cardId, status: 'frozen', reason: 'a different reason entirely' }),
+    );
+    expect(payloadHashFor({ kind: 'bank.card.status', cardId, status: 'frozen', reason: 'owner reported the card stolen' })).not.toBe(
+      payloadHashFor({ kind: 'bank.card.status', cardId, status: 'active', reason: 'owner reported the card stolen' }),
+    );
+  });
   it('bank.ops.requestCardProgrammeFunding binds the kind, amount and threshold as svc-bank consumes them; the reason is not in it (J-bank-26 #6)', () => {
     const fund = {
       kind: 'bank.card.funding',
@@ -120,7 +123,34 @@ describe('card freeze and listing takedown hashes equal the services’ own func
       targetId: 'bank.ops.requestCardProgrammeFunding',
     });
   });
+  it('market.takedown binds the listing AND the reason, so a changed reason is a different request', () => {
+    expect(payloadHashFor({ kind: 'market.listing.takedown', listingId, reason: 'sells a forbidden product' })).toBe(
+      marketActionPayloadHash('market.takedown', { listingId, reason: 'sells a forbidden product' }),
+    );
+    expect(payloadHashFor({ kind: 'market.listing.takedown', listingId, reason: 'sells a forbidden product' })).not.toBe(
+      payloadHashFor({ kind: 'market.listing.takedown', listingId, reason: 'sells a forbidden product!' }),
+    );
+  });
+  it('are proposed against the target each service consumes: svc-bank by verb, svc-market by listing id', () => {
+    expect(proposeInputFor({ kind: 'bank.card.status', cardId, status: 'frozen', reason: 'owner reported the card stolen' })).toMatchObject(
+      {
+        actionType: 'bank.ops.setCardStatus',
+        targetService: 'svc-bank',
+        targetId: 'bank.ops.setCardStatus',
+        expectedVersion: '1',
+        policyVersion: 'v1',
+      },
+    );
+    expect(proposeInputFor({ kind: 'market.listing.takedown', listingId, reason: 'sells a forbidden product' })).toMatchObject({
+      actionType: 'market.takedown',
+      targetService: 'svc-market',
+      targetId: listingId,
+      expectedVersion: '1',
+    });
+  });
 });
+
+
 
 describe('identity signing-key changes', () => {
   it('hash equals identity’s own function and is proposed against the target identity consumes', () => {
@@ -142,3 +172,10 @@ describe('identity signing-key changes', () => {
     });
   });
 });
+
+
+
+
+
+
+

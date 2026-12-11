@@ -15,7 +15,6 @@ import { registerMarketLifecycleRoutes } from './market-lifecycle-routes.js';
 
 type Env = Record<string, string | undefined>;
 
-/** [label, APP_ENV, stand-ins allowed?]. Unset and empty count as NOT dev. */
 const ENV_MATRIX: ReadonlyArray<readonly [string, string | undefined, boolean]> = [
   ['dev', 'dev', true],
   ['test', 'test', true],
@@ -143,7 +142,6 @@ const MARKERS = [
   'evidenceRef',
 ] as const;
 
-/** Records every query; serves `row` for SELECT publication and nothing else. */
 function recordingSql(row: unknown = null) {
   const calls: string[] = [];
   const fn = ((strings: TemplateStringsArray) => {
@@ -155,7 +153,6 @@ function recordingSql(row: unknown = null) {
   return { sql: fn, calls };
 }
 
-/** Accepting store SQL: first publish succeeds and reads back. */
 function acceptingSql(prior?: { evidence_id: string; publication: unknown }) {
   const calls: string[] = [];
   let stored: unknown = null;
@@ -216,7 +213,7 @@ describe.each(ENV_MATRIX)('lifecycle local-test guard under APP_ENV=%s', (_label
       expect(calls.some((q) => q.includes('INSERT INTO'))).toBe(true);
     } else {
       await expect(attempt).rejects.toBeInstanceOf(MarketLifecycleLocalTestFixtureError);
-      expect(calls).toEqual([]); // nothing read, nothing written
+      expect(calls).toEqual([]);
     }
   });
 
@@ -264,7 +261,7 @@ describe.each(ENV_MATRIX)('lifecycle local-test guard under APP_ENV=%s', (_label
     const attempt = assertNoLocalTestLifecycleRows(sql, env);
     if (allowed) {
       await expect(attempt).resolves.toBeUndefined();
-      expect(calls).toEqual([]); // dev/test does not even look
+      expect(calls).toEqual([]);
     } else {
       await expect(attempt).rejects.toThrow(/refuses to start.*local-test:/);
       expect(calls[0]?.[0]).toContain('jsonb_path_exists');

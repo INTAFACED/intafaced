@@ -1,8 +1,35 @@
 import type { PrivatePositionUpdate } from './hub.js';
+import { isLiveZeroBlotterPayload } from './hub.js';
+
+export const PRIVATE_POSITION_WIRE_KEYS = [
+  'positionId',
+  'userId',
+  'marketId',
+  'symbol',
+  'status',
+  'side',
+  'contracts',
+  'entryPrice',
+  'markPrice',
+  'notional',
+  'leverage',
+  'collateral',
+  'unrealizedPnl',
+  'realizedPnl',
+  'liquidationPrice',
+  'marginMode',
+  'fundingPaid',
+  'closingReason',
+  'ts',
+] as const satisfies readonly (keyof PrivatePositionUpdate)[];
+
+const PRIVATE_POSITION_WIRE_KEY_SET = new Set<string>(PRIVATE_POSITION_WIRE_KEYS);
+
+const PRIVATE_POSITION_SNAPSHOT_ENVELOPE_KEYS = new Set<string>(['channel', 'type', 'userId', 'positions']);
 
 export type PrivatePositionWirePayload = PrivatePositionUpdate & { readonly channel: 'positions' };
 
-function freezePrivatePositionUpdate(update: PrivatePositionUpdate): PrivatePositionWirePayload {
+export function freezePrivatePositionUpdate(update: PrivatePositionUpdate): PrivatePositionWirePayload {
   const payload: PrivatePositionWirePayload = {
     channel: 'positions',
     positionId: update.positionId,
@@ -41,4 +68,45 @@ export function encodePrivatePositionsSnapshotFrame(userId: string, positions: r
     userId,
     positions: positions.map((row) => freezePrivatePositionUpdate(row)),
   });
+}
+
+export function assertPrivatePositionWireHonest(value: unknown): void {
+  if (isLiveZeroBlotterPayload(value)) {
+    throw new Error('ws-private: refused invented positions blotter on wire');
+  }
+  if (value === null || typeof value !== 'object') return;
+  const rec: Record<string, unknown> = Object.fromEntries(Object.entries(value));
+  if (rec.channel !== 'positions') return;
+  if (rec.type === 'snapshot') {
+    assertPrivatePositionSnapshotHonest(rec);
+    return;
+  }
+  assertPrivatePositionRowHonest(rec);
+}
+
+function assertPrivatePositionSnapshotHonest(rec: Record<string, unknown>): void {
+  for (const key of Object.keys(rec)) {
+    if (!PRIVATE_POSITION_SNAPSHOT_ENVELOPE_KEYS.has(key)) {
+      throw new Error(`ws-private: unknown position wire key ${key}`);
+    }
+  }
+  if (!Array.isArray(rec.positions)) {
+    throw new Error('ws-private: positions snapshot must be an array');
+  }
+  for (const row of rec.positions) {
+    assertPrivatePositionRowHonest(row);
+  }
+}
+
+function assertPrivatePositionRowHonest(row: unknown): void {
+  if (row === null || typeof row !== 'object') {
+    throw new Error('ws-private: position row must be an object');
+  }
+  const rec: Record<string, unknown> = Object.fromEntries(Object.entries(row));
+  for (const key of Object.keys(rec)) {
+    if (key === 'channel') continue;
+    if (!PRIVATE_POSITION_WIRE_KEY_SET.has(key)) {
+      throw new Error(`ws-private: unknown position wire key ${key}`);
+    }
+  }
 }

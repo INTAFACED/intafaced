@@ -1,11 +1,4 @@
-/**
- * Operator dual-control (merchants.decide, payment-method schema mutates).
- * Missing/same confirm refuses. Matching halt, ledger freeze, and edge
- * kill-switch already require two distinct operators; one-operator rewrite
- * of rails a stranger pays against is the same lie as one-operator halt.
- * No invented second caller.
- */
-const MISSING_OPERATOR = 'missing_operator' as const;
+export const MISSING_OPERATOR = 'missing_operator' as const;
 
 export class DualControlError extends Error {
   readonly code = MISSING_OPERATOR;
@@ -15,7 +8,14 @@ export class DualControlError extends Error {
   }
 }
 
-function dualControlRefuse(
+export function readConfirmOperatorId(cmd: { readonly confirmOperatorId?: string | null }): string | null {
+  const raw = cmd.confirmOperatorId;
+  if (raw === undefined || raw === null) return null;
+  const trimmed = raw.trim();
+  return trimmed.length === 0 ? null : trimmed;
+}
+
+export function dualControlRefuse(
   operatorId: string | null,
   confirmOperatorId: string | null,
 ): { readonly code: typeof MISSING_OPERATOR; readonly message: string } | null {

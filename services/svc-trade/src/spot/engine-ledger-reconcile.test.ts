@@ -1,11 +1,29 @@
 import { describe, expect, it, vi } from 'vitest';
 import { POST_IN_FLIGHT_BOUND_SECONDS } from '@intafaced/ledger-client';
-import { runEngineLedgerReconcileTick } from './engine-ledger-reconcile.js';
+import { mapOrderStatusToCounterpartState, runEngineLedgerReconcileTick } from './engine-ledger-reconcile.js';
 
 const MARKET = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const USER = '11111111-1111-4111-8111-111111111111';
 
+
+describe('mapOrderStatusToCounterpartState', () => {
+  it('maps trade six-status enum to matching three-state wire', () => {
+    expect(mapOrderStatusToCounterpartState('pending')).toBe('pending');
+    expect(mapOrderStatusToCounterpartState('open')).toBe('open');
+    expect(mapOrderStatusToCounterpartState('recovery_required')).toBe('open');
+    expect(mapOrderStatusToCounterpartState('hold_unknown')).toBe('open');
+    expect(mapOrderStatusToCounterpartState('filled')).toBe('terminal');
+    expect(mapOrderStatusToCounterpartState('cancelled')).toBe('terminal');
+    expect(mapOrderStatusToCounterpartState('rejected')).toBe('terminal');
+    expect(mapOrderStatusToCounterpartState('expired')).toBe('terminal');
+  });
+});
+
+
+
+
 describe('runEngineLedgerReconcileTick — no silent release of funded missing', () => {
+
   it('unfunded pending → DELETE only when engine marks auto; still no ledger post', async () => {
     const orderId = 'orphan-1';
     const ledgerReadAt = '2026-12-02 08:00:00.000000+00';
@@ -148,4 +166,5 @@ describe('runEngineLedgerReconcileTick — no silent release of funded missing',
     expect(result.deleted).toEqual([]);
     expect(result.ledgerPosts).toEqual([]);
   });
+
 });

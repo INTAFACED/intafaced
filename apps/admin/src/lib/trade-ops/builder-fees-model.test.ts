@@ -31,6 +31,10 @@ const row = (version: string, effectiveAt: string, spot: string, perp = '1'): Fe
 });
 
 describe('builder-fee versions in the Fees room', () => {
+
+
+
+
   it("#10657 a version with a perp rate and a spot rate by kind is shown by kind and checked against each kind's cap", () => {
     const byKind = (spot: string, perps: string): FeeVersionRow => ({
       ...row('2', '2026-11-09T09:30:00.000Z', spot),
@@ -61,4 +65,7 @@ describe('builder-fee versions in the Fees room', () => {
       message: "The builder fee of test-venue-sim / perps is 10.5 bps, above the venue's cap of 10 bps on BTC-PERP.",
     });
   });
+
+
+
 });

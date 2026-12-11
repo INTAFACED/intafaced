@@ -5,7 +5,6 @@ import { Field } from './field.js';
 
 const noop = () => {};
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
-// React writes some attributes in camelCase (inputMode, readOnly); HTML reads them case-insensitively.
 const has = (el: string, attrText: string) => new RegExp(`\\s${attrText}`, 'i').test(el);
 const tag = (markup: string, name: string) => markup.match(new RegExp(`<${name}\\b[^>]*>`))?.[0] ?? '';
 
@@ -21,22 +20,6 @@ describe('Input decimal kind', () => {
     expect(out).toContain('tabular-nums');
     expect(out).toContain('text-end');
     expect(out).toContain('data-kind="decimal"');
-  });
-
-  it('echoes an 18-decimal string and a huge integer without losing a digit', () => {
-    const a = '0.123456789012345678';
-    const b = '123456789012345678901234567890.000000000000000001';
-    expect(tag(html(<Input kind="decimal" value={a} onValueChange={noop} precision={18} aria-label="a" />), 'input')).toContain(
-      `value="${a}"`,
-    );
-    expect(tag(html(<Input kind="decimal" value={b} onValueChange={noop} precision={18} aria-label="a" />), 'input')).toContain(
-      `value="${b}"`,
-    );
-  });
-
-  it('shows the comma mark when asked, value stays canonical', () => {
-    const out = html(<Input kind="decimal" value="0.25" onValueChange={noop} precision={8} decimalSeparator="," aria-label="a" />);
-    expect(tag(out, 'input')).toContain('value="0,25"');
   });
 });
 

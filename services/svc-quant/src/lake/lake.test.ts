@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { coverageOf, type LakePass } from './lake.js';
 
-// RC-algo-dev-02 (J-algo-dev-16 #2): capture from the exchange's public routes, coverage and gaps from the passes.
 const pass = (at: string, ok = true): LakePass => ({ symbol: 'BTC/USDT', kind: 'tick', at, ok, reason: ok ? null : 'down' });
 
 describe('coverageOf', () => {
@@ -16,3 +15,4 @@ describe('coverageOf', () => {
     });
   });
 });
+

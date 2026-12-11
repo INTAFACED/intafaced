@@ -1,24 +1,4 @@
 #!/usr/bin/env node
-/**
- * TEST SECONDS — writes tooling/ci/test-seconds.json: how long each package's tests take in CI, measured, so
- * test-shards.mjs packs the Tests job's shards by time instead of by number of test files (#14466); and
- * tooling/ci/test-file-seconds.json: how long each test file of a package run in pieces takes, so those pieces are split
- * by time too (tooling/vitest/timed-shard.mjs, #14586).
- *
- * Reads the job logs of main's newest successful push runs of ci.yml (the `Tests (k/n)` and `Tests a year ahead (k/n)`
- * jobs), takes vitest's own `Duration` for each package (each piece of a split package, summed), the median over the
- * runs, and the larger of the two jobs (both run on the same shards). Needs a GitHub token (gh), so it is run by hand or
- * by an agent and its output reviewed in a pull request; nothing in CI calls it.
- *
- * (Failure it prevents: file counts said svc-notify, svc-protocol and svc-token were light, but each took 167 to 238 s
- * alone, so the shard holding one ran 210 to 220 s while three others ran about 100 s; main runs 47800333767 to
- * 47805064180, 7 Dec 2026.)
- *
- *   node tooling/ci/test-seconds.mjs --write [--runs 4]   measure and write both files
- *   node tooling/ci/test-seconds.mjs --write --files-only only the file times, of today's SPLIT packages
- *   node tooling/ci/test-seconds.mjs --parse <log>        the package durations in one job log (for reading)
- *   node tooling/ci/test-seconds.mjs --parse-files <log>  the file durations in one job log (for reading)
- */
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -31,10 +11,9 @@ const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 export const SECONDS_FILE = join(ROOT, 'tooling/ci/test-seconds.json');
 export const FILE_SECONDS_FILE = join(ROOT, 'tooling/ci/test-file-seconds.json');
 const REPO = 'INTAFACED/intafaced';
-// A terminal colour code (ESC [ … m), which GitHub's job logs keep.
+// External: A terminal colour code (ESC [ … m), which GitHub's job logs keep.
 const COLOUR = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
 
-/** The package durations one job log holds: [{ dir, seconds }], dir relative to the checkout (`services/svc-pay`). */
 export function parseLog(text) {
   const out = [];
   let dir = null;
@@ -53,12 +32,6 @@ export function parseLog(text) {
 
 const MS = (n, unit) => (unit === 's' ? Number(n) * 1000 : Number(n));
 
-/**
- * Each test file's milliseconds in one job log: [{ dir, file, ms }]. A file's own line (` ✓ src/a.test.ts (3 tests)
- * 120ms`) gives its tests' time; the Duration line that closes its package's run adds that run's transform, setup,
- * import and environment time, shared equally among the run's files, since a file's import is most of the cost of
- * many. A file line outside a RUN … Duration block is not counted.
- */
 export function parseFiles(text) {
   const out = [];
   let dir = null;
@@ -87,12 +60,8 @@ export function parseFiles(text) {
   return out;
 }
 
-/**
- * Milliseconds per file of the packages in `dirs`, from parsed jobs: [{ run, kind, files }]. A file's time is the
- * median over the runs it ran in, the larger of the two kinds: { '<dir>': { '<file>': ms } }, sorted.
- */
 export function fileMsByDir(jobs, dirs) {
-  const per = new Map(); // kind|dir|file -> [ms]
+  const per = new Map();
   for (const j of jobs)
     for (const { dir, file, ms } of j.files) {
       if (!dirs.has(dir)) continue;
@@ -116,12 +85,8 @@ const median = (xs) => {
   return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
 };
 
-/**
- * Seconds per package directory from parsed jobs: [{ run, kind, durations }]. A package's time in one run is the sum
- * of its pieces' durations there; its time is the median over runs, and the larger of the two kinds.
- */
 export function secondsByDir(jobs) {
-  const perRun = new Map(); // kind|dir -> Map(run -> seconds)
+  const perRun = new Map();
   for (const j of jobs)
     for (const { dir, seconds } of j.durations) {
       const key = `${j.kind}|${dir}`;
@@ -204,11 +169,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     for (const dir of Object.keys(byDir).sort()) if (names[dir]) seconds[names[dir]] = byDir[dir];
     const sorted = Object.fromEntries(Object.entries(seconds).sort(([a], [b]) => a.localeCompare(b)));
     const measured = `ci.yml on main, runs ${runs.join(', ')}`;
-    // --files-only keeps the package seconds (so the shards and SPLIT stay as they are) and measures the files of
-    // today's SPLIT packages.
     const filesOnly = args.includes('--files-only');
     if (!filesOnly) writeFileSync(SECONDS_FILE, `${JSON.stringify({ measured, seconds: sorted }, null, 2)}\n`);
-    // The file times only of the packages run in pieces, and only files that are still there.
     const split = new Set(Object.keys(splitOf(filesOnly ? readSeconds() : sorted)));
     const dirs = new Set(Object.keys(names).filter((d) => split.has(names[d])));
     const files = fileMsByDir(jobs, dirs);

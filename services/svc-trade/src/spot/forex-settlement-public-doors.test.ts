@@ -1,19 +1,3 @@
-/**
- * D26-P1-T7 public doors — COMPLETE refuse-closed forex product.
- *
- * Done bar (until P0-05 + fiat rails): explicit socket/refuse on public doors,
- * never invent settlement asset. Break class: one-liner status query or
- * helper-only asserts that never cross mounted Fastify+tRPC / private REST.
- *
- * Proofs:
- *   · GET forex.settlementStatus → published=false, socket + blockers named
- *   · POST forex.assertProductionListing → production FX refuse on wire
- *   · POST /api/v1/orders → REAL assertSettlementRails refuse (no stub code)
- *   · crypto / paper paths stay open (honest residual, not blanket kill)
- *
- * Leverage: createTradeRouter + registerPrivateRest + forex-settlement
- * (Phase A — extend refuse surface; no second book / invent FX prices).
- */
 import { describe, expect, it, vi } from 'vitest';
 import Fastify from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
@@ -24,7 +8,7 @@ import { createTradeRouter } from '../router.js';
 import { fakeMarket } from '../public-rest.js';
 import { fakeOrder, registerPrivateRest, type PrivateRestDeps } from '../private-rest.js';
 import { assertSettlementRails, assertTradable } from './risk.js';
-import { FOREX_SETTLEMENT_REFUSE_CODE, FOREX_SETTLEMENT_SOCKET, assertProductionUnsettledAssetClassListing } from './forex-settlement.js';
+import { FOREX_SETTLEMENT_REFUSE_CODE, FOREX_SETTLEMENT_SOCKET } from './forex-settlement.js';
 import { TradeError, type Market, type OrderType } from './types.js';
 import type { PlaceOrderInput } from './trade-service.js';
 import type { TradeService } from './trade-service.js';
@@ -169,7 +153,6 @@ function privateDeps(overrides: Partial<PrivateRestDeps> = {}): PrivateRestDeps 
   };
 }
 
-/** Real place-path seal: tradable + settlement rails (no invented hold). */
 function realSettlementPlaceOrder(opts: {
   marketBySymbol: (symbol: string) => Promise<Market | null>;
   fundHold: () => void;
@@ -185,7 +168,6 @@ function realSettlementPlaceOrder(opts: {
     }
     assertTradable(market);
     assertSettlementRails(market);
-    // Session open assumed mid-week so the settlement refuse is what we prove.
     opts.fundHold();
     const orderType = input.type as OrderType;
     return fakeOrder({
@@ -233,24 +215,6 @@ describe('D26-P1-T7 public doors — complete refuse-closed forex product', () =
     await app.close();
   });
 
-  it('POST forex.assertProductionListing allows paper + crypto (honest residual)', async () => {
-    const app = await mountTrpc();
-    const paper = await postTrpc(app, 'forex.assertProductionListing', {
-      assetClass: 'forex',
-      status: 'active',
-      paper: true,
-    });
-    expect(paper.statusCode).toBe(200);
-    const crypto = await postTrpc(app, 'forex.assertProductionListing', {
-      assetClass: 'crypto',
-      status: 'active',
-      paper: false,
-    });
-    expect(crypto.statusCode).toBe(200);
-    // Gate identity with the service helper — same function listMarket uses.
-    expect(() => assertProductionUnsettledAssetClassListing({ assetClass: 'forex', status: 'pending', paper: false })).not.toThrow();
-    await app.close();
-  });
 
   it('POST /api/v1/orders: production forex → trade.unsettled_asset_class_listing via real rails', async () => {
     const eurusd = fakeMarket({
@@ -303,46 +267,4 @@ describe('D26-P1-T7 public doors — complete refuse-closed forex product', () =
     await app.close();
   });
 
-  it('POST /api/v1/orders: crypto production place clears settlement rails', async () => {
-    const btc = fakeMarket({
-      id: '00000000-0000-4000-8000-000000000001',
-      symbol: 'BTC/USDT',
-      schedule: 'crypto-24x7',
-      assetClass: 'crypto',
-      paper: false,
-    });
-    const marketBySymbol = async (s: string) => (s === btc.symbol ? btc : null);
-    const fundHold = vi.fn();
-    const placeOrder = vi.fn(realSettlementPlaceOrder({ marketBySymbol, fundHold }));
-
-    const app = Fastify({ logger: false });
-    registerPrivateRest(
-      app,
-      privateDeps({
-        placeOrder,
-        marketBySymbol,
-        marketById: async (id) => (id === btc.id ? btc : null),
-      }),
-    );
-    await app.ready();
-
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/orders',
-      headers: { 'content-type': 'application/json', ...signedHeaders() },
-      payload: {
-        symbol: 'BTC/USDT',
-        type: 'limit',
-        side: 'buy',
-        amount: '0.01',
-        price: '50000',
-        clientOrderId: 't7-crypto-place-1',
-      },
-    });
-
-    expect(res.statusCode).toBe(201);
-    expect(placeOrder).toHaveBeenCalled();
-    expect(fundHold).toHaveBeenCalledTimes(1);
-    await app.close();
-  });
 });

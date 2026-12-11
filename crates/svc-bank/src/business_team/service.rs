@@ -1,20 +1,3 @@
-//! `BusinessTeamService` (`business/business-team.ts`): a business bank team and its approval rules
-//! (J-bank-19; BK-biz-01 to BK-biz-04).
-//!
-//! The business's money is the partner bank's: it sits in the business's own account at the partner,
-//! `business:<account id>`, and the partner reports its figure. A payment the team proposes is one instruction to the
-//! partner under the business key `bank.business.payment:<payment id>`, stored on the payment's row before it is sent
-//! and sent once; an answer that is not definite is read back by that key, never sent again blind. INTAFACED's ledger
-//! posts nothing for any of it.
-//!
-//! - roles: the business names its own roles; nobody grants a permission they do not hold themselves;
-//! - advisors: read the business and nothing more, once its owner approved them;
-//! - invites: by email or by link, for the owner-set `BANK_BUSINESS_INVITE_MINUTES` (blank refuses every invite);
-//!   only a hash of the link's secret is kept;
-//! - rules: of every rule a payment matches, the one asking the most approvals applies; with none it is sent at once;
-//! - approvals: distinct people holding `approve`, never the maker; the one that completes the count sends;
-//! - team spend: by member, the partner's own lines beside the business's own record.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use base64::Engine as _;
@@ -35,7 +18,6 @@ use crate::spaces::shared::{email_query, handle_query};
 use crate::spaces::space::{at, in_tx, pg, with};
 use crate::transfers::Deps;
 
-/// `BUSINESS_PERMISSIONS`, in the table's order.
 pub const PERMISSIONS: [&str; 6] = [
     "view",
     "export",
@@ -45,10 +27,8 @@ pub const PERMISSIONS: [&str; 6] = [
     "team_spend",
 ];
 
-/// `MAX_RULE_APPROVALS`: the most approvals a rule may ask for.
 pub const MAX_RULE_APPROVALS: i64 = 5;
 
-/// Partner refusals that say nothing moved: the payment is closed as refused and never sent again.
 const DEFINITE_REFUSALS: [&str; 5] = [
     "bank.partner_insufficient_funds",
     "bank.partner_move_conflict",
@@ -57,12 +37,10 @@ const DEFINITE_REFUSALS: [&str; 5] = [
     "bank.account_restricted",
 ];
 
-/// `businessPaymentKey`: the business key of a payment's one partner instruction.
 pub fn payment_key(payment_id: &str) -> String {
     format!("bank.business.payment:{payment_id}")
 }
 
-/// `businessPartnerAccount`: the business's own account at the partner bank.
 pub fn partner_account(account_id: &str, asset_id: &str) -> AccountRef {
     AccountRef::main(&format!("business:{account_id}"), asset_id)
 }
@@ -77,7 +55,6 @@ fn capability_name(c: Capability) -> &'static str {
     }
 }
 
-/// `builtInPermissions`: administrators hold every team permission; everyone else what their role says.
 pub fn built_in_permissions(role: &str) -> Vec<&'static str> {
     let caps = policy::capabilities(role);
     if caps.contains(&Capability::ManageTeam) {
@@ -90,8 +67,6 @@ pub fn built_in_permissions(role: &str) -> Vec<&'static str> {
         .collect()
 }
 
-/// `fittedRole`: the widest built-in role whose every capability the named role grants (ties go to the first in
-/// the table). `sign` is never in a named role, so a named role never fits `admin`.
 pub fn fitted_role<S: AsRef<str>>(permissions: &[S]) -> &'static str {
     let mut best = "viewer";
     for role in policy::ROLES {
@@ -110,7 +85,6 @@ pub fn fitted_role<S: AsRef<str>>(permissions: &[S]) -> &'static str {
     best
 }
 
-/// `parseInviteMinutes`: a whole number of minutes from 1 to 43200 (30 days), or none while the owner has not set it.
 pub fn parse_invite_minutes(raw: Option<&str>) -> Option<i64> {
     let t = js_trim(raw.unwrap_or(""));
     let b = t.as_bytes();
@@ -121,7 +95,6 @@ pub fn parse_invite_minutes(raw: Option<&str>) -> Option<i64> {
     t.parse::<i64>().ok().filter(|m| *m <= 43_200)
 }
 
-/// `hashToken`: the sha256 of the link's secret, as hex.
 pub fn hash_token(token: &str) -> String {
     Sha256::digest(token.as_bytes())
         .iter()
@@ -129,14 +102,12 @@ pub fn hash_token(token: &str) -> String {
         .collect()
 }
 
-/// `randomBytes(24).toString('base64url')`.
 fn new_token() -> Result<String, Refusal> {
     let mut b = [0u8; 24];
     getrandom::fill(&mut b).map_err(|e| Refusal::Other(e.to_string()))?;
     Ok(URL_SAFE_NO_PAD.encode(b))
 }
 
-/// A string's length as JavaScript counts it.
 fn js_len(s: &str) -> usize {
     s.encode_utf16().count()
 }
@@ -179,9 +150,6 @@ fn unique_violation(e: &postgres::Error) -> bool {
     e.code() == Some(&SqlState::UNIQUE_VIOLATION)
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Refusals
-
 fn forbidden(permission: &str) -> Refusal {
     refuse(
         "bank.business_role_forbidden",
@@ -220,7 +188,6 @@ fn no_partner() -> Refusal {
     )
 }
 
-/// `directoryRefusal`: unset says the directory's own sentence; anything else is unavailable.
 fn directory_refusal(e: DirError) -> Refusal {
     if e.unset() {
         refuse("bank.business_directory_unset", e.sentence())
@@ -238,9 +205,6 @@ fn lifetime_unset() -> Refusal {
         "How long a team invite lasts is not set, so no invite can be sent yet. Nothing was sent.",
     )
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// Rows
 
 struct AccountRow {
     id: String,
@@ -289,7 +253,6 @@ impl MemberRow {
         })
     }
 
-    /// `permissionsOf`: their named role's permissions, or their built-in role's. An advisor only reads.
     fn permissions(&self) -> Vec<&'static str> {
         if self.advisor {
             return vec!["view"];
@@ -308,7 +271,6 @@ impl MemberRow {
         self.permissions().contains(&permission)
     }
 
-    /// `need`.
     fn need(&self, permission: &'static str) -> Result<(), Refusal> {
         if self.holds(permission) {
             Ok(())
@@ -317,7 +279,6 @@ impl MemberRow {
         }
     }
 
-    /// `toMember`.
     fn json(&self, handles: &BTreeMap<String, String>) -> Json {
         Json::obj([
             ("userId", Json::str(self.user_id.clone())),
@@ -375,7 +336,6 @@ impl RuleRow {
         })
     }
 
-    /// `toRule`'s view.
     fn json(&self) -> Json {
         Json::obj([
             ("id", Json::str(self.id.clone())),
@@ -388,7 +348,6 @@ impl RuleRow {
     }
 }
 
-/// One rule as `pickRule` reads it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rule {
     pub over_amount: Amount,
@@ -397,8 +356,6 @@ pub struct Rule {
     pub approvals: i64,
 }
 
-/// `pickRule`: of every rule the payment matches, the one asking the most approvals; then the highest amount; then
-/// the oldest. Its index in `rules`.
 pub fn pick_rule(rules: &[Rule], amount: Amount, payee: &str, payment_type: &str) -> Option<usize> {
     let mut best: Option<usize> = None;
     for (i, rule) in rules.iter().enumerate() {
@@ -433,18 +390,12 @@ pub fn pick_rule(rules: &[Rule], amount: Amount, payee: &str, payment_type: &str
     best
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// What the other business slices ask of the team (`BusinessTeamService.seat`, `approverPool`, `ruleList`)
-
-/// `seat`: the business account and what the caller may do on it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Seat {
     pub account_id: String,
     pub name: String,
     pub asset_id: String,
-    /// `active` or `closed`.
     pub status: String,
-    /// Who opened the business: whose money the partner holds for it (`partnerFor`).
     pub owner_user_id: Option<String>,
     pub permissions: Vec<&'static str>,
 }
@@ -455,7 +406,6 @@ impl Seat {
     }
 }
 
-/// `seat`: the business first (`bank.business_not_found`), then the caller's membership (`bank.business_not_member`).
 pub fn seat<C: GenericClient>(c: &mut C, account_id: &str, user_id: &str) -> Result<Seat, Refusal> {
     let a = account(c, account_id)?;
     let m = member_or_none(c, account_id, user_id)?.ok_or_else(not_member)?;
@@ -469,7 +419,6 @@ pub fn seat<C: GenericClient>(c: &mut C, account_id: &str, user_id: &str) -> Res
     })
 }
 
-/// `approverPool`: the members other than `exclude` who hold `approve`, in the order they joined.
 pub fn approver_pool<C: GenericClient>(
     c: &mut C,
     account_id: &str,
@@ -482,7 +431,6 @@ pub fn approver_pool<C: GenericClient>(
         .collect())
 }
 
-/// One approval rule (`TeamRule`), as `ruleList` hands it out.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TeamRule {
     pub id: String,
@@ -491,7 +439,6 @@ pub struct TeamRule {
 }
 
 impl TeamRule {
-    /// `toRule`'s view: `overAmount` a decimal string, `createdAt` ISO.
     pub fn json(&self) -> Json {
         Json::obj([
             ("id", Json::str(self.id.clone())),
@@ -507,7 +454,6 @@ impl TeamRule {
     }
 }
 
-/// `ruleList`: the business's approval rules, oldest first, as `pickRule` reads them.
 pub fn rule_list<C: GenericClient>(c: &mut C, account_id: &str) -> Result<Vec<TeamRule>, Refusal> {
     Ok(rule_rows(c, account_id)?
         .into_iter()
@@ -524,7 +470,6 @@ pub fn rule_list<C: GenericClient>(c: &mut C, account_id: &str) -> Result<Vec<Te
         .collect())
 }
 
-/// `partnerFor` on a seat: the guarded partner holding the business owner's money, none when no partner holds it.
 pub fn partner_of<'a>(d: &Deps<'a>, seat: &Seat) -> Option<Held<'a>> {
     seat.owner_user_id
         .as_deref()
@@ -622,7 +567,6 @@ impl InviteRow {
     }
 }
 
-/// An invite's view (`TeamInvite`) from `invite_cols("i.")` and the role's name.
 fn invite_json(r: &Row) -> Result<Json, Refusal> {
     let row = InviteRow::from_row(r)?;
     let status = if row.status == "open" && row.expired {
@@ -644,9 +588,6 @@ fn invite_json(r: &Row) -> Result<Json, Refusal> {
         ("createdAt", iso(get_t(r, 12)?)),
     ]))
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// Reads shared by every call
 
 fn account<C: GenericClient>(c: &mut C, account_id: &str) -> Result<AccountRow, Refusal> {
     let rows = c
@@ -710,7 +651,6 @@ fn member_or_none<C: GenericClient>(
     .transpose()
 }
 
-/// `member`: the business first (`bank.business_not_found`), then the caller's seat on it.
 fn member<C: GenericClient>(
     c: &mut C,
     account_id: &str,
@@ -720,7 +660,6 @@ fn member<C: GenericClient>(
     member_or_none(c, account_id, user_id)?.ok_or_else(not_member)
 }
 
-/// `roleIn`: a role of this business, its name and permissions.
 fn role_in<C: GenericClient>(
     c: &mut C,
     account_id: &str,
@@ -828,7 +767,6 @@ fn invite_view<C: GenericClient>(c: &mut C, invite_id: &str) -> Result<Json, Ref
     invite_json(r)
 }
 
-/// `handles`: public handles from svc-identity. A person with none is refused by name, never shown as someone else.
 fn handles(d: &Deps<'_>, ids: &[String]) -> Result<BTreeMap<String, String>, Refusal> {
     let mut unique: Vec<String> = Vec::new();
     for id in ids {
@@ -855,24 +793,20 @@ fn handles(d: &Deps<'_>, ids: &[String]) -> Result<BTreeMap<String, String>, Ref
     Ok(found)
 }
 
-/// `partnerFor`: the partner bank that holds the business owner's money, or none.
 fn partner_for<'a>(d: &Deps<'a>, a: &AccountRow) -> Option<Held<'a>> {
     a.owner_user_id
         .as_deref()
         .and_then(|o| d.custody.bank_for(o))
 }
 
-/// `moneyMayMove`: refuses `bank.posting_frozen` while posting is frozen, or while the freeze cannot be read.
 fn money_may_move(d: &Deps<'_>) -> Result<(), Refusal> {
     assert_posting_enabled(d.partner.freeze.as_ref(), d.store, "bank_move", true)
 }
 
-/// `inviteMinutes`: the owner's lifetime, or the refusal that no invite can be sent.
 fn invite_minutes(raw: Option<&str>) -> Result<i64, Refusal> {
     parse_invite_minutes(raw).ok_or_else(lifetime_unset)
 }
 
-/// `assertMayGrantBuiltIn`: a built-in role may be granted only by someone who holds all of it, `sign` included.
 fn assert_may_grant_built_in(me: &MemberRow, role: &str) -> Result<(), Refusal> {
     let mine = me.permissions();
     let mut beyond: Vec<&str> = built_in_permissions(role)
@@ -903,7 +837,6 @@ fn assert_may_grant_built_in(me: &MemberRow, role: &str) -> Result<(), Refusal> 
     ))
 }
 
-/// The permissions of a named role the actor does not hold, in the role's order.
 fn beyond_of(me: &MemberRow, granted: &[String]) -> Vec<String> {
     let mine = me.permissions();
     granted
@@ -949,18 +882,10 @@ fn assert_invite_open(row: &InviteRow) -> Result<(), Refusal> {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// What the business-spend slice asks of the team besides its seat
-
-/// `handlesOf`: public handles from svc-identity; a person with none is refused by name.
 pub fn handles_of(d: &Deps<'_>, user_ids: &[String]) -> Result<BTreeMap<String, String>, Refusal> {
     handles(d, user_ids)
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Reads
-
-/// `overview`.
 pub fn overview(
     d: &Deps<'_>,
     account_id: &str,
@@ -997,7 +922,6 @@ pub fn overview(
     ]))
 }
 
-/// `members`.
 pub fn members(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Refusal> {
     let rows = with(d.store, |c| {
         member(c, account_id, user_id)?;
@@ -1008,7 +932,6 @@ pub fn members(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Re
     Ok(Json::Array(rows.iter().map(|r| r.json(&names)).collect()))
 }
 
-/// `roles`.
 pub fn roles(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Refusal> {
     with(d.store, |c| {
         member(c, account_id, user_id)?;
@@ -1066,7 +989,6 @@ fn advisor_json(
     ])
 }
 
-/// `advisors`.
 pub fn advisors(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Refusal> {
     let rows = with(d.store, |c| {
         member(c, account_id, user_id)?;
@@ -1096,7 +1018,6 @@ pub fn advisors(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, R
     ))
 }
 
-/// `invites`: the newest 50, for a member who manages the team.
 pub fn invites(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Refusal> {
     with(d.store, |c| {
         member(c, account_id, user_id)?.need("manage_team")?;
@@ -1117,7 +1038,6 @@ pub fn invites(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Re
     })
 }
 
-/// `rules`.
 pub fn rules(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Refusal> {
     with(d.store, |c| {
         member(c, account_id, user_id)?;
@@ -1130,7 +1050,6 @@ pub fn rules(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Refu
     })
 }
 
-/// `payments`: the newest 50.
 pub fn payments(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Refusal> {
     let rows = with(d.store, |c| {
         member(c, account_id, user_id)?;
@@ -1150,7 +1069,6 @@ pub fn payments(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, R
     Ok(Json::Array(with_approvals(d, &rows)?))
 }
 
-/// `payment`: one payment, for a member of its business.
 pub fn payment(d: &Deps<'_>, payment_id: &str, user_id: &str) -> Result<Json, Refusal> {
     let row = with(d.store, |c| {
         let row = payment_row(c, payment_id, false)?;
@@ -1163,7 +1081,6 @@ pub fn payment(d: &Deps<'_>, payment_id: &str, user_id: &str) -> Result<Json, Re
         .ok_or_else(|| Refusal::Other("a payment with no view".to_owned()))
 }
 
-/// `withApprovals`: each payment with its rule, its approvals and every handle.
 fn with_approvals(d: &Deps<'_>, rows: &[PaymentRow]) -> Result<Vec<Json>, Refusal> {
     if rows.is_empty() {
         return Ok(Vec::new());
@@ -1255,10 +1172,6 @@ fn with_approvals(d: &Deps<'_>, rows: &[PaymentRow]) -> Result<Vec<Json>, Refusa
         .collect())
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Roles
-
-/// `createRole` (BK-biz-01): a role the business names, granting no permission the creator does not hold.
 pub fn create_role(
     d: &Deps<'_>,
     account_id: &str,
@@ -1364,8 +1277,6 @@ pub fn create_role(
     })
 }
 
-/// `assignRole`: gives a member a named role within the actor's own permissions, and seats them on the built-in role it
-/// fits, so every older door holds them to it too. None takes the named role away; the built-in role stays.
 pub fn assign_role(
     d: &Deps<'_>,
     account_id: &str,
@@ -1447,9 +1358,6 @@ pub fn assign_role(
     })
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Advisors
-
 fn advisor_row<C: GenericClient>(
     c: &mut C,
     sql: &str,
@@ -1462,7 +1370,6 @@ fn advisor_row<C: GenericClient>(
         .transpose()
 }
 
-/// `addAdvisor` (BK-biz-01): an advisor by handle. Added by the owner it is approved; by anyone else it waits for the owner.
 pub fn add_advisor(
     d: &Deps<'_>,
     account_id: &str,
@@ -1533,7 +1440,6 @@ pub fn add_advisor(
     })
 }
 
-/// `approveAdvisor`: only the business's owner approves an advisor; then the advisor reads the business, and nothing more.
 pub fn approve_advisor(
     d: &Deps<'_>,
     account_id: &str,
@@ -1578,10 +1484,6 @@ pub fn approve_advisor(
     })
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Invites
-
-/// What an invite asks.
 pub struct InviteAsk<'a> {
     pub account_id: &'a str,
     pub actor: &'a str,
@@ -1598,7 +1500,6 @@ fn made(invite: Json, token: Option<String>) -> Json {
     ])
 }
 
-/// One invite row to write.
 struct NewInvite<'a> {
     id: &'a str,
     account_id: &'a str,
@@ -1637,8 +1538,6 @@ fn insert_invite<C: GenericClient>(
     Ok(())
 }
 
-/// `invite` (BK-biz-02): by email or by link, as a built-in role or a named one. The link's secret is answered once; only
-/// its hash is kept. The same invite id answers the same invite, with no secret.
 pub fn invite(d: &Deps<'_>, ask: &InviteAsk<'_>, minutes: Option<&str>) -> Result<Json, Refusal> {
     let minutes = invite_minutes(minutes)?;
     let email = match ask.email {
@@ -1706,7 +1605,6 @@ pub fn invite(d: &Deps<'_>, ask: &InviteAsk<'_>, minutes: Option<&str>) -> Resul
     })
 }
 
-/// `resendInvite`: an open or expired invite sent again; the old link stops working and the new one lasts the full lifetime.
 pub fn resend_invite(
     d: &Deps<'_>,
     account_id: &str,
@@ -1733,7 +1631,6 @@ pub fn resend_invite(
                 format!("This invite is {} and cannot be sent again.", old.status),
             ));
         }
-        // Sending it again is granting it again: the one who sends must hold the role it carries.
         if let Some(role) = old.role.as_deref() {
             assert_may_grant_built_in(&me, role)?;
         } else if let Some(role_id) = old.custom_role_id.as_deref() {
@@ -1774,7 +1671,6 @@ pub fn resend_invite(
     })
 }
 
-/// `revokeInvite`.
 pub fn revoke_invite(
     d: &Deps<'_>,
     account_id: &str,
@@ -1818,7 +1714,6 @@ fn joined(d: &Deps<'_>, a: &AccountRow, m: &MemberRow, user_id: &str) -> Result<
     ]))
 }
 
-/// `acceptInvite`: the invitee opens the link. An email invite is for the account with that email only.
 pub fn accept_invite(d: &Deps<'_>, token: &str, user_id: &str) -> Result<Json, Refusal> {
     if !token_shape(token) {
         return Err(invite_not_found());
@@ -1871,7 +1766,6 @@ pub fn accept_invite(d: &Deps<'_>, token: &str, user_id: &str) -> Result<Json, R
                 "You are already on this business.",
             ));
         }
-        // A named role seats the member on the built-in role it fits, so the older doors hold them to it too.
         let seat = match locked.custom_role_id.as_deref() {
             Some(role_id) => fitted_role(&role_in(tx, &locked.account_id, role_id)?.1).to_owned(),
             None => locked.role.clone().unwrap_or_else(|| "viewer".to_owned()),
@@ -1893,10 +1787,6 @@ pub fn accept_invite(d: &Deps<'_>, token: &str, user_id: &str) -> Result<Json, R
     })
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Rules
-
-/// What a rule asks.
 pub struct RuleAsk<'a> {
     pub account_id: &'a str,
     pub actor: &'a str,
@@ -1907,7 +1797,6 @@ pub struct RuleAsk<'a> {
     pub approvals: f64,
 }
 
-/// `addRule` (BK-biz-03): an approval rule by amount, payee and payment type.
 pub fn add_rule(d: &Deps<'_>, ask: &RuleAsk<'_>) -> Result<Json, Refusal> {
     if ask.over_amount < Amount::ZERO {
         return Err(refuse(
@@ -1985,10 +1874,6 @@ pub fn add_rule(d: &Deps<'_>, ask: &RuleAsk<'_>) -> Result<Json, Refusal> {
     })
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Payments
-
-/// What a payment asks.
 pub struct ProposeAsk<'a> {
     pub account_id: &'a str,
     pub maker: &'a str,
@@ -1998,8 +1883,6 @@ pub struct ProposeAsk<'a> {
     pub amount: Amount,
 }
 
-/// `propose`: a payment from the business's account at the partner to a payee. The rule it falls under is fixed now; with
-/// no rule it is sent at once.
 pub fn propose(d: &Deps<'_>, ask: &ProposeAsk<'_>) -> Result<Json, Refusal> {
     let payee = js_trim(ask.payee);
     if payee.is_empty() || js_len(payee) > 128 {
@@ -2029,7 +1912,6 @@ pub fn propose(d: &Deps<'_>, ask: &ProposeAsk<'_>) -> Result<Json, Refusal> {
         }
         return payment(d, &prior.id, ask.maker);
     }
-    // A payment no rule holds is sent at once: while posting is frozen nothing is recorded or sent.
     money_may_move(d)?;
     let created = in_tx(d.store, |tx| {
         let a = active_account(tx, ask.account_id)?;
@@ -2066,8 +1948,6 @@ pub fn propose(d: &Deps<'_>, ask: &ProposeAsk<'_>) -> Result<Json, Refusal> {
         let needed_i32 = i32::try_from(needed).map_err(|e| Refusal::Other(e.to_string()))?;
         let status = if needed == 0 { "sending" } else { "pending" };
         let rule_id = rule.map(|r| r.id.clone());
-        // No conflict target: partner_key is fixed by id (business_payments_key_ck), so a clash on either key is this
-        // same payment, and the call that loses a race reads the winner instead of raising 23505 on partner_key.
         tx.query(
             &format!(
                 "INSERT INTO bank.business_payments \
@@ -2104,10 +1984,7 @@ pub fn propose(d: &Deps<'_>, ask: &ProposeAsk<'_>) -> Result<Json, Refusal> {
     payment(d, &created.id, ask.maker)
 }
 
-/// `approve`: one approval by one distinct approver, never the maker. The approval that completes the rule's count sends the
-/// instruction, once; called again while it is being sent, it reads the instruction back by its key.
 pub fn approve(d: &Deps<'_>, payment_id: &str, approver: &str) -> Result<Json, Refusal> {
-    // The approval that completes the count sends: while posting is frozen no approval is recorded.
     money_may_move(d)?;
     let decided = in_tx(d.store, |tx| {
         let row = payment_row(tx, payment_id, true)?;
@@ -2161,7 +2038,6 @@ pub fn approve(d: &Deps<'_>, payment_id: &str, approver: &str) -> Result<Json, R
         if count < row.approvals_needed {
             return Ok(None);
         }
-        // The key is on the row already; marking it sending before the partner is asked is what makes it sent once.
         tx.query(
             &format!(
                 "UPDATE bank.business_payments SET status = 'sending' WHERE id = $1::text::uuid AND status = 'pending' \
@@ -2183,7 +2059,6 @@ pub fn approve(d: &Deps<'_>, payment_id: &str, approver: &str) -> Result<Json, R
     payment(d, payment_id, approver)
 }
 
-/// `reject`: an approver or the maker declines a waiting payment. Nothing is sent.
 pub fn reject(d: &Deps<'_>, payment_id: &str, user_id: &str) -> Result<Json, Refusal> {
     in_tx(d.store, |tx| {
         let row = payment_row(tx, payment_id, true)?;
@@ -2210,7 +2085,6 @@ pub fn reject(d: &Deps<'_>, payment_id: &str, user_id: &str) -> Result<Json, Ref
     payment(d, payment_id, user_id)
 }
 
-/// `resend`: a payment whose answer from the partner was not definite, sent again under the same key: made at most once.
 pub fn resend(d: &Deps<'_>, payment_id: &str, user_id: &str) -> Result<Json, Refusal> {
     money_may_move(d)?;
     let row = with(d.store, |c| {
@@ -2227,8 +2101,6 @@ pub fn resend(d: &Deps<'_>, payment_id: &str, user_id: &str) -> Result<Json, Ref
     payment(d, payment_id, user_id)
 }
 
-/// `send`: the one partner instruction. A retry first asks the partner for the move under the key: an answer that was
-/// lost is never sent again blind. A refusal that says nothing moved closes the payment as refused.
 fn send(d: &Deps<'_>, row: &PaymentRow) -> Result<(), Refusal> {
     let a = with(d.store, |c| account(c, &row.account_id))?;
     let partner = partner_for(d, &a).ok_or_else(no_partner)?;
@@ -2278,9 +2150,6 @@ fn send(d: &Deps<'_>, row: &PaymentRow) -> Result<(), Refusal> {
     Ok(())
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Team spend and departments
-
 fn department_json(id: &str, name: &str, budget: Option<Amount>) -> Json {
     Json::obj([
         ("id", Json::str(id)),
@@ -2292,7 +2161,6 @@ fn department_json(id: &str, name: &str, budget: Option<Amount>) -> Json {
     ])
 }
 
-/// `addDepartment`.
 pub fn add_department(
     d: &Deps<'_>,
     account_id: &str,
@@ -2318,8 +2186,6 @@ pub fn add_department(
         active_account(tx, account_id)?;
         member(tx, account_id, actor)?.need("manage_team")?;
         let text = budget.map(format_amount);
-        // No conflict target: a clash on either key (the id, or the name within the business) is absorbed, so a
-        // concurrent retry of this id reads the row that won. No row under this id then means the name is taken.
         tx.execute(
             "INSERT INTO bank.business_departments (id, account_id, name, budget) \
              VALUES ($1::text::uuid, $2::text::uuid, $3, $4::text::numeric) ON CONFLICT DO NOTHING",
@@ -2348,7 +2214,6 @@ pub fn add_department(
     })
 }
 
-/// `setDepartment`.
 pub fn set_department(
     d: &Deps<'_>,
     account_id: &str,
@@ -2386,8 +2251,6 @@ pub fn set_department(
     })
 }
 
-/// `spend` (BK-biz-04): what each member's payments took out, from the partner's own lines for the business, beside the
-/// business's record. With `team_spend` the whole team and its departments; without it, the caller's own line only.
 pub fn spend(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Refusal> {
     let (a, me) = with(d.store, |c| {
         Ok((account(c, account_id)?, member(c, account_id, user_id)?))
@@ -2533,7 +2396,6 @@ mod tests {
         parse_amount(s).unwrap_or(Amount::ZERO)
     }
 
-    /// `the rule that applies is the one asking the most approvals, by payee and payment type`.
     #[test]
     fn the_rule_that_applies_asks_the_most_approvals_by_payee_and_type() {
         let rules = [
@@ -2553,7 +2415,6 @@ mod tests {
         );
     }
 
-    /// `the roles a named role fits`.
     #[test]
     fn the_roles_a_named_role_fits() {
         assert_eq!(fitted_role(&["view", "export"]), "viewer");
@@ -2602,7 +2463,6 @@ mod tests {
         assert!(token_shape(&t));
     }
 
-    /// Every code the slice refuses with is one `errors.ts` declares.
     #[test]
     fn every_code_is_declared() {
         let src = include_str!("service.rs");

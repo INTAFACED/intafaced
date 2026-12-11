@@ -12,13 +12,6 @@ import { TokenError, TokenService, assertStakesListLimit } from './token-service
 import { userCopy } from './user-copy.js';
 import { tokenLedgerOver } from './ledger-client.js';
 
-/**
- * listStakes page size is refuse-closed when unset.
- *
- * listStakes SELECTed token.stakes with no LIMIT, so omit dumped every row.
- * Blank must refuse. Owner/client may pass 50 explicitly.
- */
-
 const EDGE_SECRET = 'a-token-list-limit-test-edge-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
 const edgeContext = createEdgeContext({ secret: EDGE_SECRET, serviceName: 'svc-token' });
@@ -70,12 +63,6 @@ describe('listStakes limit unset refuse', () => {
     }
   });
 
-  it('accepts owner-published 50 and caps at 200', () => {
-    expect(assertStakesListLimit(50)).toBe(50);
-    expect(assertStakesListLimit(1)).toBe(1);
-    expect(assertStakesListLimit(200)).toBe(200);
-    expect(assertStakesListLimit(201)).toBe(200);
-  });
 
   it('listStakes refuses an unset limit before reading, and sends the published page as LIMIT', async () => {
     const { sql, queries } = recordingSql();

@@ -1,4 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { partial } from '@intafaced/service-kit/testing';
+import type { ActionApprovalService } from '../auth/action-approval-service.js';
+import { BOOT_TIMEOUT_MS, bootIdentity, contextWith } from '../boot.testkit.js';
+import { createLimitFeeTierRouter } from '../limit-fee-tier-router.js';
+import type { RankService } from './rank-service.js';
 import { ACTION_APPROVAL_MISSING, stubActionApprovals } from '../auth/privileged-dual-control.js';
 import { changeFeeTier, changeLimit } from './limit-fee-tier.js';
 
@@ -103,5 +108,80 @@ describe('limit / fee-tier dual-control (R-onboard)', () => {
     expect(sql.writes).toBe(0);
     expect(sql.rows[0]?.perks.feeDiscountBps).toBe(100);
     expect(sql.rows[0]?.perks.p2pLimitMultiplier).toBe(2);
+  });
+
+
+
+
+  it(
+    'boot path installs the hitch; mill door names a second actor',
+    async () => {
+      const boot = await bootIdentity();
+      const op = boot.appRouter.createCaller(await contextWith(['admin:compliance'], { userId: ACTOR, mfa: true }));
+      const before = boot.queries.length;
+      for (const call of [
+        () => op.changeFeeTier({ rank: 3, feeDiscountBps: 150 }),
+        () => op.changeLimit({ rank: 3, p2pLimitMultiplier: 3 }),
+      ]) {
+        const err = await call().catch((e: unknown) => e);
+        expect(err).toMatchObject({ code: 'PRECONDITION_FAILED' });
+        expect((err as { cause?: { code?: string } }).cause?.code).toBe(ACTION_APPROVAL_MISSING);
+      }
+      const unissued = await op
+        .changeFeeTier({ rank: 3, feeDiscountBps: 150, approvalId: 'appr-x', operationId: 'op-x' })
+        .catch((e: unknown) => e);
+      expect(unissued).toMatchObject({ code: 'BAD_REQUEST', message: expect.stringMatching(/approval not found/) });
+      expect(boot.queries.slice(before).some((q) => /rank_thresholds/i.test(q.text))).toBe(false);
+    },
+    BOOT_TIMEOUT_MS,
+  );
+
+  it('the mill door refuses a change without a spent approval', async () => {
+    const consumed: Array<{ targetId: string; approvalId: string }> = [];
+    const approvals = partial<Pick<ActionApprovalService, 'consume'>>({
+      consume: async (service: string, input: Parameters<ActionApprovalService['consume']>[1]) => {
+        consumed.push({ targetId: input.targetId, approvalId: input.approvalId });
+        return stubActionApprovals(CONFIRM).consume(service, input);
+      },
+    });
+    const sql = store([seeded()]);
+    const door = createLimitFeeTierRouter(sql, partial<RankService>({ loadTiers: async () => undefined }), approvals);
+    const customer = door.createCaller(await contextWith(['identity:read', 'identity:write'], { userId: ACTOR }));
+    await expect(customer.changeFeeTier({ rank: 3, feeDiscountBps: 150, approvalId: 'appr-1', operationId: 'op-1' })).rejects.toMatchObject(
+      {
+        code: 'FORBIDDEN',
+      },
+    );
+    const op = door.createCaller(await contextWith(['admin:compliance'], { userId: ACTOR, mfa: true }));
+    const missing = await op.changeFeeTier({ rank: 3, feeDiscountBps: 150 }).catch((e: unknown) => e);
+    expect(missing).toMatchObject({ code: 'PRECONDITION_FAILED' });
+    expect((missing as { cause?: { code?: string } }).cause?.code).toBe(ACTION_APPROVAL_MISSING);
+    await expect(op.changeFeeTier({ rank: 3, approvalId: 'appr-1', operationId: 'op-1' } as never)).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+    });
+    await expect(op.changeLimit({ rank: 3, approvalId: 'appr-1', operationId: 'op-1' } as never)).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+    });
+    expect(sql.writes).toBe(0);
+    expect(consumed).toEqual([]);
+
+    await expect(op.changeFeeTier({ rank: 3, feeDiscountBps: 150, approvalId: 'appr-1', operationId: 'op-1' })).resolves.toEqual({
+      rank: 3,
+      feeDiscountBps: 150,
+      p2pLimitMultiplier: 2,
+    });
+    await expect(op.changeLimit({ rank: 3, p2pLimitMultiplier: 4, approvalId: 'appr-2', operationId: 'op-2' })).resolves.toEqual({
+      rank: 3,
+      feeDiscountBps: 150,
+      p2pLimitMultiplier: 4,
+    });
+    expect(consumed).toEqual([
+      { targetId: 'identity.change_fee_tier', approvalId: 'appr-1' },
+      { targetId: 'identity.change_limit', approvalId: 'appr-2' },
+    ]);
+    expect(sql.writes).toBe(2);
+    await expect(op.changeFeeTier({ rank: 99, feeDiscountBps: 150, approvalId: 'appr-3', operationId: 'op-3' })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
   });
 });

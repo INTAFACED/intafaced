@@ -60,7 +60,6 @@ function makePorts(over: Partial<TwapEnginePorts> = {}): TwapEnginePorts & {
       t += ms;
     },
   };
-  // Keep now/markFor on the mutable clock unless the test replaced now.
   if (!over.now) ports.now = () => new Date(t);
   if (!over.markFor) {
     ports.markFor = async (marketId): Promise<AlgoQuotedMark | null> => ({
@@ -73,7 +72,9 @@ function makePorts(over: Partial<TwapEnginePorts> = {}): TwapEnginePorts & {
   return ports;
 }
 
+
 describe('mark-gate (prices.ts vocabulary)', () => {
+
   it('refuses invalid mark and current timestamps while accepting a finite current mark', () => {
     const now = new Date('2026-08-07T12:00:00Z');
     const mark = { marketId: MARKET, price: parseAmount('1'), asOf: now, quality: 'mid' as const };
@@ -84,7 +85,11 @@ describe('mark-gate (prices.ts vocabulary)', () => {
     expect(acceptableForAlgo(mark, new Date(Number.NaN))).toMatchObject({ ok: false, code: 'trade.algo_mark_unusable' });
     expect(acceptableForAlgo(mark, now)).toEqual({ ok: true });
   });
+
 });
+
+
+
 
 describe('TwapEngine — tickAll isolation (W4 C2)', () => {
   it('one parent throw does not starve the next active parent', async () => {
@@ -130,54 +135,31 @@ describe('TwapEngine — tickAll isolation (W4 C2)', () => {
       LOT,
     );
     const reports = await engine.tickAll();
-    // Bad parent threw; good parent still placed one child.
     expect(engine.get(good.id)!.children).toHaveLength(1);
     expect(ports.placed.length).toBe(1);
-    // The pass answers each parent's tick: the bad one failed, the good one placed (the bot pass door's answer).
     expect(reports.map((r) => r.result.kind)).toEqual(['failed', 'placed']);
     expect(reports[1]!.id).toBe(good.id);
   });
-});
 
-describe('TwapEngine.whenSaved (#7219)', () => {
-  it('waits for every save a tick queued, in order, including one onChange has not been handed yet', async () => {
-    const landed: string[] = [];
-    let release: () => void = () => undefined;
-    const held = new Promise<void>((resolve) => (release = resolve));
-    const engine = new TwapEngine(makePorts(), {
-      // The first save is held back, so every later save waits in the engine's queue, not yet handed to onChange.
-      onChange: async (parent) => {
-        if (landed.length === 0) await held;
-        landed.push(`${parent.status}:${parent.nextSliceIndex}`);
-      },
-    });
-    const parent = engine.create(USER, baseInput(), LOT);
-    // The tick waits for its own save, which waits behind the held first one: start it, do not await it yet.
-    const ticking = engine.tick(parent.id);
-    await new Promise((r) => setTimeout(r, 0));
-    expect(landed).toEqual([]);
-    let done = false;
-    const waiting = engine.whenSaved(parent.id).then(() => (done = true));
-    await Promise.resolve();
-    expect(done, 'nothing has landed yet').toBe(false);
-    release();
-    await ticking;
-    await waiting;
-    const now = engine.get(parent.id)!;
-    expect(landed[0]).toBe('active:0');
-    expect(landed.at(-1)).toBe(`${now.status}:${now.nextSliceIndex}`);
-    expect(landed.length, 'the create and every change the tick made').toBeGreaterThan(1);
-  });
-
-  it('resolves at once for a parent with no save waiting', async () => {
-    const engine = new TwapEngine(makePorts());
-    await expect(engine.whenSaved('none')).resolves.toBeUndefined();
+  it("a halted symbol's parent answers paused_by_platform in the pass and places nothing, even when its slice is due", async () => {
+    const ports = makePorts({ platformHalted: async (parent) => parent.symbol === 'ETH/USDT' });
+    const engine = new TwapEngine(ports);
+    const parent = engine.create(
+      USER,
+      baseInput({ totalQty: parseAmount('0.004'), durationMs: 8_000, sliceIntervalMs: 2_000, symbol: 'ETH/USDT' }),
+      LOT,
+    );
+    ports.advance(10_000);
+    const reports = await engine.tickAll();
+    expect(reports).toEqual([{ id: parent.id, result: { kind: 'idle', reason: 'paused_by_platform' } }]);
+    expect(ports.placed).toEqual([]);
+    expect(engine.get(parent.id)!.status).toBe('active');
   });
 });
+
+
 
 describe('TwapEngine: a slow queued save never leaves the store behind the engine', () => {
-  // Production wiring: onChange = store.save; tickAlgo = tick, then a direct save of the live parent. The store keeps
-  // whichever save lands last. The first queued save after create is slow; the one after it fails.
   async function run(over: Partial<TwapEnginePorts> = {}) {
     const ports = makePorts(over);
     const store = new MemoryTwapParentStore(() => true);

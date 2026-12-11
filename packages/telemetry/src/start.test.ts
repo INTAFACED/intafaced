@@ -2,21 +2,10 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createServer, type Server } from 'node:http';
 import { AddressInfo } from 'node:net';
+import { NodeTracerProvider } from '@opentelemetry/sdk-trace-node';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { startTelemetry, registerProcessHooks } from './start.js';
 
-/**
- * These tests exist because the bug this package fixes was INVISIBLE: eighteen
- * services wrote spans for months into a no-op tracer and every one of them
- * looked healthy. A test that asserts `startTelemetry()` returned an object
- * would have passed the whole time.
- *
- * So the assertion here is the only one worth making — a real OTLP payload
- * arrives on a real socket, carrying the `intafaced.money_path` attribute the
- * collector's tail sampler keys on. If this test can pass while Tempo stays
- * empty, it is the wrong test.
- */
-
-/** One captured OTLP/HTTP export request body. */
 const received: Array<{ path: string; body: string }> = [];
 
 let collector: Server;
@@ -40,11 +29,102 @@ afterAll(async () => {
   await new Promise<void>((resolve) => collector.close(() => resolve()));
 });
 
+describe('startTelemetry', () => {
+
+
+
+  it('overlapping shutdowns await one in-flight flush', async () => {
+    let release: () => void = () => {};
+    const flush = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const proto = NodeTracerProvider.prototype;
+    const original = proto.shutdown;
+    let calls = 0;
+    let instance: NodeTracerProvider | undefined;
+    proto.shutdown = function (this: NodeTracerProvider) {
+      calls += 1;
+      instance = this;
+      return flush;
+    };
+
+    try {
+      const handle = startTelemetry({ serviceName: 'svc-test', endpoint, enabled: true });
+      let firstSettled = false;
+      let secondSettled = false;
+      const first = handle.shutdown().then(() => {
+        firstSettled = true;
+      });
+      const second = handle.shutdown().then(() => {
+        secondSettled = true;
+      });
+
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(firstSettled).toBe(false);
+      expect(secondSettled).toBe(false);
+      expect(calls).toBe(1);
+
+      release();
+      await Promise.all([first, second]);
+      expect(firstSettled).toBe(true);
+      expect(secondSettled).toBe(true);
+
+      await handle.shutdown();
+      expect(calls).toBe(1);
+    } finally {
+      release();
+      proto.shutdown = original;
+      if (instance) await original.call(instance);
+    }
+  });
+
+  it('shares a rejected provider flush and reports the failure without rejecting callers', async () => {
+    const original = NodeTracerProvider.prototype.shutdown;
+    let provider: NodeTracerProvider | undefined;
+    let calls = 0;
+    const warnings: unknown[][] = [];
+    NodeTracerProvider.prototype.shutdown = function () {
+      provider = this;
+      calls += 1;
+      return Promise.reject(new Error('collector unavailable'));
+    };
+    try {
+      const quiet = () => {};
+      const handle = startTelemetry({
+        serviceName: 'svc-test',
+        endpoint,
+        enabled: true,
+        diagLogger: {
+          error: quiet,
+          warn: (...args) => {
+            warnings.push(args);
+          },
+          info: quiet,
+          debug: quiet,
+          verbose: quiet,
+        },
+      });
+      const first = handle.shutdown();
+      const second = handle.shutdown();
+      expect(second).toBe(first);
+      await expect(first).resolves.toBeUndefined();
+      await expect(second).resolves.toBeUndefined();
+      expect(handle.shutdown()).toBe(first);
+      expect(calls).toBe(1);
+      expect(warnings.filter((args) => args[0] === 'telemetry shutdown failed')).toHaveLength(1);
+    } finally {
+      NodeTracerProvider.prototype.shutdown = original;
+      if (provider) await original.call(provider);
+    }
+  });
+});
+
+
 describe('service-owned signal drains', () => {
   it.each(['SIGTERM', 'SIGINT'] as const)(
     'allows a slower service drain to finish after %s',
     async (signal) => {
-      // The child is a bare `node` process, and Node 20 (CI) cannot import `.ts`,
+      // External: The child is a bare `node` process, and Node 20 (CI) cannot import `.ts`,
       // so it loads the compiled module. `pnpm test` builds `dist` first.
       const source = fileURLToPath(new URL('../dist/start.js', import.meta.url));
       const script = `
@@ -96,4 +176,10 @@ describe('service-owned signal drains', () => {
     },
     10_000,
   );
+
+  it('adds no process listeners when telemetry is disabled', () => {
+    const before = ['SIGTERM', 'SIGINT'].map((signal) => process.listenerCount(signal));
+    registerProcessHooks({ enabled: false, shutdown: async () => {} });
+    expect(['SIGTERM', 'SIGINT'].map((signal) => process.listenerCount(signal))).toEqual(before);
+  });
 });

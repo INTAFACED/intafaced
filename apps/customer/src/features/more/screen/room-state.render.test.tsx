@@ -14,8 +14,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-// J-more-catalogue-01 #1: the six rooms are listed with their real state, none hidden.
+
 describe('More room states', () => {
+
+
+
   it('polls market and token when shown, and skips both when hidden on the beta', () => {
     expect(liveRoomHealthModules()).toEqual(['market', 'token']);
     vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));

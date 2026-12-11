@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { amountCell, formatIndicativeAmount } from './crm-list';
 
+
 describe('indicative amount', () => {
   it('shows the full value when it fits the column and a compact one, with the full value kept, when it would clip', () => {
     expect(amountCell({ amount: '1250000', currency: 'EUR' })).toEqual({ text: '€1,250,000', full: '€1,250,000', compact: false });
@@ -15,3 +16,5 @@ describe('indicative amount', () => {
     expect(formatIndicativeAmount({ amount: '0.005', currency: 'GBP' })).toBe('£0.005');
   });
 });
+
+

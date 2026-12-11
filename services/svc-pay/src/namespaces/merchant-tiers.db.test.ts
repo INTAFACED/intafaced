@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { payCapSchema } from '@intafaced/contracts';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Context } from '@intafaced/contracts';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
@@ -9,29 +10,13 @@ import { RailRegistry } from '../rails/registry.js';
 import { teamAccessPorts } from '../control/access.js';
 import { ChangeService } from '../control/changes.js';
 import { ControlService } from '../control/service.js';
-import {
-  applyChange,
-  FOUNDER_1,
-  FOUNDER_2,
-  migrations,
-  openAdmin,
-  OWNER_A,
-  OWNER_B,
-  principal,
-  resetControl,
-  TEST_TIER,
-} from '../control/control.testkit.js';
+import { applyChange, FOUNDER_1, FOUNDER_2, migrations, openAdmin, OWNER_A, OWNER_B, principal, resetControl, TEST_TIER } from '../control/control.testkit.js';
 import { loadHaltAutoTripConfig } from '../halts/config.js';
 import { PayHaltStore } from '../halts/store.js';
 import { createMetricsRuntime, type MetricsRuntime } from '../metrics/index.js';
 import { createPayNamespaces } from './index.js';
 import { payLedgerOver } from '../ledger-client.js';
 
-/**
- * Merchant tier catalogue, pricing history and limit-increase requests, plus the
- * founder drill-down that reads them. Every money figure in here is a TEST VALUE.
- * A limit request must not change the caps the profile already has.
- */
 describe('merchant tiers, pricing history, limit requests, founder drill-down', () => {
   let adminStop: () => Promise<void> = async () => undefined;
   let db!: TestDatabase;
@@ -43,6 +28,7 @@ describe('merchant tiers, pricing history, limit requests, founder drill-down', 
   let merchantA = '';
   let merchantB = '';
   const FOUNDERS = new Set([FOUNDER_1, FOUNDER_2]);
+  const window = { kind: 'preset', preset: 'today' } as const;
   const FINANCE = '55555555-5555-4555-8555-555555555555';
   const DEVELOPER = '66666666-6666-4666-8666-666666666666';
 
@@ -114,11 +100,36 @@ describe('merchant tiers, pricing history, limit requests, founder drill-down', 
     });
   }
 
-  /**
-   * Money figures here are TEST VALUES. The stored ask uses a JSON number,
-   * which the cap schema refuses. That unreadability must not block a decrease
-   * or a founder close.
-   */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  async function seedUnreadableAsk(merchantId: string): Promise<{ requestId: string; caps: unknown }> {
+    const requestId = randomUUID();
+    const caps = [{ kind: 'per_payment', assetCode: 'USDT', limit: 999 }];
+    expect(payCapSchema.array().safeParse(caps).success).toBe(false);
+    await sql`
+      INSERT INTO pay.control_limit_requests (request_id, merchant_id, caps, reason, status, requested_by)
+      VALUES (${requestId}, ${merchantId}, ${sql.json(caps)}, ${'unreadable stored ask'}, 'pending', ${OWNER_A})
+    `;
+    return { requestId, caps };
+  }
+
+
+
+
+
+
 
   describe('a tier publishes its fees and its payout fee (M-money-out-06)', () => {
     type Ladder = {
@@ -126,7 +137,6 @@ describe('merchant tiers, pricing history, limit requests, founder drill-down', 
       ownTierId: string | null;
       tiers: Array<{ id: string; fees: Array<Record<string, unknown>>; payoutFee: { kind: string } | null; version: string }>;
     };
-    /** TEST VALUE tier-layer rule: not a proposal for a real price. */
     const TIER_RULE = {
       assetCode: 'USDT',
       bands: [
@@ -137,10 +147,23 @@ describe('merchant tiers, pricing history, limit requests, founder drill-down', 
       roundingBeneficiary: 'platform' as const,
       minFee: '0.5',
     };
+    const ladder = async () =>
+      (await at(mounted().createCaller(ctxOf(OWNER_A)), 'merchantControl.tiers.list')({ merchantId: merchantA })) as Ladder;
+    const founderTiers = async () =>
+      (await at(mounted().createCaller(ctxOf(FOUNDER_1)), 'founderAdmin.control.tiers.list')({})) as Array<{
+        id: string;
+        payoutFee: { kind: string } | null;
+        version: string;
+      }>;
+
+
+
+
+
+
 
     describe("a tier fee's spread goes only to roles that see full pricing", () => {
       const VIEWER = '99999999-9999-4999-8999-999999999999';
-      /** TEST VALUE spread on the tier layer. */
       const SPREAD = 35;
       const setUp = async () => {
         await assignTier();
@@ -156,7 +179,6 @@ describe('merchant tiers, pricing history, limit requests, founder drill-down', 
         `;
       };
       const ownFees = (list: Ladder) => list.tiers.find((tier) => tier.id === TEST_TIER.id)!.fees;
-      /** A control room whose door lets every active team member in, so the projection is what stands between them and the spread. */
       const wideOpen = () =>
         createPayNamespaces({
           founderAuthority,
@@ -207,5 +229,7 @@ describe('merchant tiers, pricing history, limit requests, founder drill-down', 
         expect(ownFees(await list(wideOpen(), FINANCE))[0]).toMatchObject({ spreadBps: SPREAD });
       });
     });
+
+
   });
 });

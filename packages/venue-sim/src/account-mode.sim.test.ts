@@ -7,12 +7,6 @@ import { TestVenueSimulator } from './simulator.js';
 import { TEST_VENUE_MARKETS } from './http-server.js';
 import type { TestVenueTypedData } from './signing.js';
 
-/**
- * J-derivatives-29 at the venue: the account's mode is the venue's setting on the person's own account. Standard mode
- * keeps spot and perps apart, so a spot buy pays from spot and USDC moves between them by one signed transfer; unified
- * holds one balance for each asset and caps the day's actions. Every figure is TEST.
- */
-
 const a = parseAmount;
 const BTC_USDC = { ...TEST_VENUE_MARKETS.find((m) => m.symbol === 'BTC-USDC')! };
 
@@ -81,11 +75,13 @@ async function world() {
 }
 
 describe('TEST venue account mode (J-derivatives-29)', () => {
+
+
+
   it("offers portfolio margin by the venue's own rule and figures, switched by one signed action; refused, naming what holds the account back (J-derivatives-25 #13 #14)", async () => {
     const w = await world();
     const pm = () => w.mode().then((m) => m.portfolioMargin!);
     const toPm = (key: string): VenueIntent => ({ kind: 'set_account_mode', mode: 'portfolio_margin', changeKey: key });
-    // 500 USDC is not more than the rule's 10000 USDC: not eligible, and a signed switch is refused before it lands.
     expect(await pm()).toMatchObject({
       minAccountValue: a('10000'),
       asset: 'USDC',
@@ -97,13 +93,13 @@ describe('TEST venue account mode (J-derivatives-29)', () => {
     await expect(w.sim.prepare(w.account, w.person.signer, toPm('account-mode:jd25:low'))).rejects.toThrow(
       /not eligible for portfolio margin: account value 500 USDC is not more than 10000 USDC/,
     );
-    // An open order holds it back too, named as the venue counts it.
     w.sim.deposit(w.account, 'USDC', a('10000'), 'chain:jd25:more');
     await w.run(w.person, w.account, w.move('perps_to_spot', '10', 'class-move:jd25:spot'));
     const rest = await w.run(w.person, w.account, w.order('buy', '0.001', '1000', 'order:jd25:rest', 'GTC'));
     expect(rest.outcome).toMatchObject({ accepted: true });
     expect(await pm()).toMatchObject({ accountValue: a('10500'), blocking: ['1 open order'], eligible: false });
   });
+
 });
 
 describe('the daily action count (J-derivatives-29 #9 #10, #9964)', () => {
@@ -115,7 +111,6 @@ describe('the daily action count (J-derivatives-29 #9 #10, #9964)', () => {
     sim.testAccountMode(account, { actionsToday: 50_000 });
     expect((await sim.accountMode(account)).value.actions?.usedToday).toBe(50_000);
 
-    // Later the same day the count stands.
     now = Date.UTC(2026, 10, 20, 23, 59, 59);
     expect((await sim.accountMode(account)).value.actions?.usedToday).toBe(50_000);
 

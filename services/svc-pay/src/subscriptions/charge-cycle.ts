@@ -94,14 +94,7 @@ import { MAX_FEE_BPS } from '../fee-bps-bound.js';
 export const MAX_ATTEMPTS_PER_CYCLE = 3;
 
 /** Why a subscription stopped advancing. Each word is a different fact. */
-export const STALL_REASONS = [
-  'operator_pause',
-  'runner_outage',
-  'arrears',
-  'fee_unpublished',
-  'window_exhausted',
-  'due_pass_fault',
-] as const;
+const STALL_REASONS = ['operator_pause', 'runner_outage', 'arrears', 'fee_unpublished', 'window_exhausted', 'due_pass_fault'] as const;
 export type StallReason = (typeof STALL_REASONS)[number];
 
 /** Statuses an execution row can carry (0010's enum). */
@@ -210,12 +203,45 @@ export function chargeIdempotencyKey(input: { subscriptionId: string; occurrence
 }
 
 /**
+ * Shapes that mean "this key was derived from an attempt, not from a period".
+ *
+ * Kept as data rather than prose so a test can assert against it. A key
+ * containing a fresh UUID or an ISO timestamp is unique per attempt, which is
+ * the opposite of what an idempotency key is for.
+ */
+const PER_ATTEMPT_KEY_SHAPES: ReadonlyArray<{ readonly name: string; readonly pattern: RegExp }> = [
+  { name: 'a UUID (one per attempt, not one per period)', pattern: /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i },
+  { name: 'an ISO-8601 timestamp (a clock reading)', pattern: /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/ },
+  { name: 'an epoch-millisecond clock reading', pattern: /\b1[6-9]\d{11}\b/ },
+];
+
+/**
+ * Refuses a key that cannot survive a retry.
+ *
+ * A subscription id is a UUID, so the guard is applied to the key with the
+ * subscription id removed — otherwise every correct key would look wrong. What
+ * is being refused is an EXTRA per-attempt token: `…:<occurrence>:<uuid>`.
+ */
+export function assertKeyedByPeriod(key: string, subscriptionId: string): void {
+  const withoutSubject = key.split(subscriptionId).join('<sub>');
+  for (const shape of PER_ATTEMPT_KEY_SHAPES) {
+    if (shape.pattern.test(withoutSubject)) {
+      throw new PayError(
+        `Charge idempotency key "${key}" contains ${shape.name}. ` +
+          `A subscription period is the business event — key it from (subscription, occurrence) or a retry charges twice.`,
+        'pay.subscription_invalid',
+      );
+    }
+  }
+}
+
+/**
  * The most a single charge on this mandate may be.
  *
  * `ceiling === null` means "the authorised amount is the only bound" (0010's
  * words). It does not mean unbounded.
  */
-function mandateChargeCeiling(mandate: { amount: Amount; ceiling: Amount | null }): Amount {
+export function mandateChargeCeiling(mandate: { amount: Amount; ceiling: Amount | null }): Amount {
   return mandate.ceiling === null ? mandate.amount : mandate.ceiling;
 }
 

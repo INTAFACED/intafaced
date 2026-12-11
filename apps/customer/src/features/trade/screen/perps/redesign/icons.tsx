@@ -1,4 +1,3 @@
-/** The redesign's own marks (its `i-*` symbols), drawn in place. */
 const PATHS = {
   search: (
     <>
@@ -36,18 +35,6 @@ const PATHS = {
     <>
       <rect x="2.3" y="2.8" width="11.4" height="10.4" rx="1.6" fill="none" stroke="currentColor" strokeWidth="1.25" />
       <path d="M9.8 2.8v10.4" fill="none" stroke="currentColor" strokeWidth="1.25" />
-    </>
-  ),
-  gear: (
-    <>
-      <circle cx="8" cy="8" r="2.4" fill="none" stroke="currentColor" strokeWidth="1.25" />
-      <path
-        d="M8 1.2v2.1M8 12.7v2.1M1.2 8h2.1M12.7 8h2.1M3.2 3.2l1.5 1.5M11.3 11.3l1.5 1.5M12.8 3.2l-1.5 1.5M4.7 11.3l-1.5 1.5"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.25"
-        strokeLinecap="round"
-      />
     </>
   ),
   info: (
@@ -101,7 +88,6 @@ export function RdIcon({ name, size = 16 }: { name: keyof typeof PATHS; size?: 1
   );
 }
 
-/** The change's triangle; it points down with the price. */
 export function RdTriangle() {
   return (
     <svg className="triangle" viewBox="0 0 10 7" width="8" height="6" aria-hidden="true">
@@ -110,7 +96,6 @@ export function RdTriangle() {
   );
 }
 
-/** The line marks of the redesign's chart menus, 16 units square. */
 const MARKS = {
   plus: ['M8 2.6v10.8M2.6 8h10.8'],
   folder: ['M1.8 3.4h4.4l1.4 1.7h6.6v7.5H1.8V3.4Z'],

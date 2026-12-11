@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { apiKeyOriginAllowed, normalizeOriginHost } from './api-key-origin.js';
 
+
+
+
 describe('apiKeyOriginAllowed', () => {
+
+
+
   it('keeps a bare IPv6 allowlist entry as that address', () => {
     expect(normalizeOriginHost('2001:db8::1')).toBe('2001:db8::1');
     expect(apiKeyOriginAllowed(['2001:db8::1'], 'https://2001')).toBe(false);
@@ -21,3 +27,4 @@ it('canonicalizes equivalent IPv6 addresses and rejects malformed literals', () 
     expect(apiKeyOriginAllowed([malformed], 'https://[2001:db8::1]')).toBe(false);
   }
 });
+

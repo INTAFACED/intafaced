@@ -8,7 +8,6 @@ import { noop, plain, ready } from '../account/testing';
 import { BusinessCategoryView } from './Category';
 import type { CategoryView } from './category-api';
 
-// TEST DATA ONLY: the categories stand in for the table INTAFACED publishes; no live reserve magnitude.
 const MERCHANT = '11111111-1111-4111-8111-111111111111';
 const shop = { key: 'test-shop', label: 'TEST online shop', class: 'permissionless' as const, reserve: null, extraDocuments: [] };
 const gaming = {
@@ -35,6 +34,7 @@ const html = (resource: Parameters<typeof BusinessCategoryView>[0]['resource'], 
 };
 
 describe('business category on the Compliance page', () => {
+
   it('shows every category with its class rule, and a high-risk one with its reserve and documents', () => {
     const out = html(ready(table));
     expect(out).toContain('TEST online shop');
@@ -60,4 +60,6 @@ describe('business category on the Compliance page', () => {
     expect(locked).toContain('Ask INTAFACED support to change it');
     expect(locked).not.toContain('<select');
   });
+
+
 });

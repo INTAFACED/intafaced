@@ -6,16 +6,10 @@ import { CampaignsError } from '../codes.js';
 import { refusalOf } from './kit.js';
 import type { CampaignServices } from '../router.js';
 
-/** Trading competitions (J-campaigns-11). */
 export function competitionRoutes({ competitions }: CampaignServices) {
   return {
     customer: {
       competition: router({
-        /**
-         * One competition's board (J-campaigns-11): terms, seats left, the leaderboard by venue volume, the caller's own
-         * entry and milestones, and the settlement once the period closed. Forwarded so the caller's connected wallet is
-         * noted for their prizes.
-         */
         board: mountRecord(
           CAMPAIGNS_COMPETITION_BOARD,
           async ({ ctx, input }) => {

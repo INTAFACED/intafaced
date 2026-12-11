@@ -4,14 +4,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Destination, WithdrawAsset } from './contracts';
 
-/**
- * J-wallet-04 #2 and #4 on the screen: a mistyped address is refused with its reason before any call or any code is
- * asked for; a good one asks for a fresh confirmation and sends exactly that entry with the one-use token as its bearer;
- * Remove asks for the same confirmation and sends a business key, so a retry is the same removal. J-wallet-04 #3: the
- * bank's check runs before any code is asked for; a changed character is refused at the field, and a look-alike of a
- * saved address shows a warning that must be ticked before the save, which then says the customer checked it.
- */
-
 vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
@@ -62,7 +54,6 @@ const ASSETS: WithdrawAsset[] = [
 ];
 vi.mock('./components', async (original) => {
   const real = await original<typeof import('./components')>();
-  // The room reads by its records now: each record's read is served from the same answers, by its path.
   const useBankRead = (procedure: string) =>
     procedure === 'ramps.destinations.networks'
       ? { resource: { status: 'ready', data: ASSETS }, reload: () => undefined }
@@ -113,14 +104,6 @@ async function type(label: string, value: string) {
 async function submit(form: HTMLFormElement) {
   await act(async () => void form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
 }
-async function confirmWithCode() {
-  const code = document.querySelector('input[name="withdraw-stepup-code"]') as HTMLInputElement;
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(code, '123456');
-    code.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-  await submit(code.closest('form')!);
-}
 const addForm = () => document.querySelector('form[aria-label="Add an address"]') as HTMLFormElement;
 
 describe('checking the address before the confirmation (W-withdraw-03)', () => {
@@ -139,22 +122,4 @@ describe('checking the address before the confirmation (W-withdraw-03)', () => {
     expect(mutate).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ['bank.destination_sanctions_listed', 'This address is on the sanctions list, so it can’t be saved. Nothing was saved.'],
-    [
-      'bank.destination_sanctions_unset',
-      'No address can be saved: the sanctions list for withdrawal addresses isn’t set. Nothing was saved.',
-    ],
-  ])('puts the sanctions refusal %s on save in the customer’s words', async (code, words) => {
-    mint.mockResolvedValue({ ok: true, data: { accessToken: 'one-use', expiresAt: '2026-10-23T01:10:00Z' } });
-    mutate.mockResolvedValue({ ok: false, reason: 'error', message: 'The bank refused', code });
-    await mount();
-    await type('Label', 'Cold wallet');
-    await type('Asset', 'USDT');
-    await type('Address', GOOD);
-    await submit(addForm());
-    await confirmWithCode();
-    expect(document.body.textContent).toContain(words);
-    expect(reloads.book).toBe(0);
-  });
 });

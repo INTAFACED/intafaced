@@ -1,19 +1,10 @@
 # The lit kit (`@intafaced/ui/lit`)
 
-The customer app's only look, built as a system: Lime A, the owner's palette, in the measures of the owner's redesign of the trading desk (the direction lives in project-state `design/new-look/README.md`). It holds the role tokens (`--lit-*`), components, eight templates and the 3D objects; a room reads only the roles, never an older `--if-*` or `--color-*` name for a colour, type size, font or radius. The app's root carries `data-look="lit"` from its first byte (`apps/customer/index.html`); the beta is dark only.
+The customer app's only look: Lime A, the owner's palette, in the measures of the owner's redesign of the trading desk (direction: project-state `design/new-look/README.md`). A room reads only the `--lit-*` roles, never an older `--if-*` or `--color-*` name. The app's root carries `data-look="lit"` from its first byte (`apps/customer/index.html`); the beta is dark only.
 
-## Layout and owners
+## Owners
 
-| Path                                  | What                                                                         | Owner lane |
-| ------------------------------------- | ---------------------------------------------------------------------------- | ---------- |
-| `contracts.ts`                        | Frozen names: roles, type roles, templates, states, slots, components, doors | B1 (lead)  |
-| `tokens.ts`, `lit.css`, `generate.ts` | Role token values for flat (no data-look), dark, light, Solid surfaces, Pro  | B1         |
-| `components/`                         | The component sheet                                                          | B1         |
-| `templates/`                          | The eight templates and the room scaffold                                    | B2         |
-
-| `../a11y/` | Solid surfaces switch, worst-pixel contrast, forced colours, focus | B4 |
-
-A new role, type role, slot or component name goes through `contracts.ts` (ask B1); lanes never add a token themselves.
+`contracts.ts` (frozen names), `tokens.ts`, `lit.css`, `generate.ts` and `components/` are lane B1; `templates/` is B2; `../a11y/` is B4. A new role, type role, slot or component name goes through `contracts.ts` (ask B1); lanes never add a token themselves.
 
 ## Rules every component and template keeps
 
@@ -36,6 +27,4 @@ A new role, type role, slot or component name goes through `contracts.ts` (ask B
 
 ## Changing a value
 
-Edit `tokens.ts`, run `pnpm exec tsx src/lit/generate.ts` in `packages/ui`, commit both. `lit.test.ts` checks drift, contrast of every text role on every solid surface in both schemes, the risk band, and that `apps/admin` never imports this kit.
-
-Names are frozen.
+Edit `tokens.ts`, run `pnpm exec tsx src/lit/generate.ts` in `packages/ui`, commit both. Names are frozen.

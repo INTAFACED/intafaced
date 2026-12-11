@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { hashRecoveryCode, recoveryCodeDropsOtherDropCopyStreams } from './recovery-drop-other-streams.js';
+import { createHash } from 'node:crypto';
+import { RecoveryCodeStreamError } from '../private/recovery-drop-other-streams.js';
+import { recoveredMintKeyRevokeDropsDropCopyStream } from './recovery-mint-key-revoke-stream.js';
+import { RecoveryCodeDropCopyStreamError, hashRecoveryCode, recoveryCodeDropsOtherDropCopyStreams } from './recovery-drop-other-streams.js';
 
 const CODE = 'A1B2C-D3E4F';
 const OTHER_CODE = 'FFFFF-00000';
@@ -9,6 +12,8 @@ const OTHER = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 const THIRD = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
 
 describe('recoveryCodeDropsOtherDropCopyStreams', () => {
+
+
   it('allows a matching code without inventing a session', () => {
     expect(recoveryCodeDropsOtherDropCopyStreams({ code: CODE, recoveryCodeHashes: HASHES, recoveredSessionId: KEEP })).toEqual({
       keptSessionId: KEEP,
@@ -66,5 +71,33 @@ describe('recoveryCodeDropsOtherDropCopyStreams', () => {
       expect(err).toMatchObject({ code: 'auth.recovery_invalid' });
     }
     expect(dropped).toEqual([]);
+  });
+
+  it('keeps the recovered drop-copy door: sha-256 hashes, typed refusals, drops only the seats it is handed; not a private-stream or key-revoke redo', () => {
+    expect(hashRecoveryCode(CODE)).toBe(createHash('sha256').update(CODE).digest('hex'));
+    const refusal = (input: Parameters<typeof recoveryCodeDropsOtherDropCopyStreams>[0]) => {
+      try {
+        return { result: recoveryCodeDropsOtherDropCopyStreams(input) };
+      } catch (err) {
+        expect(err).toBeInstanceOf(RecoveryCodeDropCopyStreamError);
+        return { error: (err as RecoveryCodeDropCopyStreamError).code };
+      }
+    };
+    expect(refusal({ code: '  ', recoveryCodeHashes: HASHES })).toEqual({ error: 'auth.recovery_missing' });
+    expect(refusal({ code: CODE, recoveryCodeHashes: 'x' })).toEqual({ error: 'auth.recovery_spent' });
+    expect(refusal({ code: OTHER_CODE, recoveryCodeHashes: HASHES })).toEqual({ error: 'auth.recovery_invalid' });
+    expect(recoveryCodeDropsOtherDropCopyStreams.length).toBe(1);
+    const dropped: string[] = [];
+    expect(
+      refusal({
+        code: ` ${CODE} `,
+        recoveryCodeHashes: HASHES,
+        recoveredSessionId: ` ${KEEP} `,
+        subscriptions: [{ sessionId: OTHER, drop: () => dropped.push(OTHER) }, { sessionId: KEEP, drop: () => dropped.push(KEEP) }, 'junk'],
+      }),
+    ).toEqual({ result: { keptSessionId: KEEP, droppedSessionIds: [OTHER] } });
+    expect(dropped).toEqual([OTHER]);
+    expect(recoveryCodeDropsOtherDropCopyStreams as unknown).not.toBe(recoveredMintKeyRevokeDropsDropCopyStream);
+    expect(RecoveryCodeDropCopyStreamError).not.toBe(RecoveryCodeStreamError);
   });
 });

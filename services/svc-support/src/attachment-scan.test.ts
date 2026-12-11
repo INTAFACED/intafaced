@@ -8,11 +8,6 @@ import { createSupportRouter } from './router.js';
 import { MemorySupportStore } from './store.js';
 import { SupportService } from './support-service.js';
 
-/**
- * SP-tickets-02 — scan state and download. A file is on record as `scanning` first, becomes `clean` or `blocked` on the
- * scanner's answer, is served only when clean, and a file the scanner could not judge is held and scanned again.
- */
-
 const authConfig = {
   secret: 'a-support-attachment-scan-test-secret-long-enough',
   issuer: 'intafaced',
@@ -77,7 +72,15 @@ async function desk(verdict: ScanVerdict | 'throw' = 'clean', maxCount = 5) {
 const attach = (support: SupportService, ticketId: string, n: number, bodyBase64 = BODY) =>
   support.attach({ userId: CUSTOMER, ticketId, clientRequestId: `attach-${n}`, contentType: 'text/plain', bodyBase64 });
 
+
+
+
+
 describe('a file the scanner could not judge', () => {
+
+
+
+
   it('does not substitute different same-length bytes on a held upload retry', async () => {
     const { support, customer, scanner, ticketId } = await desk('unknown');
     await expect(attach(support, ticketId, 1)).rejects.toMatchObject({ code: 'support.attachment_scan_unknown' });
@@ -88,4 +91,5 @@ describe('a file the scanner could not judge', () => {
     const saved = await attach(support, ticketId, 1);
     await expect(customer.attachmentDownload({ attachmentId: saved.id })).resolves.toMatchObject({ bodyBase64: BODY });
   });
+
 });

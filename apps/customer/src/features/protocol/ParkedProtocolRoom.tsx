@@ -19,14 +19,8 @@ import './explorer/explorer.css';
 import './protocol.css';
 import { AuditRoom } from './audit/AuditRoom';
 
-export { Answer } from './volt/answer';
+export { Answer, NoAnswerNote } from './volt/answer';
 
-/**
- * The /chain, /dex and /protocol rooms while INTACHAIN is parked. Parked means "blocked with a named reason you can open
- * and inspect": every section reads the live service where one answers, every service that does not answer shows a typed
- * refuse, and every action the room implies is present, disabled, and names its first real blocker.
- * Nothing here is labelled INTACHAIN mainnet or audited; the INTACHAIN line on Chain home reads "not launched" with its blocker.
- */
 export function ParkedProtocolRoom({ slug, subPath }: { slug: Slug; subPath?: string }) {
   const { language } = usePreferences();
   const { t } = copy.forLocale(language);
@@ -45,7 +39,6 @@ export function ParkedProtocolRoom({ slug, subPath }: { slug: Slug; subPath?: st
     dex: toSource(dex),
     health: toSource(health),
   };
-  // The URL is the source of truth for the tab, so deep links and tab clicks agree.
   const tab = tabFromSubPath(slug, subPath);
   const tabs = SUBNAV[slug];
   const actions = tabs.find((entry) => entry.id === tab)?.actions ?? [];
@@ -140,9 +133,7 @@ export function ParkedProtocolRoom({ slug, subPath }: { slug: Slug; subPath?: st
       </>
     );
 
-  // The audit tab is drawn on its own reading template, its sections as links (features/protocol/audit/AuditRoom.tsx).
   if (tab === 'audit' && slug !== 'dex') return <AuditRoom slug={slug} api={api} audit={audit} />;
-  // The lend and venue tabs are drawn on their own monitor template (features/protocol/lend, features/protocol/venue).
   if (slug === 'dex' && tab === 'lend') return <LendRoom />;
   if (slug === 'dex' && tab === 'venue') return <VenueRoom />;
   return (

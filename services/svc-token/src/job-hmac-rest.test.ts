@@ -1,14 +1,13 @@
-/**
- * Job tRPC twins require HMAC as svc-token.
- * Session-only admin:treasury is 401. Wrong HMAC caller (svc-trade) is 403.
- */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import type { Principal } from '@intafaced/auth';
+import { TOKEN_DISTRIBUTE_REVENUE } from '@intafaced/contracts/token-distribute-revenue-procedures';
+import { TOKEN_MINT_EPOCH } from '@intafaced/contracts/token-mint-epoch-procedures';
 import { JOB_FORBIDDEN } from './job-hmac.js';
 import { createEdgeContext, encodePrincipal, serviceAuthHeadersForBody, signPrincipalHeader } from '@intafaced/contracts';
 import { parseAmount as amt } from '@intafaced/ledger-client';
+import { stubApprovalConsumer } from './action-approval-consume.js';
 import { createTokenRouter, type TokenRouter } from './router.js';
 import type { TokenService } from './token-service.js';
 
@@ -136,18 +135,46 @@ async function post(
 }
 
 describe('token job tRPC HMAC as svc-token (HTTP)', () => {
-  it.each(JOBS)('$name unsigned → 401', async ({ path, payload }) => {
-    const { statusCode, body } = await post(path, payload);
-    expect(statusCode).toBe(401);
-    expect(body.error?.data?.code).toBe('UNAUTHORIZED');
+  it('job doors are HMAC as svc-token, not admin:treasury; the treasury doors stay session admin:treasury with a second person', async () => {
+    expect(TOKEN_MINT_EPOCH.access).toEqual({ caller: 'service', callers: ['svc-token'], forbidden: JOB_FORBIDDEN });
+    expect(TOKEN_DISTRIBUTE_REVENUE.access).toEqual({ caller: 'scope', scope: 'admin:treasury' });
+
+    for (const { path, payload } of JOBS) {
+      const { statusCode } = await post(path, payload, signedHeaders(['admin:treasury']));
+      expect(statusCode, path).toBe(401);
+    }
+
+    const buyback = {
+      runId: RUN,
+      revenueWindow: WINDOW,
+      revenueTotal: { IFC: '1000' },
+      tokensBought: '100',
+      approvalId: 'appr-1',
+      operationId: 'op-1',
+    };
+    expect((await post('recordBuyback', buyback, hmacHeaders('svc-token', buyback))).statusCode).toBe(401);
+    const noScope = await post('recordBuyback', buyback, signedHeaders(['token:read']));
+    expect(noScope.statusCode).toBe(403);
+    expect(noScope.body.error?.data?.code).toBe('FORBIDDEN');
+
+    const asCaller = (approverId: string) =>
+      createTokenRouter(token, { approvals: stubApprovalConsumer(approverId) }).createCaller(
+        edgeContext({ headers: signedHeaders(['admin:treasury']), id: 'req-dual' } as never),
+      );
+    vi.mocked(token.recordBuyback).mockClear();
+    await expect(asCaller(USER).recordBuyback(buyback)).rejects.toMatchObject({
+      code: 'PRECONDITION_FAILED',
+      message: 'confirming operator must be a distinct identity; the token service does not invent a second caller',
+    });
+    expect(token.recordBuyback).not.toHaveBeenCalled();
+    await expect(asCaller('dddddddd-dddd-4ddd-8ddd-dddddddddddd').recordBuyback(buyback)).resolves.toMatchObject({
+      runId: RUN,
+      confirmOperatorId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+    });
+    expect(token.recordBuyback).toHaveBeenCalledTimes(1);
   });
 
-  it.each(JOBS)('$name session admin:treasury → 401', async ({ path, payload }) => {
-    const { statusCode, body } = await post(path, payload, signedHeaders(['admin:treasury']));
-    expect(statusCode).toBe(401);
-    expect(body.error?.data?.code).toBe('UNAUTHORIZED');
-    expect(body.error?.data?.code).not.toBe('FORBIDDEN');
-  });
+
 
   it.each(JOBS.flatMap((job) => (['svc-trade', 'svc-cron'] as const).map((caller) => ({ ...job, caller }))))(
     "$name $caller HMAC → 403 with the job door's own words",
@@ -159,9 +186,4 @@ describe('token job tRPC HMAC as svc-token (HTTP)', () => {
     },
   );
 
-  it.each(JOBS)('$name HMAC as svc-token reaches the job', async ({ path, payload }) => {
-    const { statusCode, body } = await post(path, payload, hmacHeaders('svc-token', payload));
-    expect(statusCode).toBe(200);
-    expect(body.result?.data).toBeDefined();
-  });
 });

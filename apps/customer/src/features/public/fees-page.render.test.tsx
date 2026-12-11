@@ -3,8 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { FeesView } from './FeesPage';
 import { type PublicFeeSchedule } from './fees';
 
-// SP-fees-vip-02 / J-cex-spot-10 #2: the public schedule by pair group and tier, a blank tier reading "not set", and
-// the network fee as its own line. TEST rates only.
 const schedule: PublicFeeSchedule = {
   version: 'v3',
   tiers: ['regular', 'vip-1'],
@@ -46,6 +44,7 @@ const schedule: PublicFeeSchedule = {
 const ready = (data: PublicFeeSchedule | null) => ({ status: 'ready' as const, data, asOf: 0 });
 
 describe('/fees', () => {
+
   it('with our own book off, shows no rate of ours and names the venue as the only one a fill pays', () => {
     const html = renderToString(<FeesView load={ready({ ...schedule, ownBook: false })} venue={<p>VENUE</p>} />);
     expect(html).toContain('VENUE');
@@ -63,4 +62,6 @@ describe('/fees', () => {
     expect(html).toContain('data-pair-group="all-others"');
     expect(html).not.toContain('data-fees="own-book-off"');
   });
+
+
 });

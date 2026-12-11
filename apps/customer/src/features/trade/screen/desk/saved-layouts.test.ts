@@ -9,6 +9,10 @@ const saved = saveAs(EMPTY_DESK_LAYOUTS, { name: 'Scalp', symbol: 'BTC/USDT', in
 const scalp = saved.layouts[0]!;
 
 describe('saved desk layouts', () => {
+
+
+
+
   it('a delete keeps the desks’ defaults another device saved', () => {
     const withDefaults = { ...saved, defaults: { spot: scalp.id, perps: 'other' } };
     expect(deleteLayout(withDefaults, scalp.id, LATER).defaults).toEqual({ spot: scalp.id, perps: 'other' });

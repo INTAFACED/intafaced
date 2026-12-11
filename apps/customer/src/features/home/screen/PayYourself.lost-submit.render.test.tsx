@@ -42,7 +42,6 @@ const rest = vi.fn(async (path: string, _schema?: unknown, _opts?: unknown) => {
         },
       },
     };
-  // The signed withdrawal went out; its answer was lost on the way back (a 502 after the venue may have taken it).
   if (path === '/venue/submit') return { ok: false, reason: 'uncertain', message: 'the answer was lost' };
   throw new Error(`unexpected ${path}`);
 });
@@ -112,7 +111,6 @@ describe('Pay yourself when the signed withdrawal’s answer is lost', () => {
     const said = host.querySelector('[data-testid="pay-refusal"]')?.textContent ?? '';
     expect(said).not.toMatch(/Nothing was sent/);
     expect(call).toHaveBeenCalled();
-    // The next press is the same withdrawal: its key is kept until the venue's record of it reads back.
     const preparedKeys = () =>
       rest.mock.calls
         .filter(([p]) => p === '/venue/prepare')

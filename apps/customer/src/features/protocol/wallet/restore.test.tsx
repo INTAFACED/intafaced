@@ -12,7 +12,6 @@ let host: HTMLDivElement, root: Root;
 let announce: (() => void) | null = null;
 let answer: (accounts: string[]) => void = () => undefined;
 
-/** A wallet that announces itself at once and answers `eth_accounts` only when the test says so. */
 const slowWallet = (): DiscoveredWallet => ({
   info: { uuid: 'u-restore', name: 'Test Wallet', icon: '', rdns: 'test.wallet' },
   provider: {

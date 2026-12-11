@@ -45,7 +45,6 @@ const parts: Record<string, ContractPart> = {
   catalog: catalogContract,
 };
 
-/** Run the real client against the stand-in with no browser: a fetch that hands each request to the mock as a route. */
 function clientFor(mock: ReturnType<typeof createPortalMock>): PortalApi {
   const fetcher = async (url: string | URL | Request, init?: RequestInit) => {
     let out: { status: number; body: string } = { status: 500, body: '' };

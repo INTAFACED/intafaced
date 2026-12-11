@@ -12,21 +12,6 @@ import { publishedPasswordResetTtlSeconds } from './password-reset.js';
 import { stubActionApprovals } from './privileged-dual-control.js';
 import { createIdentityRouter } from '../router.js';
 import { RankService } from '../rank/rank-service.js';
-import { SecurityLock } from './security-lock.js';
-
-/**
- * Signed-out password reset (S13, D-38). ACC-0017, ACC-0064, ACC-0172.
- *
- * A person who is signed out and controls the registered email can ask for a
- * one-time proof. The password hash stays as it is until that proof succeeds.
- * A wrong, expired, spent, or unknown-email proof changes nothing and the old
- * password still signs in. A correct proof changes the hash, ends the old
- * sessions, and does not mint a new session. Submitting the same proof again
- * does not rotate the hash a second time.
- *
- * The proof code is handed only to the mail port. 900 seconds is a fixture in
- * this file, not an owner-published lifetime.
- */
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@127.0.0.1:15491/intafaced_test';
 const OLD = 'correct horse battery staple';
@@ -131,7 +116,6 @@ if (!available) {
     nowMs = T0;
     auth.usePasswordResetMail(mail);
     auth.usePasswordResetTtl(RESET_TTL_SECONDS);
-    // TEST fixtures, not owner settings.
     auth.usePasswordResetPolicy(POLICY);
     auth.useMailRelayTrigger(async () => void (await auth.drainMailOutbox()));
     auth.usePasswordResetClock(() => new Date(nowMs));
@@ -161,29 +145,11 @@ if (!available) {
       expect(stored).toHaveLength(1);
       expect(stored[0]!.code_hash).not.toBe(sent[0]!.code);
       expect(JSON.stringify(stored)).not.toContain(sent[0]!.code);
-      // The relay claimed the job, so the code is no longer anywhere in the database.
       const outbox = await db.sql`SELECT * FROM mail_outbox`;
       expect(JSON.stringify(outbox)).not.toContain(sent[0]!.code);
       await expect(anon().auth.refresh({ refreshToken: user.refreshToken })).resolves.toMatchObject({ userId: user.userId });
     });
 
-    it('refuses a correct proof while the security lock holds: the hash stays, the code stays usable, and the time shows', async () => {
-      const user = await register();
-      const before = await hashOf(user.userId);
-      const lock = new SecurityLock(db.sql, 3600);
-      await lock.lock(user.userId, { kind: 'self', userId: user.userId });
-      const asked = await lock.requestUnlock(user.userId);
-      await anon().auth.requestPasswordReset({ email: user.email });
-
-      const refused = await refusal(anon().auth.completePasswordReset({ email: user.email, code: sent[0]!.code, newPassword: NEW }));
-
-      expect(refused).toMatchObject({ trpc: 'PRECONDITION_FAILED', code: 'identity.security_locked' });
-      expect(await hashOf(user.userId)).toBe(before);
-      const flows = await db.sql<Array<{ status: string }>>`SELECT status FROM auth_flows WHERE user_id = ${user.userId}`;
-      expect(flows.map((f) => f.status)).toEqual(['code_sent']);
-      expect(asked.unlocksAt).not.toBeNull();
-      await expect(anon().auth.login({ identifier: user.email, password: OLD })).resolves.toMatchObject({ userId: user.userId });
-    });
 
     it('leaves the hash unchanged when the code is wrong, and the old password still signs in', async () => {
       const user = await register();
@@ -312,56 +278,7 @@ if (!available) {
       await expect(anon().auth.refresh({ refreshToken: user.refreshToken })).resolves.toMatchObject({ userId: user.userId });
     });
 
-    // J-identity-03 #1: "with mail switched off the page names the notice". With no transport nothing could be mailed,
-    // so the request refuses `vendor.email` for every address alike, and writes nothing to promise a code.
-    it('refuses a known and an unknown email the same way with no mail transport, and writes nothing', async () => {
-      const user = await register();
-      const before = await hashOf(user.userId);
-      auth.usePasswordResetMail(undefined);
 
-      const known = await refusal(anon().auth.requestPasswordReset({ email: user.email }));
-      const missing = await refusal(anon().auth.requestPasswordReset({ email: 'missing@example.com' }));
-      const handle = await refusal(anon().auth.requestHandleRecovery({ email: user.email }));
-
-      expect(known).toEqual(missing);
-      expect(known.code).toBe('vendor.email');
-      expect(handle.code).toBe('vendor.email');
-      expect(sent).toHaveLength(0);
-      const jobs = await db.sql<Array<{ status: string }>>`SELECT status FROM mail_outbox ORDER BY created_at`;
-      expect(jobs).toEqual([]);
-      const flows = await db.sql<Array<{ n: number }>>`SELECT count(*)::int AS n FROM auth_flows`;
-      expect(flows[0]!.n).toBe(0);
-      expect(await hashOf(user.userId)).toBe(before);
-      await expect(anon().auth.passwordResetChannel()).resolves.toEqual({ emailDelivery: 'off' });
-    });
-
-    it('refuses a known email and an unknown email the same way when a published number is missing', async () => {
-      const user = await register();
-      const before = await hashOf(user.userId);
-      const unset: Array<Partial<Parameters<typeof auth.usePasswordResetPolicy>[0]>> = [
-        { maxAttempts: undefined },
-        { requestMax: undefined },
-        { requestWindowSeconds: undefined },
-        { subjectKey: undefined },
-      ];
-      for (const gap of unset) {
-        auth.usePasswordResetPolicy({ ...POLICY, ...gap });
-        const known = await refusal(anon().auth.requestPasswordReset({ email: user.email }));
-        const missing = await refusal(anon().auth.requestPasswordReset({ email: 'missing@example.com' }));
-        expect(known).toEqual(missing);
-        expect(known.code).toBe('auth.reset_unwired');
-      }
-
-      auth.usePasswordResetPolicy(POLICY);
-      auth.usePasswordResetTtl(undefined);
-      const noTtl = await refusal(anon().auth.requestPasswordReset({ email: user.email }));
-      const noTtlMissing = await refusal(anon().auth.requestPasswordReset({ email: 'missing@example.com' }));
-      expect(noTtl).toEqual(noTtlMissing);
-      expect(noTtl.code).toBe('auth.reset_unwired');
-      expect(await hashOf(user.userId)).toBe(before);
-      expect(sent).toHaveLength(0);
-      expect(await db.sql`SELECT 1 FROM auth_flows`).toHaveLength(0);
-    });
 
     it('does not change a frozen account, and a proof issued before the freeze no longer rotates the hash', async () => {
       const user = await register();

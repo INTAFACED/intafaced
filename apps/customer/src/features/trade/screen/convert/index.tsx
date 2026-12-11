@@ -41,11 +41,9 @@ import { VenueConvertRoom, type VenueConvertParts } from './VenueConvert';
 import './convert.css';
 
 const ACTIVITY_HREF = '/money/activity?tab=all';
-/** "Available" shows the whole balance, as Money does (up to 8 places); only Max rounds down to the lot (critic M5). */
 const BALANCE_PLACES = 8;
 const isDollar = (asset: string) => asset === 'USDT' || asset === 'USDC' || asset === 'USD';
 
-/** "$2,608.05" for a dollar-quoted market, "0.0123 BTC" otherwise. */
 function priceText(price: string, market: MarketRow): string {
   const shown = fmtPrice(price, market.tickSize);
   return isDollar(market.quote) ? `$${shown}` : `${shown} ${market.quote}`;
@@ -53,7 +51,6 @@ function priceText(price: string, market: MarketRow): string {
 
 type T = ReturnType<typeof convertCopy.useCopy>['t'];
 
-/** The cost rows shown in the card and in the review dialog. A blank figure draws a dash, never 0. */
 function breakdownRows(
   quote: Quote,
   market: MarketRow,
@@ -92,7 +89,6 @@ function readSearch(search: string) {
   return { asset: clean('asset'), from: clean('from'), to: clean('to') };
 }
 
-/** Convert (UI-SPEC 5.8): headline, the card, quote desk and three questions. */
 export default function TradeConvertScreen({ search }: ScreenProps) {
   const { t } = convertCopy.useCopy();
   const markets = useMarkets();
@@ -101,14 +97,11 @@ export default function TradeConvertScreen({ search }: ScreenProps) {
   const all = useMemo(() => (markets.status === 'ready' ? edges(markets.data) : []), [markets]);
   const pair = useMemo(() => defaultPair(all, asked), [all, asked]);
   const [chosen, setChosen] = useState<{ from: string; to: string } | null>(null);
-  // Asked for a pair no market joins (a cash currency to a coin): the service names why, and nothing is priced (#11).
   const routeAsked =
     asked.from && asked.to && !chosen && markets.status === 'ready' && !edgeFor(all, asked.from, asked.to)
       ? { from: asked.from, to: asked.to }
       : null;
   const shown = routeAsked ?? (chosen && edgeFor(all, chosen.from, chosen.to) ? chosen : pair);
-  // Venue mode (the launch money model): the conversion is one order on the person's own venue account, signed by their
-  // wallet. The card and Recent conversions are the venue's; our own book's card is the custodial layer, kept off.
   const venue = useVenueMode();
 
   let card: React.ReactNode;
@@ -215,10 +208,6 @@ export default function TradeConvertScreen({ search }: ScreenProps) {
 
 type Reviewing = { quote: Quote; changed: boolean } | null;
 
-/**
- * True when the quote now on screen is not the one the customer reviewed. Every replacement is a new price, even one with
- * the same numbers: it is accepted first, and only the next click converts (a price held for a stated time is that price).
- */
 function numbersChanged(reviewed: Quote, current: Quote): boolean {
   return reviewed.quoteId !== current.quoteId;
 }
@@ -266,20 +255,15 @@ function ConvertCard({
   const price = ticker.status === 'ready' ? ((edge.side === 'buy' ? ticker.data.ask : ticker.data.bid) ?? ticker.data.last) : null;
   const coinPlaces = fractionDigits(market.lotSize) ?? 8;
   const fromPlaces = edge.side === 'buy' ? 6 : coinPlaces;
-  /** Decimals the review shows an asset in: the coin's lot, six for the dollar coin. */
   const placesFor = (asset: string) => (asset === market.base ? coinPlaces : 6);
 
   const plan = useMemo(
     () => planConvert({ edge, amount, price, minAmount: limitRow?.minAmount ?? null, minCost: limitRow?.minCost ?? null }),
     [edge, amount, price, limitRow],
   );
-  // Only coins the service would quote now; each names its per-conversion limit, or that none is set.
   const offered = pairs.status === 'ready' ? new Map(pairs.data.assets.map((a) => [a.asset, a.maxPerConvert])) : null;
-  // The operator paused Convert: no price is asked for; the way on is Spot (J-cex-spot-11 #7).
   const pausedByService = pairs.status === 'ready' && pairs.data.paused;
-  // Over the per-conversion limit: not priced here; the quote desk takes large amounts (J-cex-spot-11 #9).
   const fromLimit = offered?.get(from) ?? null;
-  // The accept counts the limit in this pair's quote asset: a buy's spend as typed, a sell's coins at the price now.
   const tooLarge = useMemo(() => {
     const typed = dec(amount);
     const cap = dec(fromLimit?.amount);
@@ -293,7 +277,6 @@ function ConvertCard({
     const have = dec(available.value);
     return available.state === 'ready' && typed !== null && have !== null && typed > have;
   }, [amount, available]);
-  // Not enough is its own card below the field, with the way to deposit; the field names what is wrong with the amount.
   const inlineError = insufficient
     ? null
     : !plan.ok && plan.problem.kind === 'tooSmall'
@@ -311,9 +294,7 @@ function ConvertCard({
           side: edge.side,
           qty: plan.base,
           typed: amount,
-          // Never quote more than was typed or than the balance holds: our spread is added ON TOP of the book price.
           cap: spendCap(amount, available.value) ?? amount,
-          // Paying with the quote asset (a buy): the service sizes the order to the spend. A sell keeps the coin amount.
           spend: edge.side === 'buy' ? amount : null,
           lot: market.lotSize,
           pair: market.symbol,
@@ -322,7 +303,6 @@ function ConvertCard({
   const { state, secondsLeft, expired, retry } = useQuote(tools, request);
   const quote = state.status === 'ready' ? state.quote : null;
   const paused = pausedByService || (state.status === 'refused' && state.code === 'trade.convert_disabled');
-  // A second look at the answer itself: a quote that costs more than the customer holds is never offered for review.
   const quoteOverBalance = (() => {
     if (!quote || available.state !== 'ready') return false;
     const cost = dec(quote.inAmount);
@@ -336,7 +316,6 @@ function ConvertCard({
     });
     return `${words.title}. ${words.body}`;
   })();
-  // A reload or another tab loses the screen's own memory of the request, but not the device note: the quote id travels in it.
   const recheck: { ref: AcceptRef; id: string } | null =
     attempt ??
     (note.state === 'pending' && note.pending.kind === 'convert' && note.pending.orderId
@@ -383,7 +362,6 @@ function ConvertCard({
     if (available.state !== 'ready') return;
     const have = dec(available.value);
     if (have === null || have <= 0n) return;
-    // Quotes carry the spread inside the price, so there is no separate fee to hold back: the whole balance, in whole lots when it is a coin.
     setAmount(
       edge.side === 'buy'
         ? toPlaces(have, fromPlaces)
@@ -402,21 +380,17 @@ function ConvertCard({
 
   async function onConvert() {
     if (!reviewing || accepting || !quote || expired || state.status !== 'ready' || !canAccept(quote)) return;
-    // The customer confirms the numbers they SEE. If a fresh quote with other numbers replaced the reviewed one, this
-    // click only acknowledges it; the next click converts.
     if (numbersChanged(reviewing.quote, quote)) {
       setReviewing({ quote, changed: true });
       setDialogMessage(null);
       swappedAt.current = Date.now();
       return;
     }
-    // The click that swapped the numbers in must not also be the one that converts them: a quick second click is ignored.
     if (Date.now() - swappedAt.current < 700) return;
     if (quoteOverBalance) {
       setDialogMessage({ text: shortText });
       return;
     }
-    // A second click before the screen has redrawn must not send a second request: the ref answers at once, state does not.
     if (sending.current) return;
     sending.current = true;
     const shown = quote;
@@ -447,7 +421,6 @@ function ConvertCard({
           code: outcome.code,
         });
         setAttempt(null);
-        // The balance may be why: read it again now rather than in half a minute.
         if (userId) defaultPoller().refresh(`balance:${userId}`);
         retry();
         return;
@@ -475,7 +448,6 @@ function ConvertCard({
     if (!recheck || note.state !== 'pending' || note.pending.id !== recheck.id || rechecking) return;
     setRechecking(true);
     setCheckNote(null);
-    // Same quote, same request id: the service answers with the original conversion and cannot make a second one.
     const outcome = await acceptQuote(tools, userId, recheck.ref, recheck.id, {}, { recheck: true });
     if (!mounted.current) return;
     setRechecking(false);
@@ -847,7 +819,6 @@ function ConvertCard({
               ) : null}
             </p>
           ) : null}
-          {/* J-identity-14 #2: a trading hold gives the restriction's stored reason here too, in the status page's words. */}
           {dialogMessage && classifyRefusal(dialogMessage.code) === 'tradingOnHold' ? <TradingHoldReason /> : null}
           <div className="lt-actions">
             <Button
@@ -890,7 +861,6 @@ function ConvertCard({
   );
 }
 
-/** The remaining hold as a bar, drawn by the kit's Meter. */
 function HoldBar({ secondsLeft, holdLengthMs, label }: { secondsLeft: number | null; holdLengthMs: number; label: string }) {
   const { now, max } = holdProgress(secondsLeft, holdLengthMs);
   return (

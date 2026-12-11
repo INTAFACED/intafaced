@@ -38,7 +38,7 @@ import {
  * The most gas one Read may burn on the node. Read is public and the function is the visitor's choice, on a contract
  * anyone can write, so an unbounded view could spend the node's whole call gas cap on every request.
  */
-export const CONTRACT_READ_GAS = 1_000_000n;
+const CONTRACT_READ_GAS = 1_000_000n;
 
 /** The chain reads the contract tabs make, every one at a named block. */
 export interface ContractChain {

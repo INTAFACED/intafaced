@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { sqlFundingPeriodStore } from './tick-stores.js';
 
+
 describe('sqlFundingPeriodStore', () => {
+
+
   it('freezeMembership inserts then reads frozen snapshots (no open-now size fallback)', async () => {
     const calls: unknown[][] = [];
     let frozenIds: string[] | null = null;
@@ -62,7 +65,6 @@ describe('sqlFundingPeriodStore', () => {
     };
     const sql = Object.assign(query, {
       calls,
-      // postgres.js helper — pass-through so INSERT values[3] is the snap array.
       json: (v: unknown) => v,
       begin: (_iso: string, fn: (tx: unknown) => Promise<unknown>) => fn(sql),
     });
@@ -80,7 +82,6 @@ describe('sqlFundingPeriodStore', () => {
     const first = await store.freezeMembership('m1:p', [a, b]);
     expect(first.map((p) => p.positionId)).toEqual(['pos-a', 'pos-b']);
     expect(first[0]!.size).toBe(a.size);
-    // Second call must not widen — insert is ON CONFLICT DO NOTHING; select returns first set.
     const second = await store.freezeMembership('m1:p', [a, b, c]);
     expect(second.map((p) => p.positionId)).toEqual(['pos-a', 'pos-b']);
     expect(second.find((p) => p.positionId === 'pos-c')).toBeUndefined();
@@ -114,3 +115,5 @@ describe('sqlFundingPeriodStore', () => {
     await expect(store.freezeRate('m1:p', '0.0001')).rejects.toThrow(/refusing oracle-rate fallback/);
   });
 });
+
+

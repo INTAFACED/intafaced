@@ -1,7 +1,6 @@
 import type { DeskPerpPresetId } from '@intafaced/contracts/desk-layouts-preferences';
 import { defineCopy } from '../../../../shared/i18n';
 
-/** English source only. The new perp desk's own words: its frame, its top bar and its refusal. Every widget keeps its own. */
 export const perpsCopy = defineCopy('trade.perps', {
   Perpetuals: 'Perpetuals',
   Spot: 'Spot',
@@ -15,6 +14,7 @@ export const perpsCopy = defineCopy('trade.perps', {
   'Preset pnl': 'P&L',
   'Preset options': 'Options',
   'Orders layout': 'Orders',
+  'Whos trading layout': 'Who’s trading',
   'Orders panel': 'Orders',
   'New layout': 'New layout',
   'New layout key': 'New layout (Alt+N)',

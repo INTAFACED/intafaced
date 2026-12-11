@@ -21,7 +21,16 @@ const options = {
   identityOwnershipSecret: 'edge-test-identity-authority-secret-32',
 };
 
+
+
 describe('API key product/module scope at the session door', () => {
+
+
+
+
+
+
+
   it('forwards x-product to identity exchange; never a reserved header', async () => {
     const seen: { url?: string; headers?: Headers; body?: { product?: string } } = {};
     await exchangePrincipal(
@@ -41,4 +50,5 @@ describe('API key product/module scope at the session door', () => {
     expect(seen.headers?.get('x-intafaced-product')).toBeNull();
     expect(seen.body?.product).toBe(LISTED);
   });
+
 });

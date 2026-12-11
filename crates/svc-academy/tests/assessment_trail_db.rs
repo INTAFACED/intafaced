@@ -1,6 +1,3 @@
-//! Score changes after grading, the curve file and quiz analytics, against a real Postgres: the port of
-//! `curriculum/course-quiz-trail.db.test.ts` (AC-quizzes-04), assertion for assertion. The course and the learners'
-//! enrolments are another slice's calls; they are written here as the rows those calls leave.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -39,7 +36,6 @@ fn two() -> Json {
     jp(&format!("[{Q1},{N1}]"))
 }
 
-/// `TWO` with each question passed through `f`.
 fn map_two(f: impl Fn(Json) -> Json) -> Json {
     match two() {
         Json::Array(qs) => Json::Array(qs.into_iter().map(f).collect()),
@@ -84,7 +80,6 @@ struct Taken {
     m: String,
 }
 
-/// A free course with one quiz item (and a lesson), published, with L and M enrolled.
 fn course() -> Option<(TestDb, Store, String, String)> {
     let db = TestDb::migrated()?;
     let mut c = db.client();
@@ -103,7 +98,6 @@ fn course() -> Option<(TestDb, Store, String, String)> {
     Some((db, store, seeded.id, seeded.items[0].clone()))
 }
 
-/// Q1 single (2 points, key a), Q2 numeric (3 points, key 10 ± 0); pass mark 3. Published. L answers b and 10; M answers a and 12.
 fn taken() -> Option<Taken> {
     let (db, store, course, item) = course()?;
     quizzes::save(
@@ -193,8 +187,6 @@ fn override_score(
     )
 }
 
-// ── score changes after grading (AC-quizzes-04) ────────────────────────────────────────────────────────────────────
-
 #[test]
 fn an_override_is_a_new_event_keeps_the_old_one_and_the_learner_and_gradebook_see_it() {
     let t = need!(taken());
@@ -254,7 +246,6 @@ fn an_override_is_a_new_event_keeps_the_old_one_and_the_learner_and_gradebook_se
             ("comment", s("TEST stop named in words")),
         ],
     );
-    // The same n again answers as stored; a stale n and points above the question's refuse.
     assert!(over(2, 1).is_ok());
     assert_eq!(code_of(over(1, 1)), "academy.revision_stale");
     assert_eq!(code_of(over(9, 2)), "academy.assessment_invalid");
@@ -330,7 +321,6 @@ fn a_key_fix_changes_only_keys_and_a_rescore_applies_it_once_per_attempt() {
     );
     fix(&fixed, revision).unwrap();
     assert_eq!(code_of(fix(&fixed, revision)), "academy.revision_stale");
-    // Until a rescore, every attempt keeps its score.
     let scores: Vec<Json> = rows(&trail::attempts(&t.store, &t.item).unwrap())
         .iter()
         .map(|r| at(r, "score"))
@@ -372,7 +362,6 @@ fn a_key_fix_changes_only_keys_and_a_rescore_applies_it_once_per_attempt() {
             ("result.pass", Json::Bool(true)),
         ],
     );
-    // Again at the same revision: nothing changes.
     assert_eq!(
         at(
             &trail::rescore(&t.store, &t.item, "TEST again", A, later(4)).unwrap(),
@@ -407,7 +396,6 @@ fn an_attempt_on_another_quiz_is_not_overridden_and_another_quiz_is_not_rescored
 #[test]
 fn an_override_survives_a_key_fix_on_another_question_and_a_fix_of_its_own_rescores_it() {
     let t = need!(taken());
-    // L answered q1 "b" (0 of 2) and n1 10 (3 of 3). Staff give q1 2 by hand: 5.
     override_score(&t, &t.item, &t.l, 2, 1, None, "TEST by hand", later(1)).unwrap();
     let fix_n1 = map_two(|q| {
         if kind(&q) == "\"numeric\"" {
@@ -442,7 +430,6 @@ fn an_override_survives_a_key_fix_on_another_question_and_a_fix_of_its_own_resco
     );
     trail::rescore(&t.store, &t.item, "TEST n1", A, later(3)).unwrap();
     let l = row_of(&trail::attempts(&t.store, &t.item).unwrap(), &t.l);
-    // q1 keeps the override (2); n1 is rescored to 0: 2.
     expect_fields(
         &l,
         &[("score", Json::int(2)), ("rescoreDue", Json::Bool(false))],
@@ -454,7 +441,6 @@ fn an_override_survives_a_key_fix_on_another_question_and_a_fix_of_its_own_resco
             .collect()
     };
     assert_eq!(earned(&l), [Json::int(2), Json::int(0)]);
-    // Now q1's own key changes to "b": the rescore applies it to q1 (2 points for "b").
     let fix_q1 = Json::Array(
         list(&fix_n1)
             .into_iter()
@@ -491,8 +477,6 @@ fn an_override_survives_a_key_fix_on_another_question_and_a_fix_of_its_own_resco
         .collect();
     assert_eq!(kinds, [s("override"), s("rescore")]);
 }
-
-// ── a curve file and quiz analytics (AC-quizzes-04) ────────────────────────────────────────────────────────────────
 
 fn curve(t: &Taken, csv: &str, dry_run: bool, limit: Option<i64>) -> Result<Json, Refusal> {
     trail::curve(
@@ -573,7 +557,6 @@ fn a_dry_run_applies_nothing_a_refused_row_refuses_the_file_and_a_good_file_appl
             ("rows", at(&applied, "rows")),
         ],
     );
-    // A row that leaves a score as it is writes no event.
     let same = curve(&t, "learner,score\nLearner 1,4\n", false, Some(4096)).unwrap();
     assert_eq!(
         at(&same, "rows"),
@@ -596,7 +579,6 @@ fn a_dry_run_applies_nothing_a_refused_row_refuses_the_file_and_a_good_file_appl
             ("score", Json::int(4)),
         ],
     );
-    // An override after a curve keeps the curve's difference, held to the maximum: q1 0 → 2 would make 6 of 5, so 5.
     let after = override_score(&t, &t.item, &t.l, 2, 2, None, "TEST", later(2)).unwrap();
     assert_eq!(at(&row_of(&after, &t.l), "score"), Json::int(5));
 }
@@ -670,7 +652,6 @@ fn analytics_shows_an_empty_state_then_item_analysis_and_the_distribution_from_r
 
     let t = need!(taken());
     let stats = analytics::analytics(&t.store, &t.item).unwrap();
-    // L: q1 0, n1 3 (score 3); M: q1 2, n1 0 (score 2).
     expect_fields(
         &stats,
         &[("graded", Json::int(2)), ("learners", Json::int(2))],

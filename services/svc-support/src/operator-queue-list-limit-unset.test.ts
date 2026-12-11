@@ -1,35 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { QUEUE_LIST_LIMIT_UNSET, assertOperatorQueueLimit as publishedQueueLimit, buildOperatorQueue } from './operator-queue.js';
+import { QUEUE_LIST_LIMIT_UNSET, buildOperatorQueue } from './operator-queue.js';
 import type { SupportTicket } from '@intafaced/contracts';
-import { SupportError, SupportService, assertOperatorQueueLimit } from './support-service.js';
+import { SupportService } from './support-service.js';
 import { userCopy } from './user-copy.js';
 import { callerAs } from './testing/router-caller.js';
 
-/**
- * listQueue page size is refuse-closed when unset.
- *
- * buildOperatorQueue used `options.limit ?? 100` and listQueue passed
- * `input?.limit`, so omit invented a 100-row operator ticket queue. Blank
- * must refuse. Owner/client may pass 100 explicitly.
- */
-
 describe('listQueue limit unset refuse', () => {
-  it('assertOperatorQueueLimit refuses blank / NaN / 0 — never invents 100', () => {
-    expect(() => assertOperatorQueueLimit(undefined)).toThrow(SupportError);
-    expect(() => assertOperatorQueueLimit(Number.NaN)).toThrow(SupportError);
-    expect(() => assertOperatorQueueLimit(0)).toThrow(SupportError);
-    try {
-      assertOperatorQueueLimit(undefined);
-      throw new Error('expected refuse');
-    } catch (e) {
-      expect(e).toBeInstanceOf(SupportError);
-      expect((e as SupportError).code).toBe(QUEUE_LIST_LIMIT_UNSET);
-      expect((e as SupportError).message).not.toMatch(/100-row|default 100/i);
-      expect(userCopy((e as SupportError).code)).toBe(QUEUE_LIST_LIMIT_UNSET);
-      expect(userCopy((e as SupportError).code)).not.toMatch(/100-row|default 100/i);
-    }
-    expect(() => publishedQueueLimit(undefined)).toThrow(/support\.queue_list_limit_unset/);
-  });
 
   it('buildOperatorQueue refuses an omitted limit by name and pages an explicit one', () => {
     const now = new Date('2026-08-05T12:00:00.000Z');

@@ -7,19 +7,13 @@ import { useVenueApi, type VenuePublicFees } from '../../trade';
 import { FeesTestMark } from '../venue-fees-kit';
 import { moneyTermsCopy } from './money-terms-copy';
 
-/** The help article these terms belong to (svc-support's `PLATFORM_KB_SPINE`). */
 export const MONEY_ARTICLE_ID = 'kb-deposit-withdraw-honest';
 
 type T = ReturnType<typeof moneyTermsCopy.useCopy>['t'];
 type Withdrawal = VenuePublicFees['value']['withdrawal'];
 
-/** A venue decimal string with trailing zeros dropped (`5.000000` → `5`); never parsed into a number. */
 const plain = (value: string) => (value.includes('.') ? value.replace(/0+$/, '').replace(/\.$/, '') : value);
 
-/**
- * The venue's own deposit and withdrawal terms under the help article on them: network, smallest deposit,
- * fee and time, read from the venue now. A term the venue does not publish reads "not published by the venue".
- */
 export function MoneyTerms() {
   const { api } = useSession();
   const account = useMemo(() => createVenueAccountApi(api), [api]);

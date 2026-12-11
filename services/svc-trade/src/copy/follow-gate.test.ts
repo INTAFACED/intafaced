@@ -1,8 +1,3 @@
-/**
- * Start copying (CB-copy-03, CB-copy-04; J-copy-bots-otc-01 #5 and #7): who may follow, the fixed amount, the reserve
- * held from the follower's own free spot balance, and the same request returning the same follow. Every refusal is
- * checked to write nothing; the reserve is checked to post nothing to the ledger.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -95,6 +90,18 @@ async function setup(
   return { copy, ledger, store };
 }
 
+async function refusedWithNothingWritten(ctx: Awaited<ReturnType<typeof setup>>, run: () => Promise<unknown>, code: string): Promise<void> {
+  const journalBefore = (await ctx.ledger.balances('user', FOLLOWER)).map((b) => `${b.accountId}:${b.amount}`);
+  await expect(run()).rejects.toMatchObject({ code });
+  expect(await ctx.store.listFollowsByFollower(FOLLOWER)).toEqual([]);
+  expect(await ctx.store.sumUnusedReserves(FOLLOWER, 'USDT')).toBe(0n);
+  expect((await ctx.ledger.balances('user', FOLLOWER)).map((b) => `${b.accountId}:${b.amount}`)).toEqual(journalBefore);
+}
+
+
+
+
+
 describe('the reserve row on Postgres', () => {
   let db: TestDatabase | undefined;
 
@@ -110,8 +117,11 @@ describe('the reserve row on Postgres', () => {
     await db?.drop();
   }, 30_000);
 
+
+
+
+
   it('two Start copying on the venue presses with one key at once both answer the one follow, never a 23505 or Already following (#8875)', async () => {
-    // A leader with no listing row: the directory's FOR UPDATE locks nothing, so only the store keeps the two apart.
     const follower = '00000000-0000-4000-8000-0000000000f5';
     const p = principal({ sub: follower, userId: follower });
     const binds: string[] = [];
@@ -138,12 +148,123 @@ describe('the reserve row on Postgres', () => {
         SELECT count(*)::int AS n FROM copy_follows WHERE follower_id = ${follower} AND relationship_state IN ('ACTIVE', 'PAUSED')
       `;
       expect(rows).toEqual([{ n: 1 }]);
-      // Another key for the same leader is another follow: still refused while this one is live.
       await expect(ctx.copy.startVenueFollow(p, { ...press, clientRequestId: `venue-other-${round}` })).rejects.toMatchObject({
         code: 'trade.copy_already_following',
       });
-      // Free the leader for the next round's new key.
       await ctx.copy.unfollow(p, { followId });
     }
+  });
+
+  it('a second new follow of the same leader waits for the first to commit before it writes, so the two inserts never deadlock', async () => {
+    const follower = '00000000-0000-4000-8000-0000000000f6';
+    const p = principal({ sub: follower, userId: follower });
+    let releaseFirst!: () => void;
+    const firstHolds = new Promise<void>((resolve) => (releaseFirst = resolve));
+    let firstBound!: () => void;
+    const firstInside = new Promise<void>((resolve) => (firstBound = resolve));
+    let binds = 0;
+    const port: VenueFollowsPort = {
+      bind: async () => {
+        binds += 1;
+        if (binds === 1) {
+          firstBound();
+          await firstHolds;
+        }
+      },
+      copiedOrders: async () => null,
+      openCopies: async () => null,
+      followResult: async () => null,
+    };
+    const ctx = await setup({ store: new SqlCopyFollowStore(db!.sql), sqlDirectory: db!.sql, venueFollows: port });
+    const press = {
+      ...input({ permittedMarkets: ['BTC-USDC'], clientRequestId: 'venue-wait-0001' }),
+      agentAccountId: '00000000-0000-4000-8000-0000000000a6',
+    };
+    const first = ctx.copy.startVenueFollow(p, press);
+    await firstInside;
+    const second = ctx.copy.startVenueFollow(p, press);
+    for (;;) {
+      if (binds > 1) break;
+      const waiting = await db!.sql<Array<{ n: number }>>`
+        SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
+      `;
+      if (waiting[0]!.n > 0) break;
+    }
+    expect(binds).toBe(1);
+    releaseFirst();
+    const [a, b] = await Promise.all([first, second]);
+    const followId = copyFollowIdFor(follower, LEADER, press.clientRequestId);
+    expect([a.followId, b.followId]).toEqual([followId, followId]);
+    const rows = await db!.sql<Array<{ n: number }>>`
+      SELECT count(*)::int AS n FROM copy_follows WHERE follower_id = ${follower} AND relationship_state IN ('ACTIVE', 'PAUSED')
+    `;
+    expect(rows).toEqual([{ n: 1 }]);
+    await ctx.copy.unfollow(p, { followId });
+  });
+
+});
+
+describe('start copying on the venue, checked first (J-copy-bots-otc-01 #5 #7)', () => {
+  function venueDesk() {
+    const binds: string[] = [];
+    const port: VenueFollowsPort = {
+      bind: async (_follower, followId, accountId) => {
+        binds.push(`${followId}:${accountId}`);
+      },
+      copiedOrders: async () => null,
+      openCopies: async () => null,
+      followResult: async () => null,
+    };
+    return { binds, port };
+  }
+  const ACCOUNT = '00000000-0000-4000-8000-0000000000a1';
+  const venueInput = (over: Record<string, unknown> = {}) => input({ permittedMarkets: ['BTC-USDC'], ...over });
+
+  it('refuses each gate and term by its code, binding nothing and writing nothing', async () => {
+    const desk = venueDesk();
+    const ctx = await setup({ venueFollows: desk.port });
+    const sub = principal({ sub_account: '00000000-0000-4000-8000-0000000000e1' } as Partial<Principal>);
+    for (const [who, over, code] of [
+      [principal({ tier: 'basic' }), {}, 'trade.tier_insufficient'],
+      [sub, {}, 'trade.copy_subaccount_refused'],
+      [principal(), { region: 'US' }, 'trade.copy_jurisdiction_blocked'],
+      [principal(), { fixedOrderSize: '0' }, 'trade.copy_envelope_invalid'],
+      [principal(), { fixedOrderSize: '100.01' }, 'trade.copy_fixed_size_above_cap'],
+    ] as const) {
+      await refusedWithNothingWritten(ctx, () => ctx.copy.checkVenueFollow(who, venueInput(over)), code);
+    }
+    const blank = new CopyService(new MemoryLedger(), {
+      accountAdmission: readyTestAdmission(),
+      feeShareLaw: fee,
+      jurisdictionLaw: { published: false },
+      minTier: 'full',
+      venueFollows: desk.port,
+    });
+    await expect(blank.checkVenueFollow(principal(), venueInput())).rejects.toMatchObject({ code: 'trade.copy_jurisdiction_blank' });
+    expect(desk.binds).toEqual([]);
+  });
+
+  it('passes a follow that would start, writing nothing; once started, the same key answers that follow', async () => {
+    const desk = venueDesk();
+    const ctx = await setup({ venueFollows: desk.port });
+    const checked = await ctx.copy.checkVenueFollow(principal(), venueInput());
+    expect(checked).toEqual({
+      followId: copyFollowIdFor(FOLLOWER, LEADER, 'start-copy-0001'),
+      follow: null,
+      quoteAsset: 'USDC',
+      maxAggregateExposure: '500',
+    });
+    expect(await ctx.store.listFollowsByFollower(FOLLOWER)).toEqual([]);
+    expect(desk.binds).toEqual([]);
+    const started = await ctx.copy.startVenueFollow(principal(), { ...venueInput(), agentAccountId: ACCOUNT });
+    expect(desk.binds).toEqual([`${checked.followId}:${ACCOUNT}`]);
+    const again = await ctx.copy.checkVenueFollow(principal(), venueInput());
+    expect(again.followId).toBe(checked.followId);
+    expect(again.follow).toMatchObject({ followId: started.followId, fixedOrderSize: '25' });
+  });
+
+  it('refuses while copy on the venue is not connected', async () => {
+    const ctx = await setup();
+    await expect(ctx.copy.checkVenueFollow(principal(), venueInput())).rejects.toMatchObject({ code: 'trade.copy_unavailable' });
   });
 });

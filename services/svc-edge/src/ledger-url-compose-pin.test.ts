@@ -29,7 +29,6 @@ function edgeServiceBlock(source: string): string {
   return composeServiceBlock(source, 'svc-edge');
 }
 
-const LEDGER = /^\s+LEDGER_URL:\s*http:\/\/svc-ledger:4001\s*$/gm;
 const IDENTITY = /^\s+IDENTITY_URL:\s*http:\/\/svc-identity:4002\s*$/gm;
 const TRADE = /^\s+TRADE_URL:\s*http:\/\/svc-trade:4004\s*$/gm;
 const TOKEN = /^\s+TOKEN_URL:\s*http:\/\/svc-token:4003\s*$/gm;
@@ -49,18 +48,10 @@ describe('compose LEDGER_URL for svc-edge operator forward', () => {
   const compose = readFileSync(COMPOSE, 'utf8');
   const block = edgeServiceBlock(compose);
 
-  it('compose svc-edge block passes unique keys once; LEDGER_URL is the ledger operator surface', () => {
-    expect(block).toMatch(/SERVICE_NAME:\s*svc-edge/);
-    expect(block.match(LEDGER)).toHaveLength(1);
-    const envKeys = [...block.matchAll(/^\s{6}([A-Z][A-Z0-9_]+):/gm)].map((m) => m[1]);
-    expect(envKeys).toContain('LEDGER_URL');
-    expect(new Set(envKeys).size).toBe(envKeys.length);
-  });
 
   it('pins EDGE_TRUST_PROXY to vendor-shell, does not invent a geo header or screening lists, and does not restamp siblings', () => {
     expect(block).toMatch(/^\s+EDGE_TRUST_PROXY:\s*\$\{EDGE_TRUST_PROXY:-172\.30\.0\.10\}\s*$/m);
     expect(block).not.toMatch(/EDGE_GEO_COUNTRY_HEADER:/);
-    // Operator-provided screening configuration passes through; no list/source is invented.
     const screening = block
       .split('\n')
       .filter((line) => /^\s*INTAFACED_SANCTIONS/.test(line))

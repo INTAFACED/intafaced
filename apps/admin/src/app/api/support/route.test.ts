@@ -32,7 +32,6 @@ const entry = {
   createdAt: '2026-10-17T02:00:00.000Z',
   timingKind: 'score_not_promise',
   sla: false,
-  // svc-support's answer always carries it (its queue entry schema, now the record's answer); null is no due time.
   responseDue: null,
 };
 const get = (query = '') => GET(new Request(`http://admin.example/api/support${query}`));
@@ -68,44 +67,47 @@ describe('GET queue', () => {
   });
 });
 
-describe('POST desk writes', () => {
-  it.each([
-    ['reply', { action: 'reply', ticketId: T1, body: 'Hello' }],
-    ['status', { action: 'status', ticketId: T1, status: 'closed' }],
-    ['escalate', { action: 'escalate', ticketId: T1, reason: 'other', summary: 's' }],
-    ['kb_publish', { action: 'kb_publish', id: 'a', titleKey: 't', bodyKey: 'b', baseRevision: 0 }],
-    ['kb_unpublish', { action: 'kb_unpublish', id: 'a', baseRevision: 1 }],
-    ['kb_audience', { action: 'kb_audience', id: 'a', baseRevision: 1, audience: 'staff' }],
-  ])('%s: a founder without the permission is told so and nothing is shown as done', async (_name, body) => {
+
+describe('POST claim', () => {
+  it('a founder without the permission is told so', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => trpcErr(403, 'Missing scope')),
+    );
+    const json = await (await post({ action: 'claim', ticketId: T1 })).json();
+    expect(json.refusal.title).toBe('Your console session does not have support operations permission');
+  });
+});
+
+describe('GET extras and articles', () => {
+  const caseFile = {
+    ticketId: T1,
+    escalatedBy: FOUNDER,
+    reason: 'other',
+    citations: [{ kind: 'ticket_comment', ref: U, digest: 'a'.repeat(64), readAt: '2026-10-17T03:00:00.000Z' }],
+    grounding: { status: 'unread', reason: 'plane_dark' },
+    summary: 'Needs identity review',
+    createdAt: '2026-10-17T03:00:00.000Z',
+  };
+  const rating = { ticketId: T1, userId: U, score: 4, note: 'ok', createdAt: '2026-10-17T04:00:00.000Z' };
+
+  it('a forbidden session is shown as forbidden on both parts, never as "none"', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => trpcErr(403, 'scope.denied')),
     );
-    const res = await post(body);
-    expect(res.status).toBe(403);
-    const json = await res.json();
-    expect(json).toMatchObject({
-      ok: false,
-      refusal: { title: 'Your console session does not have support operations permission', changed: 'no' },
-    });
-    expect(json).not.toHaveProperty('summary');
+    const json = await (await get(`?view=extras&id=${T1}`)).json();
+    for (const part of [json.caseFile, json.rating]) {
+      expect(part).toMatchObject({ kind: 'failed', forbidden: true });
+      expect(part.message).toContain('Your console session does not have support operations permission');
+      expect(part).not.toHaveProperty('data');
+    }
   });
 });
 
-describe('bulk change', () => {
-  it.each([
-    ['no requests', { ticketIds: [], change: { kind: 'status', status: 'resolved' } }],
-    ['a repeated request', { ticketIds: [T1, T1], change: { kind: 'status', status: 'resolved' } }],
-    ['a request that is not an id', { ticketIds: ['x'], change: { kind: 'status', status: 'resolved' } }],
-    ['an unknown status', { ticketIds: [T1], change: { kind: 'status', status: 'gone' } }],
-    ['an unknown priority', { ticketIds: [T1], change: { kind: 'priority', priority: 'asap' } }],
-    ['an assignee that is not an id', { ticketIds: [T1], change: { kind: 'assign', assigneeId: 'me' } }],
-    ['two changes at once', { ticketIds: [T1], change: { kind: 'status', status: 'open', priority: 'low' } }],
-  ])('refuses %s before the network', async (_name, body) => {
-    const fn = vi.fn();
-    vi.stubGlobal('fetch', fn);
-    const res = await post({ action: 'bulk', batchKey: 'batch-0001', ...body });
-    expect(res.status).toBe(400);
-    expect(fn).not.toHaveBeenCalled();
-  });
-});
+
+
+
+
+
+

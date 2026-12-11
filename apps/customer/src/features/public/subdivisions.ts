@@ -1,10 +1,3 @@
-/**
- * The provinces and territories /register asks for (ISO 3166-2), for the countries where a block covers part of the
- * country only: Canada (Ontario) and Ukraine (Crimea, Sevastopol, Donetsk, Luhansk, Kherson, Zaporizhzhia). Names in
- * English, as ISO publishes them. The list says nothing about which region is blocked: svc-identity decides that from
- * its own lists, and refuses a country it needs a province for with `identity.subdivision_required` whether or not this
- * page lists one.
- */
 const SUBDIVISIONS: Readonly<Record<string, ReadonlyArray<readonly [code: string, name: string]>>> = {
   CA: [
     ['CA-AB', 'Alberta'],
@@ -52,7 +45,6 @@ const SUBDIVISIONS: Readonly<Record<string, ReadonlyArray<readonly [code: string
   ],
 };
 
-/** The provinces or territories of `country` the page offers, or none. */
 export function subdivisionOptions(country: string): Array<{ code: string; name: string }> {
   return (SUBDIVISIONS[country.trim().toUpperCase()] ?? []).map(([code, name]) => ({ code, name }));
 }

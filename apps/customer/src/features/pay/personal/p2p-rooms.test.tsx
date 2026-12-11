@@ -4,8 +4,12 @@ vi.mock('../../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
+import { createApiClient } from '../../../shared/api';
 import type { Offer, TakeQuote } from '../schemas';
-import { TakeAvailable, TakeReviewDetails } from './TakeOffer';
+import { createPayMutationGuard, createPersonalPayApi, type PersonalPayApi } from '../pay-api';
+import { OfferForm } from './OfferForm';
+import { TakeOfferPanel } from './P2PDepth';
+import { TakeAvailable, TakeFailureNote, TakeQuoteDetails, TakeReviewDetails } from './TakeOffer';
 import { CounterpartyMetrics, CounterpartyName } from '../p2p-counterparty/CounterpartyRoom';
 import { TraderName, TraderSummary } from './Trader';
 
@@ -40,6 +44,11 @@ const offer: Offer = {
   relistedFrom: null,
 };
 
+
+
+
+const idle = createApiClient({ fetch: () => new Promise<Response>(() => {}) });
+const payFor = (userId: string | null) => createPersonalPayApi(idle, userId, createPayMutationGuard());
 const quote: TakeQuote = {
   amount: '100',
   price: '0.92',
@@ -49,6 +58,136 @@ const quote: TakeQuote = {
   netAmount: '99.7',
   reservationExpiresAt: '2026-10-18T10:15:00.000Z',
 };
+
+it('gives the maker no order form on their own offer', () => {
+  const out = renderToString(<TakeOfferPanel offer={offer} pay={payFor(SELLER)} userId={SELLER} />);
+  expect(out).toContain('This is your offer');
+  expect(out).toContain('data-testid="take-own"');
+  expect(out).not.toContain('<input');
+  expect(out).not.toContain('data-testid="take-review"');
+});
+
+it('shows the quote exactly as the service returned it, from the buyer’s side', () => {
+  const out = renderToString(<TakeQuoteDetails offer={offer} quote={quote} />);
+  for (const text of [
+    'You buy',
+    '100 USDT',
+    'You pay (external payment)',
+    '92 EUR',
+    '0.92 EUR / USDT',
+    'Service fee',
+    '0.3 USDT (0.3%)',
+    'You receive',
+    '99.7 USDT',
+  ])
+    expect(out).toContain(text);
+  expect(out).not.toContain('Reservation');
+});
+
+it('shows the quote from the seller’s side when the maker is buying', () => {
+  const out = renderToString(<TakeQuoteDetails offer={{ ...offer, side: 'buy' }} quote={quote} />);
+  expect(out).toContain('You sell');
+  expect(out).toContain('You receive (external payment from the buyer)');
+  expect(out).toContain('Service fee (taken from what the buyer receives)');
+  expect(out).toContain('The buyer receives');
+  expect(out).toContain('99.7 USDT');
+  expect(out).not.toContain('Reservation');
+});
+
+it('calls an unconfirmed order unconfirmed and shows no service text or code', () => {
+  const failure = {
+    ok: false as const,
+    reason: 'uncertain' as const,
+    message: 'p2p.escrow_lock_uncertain',
+    code: 'p2p.escrow_lock_uncertain',
+  };
+  const out = renderToString(<TakeFailureNote failure={failure} context="take" />);
+  expect(out).toContain('We couldn’t confirm your order');
+  expect(out).toContain('Check before trying again');
+  expect(out).not.toContain('p2p.');
+  const verify = renderToString(
+    <TakeFailureNote failure={{ ok: false, reason: 'forbidden', message: 'x', code: 'denied.kyc_required' }} context="quote" />,
+  );
+  expect(verify).toContain('Verify your identity to place P2P orders.');
+  expect(verify).toContain('href="/verification"');
+  expect(verify).not.toContain('denied.');
+  const region = renderToString(
+    <TakeFailureNote failure={{ ok: false, reason: 'forbidden', message: 'x', code: 'denied.region_blocked' }} context="quote" />,
+  );
+  expect(region).toContain('aren’t available in your region');
+  expect(region).not.toContain('/verification');
+  const refused = { ok: false as const, reason: 'forbidden' as const, message: 'p2p.blocked', code: 'p2p.blocked' };
+  const blocked = renderToString(<TakeFailureNote failure={refused} context="take" />);
+  expect(blocked).toContain('You can’t place an order with this member.');
+  expect(blocked).not.toContain('p2p.blocked');
+});
+
+it('names a trader by handle, never by account id, and says what the record returned', () => {
+  const record = {
+    ok: true as const,
+    data: {
+      tradesTotal: 120,
+      completed: 118,
+      cancelled: 2,
+      disputed: 0,
+      disputesLost: 0,
+      completionRate: 0.985,
+      avgReleaseSecs: 190,
+      badges: [],
+      merchant: null,
+      handle: 'test_friend',
+      memberSince: null,
+      profile: { status: 'unwired' as const, code: 'p2p.public_profile_unwired' as const },
+      trades30d: 0,
+      completionRate30d: null,
+      completionRateTotal: null,
+      completionDefinition: { numerator: 'completed', denominator: 'escrowed', window30d: '30 days', noHistory: 'none yet' },
+      avgPaySecs: null,
+      rating: null,
+      verification: null,
+    },
+  };
+  const name = renderToString(<TraderName record={record} />);
+  expect(name).toContain('@test_friend');
+  const summary = renderToString(<TraderSummary record={record} />);
+  expect(summary).toContain('120 orders');
+  expect(summary).toContain('98.5%');
+  expect(summary).toContain('releases in about 3 min');
+  const unnamed = renderToString(<TraderName record={{ ok: true, data: { ...record.data, handle: null } }} />);
+  expect(unnamed).toContain('Member');
+  const absent = renderToString(
+    <TraderName
+      record={{ ok: true, data: { ...record.data, handle: null, profile: { status: 'absent', code: 'p2p.public_profile_absent' } } }}
+    />,
+  );
+  expect(absent).toContain('—');
+  expect(absent).toContain('No public handle');
+  expect(absent).not.toContain('Member');
+  expect(renderToString(<TraderName record={null} />)).toContain('Member');
+  expect(renderToString(<TraderName record={null} />)).not.toContain('aria-busy');
+  expect(renderToString(<TraderSummary record={null} />)).toBe('');
+  expect(renderToString(<TraderSummary record={{ ok: true, data: { ...record.data, tradesTotal: 0, completed: 0 } }} />)).toContain(
+    'New trader',
+  );
+  expect(renderToString(<TraderSummary record={{ ok: false, reason: 'error', message: 'x' }} />)).toContain('Trader record unavailable');
+});
+
+const pending = () => new Promise<never>(() => {});
+const stubPay = {
+  fiat: pending,
+  methods: pending,
+  offer: pending,
+  advertiserTerms: pending,
+  levelLimits: pending,
+  postingEligibility: pending,
+} as unknown as PersonalPayApi;
+
+it('loads the live offer before showing the edit form', () => {
+  const out = renderToString(<OfferForm pay={stubPay} userId={SELLER} mode="edit" offerId="a0000000-0000-4000-8000-000000000009" />);
+  expect(out).toContain('data-kind="loading"');
+  expect(out).not.toContain('Editing a published offer is off');
+  expect(out).not.toContain('data-testid="offer-submit"');
+});
 
 const reputation = (over: Partial<import('../schemas').Reputation> = {}): import('../schemas').Reputation => ({
   tradesTotal: 0,

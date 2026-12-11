@@ -49,7 +49,7 @@ describe('ADMIN_MODULES gate', () => {
     expect(moduleForPage('/%74ools')).toBe('tools');
     expect(moduleForPage('/%6Cedger/')).toBe('ledger');
     expect(moduleForPage('/%61ccounts')).toBe('accounts');
-    expect(moduleForPage('/%2574ools')).toBe('tools'); // double-encoded
+    expect(moduleForPage('/%2574ools')).toBe('tools');
     expect(moduleForPage('//tools')).toBe('tools');
     expect(moduleForPage('/crm/../tools')).toBe('tools');
     expect(moduleForPage('/%63rm')).toBe('crm');
@@ -60,7 +60,7 @@ describe('ADMIN_MODULES gate', () => {
 
   it('flags a malformed or endlessly nested encoding so the gate can refuse it', () => {
     for (const path of ['/%', '/tools%', '/%E0%A4%A', '/crm/%zz']) expect(isUndecodablePath(path), path).toBe(true);
-    expect(isUndecodablePath('/%25252525252574ools')).toBe(true); // still changing after 5 rounds
+    expect(isUndecodablePath('/%25252525252574ools')).toBe(true);
     for (const path of ['/', '/crm', '/%74ools', '/%2574ools', '/login']) expect(isUndecodablePath(path), path).toBe(false);
   });
 
@@ -79,7 +79,6 @@ describe('ADMIN_MODULES gate', () => {
     expect(moduleForApi('/api/pay-ops')).toBe('pay-ops');
     expect(moduleForApi('/api/pay-ops/transfer')).toBe('pay-ops');
     expect(moduleForPage('/pay-ops')).toBe('pay-ops');
-    // The merchant pay halts keep their own module; a similar prefix does not leak across.
     expect(moduleForApi('/api/pay-halts')).toBe('ledger');
     expect(moduleForApi('/api/academy-ops')).toBe('academy-ops');
     expect(moduleForApi('/api/more-ops')).toBe('more-ops');
@@ -87,6 +86,19 @@ describe('ADMIN_MODULES gate', () => {
     expect(moduleForPage('/protocol-ops')).toBe('protocol-ops');
     expect(moduleForApi('/api/session')).toBeNull();
     expect(moduleForApi('/api/session/passkey')).toBeNull();
+  });
+
+
+
+  it('puts the trade desk pages and APIs behind the tradeops module', () => {
+    expect(moduleForPage('/trade-ops')).toBe('tradeops');
+    expect(moduleForPage('/trade-ops/orders')).toBe('tradeops');
+    expect(moduleForPage('/%74rade-ops/kill-switch')).toBe('tradeops');
+    expect(moduleForApi('/api/trade-ops/approvals')).toBe('tradeops');
+    expect(moduleForApi('/api/trade-ops/kill-switch')).toBe('tradeops');
+    expect(MODULE_ROUTES.find((r) => r.id === 'tradeops')).toEqual({ id: 'tradeops', href: '/trade-ops', label: 'Trade desk' });
+    expect(isModuleEnabled('tradeops', { ADMIN_MODULES: 'crm' })).toBe(false);
+    expect(isModuleEnabled('tradeops', { ADMIN_MODULES: 'crm,tradeops' })).toBe(true);
   });
 
   it('route guard answers 404 only for disabled modules', async () => {

@@ -1,14 +1,11 @@
 /**
- * The passkeys of the post-quantum account, made and used on the signing page alone (J-wallet-27). A passkey can't sign
+ * External: The passkeys of the post-quantum account, made and used on the signing page alone (J-wallet-27). A passkey can't sign
  * post-quantum itself; its WebAuthn PRF extension answers a secret only it can make, after the person's own check, and the
  * post-quantum key is derived from that secret in this page's worker.
  */
 export type PasskeyFailure =
-  /** Cancelled, timed out, or the same passkey as before. */
   | 'passkey'
-  /** The passkey was made and answers no PRF secret, so it can make no post-quantum key. */
   | 'no_prf'
-  /** This browser makes no passkeys here. */
   | 'unsupported';
 export type PasskeyResult = { ok: true; id: ArrayBuffer; publicKey: string } | { ok: false; failure: PasskeyFailure };
 
@@ -27,10 +24,6 @@ function inWorker<T>(message: ArrayBuffer | { secret: ArrayBuffer; message: Uint
 
 const derive = (secret: ArrayBuffer) => inWorker<string>(secret, secret);
 
-/**
- * Makes a passkey and the post-quantum public key it derives. The secret is asked for again after the passkey is made, the
- * way every later approval asks, so a passkey that answers only while it is being made is refused here and not later.
- */
 export async function makePqPasskey(label: string, others: readonly ArrayBuffer[]): Promise<PasskeyResult> {
   if (!window.isSecureContext || !window.PublicKeyCredential) return { ok: false, failure: 'unsupported' };
   try {
@@ -71,11 +64,6 @@ export async function makePqPasskey(label: string, others: readonly ArrayBuffer[
 
 export type SignResult = { ok: true; publicKey: string; signature: string } | { ok: false; failure: PasskeyFailure };
 
-/**
- * One passkey prompt (J-wallet-27 #4): whichever of the person's post-quantum passkeys on this device answers gives its
- * PRF secret, and this page's worker derives that passkey's key and signs `message` with it. Returns the public key, so
- * the page can tell which of the account's two passkeys signed, and the signature. Nothing is kept.
- */
 export async function signWithPqPasskey(message: Uint8Array): Promise<SignResult> {
   if (!window.isSecureContext || !window.PublicKeyCredential) return { ok: false, failure: 'unsupported' };
   try {

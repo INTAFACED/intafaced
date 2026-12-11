@@ -40,9 +40,6 @@ fn id(a: &Json) -> String {
     text(a, "authorizationId")
 }
 
-// ── Cashback by rank card tier (J-bank-13 #7) ────────────────────────────
-
-/// `RATES`: IFC, 100 bps for `none`, 200 for `metal`.
 fn tiered(simulator_pays: bool, tier: Option<&'static str>) -> Option<Kit> {
     let k = kit(Opts {
         settings: Settings {
@@ -62,7 +59,6 @@ fn tiered(simulator_pays: bool, tier: Option<&'static str>) -> Option<Kit> {
     Some(k)
 }
 
-/// One IFC card, authorised and captured for `value`: (card, reference, the capture's answer).
 fn spend(k: &Kit, value: &str) -> (String, String, Json) {
     let c = issue(
         k,
@@ -85,7 +81,6 @@ fn pays_the_tier_rate_in_ifc_once_from_the_reward_pot_and_value_is_conserved() {
     };
     fund_pot(&k, "IFC", "1").ok();
     let (c, reference, captured) = spend(&k, "4");
-    // 1% of 4, floored to the unit: exactly 0.04.
     let cb = captured.get("cashback").unwrap();
     assert_eq!(
         (text(cb, "status"), text(cb, "amount")),
@@ -93,7 +88,6 @@ fn pays_the_tier_rate_in_ifc_once_from_the_reward_pot_and_value_is_conserved() {
     );
     assert_eq!(k.ledger.available(HOLDER, "IFC"), "96.04");
     assert_eq!(k.ledger.pot("IFC"), "0.96");
-    // A redelivered capture is refused and pays nothing more; the recovery pass pays nothing more either.
     assert_eq!(
         capture(&k, &c, &reference, "4").code(),
         "bank.card_authorization_closed"
@@ -125,7 +119,6 @@ fn pays_the_tier_rate_in_ifc_once_from_the_reward_pot_and_value_is_conserved() {
     ] {
         assert_eq!(text(&summary, field), want, "{field}");
     }
-    // The person's gain is exactly the pot's loss, and nothing was made: 100 credited in, 1 of revenue swept.
     assert_eq!(k.ledger.total("IFC"), "101");
 }
 
@@ -228,10 +221,6 @@ fn pays_nothing_on_the_simulator_without_its_test_stand_in_as_before() {
     assert_eq!(k.ledger.pot("IFC"), "1");
 }
 
-// ── A card payment by the pay-from order (J-bank-29 #3 to #8) ────────────
-
-/// The stack's TEST partner card (the bank profile): 30 USDC, 0.01 BTC and 50 USD, 1 BTC quoted at 50000 USDC, 1 USD
-/// at 1. The journey's card draws on USDT (an asset the partner cannot spend from) and settles in USDC.
 fn pay_from() -> Option<(Kit, String)> {
     let terms: PartnerTerms = sim_partner_for(
         Some(
@@ -291,7 +280,6 @@ fn pair(a: &str, b: &str) -> (String, String) {
     (a.to_owned(), b.to_owned())
 }
 
-/// The authorisation row's pay-from order, status and money book.
 fn order_row(k: &Kit, auth: &str) -> Vec<Option<String>> {
     row(
         k,
@@ -315,7 +303,6 @@ fn n3_a_charge_of_25_is_held_from_usdc_the_first_asset_at_the_partners_rate_and_
         (Some("USDC,BTC,USD"), Some("settled"), Some("partner"))
     );
     let conv = paid.get("conversion").unwrap();
-    // The router's conversion names no funding side; what was held, and in what, is the partner's hold below.
     for (field, want) in [
         ("settlementAssetId", "USDC"),
         ("settlementAmount", "25"),
@@ -372,7 +359,6 @@ fn n4_a_charge_of_40_more_than_the_usdc_left_is_one_btc_hold_at_50000_usdc_is_un
     assert_eq!(figures(&k, "USDC"), pair("5", "25"));
     assert_eq!(figures(&k, "BTC"), pair("0.0092", "0.0008"));
     assert_eq!(figures(&k, "USD"), pair("50", "0"));
-    // A redelivery returns the first decision and holds nothing more.
     let again = authorize(&k, &c, &reference, "40").ok();
     assert_eq!(id(&again), id(&btc));
     assert_eq!(figures(&k, "BTC"), pair("0.0092", "0.0008"));
@@ -423,7 +409,6 @@ fn n6_n7_capture_22_of_25_settles_22_usdc_and_returns_3_a_refund_of_10_credits_u
         ("partner".to_owned(), "22".to_owned(), "3".to_owned())
     );
     assert_eq!(figures(&k, "USDC"), pair("8", "0"));
-    // Never more than it held.
     let (_, second_ref) = pay(&k, &c, "5");
     assert_eq!(
         capture(&k, &c, &second_ref, "5.01").code(),
@@ -440,7 +425,6 @@ fn n6_n7_capture_22_of_25_settles_22_usdc_and_returns_3_a_refund_of_10_credits_u
     let Json::Array(feed) = feed else {
         panic!("{}", feed.compact())
     };
-    // The feed's pay-from line (the router's `settled` figures of `authorizationsOf`).
     let row = feed.iter().find(|r| text(r, "id") == id(&first)).unwrap();
     let paid_from = row.get("payFrom").unwrap();
     assert_eq!(
@@ -469,7 +453,6 @@ fn n6_n7_capture_22_of_25_settles_22_usdc_and_returns_3_a_refund_of_10_credits_u
     assert_eq!(text(&r, "refunded"), "10");
     let repeat = refund("10");
     assert_eq!(text(&repeat, "partnerRef"), text(&r, "partnerRef"));
-    // 8 after the capture, less the 5 still held for the second payment, plus the one refund of 10.
     assert_eq!(figures(&k, "USDC"), pair("13", "5"));
     assert_eq!(k.ledger.journal_len(), 0);
 }
@@ -495,8 +478,6 @@ fn a_btc_refund_credits_btc_at_the_rate_it_was_held_at_rounded_down() {
     assert_eq!(text(&r, "refunded"), "0.0002");
     assert_eq!(figures(&k, "BTC").0, "0.0094");
 }
-
-// ── The doors (cards-auth-product.test.ts, cards-procedures.test.ts) ─────
 
 #[test]
 fn carries_a_named_insufficient_funds_decline_through_the_public_door_and_moves_nothing() {
@@ -566,7 +547,6 @@ fn declines_a_typed_pin_by_name_while_the_owner_has_not_set_the_try_limit() {
     assert_eq!(k.ledger.available(HOLDER, "USDT"), "10");
 }
 
-/// The Rust door's own: with the try limit set, a typed PIN on a programme with no PIN partner is declined by name.
 #[test]
 fn declines_a_typed_pin_by_name_when_no_partner_keeps_pins() {
     let Some(k) = kit(Opts {
@@ -585,7 +565,6 @@ fn declines_a_typed_pin_by_name_when_no_partner_keeps_pins() {
     assert_eq!(k.ledger.available(HOLDER, "USDT"), "10");
 }
 
-/// The Rust door's own: the TEST PIN partner with no PIN set on the card declines by name and holds nothing.
 #[test]
 fn declines_a_typed_pin_by_name_on_a_card_with_no_pin_set() {
     let Some(k) = kit(Opts {
@@ -607,8 +586,6 @@ fn declines_a_typed_pin_by_name_on_a_card_with_no_pin_set() {
     assert_eq!(text(&tapped, "declineCode"), "bank.card_pin_not_set");
     assert_eq!(k.ledger.available(HOLDER, "USDT"), "10");
 }
-
-// ── A lost card's open hold, and the pot ─────────────────────────────────
 
 #[test]
 fn on_a_lost_report_closes_the_card_once_reverses_its_open_hold_once() {
@@ -659,7 +636,6 @@ fn on_a_lost_report_closes_the_card_once_reverses_its_open_hold_once() {
     );
 }
 
-/// `ops.fundCashbackPot`: the pot is funded only from revenue the bank earned, once per window, and its capacity read.
 #[test]
 fn funds_the_cashback_pot_from_bank_revenue_once_per_window_and_refuses_more_than_was_earned() {
     let Some(k) = kit(Opts::default()) else {
@@ -681,11 +657,9 @@ fn funds_the_cashback_pot_from_bank_revenue_once_per_window_and_refuses_more_tha
     let funded = sweep("3").ok();
     assert_eq!(text(&funded, "capacity"), "3");
     assert_eq!(k.ledger.pot("USDT"), "3");
-    // The same window again is the same sweep: nothing more moves.
     sweep("3").ok();
     assert_eq!(k.ledger.pot("USDT"), "3");
     assert_eq!(k.ledger.booked("token.fee.sweep:"), 1);
-    // More than the revenue left is the ledger's refusal, and the pot is unchanged.
     let over = crate::card_ops_kit::op(
         &k,
         "ops.fundCashbackPot",

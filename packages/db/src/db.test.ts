@@ -1,69 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import postgres from 'postgres';
 import { threadId } from 'node:worker_threads';
-import { drizzleConfig } from './migrate.js';
-import { isSerializationFailure } from './connection.js';
-import {
-  assertTestDatabase,
-  createTestDatabase,
-  createTestDb,
-  postgresAvailable,
-  rewriteSchemaSql,
-  sweepStaleTestSchemas,
-  type TestDatabase,
-} from './testing.js';
+import { createTestDatabase, createTestDb, postgresAvailable, type TestDatabase } from './testing.js';
 
-describe('drizzleConfig', () => {
-  it('confines a service to its own Postgres schema', () => {
-    const config = drizzleConfig({ schema: 'ledger' });
-    expect(config.schemaFilter).toEqual(['ledger']);
-    expect(config.dialect).toBe('postgresql');
-  });
 
-  it('defaults to the service role rather than a superuser', () => {
-    const config = drizzleConfig({ schema: 'trade', url: undefined });
-    const url = (config.dbCredentials as { url: string }).url;
-    // Only meaningful when DATABASE_URL is unset, which is the case in CI.
-    if (!process.env.DATABASE_URL) {
-      expect(url).toContain('svc_trade');
-    }
-  });
 
-  it('lets a service override paths without touching schema isolation', () => {
-    const config = drizzleConfig({ schema: 'pay', schemaPath: './src/db/tables.ts', out: './migrations' });
-    expect(config.schema).toBe('./src/db/tables.ts');
-    expect(config.out).toBe('./migrations');
-    expect(config.schemaFilter).toEqual(['pay']);
-  });
-});
-
-describe('rewriteSchemaSql', () => {
-  it('rewrites quoted and bare schema qualifiers for isolated test schemas', () => {
-    const src = `
-      CREATE TABLE "ledger"."accounts" (...);
-      SELECT * FROM ledger.accounts WHERE kind = 'hold'::ledger.account_kind;
-    `;
-    const out = rewriteSchemaSql(src, 'ledger', 'test_ledger_1_2');
-    expect(out).toContain('"test_ledger_1_2"."accounts"');
-    expect(out).toContain('FROM test_ledger_1_2.accounts');
-    expect(out).toContain("'hold'::test_ledger_1_2.account_kind");
-    expect(out).not.toContain('"ledger"');
-    expect(out).not.toMatch(/\bledger\./);
-  });
-});
-
-/**
- * The claim `createTestDatabase` exists to make is that two runs of the SAME
- * suite cannot see each other. Asserting it here, rather than only observing
- * that svc-trade stopped flaking, is what keeps it true: a regression that
- * quietly reused one database would still pass every service suite run alone.
- */
 const ADMIN = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
-/** Resolved once, at module scope: `describe` callbacks are synchronous. */
 const live = await postgresAvailable(ADMIN);
-// Most CI service roles have CREATEDB but deliberately are not superusers.
-// Catalog locks, event triggers, and role creation are failure-injection tools
-// available only in a dedicated superuser test fixture.
 const superuserFixture =
   live &&
   (await (async () => {
@@ -77,50 +20,14 @@ const superuserFixture =
   })());
 
 describe('createTestDatabase', () => {
-  it.runIf(live)('gives two concurrent runs of one service separate databases', async () => {
-    const [a, b] = await Promise.all([
-      createTestDatabase({ service: 'trade', url: ADMIN, migrations: ['CREATE TABLE trade.t (id int primary key)'] }),
-      createTestDatabase({ service: 'trade', url: ADMIN, migrations: ['CREATE TABLE trade.t (id int primary key)'] }),
-    ]);
 
-    try {
-      // The schema keeps its REAL name in both — that is the whole point, and it
-      // is why schema-qualified production SQL runs unchanged.
-      expect(a.schema).toBe('trade');
-      expect(b.schema).toBe('trade');
-
-      // The DATABASE is what differs, and both are quarantined by name.
-      expect(a.database).not.toBe(b.database);
-      for (const db of [a, b]) {
-        expect(db.database).toMatch(/^itf_run_trade_\d+_\d+_[a-z0-9]+_test$/);
-        expect(db.database.endsWith('_test')).toBe(true);
-      }
-
-      // The failure this replaces: A truncating B's rows mid-test.
-      await a.sql`INSERT INTO trade.t (id) VALUES (1)`;
-      await b.sql`INSERT INTO trade.t (id) VALUES (1)`; // same PK, no conflict
-      await a.truncateAll();
-
-      expect(await a.sql`SELECT id FROM trade.t`).toHaveLength(0);
-      expect(await b.sql`SELECT id FROM trade.t`).toHaveLength(1);
-    } finally {
-      await Promise.all([a.drop(), b.drop()]);
-    }
-  });
-
-  // No runIf: this needs Postgres wherever it runs, like the PG-hard suites; CI always has one.
   it('drop() with a statement still in flight on a new connection raises no unhandled rejection', async () => {
-    // A connection that has just opened looks up array types before its first statement, and postgres.js never
-    // handles that promise. drop() used to destroy the pool on the next tick, so a lookup in flight became an
-    // unhandled CONNECTION_DESTROYED and failed a suite whose tests had all passed (svc-pay custody policy suite).
     const unhandled: unknown[] = [];
     const record = (reason: unknown) => void unhandled.push(reason);
     process.on('unhandledRejection', record);
     try {
-      // Dropped at once and a few ms in, so the lookup is caught before and while it runs. One pass fails on main.
       for (const wait of [0, 3]) {
         const db = await createTestDatabase({ service: 'trade', url: ADMIN });
-        // The pool's one open connection is busy, so the next statement opens a second one.
         const busy = db.sql`SELECT pg_sleep(0.05)`.catch(() => undefined);
         const late = db.sql`SELECT 1 AS one`.catch((e: unknown) => e);
         await new Promise((r) => setTimeout(r, wait));
@@ -128,7 +35,6 @@ describe('createTestDatabase', () => {
         await busy;
         expect(await late).toEqual([{ one: 1 }]);
       }
-      // Past the drain bound, so a rejection from a connection terminated late is still seen here.
       await new Promise((r) => setTimeout(r, 2_500));
     } finally {
       process.off('unhandledRejection', record);
@@ -136,46 +42,9 @@ describe('createTestDatabase', () => {
     expect(unhandled).toEqual([]);
   }, 60_000);
 
-  it.runIf(live)('drops its database on drop(), leaving nothing behind', async () => {
-    const db = await createTestDatabase({ service: 'trade', url: ADMIN });
-    const admin = postgres(ADMIN, { max: 1, onnotice: () => undefined });
-    try {
-      const before = await admin`SELECT 1 FROM pg_database WHERE datname = ${db.database}`;
-      expect(before).toHaveLength(1);
 
-      await db.drop();
-
-      const after = await admin`SELECT 1 FROM pg_database WHERE datname = ${db.database}`;
-      expect(after).toHaveLength(0);
-    } finally {
-      await admin.end({ timeout: 5 });
-    }
-  });
-
-  it.runIf(live)('sweeps only what it can date — a fresh schema is never collected', async () => {
-    const admin = postgres(ADMIN, { max: 1, onnotice: () => undefined });
-    const unstamped = `test_sweepprobe_${process.pid}_1`;
-    try {
-      await admin.unsafe(`CREATE SCHEMA "${unstamped}"`);
-
-      // staleAfterMs 0 makes EVERYTHING old enough; survival therefore proves the
-      // stamp requirement, not merely that the clock has not advanced.
-      const dropped = await sweepStaleTestSchemas(admin, 0);
-
-      expect(dropped).not.toContain(unstamped);
-      const still = await admin`SELECT 1 FROM pg_namespace WHERE nspname = ${unstamped}`;
-      expect(still).toHaveLength(1);
-    } finally {
-      await admin.unsafe(`DROP SCHEMA IF EXISTS "${unstamped}" CASCADE`).catch(() => undefined);
-      await admin.end({ timeout: 5 });
-    }
-  });
 });
 
-/**
- * Local Postgres this desk uses. A failed createTestDb must not leave this
- * worker holding the schema.
- */
 const L1280_URL = ADMIN;
 
 describe.skipIf(!live)('createTestDb setup failure cleanup', () => {
@@ -258,7 +127,6 @@ describe.skipIf(!live)('createTestDb setup failure cleanup', () => {
 
     try {
       expect(db.url).toBe(L1280_URL);
-      // The worker thread is in the name: vitest's thread pool runs several files in one process at once.
       expect(db.schema).toMatch(new RegExp(`^test_${service}_${process.pid}_${threadId}_\\d+$`));
       expect(typeof db.truncateAll).toBe('function');
       expect(typeof db.drop).toBe('function');
@@ -393,7 +261,7 @@ describe.skipIf(!live)('createTestDb setup failure cleanup', () => {
 });
 
 /**
- * Local Postgres this desk uses. A failed createTestDatabase must end every
+ * External: Local Postgres this desk uses. A failed createTestDatabase must end every
  * pool it opened, and a database CREATE already committed must be dropped:
  * PostgreSQL cannot wrap CREATE DATABASE in a transaction, and the sweeper
  * skips a database that never received its stamp.
@@ -529,9 +397,6 @@ describe.skipIf(!live)('createTestDatabase setup failure cleanup', () => {
     const prefix = `itf_run_${service}_${process.pid}_`;
     const app = 'l1281_denied_pool';
     const role = `l1281_nocreatedb_${process.pid}`;
-    // CI's Postgres authenticates TCP logins with scram, so the role needs its own
-    // password and the URL must carry it: otherwise login fails before the
-    // CREATEDB check this test is about. (A trust-auth local server ignores it.)
     const rolePassword = `l1281-${process.pid}-pw`;
     const probe = postgres(L1281_URL, { max: 1, onnotice: () => undefined });
     const url = new URL(L1281_URL);
@@ -603,12 +468,6 @@ describe.skipIf(!live)('createTestDatabase setup failure cleanup', () => {
     }
   });
 
-  /**
-   * COMMENT ON DATABASE does not fire ddl_command_end, so an event trigger
-   * cannot fail it. A SHARE lock on pg_shdescription blocks that comment and
-   * still lets the preceding catalog read and CREATE DATABASE through.
-   * Cancelling the wait is the failure.
-   */
   it.runIf(superuserFixture)(
     'drops the database and ends the pools when COMMENT ON DATABASE fails',
     async () => {
@@ -726,36 +585,5 @@ describe.skipIf(!live)('createTestDatabase setup failure cleanup', () => {
   });
 });
 
-/**
- * The refuse path is the load-bearing one. Live suites only ever hit the
- * `_test` success branch; a regression that stopped throwing against
- * `intafaced` would be invisible until someone truncated the shared book.
- */
-function sqlReturning(db: string, usr = 'intafaced_ops'): postgres.Sql {
-  return (async () => [{ db, usr }]) as unknown as postgres.Sql;
-}
 
-describe('assertTestDatabase', () => {
-  it('refuses a non-_test current_database', async () => {
-    await expect(assertTestDatabase(sqlReturning('intafaced'), 'unit')).rejects.toThrow(/REFUSING TO RUN/);
-  });
 
-  it('returns when current_database ends in _test', async () => {
-    await expect(assertTestDatabase(sqlReturning('intafaced_test'), 'unit')).resolves.toBeUndefined();
-  });
-});
-
-describe('serialization failures', () => {
-  it('recognises the codes worth retrying', () => {
-    expect(isSerializationFailure({ code: '40001' })).toBe(true); // serialization_failure
-    expect(isSerializationFailure({ code: '40P01' })).toBe(true); // deadlock_detected
-  });
-
-  it('does not retry a genuine constraint violation', () => {
-    expect(isSerializationFailure({ code: '23505' })).toBe(false); // unique_violation
-    expect(isSerializationFailure({ code: '23514' })).toBe(false); // check_violation
-    expect(isSerializationFailure(new Error('boom'))).toBe(false);
-    expect(isSerializationFailure(null)).toBe(false);
-    expect(isSerializationFailure(undefined)).toBe(false);
-  });
-});

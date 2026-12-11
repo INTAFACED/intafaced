@@ -7,11 +7,6 @@ import { fakeOrder, registerPrivateRest, type OcoExitLegs, type PrivateRestDeps 
 import type { OrderLink } from './order-links.js';
 import { fakeMarket } from '../public-rest.js';
 
-/**
- * The orders API marks an OCO parent and a bracket's exit with their linked legs, and an OTO entry and its close with
- * each other, so the desk can show them.
- */
-
 const SECRET = 'a-trade-order-exit-edge-secret-long-enough-x';
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const market = fakeMarket({ id: 'm-btc', symbol: 'BTC/USDT' });
@@ -65,6 +60,15 @@ async function build(withStore: boolean) {
 }
 
 describe('order exit marker', () => {
+  it('marks an OCO parent and a bracket exit on open orders, and leaves a plain order alone', async () => {
+    const app = await build(true);
+    const res = await app.inject({ method: 'GET', url: '/api/v1/orders/open?limit=50', headers: signed(ALICE) });
+    const byId = new Map((res.json() as Array<{ id: string; exit?: unknown }>).map((o) => [o.id, o]));
+    expect(byId.get('aaaaaaaa-0000-4000-8000-000000000001')?.exit).toEqual({ kind: 'oco', ...LEGS });
+    expect(byId.get('aaaaaaaa-0000-4000-8000-000000000002')?.exit).toEqual({ kind: 'bracket_exit', ...LEGS });
+    expect(byId.get('aaaaaaaa-0000-4000-8000-000000000003')?.exit).toBeUndefined();
+  });
+
   it('marks the single-order read and the cancel reply, and the wire still parses as an order', async () => {
     const app = await build(true);
     const got = await app.inject({ method: 'GET', url: '/api/v1/orders/aaaaaaaa-0000-4000-8000-000000000001', headers: signed(ALICE) });
@@ -77,6 +81,7 @@ describe('order exit marker', () => {
     ).toEqual({ kind: 'oco', ...LEGS });
     expect(orderSchema.shape.exit.safeParse(got.json().exit).success).toBe(true);
   });
+
 });
 
 describe('OTO link', () => {
@@ -128,5 +133,26 @@ describe('OTO link', () => {
     const got = await app.inject({ method: 'GET', url: '/api/v1/orders/aaaaaaaa-0000-4000-8000-000000000005', headers: signed(ALICE) });
     expect(orderSchema.safeParse(got.json()).success).toBe(true);
     expect(orderSchema.parse(got.json()).linked).toEqual({ role: 'close', entryOrderId: 'aaaaaaaa-0000-4000-8000-000000000004' });
+  });
+
+  it('answers the placement of an OTO entry with its stored close', async () => {
+    const app = await buildLinked();
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/orders',
+      headers: { ...signed(ALICE), 'content-type': 'application/json' },
+      payload: {
+        symbol: 'BTC/USDT',
+        type: 'limit',
+        side: 'buy',
+        amount: '1',
+        price: '100',
+        clientOrderId: 'oto-1',
+        oto: true,
+        close: { price: '110' },
+      },
+    });
+    expect(res.statusCode).toBe(201);
+    expect(res.json().linked).toEqual({ role: 'entry', closePrice: '110', closeOrderId: 'aaaaaaaa-0000-4000-8000-000000000005' });
   });
 });

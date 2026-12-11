@@ -35,6 +35,13 @@ const honest = {
 };
 
 describe('backtest.run — event-level, walk-forward, lake fills', () => {
+
+
+
+
+
+
+
   it('refuses a negative qty or price and does not count that fill', () => {
     const refuse = (rows: readonly LakeFill[]) => {
       expect(() => runBacktest({ ...honest, walkForward, outOfSampleStatus: 'passed' }, lakeWith(rows))).toThrow(QuantError);

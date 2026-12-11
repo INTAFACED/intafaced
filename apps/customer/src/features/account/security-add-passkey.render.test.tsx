@@ -3,8 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// TEST data only. Security's review dialogs: "Add passkey" says in plain words what happens next and what to
-// press, and no review dialog shows the account's internal id, which means nothing to a person.
 const USER = '9c0d5f1e-2b3a-4c4d-8e5f-6a7b8c9d0e1f';
 const { api, none } = vi.hoisted(() => ({
   none: () => null,
@@ -18,7 +16,6 @@ const { api, none } = vi.hoisted(() => ({
   },
 }));
 vi.mock('../session', () => ({ useSession: () => ({ userId: USER, api, clear: () => undefined }) }));
-// The room's other cards load their own data; this test is about the review dialogs alone.
 vi.mock('./StaffAccess', () => ({ StaffAccessLink: none }));
 vi.mock('./IdentitySessions', () => ({ IdentitySessions: none }));
 vi.mock('./ApiKeyRecords', () => ({ ApiKeyRecords: none }));
@@ -46,7 +43,6 @@ import { securityCopy } from './security-copy';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
 let root: Root | null = null;
-// The passkey list answers at once; a few turns of the microtask queue let the room draw it.
 const settle = () =>
   act(async () => {
     for (let turn = 0; turn < 10; turn++) await Promise.resolve();
@@ -71,7 +67,6 @@ afterEach(() => {
 
 describe('Security: a refused change (#13312)', () => {
   it('shows the refusal code only as a labelled reference', async () => {
-    // The browser gives the write its lock at once; the service refuses it.
     Object.defineProperty(navigator, 'locks', {
       configurable: true,
       value: { request: async (_name: string, _options: unknown, callback: (lock: object) => unknown) => callback({}) },
@@ -124,7 +119,6 @@ describe('Security: the Add passkey dialog (#13099)', () => {
       const words = securityCopy.forLocale(locale);
       expect(words.languageFor('cancelled')).toBe(locale);
       expect(words.languageFor('addBody')).toBe(locale);
-      // Each names the button the person presses, in that language.
       expect(words.t('cancelled')).toContain(words.t('add'));
       expect(words.t('addBody')).toContain(words.t('add'));
       expect(words.t('cancelled') + words.t('addBody')).not.toMatch(

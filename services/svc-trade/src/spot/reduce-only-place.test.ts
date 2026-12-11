@@ -6,6 +6,7 @@ import { carryPlacementBody } from './placement-extras.js';
 import { bindBracket, readBracketFromBody } from './bracket-place.js';
 import { bindOco, readOcoFromBody } from './oco-place.js';
 
+
 describe('a request carries its bracket and OCO legs to the order', () => {
   it('a bracket body restores its legs through bindBracket and is not also read as an OCO', () => {
     const body: Record<string, unknown> = {
@@ -51,3 +52,8 @@ describe('a request carries its bracket and OCO legs to the order', () => {
     expect(bindReduceOnly(input).reduceOnly).toBeUndefined();
   });
 });
+
+
+
+
+

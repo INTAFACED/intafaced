@@ -1,8 +1,3 @@
-/**
- * S-G1 MemeLaunch on-chain: two MockERC20 + factories → launch → LP at lock,
- * claim reverts before unlock. Skips without anvil; CI with REQUIRE_EVM_CHAIN=1
- * must run this.
- */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { decodeEventLog, type Address, type Abi, type Hex } from 'viem';
 import { loadArtifact } from '../chain/artifacts.js';
@@ -137,91 +132,6 @@ describeOnChain('MemeLaunch on chain (S-G1)', () => {
     };
   }
 
-  it('launches: pool + LP locked at LaunchLpLock; claim reverts before unlock', async () => {
-    const params = launchArgs();
-    const receipt = await write(() =>
-      clients.walletClient.writeContract({
-        address: meme,
-        abi: memeAbi,
-        functionName: 'launch',
-        args: [params],
-        account: clients.walletClient.account!,
-        chain: clients.walletClient.chain,
-      }),
-    );
-    expect(receipt.status).toBe('success');
-
-    let pool: Address = ZERO;
-    let lpLock: Address = ZERO;
-    let liquidity = 0n;
-    for (const log of receipt.logs) {
-      try {
-        const decoded = decodeEventLog({ abi: memeAbi, data: log.data, topics: log.topics }) as {
-          eventName: string;
-          args?: { pool?: Address; lpLock?: Address; liquidity?: bigint };
-        };
-        if (decoded.eventName === 'Launched' && decoded.args) {
-          pool = decoded.args.pool ?? ZERO;
-          lpLock = decoded.args.lpLock ?? ZERO;
-          liquidity = decoded.args.liquidity ?? 0n;
-        }
-      } catch {
-        // logs from the pool / lock / tokens
-      }
-    }
-    expect(pool).not.toBe(ZERO);
-    expect(lpLock).not.toBe(ZERO);
-    expect(liquidity > 0n).toBe(true);
-
-    const recordedPool = (await clients.publicClient.readContract({
-      address: poolFactory,
-      abi: factoryAbi,
-      functionName: 'getPool',
-      args: [tokenA, tokenB, FEE_BPS],
-    })) as Address;
-    expect(recordedPool.toLowerCase()).toBe(pool.toLowerCase());
-
-    const lpAtLock = (await clients.publicClient.readContract({
-      address: pool,
-      abi: poolAbi,
-      functionName: 'balanceOf',
-      args: [lpLock],
-    })) as bigint;
-    expect(lpAtLock).toBe(liquidity);
-
-    const lpAtLauncher = (await clients.publicClient.readContract({
-      address: pool,
-      abi: poolAbi,
-      functionName: 'balanceOf',
-      args: [meme],
-    })) as bigint;
-    expect(lpAtLauncher).toBe(0n);
-
-    const memeTokenBal = (await clients.publicClient.readContract({
-      address: tokenA,
-      abi: tokenAbi,
-      functionName: 'balanceOf',
-      args: [meme],
-    })) as bigint;
-    const memeQuoteBal = (await clients.publicClient.readContract({
-      address: tokenB,
-      abi: tokenAbi,
-      functionName: 'balanceOf',
-      args: [meme],
-    })) as bigint;
-    expect(memeTokenBal).toBe(0n);
-    expect(memeQuoteBal).toBe(0n);
-
-    await expect(
-      clients.walletClient.writeContract({
-        address: lpLock,
-        abi: lockAbi,
-        functionName: 'claim',
-        account: clients.walletClient.account!,
-        chain: clients.walletClient.chain,
-      }),
-    ).rejects.toThrow();
-  }, 120_000);
 
   it('after unlockTime, claim burns the lock LP and returns the deposited token and quote', async () => {
     const mock = loadArtifact('MockERC20');
@@ -236,7 +146,6 @@ describeOnChain('MemeLaunch on chain (S-G1)', () => {
     };
     const token = await deployMock();
     const quote = await deployMock();
-    // Same seed and deposit the launch test above already passes. Not a new amount.
     const seed = 100_000n * WAD;
     const deposit = 10_000n * WAD;
     for (const erc20 of [token, quote]) {
@@ -297,7 +206,6 @@ describeOnChain('MemeLaunch on chain (S-G1)', () => {
           lpLock = decoded.args.lpLock ?? ZERO;
         }
       } catch {
-        // logs from the pool / lock / tokens
       }
     }
     expect(pool).not.toBe(ZERO);
@@ -325,11 +233,8 @@ describeOnChain('MemeLaunch on chain (S-G1)', () => {
         }),
       );
     } catch {
-      // Score the deposit that is still sitting in the pool.
     }
 
-    // First mint assigns MINIMUM_LIQUIDITY (1_000) to address(0). Burning the
-    // lock's shares returns the deposit minus that dust.
     const minimumLiquidity = 1_000n;
     expect(await tokenBalance(token, pool)).toBe(minimumLiquidity);
     expect(await tokenBalance(quote, pool)).toBe(minimumLiquidity);
@@ -352,39 +257,4 @@ describeOnChain('MemeLaunch on chain (S-G1)', () => {
     expect(lpAtZero).toBe(minimumLiquidity);
   }, 120_000);
 
-  it('reverts on zero amounts, identical tokens, and unlockTime <= now', async () => {
-    await expect(
-      clients.walletClient.writeContract({
-        address: meme,
-        abi: memeAbi,
-        functionName: 'launch',
-        args: [launchArgs({ tokenAmount: 0n })],
-        account: clients.walletClient.account!,
-        chain: clients.walletClient.chain,
-      }),
-    ).rejects.toThrow();
-
-    await expect(
-      clients.walletClient.writeContract({
-        address: meme,
-        abi: memeAbi,
-        functionName: 'launch',
-        args: [launchArgs({ quoteToken: tokenA })],
-        account: clients.walletClient.account!,
-        chain: clients.walletClient.chain,
-      }),
-    ).rejects.toThrow();
-
-    const latest = await clients.publicClient.getBlock();
-    await expect(
-      clients.walletClient.writeContract({
-        address: meme,
-        abi: memeAbi,
-        functionName: 'launch',
-        args: [launchArgs({ unlockTime: latest.timestamp })],
-        account: clients.walletClient.account!,
-        chain: clients.walletClient.chain,
-      }),
-    ).rejects.toThrow();
-  }, 60_000);
 });

@@ -4,7 +4,6 @@ import { requireVerifiedPasskey } from './mint-api-key-passkey.js';
 import { rotateApiKeyAfterPasskey } from './rotate-api-key-passkey.js';
 import { newlyEnrolledPasskeyRotates, rotateApiKeyAfterNewlyEnrolledPasskey } from './enroll-after-last-rotate.js';
 
-// The WebAuthn library, watched: rotating after a passkey must never start a ceremony of its own.
 vi.mock('@simplewebauthn/server', async (importOriginal) => {
   const real = await importOriginal<typeof import('@simplewebauthn/server')>();
   return { ...real, generateAuthenticationOptions: vi.fn(real.generateAuthenticationOptions) };
@@ -70,7 +69,6 @@ describe('newlyEnrolledPasskeyRotates — enroll after last unenroll', () => {
       prefix: 'ifk_live',
       mode: 'live',
       revokedKeyId: 'old',
-      // No overlap: the old key ends now.
       endsAt: expect.any(Date),
       signingSecret: null,
     });
@@ -80,4 +78,6 @@ describe('newlyEnrolledPasskeyRotates — enroll after last unenroll', () => {
     expect(created).toHaveLength(2);
     expect(revoked).toEqual(['old', 'old']);
   });
+
+
 });

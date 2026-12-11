@@ -1,10 +1,4 @@
 import { CopyService } from '../controls/test-admission.js';
-/**
- * PTX-M26-R05 — follower pause / stop / detach.
- *
- * Pause stops new mirrors immediately. None of these doors invent a flatten.
- * Missing follow id refuses. Leader cannot force-resume.
- */
 import type { Principal } from '@intafaced/auth';
 import { parseAmount } from '@intafaced/ledger-client';
 import type { LookupLeaderFillPort } from './copy-service.js';
@@ -19,6 +13,7 @@ const LEADER = '22222222-2222-4222-8222-222222222222';
 const SESSION = '33333333-3333-4333-8333-333333333333';
 const futureExpiry = '2099-12-01T00:00:00.000Z';
 
+
 function principal(userId = FOLLOWER): Principal {
   return {
     sub: userId,
@@ -30,6 +25,7 @@ function principal(userId = FOLLOWER): Principal {
     expiresAt: new Date(Date.now() + 60_000),
   } as Principal;
 }
+
 
 const publishedFee = {
   published: true as const,
@@ -65,7 +61,6 @@ function wiredCopy(placeFollowerOrder: PlaceFollowerOrderPort, store: MemoryCopy
   });
 }
 
-/** Counts saves, so a refused control can be shown to save nothing. */
 class CountingStore extends MemoryCopyFollowStore {
   saves = 0;
   override async saveFollow(...args: Parameters<MemoryCopyFollowStore['saveFollow']>): Promise<void> {
@@ -86,6 +81,10 @@ async function openFollow(copy: CopyService) {
 }
 
 describe('trade.copy pause/stop/detach (PTX-M26-R05)', () => {
+
+
+
+
   it('leaving twice is refused by its typed code; the follow is not saved again and reads back unchanged', async () => {
     const store = new CountingStore();
     const copy = wiredCopy(async () => ({ orderId: 'unused' }), store);
@@ -115,4 +114,6 @@ describe('trade.copy pause/stop/detach (PTX-M26-R05)', () => {
     expect(store.saves).toBe(saves);
     expect(await store.getFollow(follow.followId)).toEqual(left);
   });
+
+
 });

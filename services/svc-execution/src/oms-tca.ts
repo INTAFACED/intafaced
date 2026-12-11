@@ -1,17 +1,9 @@
-/**
- * OMS TCA run — PX-S05 §15 read of EMS fills plus named market observations.
- *
- * Fill VWAP comes only from EMS evidence. Arrival/decision/mid/close/interval
- * benchmarks come only from licensed observations or capture records bound by
- * time/checksum. Missing book, mid, fee asset mix, checksum, or license is
- * UNAVAILABLE — never a fabricated VWAP, arrival, or mark. Does not post ledger.
- */
 import { createHash } from 'node:crypto';
 import { add, div, formatAmount, mul, parseAmount, sub, type Amount } from '@intafaced/ledger-client';
 import { CaptureLake, midFromCapture, type CaptureRecord } from '@intafaced/venue-adapter';
 import type { EmsOrderEvidence, EmsOrderStore } from './oms-ems-store.js';
 
-const TCA_METHODOLOGY_VERSION = 'svc-execution.tca.v1' as const;
+export const TCA_METHODOLOGY_VERSION = 'svc-execution.tca.v1' as const;
 
 export const TCA_BENCHMARK_CLASSES = [
   'decision',
@@ -24,9 +16,9 @@ export const TCA_BENCHMARK_CLASSES = [
   'client',
 ] as const;
 
-type TcaBenchmarkClass = (typeof TCA_BENCHMARK_CLASSES)[number];
+export type TcaBenchmarkClass = (typeof TCA_BENCHMARK_CLASSES)[number];
 
-type TcaPrint = {
+export type TcaPrint = {
   readonly price: string;
   readonly amount?: string;
   readonly at?: string;
@@ -69,7 +61,7 @@ export type TcaRunInput = {
   readonly captureLake?: Pick<CaptureLake, 'records'>;
 };
 
-type TcaGapCode =
+export type TcaGapCode =
   | 'ems_store_unwired'
   | 'missing_identity'
   | 'no_ems_evidence'
@@ -90,9 +82,9 @@ type TcaGapCode =
   | 'missing_window'
   | 'invalid_amount';
 
-type TcaGap = { readonly code: TcaGapCode; readonly detail: string };
+export type TcaGap = { readonly code: TcaGapCode; readonly detail: string };
 
-type TcaFill = {
+export type TcaFill = {
   readonly clientOrderId: string;
   readonly childOrderId: string | null;
   readonly venueId: string;
@@ -106,7 +98,7 @@ type TcaFill = {
   readonly executedAt: string;
 };
 
-type TcaBenchmarkAvailable = {
+export type TcaBenchmarkAvailable = {
   readonly class: TcaBenchmarkClass;
   readonly status: 'AVAILABLE';
   readonly source: string;
@@ -121,7 +113,7 @@ type TcaBenchmarkAvailable = {
   readonly confidence: 'bounded';
 };
 
-type TcaBenchmarkUnavailable = {
+export type TcaBenchmarkUnavailable = {
   readonly class: TcaBenchmarkClass;
   readonly status: 'UNAVAILABLE';
   readonly source: string | null;
@@ -129,9 +121,9 @@ type TcaBenchmarkUnavailable = {
   readonly detail: string;
 };
 
-type TcaBenchmarkResult = TcaBenchmarkAvailable | TcaBenchmarkUnavailable;
+export type TcaBenchmarkResult = TcaBenchmarkAvailable | TcaBenchmarkUnavailable;
 
-type TcaRealizedAvailable = {
+export type TcaRealizedAvailable = {
   readonly status: 'AVAILABLE';
   readonly fillVwap: string;
   readonly filledAmount: string;
@@ -140,13 +132,13 @@ type TcaRealizedAvailable = {
   readonly feeGap: TcaGap | null;
 };
 
-type TcaRealizedUnavailable = {
+export type TcaRealizedUnavailable = {
   readonly status: 'UNAVAILABLE';
   readonly gap: TcaGapCode;
   readonly detail: string;
 };
 
-type TcaSlippageAvailable = {
+export type TcaSlippageAvailable = {
   readonly status: 'AVAILABLE';
   readonly versus: TcaBenchmarkClass;
   readonly fillVwap: string;
@@ -155,14 +147,14 @@ type TcaSlippageAvailable = {
   readonly slippageBps: string;
 };
 
-type TcaSlippageUnavailable = {
+export type TcaSlippageUnavailable = {
   readonly status: 'UNAVAILABLE';
   readonly versus: TcaBenchmarkClass;
   readonly gap: TcaGapCode;
   readonly detail: string;
 };
 
-type TcaRun = {
+export type TcaRun = {
   readonly methodologyVersion: typeof TCA_METHODOLOGY_VERSION;
   readonly inputDigest: string;
   readonly parentClientOrderId: string | null;
@@ -189,7 +181,7 @@ type TcaRun = {
 };
 
 export type TcaRunOk = { readonly ok: true; readonly run: TcaRun };
-type TcaRunRefuse = {
+export type TcaRunRefuse = {
   readonly ok: false;
   readonly reason: 'missing_identity' | 'ems_store_unwired' | 'no_ems_evidence';
   readonly detail: string;

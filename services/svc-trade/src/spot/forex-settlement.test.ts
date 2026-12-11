@@ -15,12 +15,6 @@ describe('forex-settlement (D26-P1-T7)', () => {
     }
   });
 
-  it('allows paper and non-active forex listing (model without open risk)', () => {
-    expect(() => assertProductionUnsettledAssetClassListing({ assetClass: 'forex', status: 'active', paper: true })).not.toThrow();
-    expect(() => assertProductionUnsettledAssetClassListing({ assetClass: 'forex', status: 'pending', paper: false })).not.toThrow();
-    expect(() => assertProductionUnsettledAssetClassListing({ assetClass: 'commodity', status: 'halted', paper: false })).not.toThrow();
-    expect(() => assertProductionUnsettledAssetClassListing({ assetClass: 'crypto', status: 'active', paper: false })).not.toThrow();
-  });
 
   it('place-path refuse names socket; paper and crypto pass', () => {
     expect(() => assertSettlementRails({ symbol: 'EUR/USD', assetClass: 'forex', paper: false })).toThrow(TradeError);

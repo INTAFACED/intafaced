@@ -6,7 +6,6 @@ vi.mock('../../../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
-// A review dialog is closed until clicked and there is no browser here: draw its body in place.
 vi.mock('../ui/PortalReview', async () => {
   const { ExactMoneyScope } = await import('../ui/ExactMoneyScope');
   return {
@@ -17,7 +16,6 @@ vi.mock('../ui/PortalReview', async () => {
     ),
   };
 });
-// The same for a page on its Volt template, whose review opens in the kit's sheet.
 vi.mock('../volt/Review', async () => {
   const { ExactMoneyScope } = await import('../ui/ExactMoneyScope');
   return {
@@ -31,13 +29,16 @@ vi.mock('../volt/Review', async () => {
 
 import type { Resource } from '../../../../shared/resource';
 import type { PortalApi } from '../api';
-import { withMoneyAccess } from '../access/money-test-kit';
-import { PayoutDetailView } from './Payouts';
+import { ApprovalDecision } from './Approvals';
 import { TierLadder } from './Limits';
-import type { Approval, HaltStatus, Settlement, Usage } from '../schemas';
-import type { PayPayoutLifecycle as Lifecycle } from '@intafaced/contracts/pay-portal-reads';
+import { TierFeeTable } from './Pricing';
+import {
+  merchantTierListSchema,
+  type MerchantTierList as TierList,
+  type MerchantTierSummary as TierSummary,
+} from '@intafaced/contracts/merchant-control';
+import type { Approval } from '../schemas';
 
-// Everything below is TEST DATA written for these tests. None of it is a real merchant, customer or amount.
 const NOW = Date.parse('2026-10-15T12:00:00.000Z');
 const ME = 'TEST-me';
 const ready = <T,>(data: T): Resource<T> => ({ status: 'ready', data });
@@ -60,71 +61,106 @@ const approval = (patch: Partial<Approval>): Approval => ({
   ...DEST,
   ...patch,
 });
-const settlement = (patch: Partial<Settlement> = {}): Settlement => ({
-  id: 'bb000002-0000-4000-8000-000000000002',
-  merchantId: '11111111-1111-4111-8111-111111111111',
-  window: 'TEST-2026-W40',
-  assetId: 'USDT',
-  gross: '1000',
-  fees: '15',
-  net: '985',
-  payoutMethod: 'crypto-native',
-  payoutRef: 'TEST-tx-0xabc',
-  status: 'paid_out',
-  createdAt: '2026-10-01T09:00:00.000Z',
-  sentAt: '2026-10-05T09:00:00.000Z',
-  settledAt: '2026-10-05T10:00:00.000Z',
-  ...patch,
-});
-const noHalts = ready<HaltStatus>({ readable: true, states: [] });
-const noUsage = ready<Usage>({ merchantId: 'm', tierId: null, asOf: '2026-10-15T11:59:00.000Z', rows: [] });
-// The payout lifecycle read is not released, so the page builds its trail from the settlement and every approval attempt.
-const noLifecycle: Resource<Lifecycle> = {
-  status: 'failed',
-  failure: { ok: false, reason: 'error', code: 'pay.not_built', message: 'pay.not_built' },
-};
 
-describe('an approved payout is not a dead end', () => {
-  const approved = approval({
-    status: 'approved',
-    checkerUserId: 'TEST-checker',
-    decidedAt: '2026-10-15T10:00:00.000Z',
-    expiresAt: '2026-10-17T10:00:00.000Z',
-  });
-  const posted = settlement({ status: 'posted', settledAt: null, sentAt: null, payoutMethod: null, payoutRef: null });
-  const render = (role: 'owner' | 'finance' | null, approvals: Approval[] = [approved], usage: typeof noUsage = noUsage, held = true) =>
+
+
+describe('approval review', () => {
+  const decide = (remaining: string | null) =>
     renderToString(
-      withMoneyAccess(
-        <PayoutDetailView
-          portal={portal}
-          settlement={ready(posted)}
-          lifecycle={noLifecycle}
-          approvals={ready(approvals)}
-          usage={usage}
-          halts={noHalts}
-          role={role}
-          now={NOW}
-          names={new Map()}
-          readAt={null}
-          reload={noop}
-        />,
-        held,
-      ),
+      <ApprovalDecision
+        portal={portal}
+        approval={approval({ amount: '965.55' })}
+        me="TEST-checker"
+        role="finance"
+        now={NOW}
+        remaining={remaining}
+        onDone={noop}
+      />,
     );
-  it('switches "Send this payout" off, with the reason, when the person cannot begin a payout', () => {
-    const out = render('owner', [approved], noUsage, false).replace(/<!-- -->/g, '');
-    expect(out).toContain('Send this payout');
-    expect(out).toContain('Only the account owner can send payouts.');
-    expect(out).not.toContain('href="/pay/payouts/new');
-    expect(out).toMatch(/<button[^>]*disabled[^>]*>Send this payout/);
+  it('warns before approving more than is left of today’s payout limit, with the exact amount left', () => {
+    const out = decide('200').replace(/<!-- -->/g, '');
+    expect(out).toContain('more than you have left of today’s payout limit (<span>200.00 ');
+    expect(out).toContain('class="lt-stale"');
   });
 });
 
-/** One tier as svc-pay sends it: what a test does not name is the service's blank (no reserve, fee or payout fee). */
+
+
+
+
+
+
+
+
+const tier = (t: Pick<TierSummary, 'id' | 'name' | 'caps'> & Partial<TierSummary>): TierSummary => ({
+  archetype: 'standard',
+  reserve: null,
+  fees: [],
+  payoutFee: null,
+  version: '1',
+  ...t,
+});
 
 describe('the tier ladder', () => {
+  const caps = [{ kind: 'per_payment' as const, assetCode: 'USDT', limit: '5000' }];
+  const list = (patch: Partial<Extract<TierList, { status: 'configured' }>> = {}): Resource<TierList> =>
+    ready({
+      status: 'configured',
+      ownTierId: 'a',
+      tiers: [
+        tier({ id: 'a', name: 'Standard (test)', caps, reserve: { rollingReserveBps: 500, holdDays: 7 } }),
+        tier({ id: 'b', name: 'Growth (test)', caps: [{ kind: 'per_payment', assetCode: 'USDT', limit: '25000' }] }),
+      ],
+      ...patch,
+    });
   it('says nothing is published rather than inventing a tier', () => {
     const out = renderToString(<TierLadder tiers={ready({ status: 'not_configured', ownTierId: null })} retry={noop} test={false} />);
     expect(out).toContain('No tiers are published to compare with.');
   });
+});
+
+describe('the tier fee table (M-money-out-06)', () => {
+  const caps = [
+    { kind: 'per_payment' as const, assetCode: 'USDT', limit: '5000' },
+    { kind: 'beneficiaries_per_day' as const, limit: 3 },
+  ];
+  const fee = {
+    assetCode: 'USDT',
+    bands: [
+      { fromAmount: '0', feeBps: 250, flatFee: null },
+      { fromAmount: '10000', feeBps: 150, flatFee: '0.3' },
+    ],
+    roundingBeneficiary: 'platform' as const,
+    minFee: '0.5',
+    maxFee: null,
+    version: '1',
+  };
+  const table = (tiers: Extract<TierList, { status: 'configured' }>['tiers'], ownTierId: string | null = 'a') =>
+    renderToString(<TierFeeTable tiers={ready({ status: 'configured', ownTierId, tiers })} retry={noop} />).replace(/<!-- -->/g, '');
+  const rowOf = (out: string, id: string) => {
+    const start = out.indexOf(`data-testid="tier-fee-${id}"`);
+    return out.slice(start, out.indexOf('</tr>', start));
+  };
+
+
+
+
+  it('a tier with an empty fee list or an unpublished payout fee reads "Not set" and never free', () => {
+    const out = table([tier({ id: 'a', name: 'TEST A', caps }), tier({ id: 'c', name: 'TEST C', caps, fees: [fee] })], null);
+    expect(rowOf(out, 'a-none').match(/Not set/g)).toHaveLength(2);
+    expect(rowOf(out, 'c-USDT').match(/Not set/g)).toHaveLength(1);
+    const wire = (t: object) => ({
+      status: 'configured',
+      ownTierId: null,
+      tiers: [{ ...tier({ id: 'test-b', name: 'TEST B', caps }), ...t }],
+    });
+    expect(merchantTierListSchema.safeParse(wire({ fees: undefined })).success).toBe(false);
+    expect(merchantTierListSchema.safeParse(wire({ fees: [fee], payoutFee: { kind: 'charged_later' } })).success).toBe(false);
+    expect(merchantTierListSchema.safeParse(wire({ fees: [fee] })).success).toBe(true);
+    expect(out).not.toContain('Not charged');
+    expect(out).not.toContain('your tier');
+    expect(out).not.toMatch(/0\.00%|Free/);
+  });
+
+
 });

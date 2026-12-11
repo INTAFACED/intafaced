@@ -4,10 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// Issue 14309: the layout strip never shows a name cut by its edge. On a 390 phone, wherever the strip is scrolled, and
-// at a 1440 laptop on /trade/orders, where the Orders layout joins the strip as its seventh tab, each tab that shows lies
-// whole inside the strip; one its edge would cut is hidden until it is scrolled whole into view.
-
 const openAt = async (page, width, height, address) => {
   await page.setViewportSize({ width, height });
   await prepareDemoPage(page, {
@@ -20,7 +16,6 @@ const openAt = async (page, width, height, address) => {
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 };
 
-/** The tabs that show (drawn, not transparent) and are cut by the strip's edge, by name; and how far the strip runs past. */
 const cutShown = (page) =>
   page.getByRole('navigation', { name: 'Layouts' }).evaluate((strip) => {
     const box = strip.getBoundingClientRect();
@@ -38,7 +33,6 @@ test('desk at 390x844: no layout tab shows cut by the strip’s edge, wherever t
   await expect(layouts.getByRole('button', { name: 'Two charts', exact: true })).toBeAttached();
   await expect.poll(async () => (await cutShown(page)).cut, { timeout: 10_000 }).toEqual([]);
   const { past } = await cutShown(page);
-  // The strip runs past its edge here, so the check sees tabs the edge cuts.
   expect(past).toBeGreaterThan(0);
   for (let left = 0; left <= past + 24; left += 24) {
     await layouts.evaluate((strip, to) => strip.scrollTo({ left: to }), left);

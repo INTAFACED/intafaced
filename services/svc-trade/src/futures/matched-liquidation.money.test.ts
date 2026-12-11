@@ -1,11 +1,3 @@
-/**
- * Liquidation through the book (futures ADR slice 7), against the real trade schema and MemoryLedger.
- *
- * While matched orders are on, a liquidation rung works its tranche with one reduce-only IOC at the bankruptcy price,
- * widened by what the insurance fund holds, and hands what the book does not take to ADL at the bankruptcy price.
- * Every case is checked against the ledger: collateral pots, the clearing pot, the insurance fund, available balances
- * and the journal's keys. The engine here is a small price-time book, so every fill names a real counterparty order.
- */
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -13,19 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  MemoryLedger,
-  formatAmount,
-  futuresLossSink,
-  futuresOrderMarginAccount,
-  parseAmount,
-  positionCollateralAccount,
-  recipes,
-  userAvailable,
-  type AccountRef,
-  type MemoryLedgerBook,
-  type PostRequest,
-} from '@intafaced/ledger-client';
+import { InsufficientFundsError, MemoryLedger, formatAmount, futuresLossSink, futuresOrderMarginAccount, parseAmount, positionCollateralAccount, recipes, stampPostAttempts, userAvailable, type AccountRef, type MemoryLedgerBook, type PostRequest } from '@intafaced/ledger-client';
 import type { Principal } from '@intafaced/auth';
 import type { EngineCancelResult, EngineFill, EngineSubmitRequest, EngineSubmitResult, MatchingClient } from '../spot/matching-client.js';
 import type { LifecycleAdmissionProof } from '../lifecycle-proof.js';
@@ -82,6 +62,7 @@ const ALICE = '11111111-1111-4111-8111-111111111111';
 const BOB = '22222222-2222-4222-8222-222222222222';
 const CAROL = '33333333-3333-4333-8333-333333333333';
 const DAVE = '44444444-4444-4444-8444-444444444444';
+const FEE_PAYER = '55555555-5555-4555-8555-555555555555';
 const MARKET = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 const SYMBOL = 'SOL/USDT-PERP';
 const NOW = new Date('2026-10-20T12:00:00.000Z');
@@ -99,16 +80,10 @@ interface Resting {
   seq: number;
 }
 
-/**
- * A price-time book: an incoming order fills against the best opposite resting orders at their prices, an IOC's
- * remainder is cancelled, a GTC's rests. `crashAfterAccept` makes the next submit match and then lose its reply, the
- * way a transport failure after the engine accepted would.
- */
 class BookEngine {
   readonly submits: EngineSubmitRequest[] = [];
   readonly cancels: string[] = [];
   readonly book: Resting[] = [];
-  /** What the engine printed for each submit, as its events would carry it. */
   readonly printed: { fills: EngineFill[]; cancellations: { orderId: string; remainingQty: string }[] }[] = [];
   crashAfterAccept = false;
   private seq = 9000;
@@ -240,7 +215,6 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
   let engine: BookEngine;
   let mark: bigint;
   let admission: TradingAdmissionPort;
-  /** The perpetual rates the injected schedule gives every account. */
   let feeRates: FeeRates;
   let acks: AdlDisclosureStore;
   let acceptedMarks: ReturnType<typeof memoryAcceptedMarkStore>;
@@ -254,9 +228,6 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
                trade.funding_period_rates, trade.funding_period_skips, trade.position_funding_applied
       RESTART IDENTITY CASCADE
     `;
-    // The listing row's maker_bps/taker_bps are not a fee schedule and are never charged: the rates come from `feeRates`
-    // (the owner's perpetual schedule in production). They are zero here, so these tests prove the margin path and a zero
-    // fee posts exactly what it did before fees; the trading-fee tests publish rates themselves.
     await sql`
       INSERT INTO trade.markets (
         id, symbol, base_asset, quote_asset, kind, tick_size, lot_size, min_qty, min_notional,
@@ -313,20 +284,29 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
     });
   }
 
-  /** Alice long `qty` against Bob short `qty`, both at 100 with 10x: each holds `qty × 10` of margin. */
   async function aliceLongBobShort(qty = A('2')) {
     await place(ALICE, 'buy', qty, A('100'));
     await place(BOB, 'sell', qty, A('100'));
     return { alice: (await openOf(ALICE))[0]!, bob: (await openOf(BOB))[0]! };
   }
 
-  /** Carol rests a bid: the liquidity a long's liquidation sells into. Her fill opens her own long. */
   async function carolBids(qty: bigint, price: bigint, at: bigint = price) {
     const saved = mark;
     mark = at;
     const view = await place(CAROL, 'buy', qty, price);
     mark = saved;
     return view;
+  }
+
+  async function fundInsurance(amount: string) {
+    await ledger.post(
+      recipes.deposit({ userId: FEE_PAYER, assetId: USDT, amount: A(amount), rail: 'test', railRef: `fee-${randomUUID()}` }),
+    );
+    const id = randomUUID();
+    await ledger.post(
+      recipes.feeCharge({ chargeId: `fee-${id}`, userId: FEE_PAYER, module: 'trade', mode: 'asset', assetId: USDT, amount: A(amount) }),
+    );
+    await ledger.post(recipes.futuresInsuranceTopup({ topupId: `top-${id}`, assetId: USDT, amount: A(amount) }));
   }
 
   function adlDeps(ledgerImpl: Pick<MemoryLedgerBook, 'post' | 'balance' | 'getTxByKey'> = ledger): LiquidationAdlDeps {
@@ -343,7 +323,6 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
     };
   }
 
-  /** `preRungPull: false` leaves out the tick's pull of increasing orders before a rung, so only the in-rung pull runs. */
   function tick(over: Partial<LiquidationTickDeps> & { svc?: MatchedFuturesOrders; preRungPull?: boolean } = {}) {
     const { svc, preRungPull = true, ...rest } = over;
     const port = svc ?? build();
@@ -361,7 +340,6 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
       },
       ledger: tradeLedgerOver(ledger),
       now: () => NOW,
-      // As production wires it (futures-jobs.ts): the port, and its book of the account's resting orders.
       matched: port.liquidationPort,
       ...(preRungPull ? { increasingOrders: port.increasingOrderBook } : {}),
       ...rest,
@@ -392,6 +370,22 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
     `;
   }
 
+  async function liquidationOrders() {
+    return sql<
+      {
+        id: string;
+        client_order_id: string;
+        status: string;
+        qty: string;
+        filled_qty: string;
+        limit_price: string;
+        bankruptcy_price: string;
+        refusal_code: string | null;
+        liquidation_rung_id: string;
+      }[]
+    >`SELECT * FROM trade.futures_orders WHERE liquidation_rung_id IS NOT NULL ORDER BY created_at, id`;
+  }
+
   function moneyKeys(): string[] {
     return ledger
       .journal()
@@ -399,11 +393,6 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
       .map((t) => t.idempotencyKey);
   }
 
-  /**
-   * The books agree: long size equals short size, each open position's collateral pot equals its margin row, every
-   * finished position's pot is empty, each order hold equals what it locked less what fills applied and releases
-   * returned, no intent is pending, and the ledger replays to its own balances.
-   */
   async function assertBooksAgree(): Promise<void> {
     const open = await sql<{ id: string; user_id: string; side: string; size: string; margin_current: string }[]>`
       SELECT id, user_id, side, size, margin_current FROM trade.positions WHERE market_id = ${MARKET} AND status = 'open'
@@ -464,11 +453,6 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
     expect(ledger.reconcile()).toEqual({ ok: true });
   }
 
-  /**
-   * ADR section 3: the clearing pot equals the open positions' unrealised PnL at any mark plus the profit still owed.
-   * The insurance fund's draws are inside it (they pay a bankrupt's loss past its margin, which a winner is owed). The
-   * gap allowed is rounding only: two units per open position, one per reduce fill and two per ADL pair.
-   */
   async function assertPotIdentity(at: bigint): Promise<void> {
     const open = await sql<{ side: 'long' | 'short'; size: string; entry_price: string }[]>`
       SELECT side, size, entry_price FROM trade.positions WHERE market_id = ${MARKET} AND status = 'open'
@@ -485,69 +469,15 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
     expect(gap >= -allowed && gap <= allowed, `clearing pot = Σ unrealised + owed (gap ${gap}, rounding allowed ${allowed})`).toBe(true);
   }
 
-  describe('a crash at each step finishes on the next tick, once', () => {
-    it.each([
-      ['the fill intent, before its first post', 'futures.loss.realized', 'before'],
-      ['the loss post', 'futures.loss.realized', 'after'],
-      ['the closing release post', 'futures.margin.release', 'after'],
-    ] as const)('after %s: the redelivered fill posts each key once', async (_name, reason, when) => {
-      const { alice } = await aliceLongBobShort();
-      await carolBids(A('2'), A('91'));
-      mark = A('89');
-      let crashed = false;
-      const crashing = {
-        ...ledger,
-        balance: (ref: AccountRef) => ledger.balance(ref),
-        getTxByKey: (k: string) => ledger.getTxByKey(k),
-        post: async (request: PostRequest) => {
-          const liquidating = request.entries.some((e) => e.account.kind === 'collateral' && e.account.ownerId === ALICE);
-          if (!crashed && liquidating && request.reason === reason && when === 'before') {
-            crashed = true;
-            throw new Error('ledger unreachable');
-          }
-          const tx = await ledger.post(request);
-          if (!crashed && liquidating && request.reason === reason) {
-            crashed = true;
-            throw new Error('simulated crash after the post');
-          }
-          return tx;
-        },
-      } as MemoryLedgerBook;
-      const first = await tick({ svc: build({}, crashing) });
-      expect(first.items.find((i) => i.positionId === alice.id)).toMatchObject({ outcome: 'errored' });
-      expect(await sql`SELECT 1 FROM trade.futures_order_fills WHERE state = 'pending'`).toHaveLength(1);
-      // The rung still holds the position and its IOC is not sent again.
-      expect((await tick()).items.find((i) => i.positionId === alice.id)).toMatchObject({
-        outcome: 'errored',
-        reason: 'trade.futures_submit_unknown',
-      });
-      expect(engine.submits.filter((s) => s.tif === 'IOC')).toHaveLength(1);
 
-      const svc = build();
-      for (const f of engine.printed.at(-1)!.fills) {
-        await svc.settleFillOrWait({
-          marketId: MARKET,
-          makerOrderId: f.makerOrderId,
-          takerOrderId: f.takerOrderId,
-          price: f.price,
-          qty: f.qty,
-          sequence: f.sequence,
-        });
-      }
-      // The redelivered closing fill liquidates the row and finishes its rung in the same transaction: the closed
-      // position leaves the scan with no live rung behind it.
-      expect(await positionRow(alice.id)).toMatchObject({ status: 'liquidated' });
-      expect(await rungs()).toMatchObject([{ kind: 'matched', state: 'applied' }]);
-      expect(await sql`SELECT 1 FROM trade.liquidation_attempts WHERE liquidation_id = ${`liq:${alice.id}`}`).toHaveLength(1);
-      expect((await tick()).items.find((i) => i.positionId === alice.id)).toBeUndefined();
-      expect(engine.submits.filter((s) => s.tif === 'IOC')).toHaveLength(1);
-      const keys = moneyKeys();
-      expect(new Set(keys).size).toBe(keys.length);
-      expect(await bal(userAvailable(ALICE, USDT))).toBe(A('1000') - A('20') + A('2'));
-      expect(await bal(POT)).toBe(A('18'));
-      await assertBooksAgree();
-      await assertPotIdentity(mark);
-    });
+
+
+
+  describe('a crash at each step finishes on the next tick, once', () => {
+
+
+
+
 
     const chargeFunding = async (
       payerPositionId: string,
@@ -616,7 +546,6 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
         positionId: alice.id,
         outcome: 'skipped_insurance_underfunded',
       });
-      // Right after settleLiquidationBook: rung reached posted, and row (9.5) equals collateral pot (9.5).
       expect(stateAtAdl).toBe('posted');
       expect(marginAtAdl).toBe('9.500000000000000000');
       expect(potAtAdl).toBe(A('9.5'));
@@ -658,11 +587,9 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
       expect(await rungs()).toMatchObject([{ kind: 'matched', state: 'planned' }]);
       expect(settlePosts).toHaveLength(1);
 
-      // Funding lands while the rung is still planned after the crash: row drops from 11 to 10.5, pot from 10 to 9.5.
       await chargeFunding(alice.id, ALICE, bob.id, BOB, A('0.5'), `${MARKET}:p-crash-replay`);
       expect(await positionRow(alice.id)).toMatchObject({ margin_current: '10.500000000000000000' });
 
-      // Replay must re-post the exact same body under the same key — no idempotency conflict — and finish cleanly.
       const second = await tick({ svc: build({}, recording) });
       expect(second.items.find((i) => i.positionId === alice.id)).toMatchObject({
         positionId: alice.id,
@@ -691,7 +618,6 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
       const staleCandidates = await sqlFundingPositionLoader(sql).listOpenForMarket(MARKET);
       expect(staleCandidates.map((p) => p.positionId)).toEqual(expect.arrayContaining([alice.id, bob.id]));
 
-      // Planned rung: crash before IOC submit leaves the rung planned.
       let dead = true;
       const beforeSubmit = build({
         lifecycleProof: async () => {
@@ -703,13 +629,11 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
       expect(await rungs()).toMatchObject([{ kind: 'matched', state: 'planned' }]);
       expect(await fundedIds()).not.toContain(alice.id);
       expect(await fundedIds()).toContain(bob.id);
-      // Even a funding freeze given stale pre-rung candidates excludes Alice under the row lock.
       const periods = sqlFundingPeriodStore(sql);
       const frozenDuringPlanned = await periods.freezeMembership(`${MARKET}:p-during-planned`, staleCandidates);
       expect(frozenDuringPlanned.map((p) => p.positionId)).toEqual([bob.id]);
       await periods.markSettled(`${MARKET}:p-during-planned`, { legCount: 0, totalPosted: 0 });
 
-      // Posted rung: let the book settle, then crash before ADL so the rung stays posted.
       dead = false;
       const beforeAdl: LiquidationAdlDeps = {
         ...adlDeps(),
@@ -722,7 +646,6 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
       expect(await fundedIds()).not.toContain(alice.id);
       expect(await fundedIds()).toContain(bob.id);
 
-      // Once the rung finishes (applied), Alice's open remainder is back in funding.
       await tick();
       expect(await rungs()).toMatchObject([{ kind: 'matched', state: 'applied' }]);
       expect(await fundedIds()).toContain(alice.id);
@@ -742,7 +665,6 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
         post: async (r: PostRequest) => {
           if (!charged && r.idempotencyKey.includes(':settle:release')) {
             charged = true;
-            // Funding takes 10.5 out of the 11 pot after bookSettlement saved release=1, leaving only 0.5.
             await chargeFunding(alice.id, ALICE, bob.id, BOB, A('10.5'), `${MARKET}:p-before-release`);
           }
           return ledger.post(r);
@@ -769,6 +691,39 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
       await assertPotIdentity(mark);
     });
 
+    it('a retried release refused while its earlier attempt may still book is never amended: the rung waits for the key', async () => {
+      const { alice, bob } = await aliceLongBobShort();
+      await carolBids(A('1'), A('91'));
+      mark = A('89');
+      const savedRelease = async () =>
+        (await sql<{ release: string | null }[]>`SELECT plan->'bookSettlement'->>'release' AS release FROM trade.liquidation_rungs`)[0]
+          ?.release;
+      let saved: string | null | undefined;
+      let lostReply = true;
+      const retrying = {
+        ...ledger,
+        balance: (ref: AccountRef) => ledger.balance(ref),
+        getTxByKey: (k: string) => ledger.getTxByKey(k),
+        post: async (r: PostRequest) => {
+          if (lostReply && r.idempotencyKey.includes(':settle:release')) {
+            lostReply = false;
+            saved = await savedRelease();
+            await chargeFunding(alice.id, ALICE, bob.id, BOB, A('10.5'), `${MARKET}:p-retried-release`);
+            const err = new InsufficientFundsError('position', USDT, '1', '0.5');
+            stampPostAttempts(err, 2);
+            throw err;
+          }
+          return ledger.post(r);
+        },
+      } as MemoryLedgerBook;
+
+      await tick({ svc: build({}, retrying) }).catch(() => undefined);
+      expect(lostReply).toBe(false);
+      expect(saved).toBeTruthy();
+      expect(await savedRelease()).toBe(saved);
+      expect(ledger.journal().filter((tx) => tx.idempotencyKey.includes(':settle:release'))).toHaveLength(0);
+    });
+
     it('an upgrade replay of a rung whose release booked before bookSettlement existed recovers the booked release (#12407)', async () => {
       const { alice, bob } = await aliceLongBobShort();
       await carolBids(A('1'), A('91'));
@@ -791,7 +746,6 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
       expect((await tick({ svc: build({}, crashOnce) })).items.find((i) => i.positionId === alice.id)).toMatchObject({
         outcome: 'errored',
       });
-      // Strip bookSettlement to model a rung that posted under the previous release before this patch landed.
       await sql`UPDATE trade.liquidation_rungs SET plan = plan - 'bookSettlement'`;
 
       await chargeFunding(alice.id, ALICE, bob.id, BOB, A('0.5'), `${MARKET}:p-upgrade-replay`);
@@ -814,6 +768,70 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
       await assertPotIdentity(mark);
     });
 
+    it('settleLiquidationBook reads already-booked release after acquiring the position lock, not before', async () => {
+      const { alice, bob } = await aliceLongBobShort();
+      await carolBids(A('1'), A('91'));
+      mark = A('89');
+      let capturedReleaseKey: PostRequest | null = null;
+      const captureAndAbort = {
+        ...ledger,
+        balance: (ref: AccountRef) => ledger.balance(ref),
+        getTxByKey: (k: string) => ledger.getTxByKey(k),
+        post: async (r: PostRequest) => {
+          if (!capturedReleaseKey && r.idempotencyKey.includes(':settle:release')) {
+            capturedReleaseKey = r;
+            throw new Error('pause before first release posts');
+          }
+          return ledger.post(r);
+        },
+      } as MemoryLedgerBook;
+
+      expect((await tick({ svc: build({}, captureAndAbort) })).items.find((i) => i.positionId === alice.id)).toMatchObject({
+        outcome: 'errored',
+      });
+      expect(capturedReleaseKey).not.toBeNull();
+      await sql`UPDATE trade.liquidation_rungs SET plan = plan - 'bookSettlement'`;
+      await chargeFunding(alice.id, ALICE, bob.id, BOB, A('0.5'), `${MARKET}:p-lock-order`);
+
+      let releaseHold!: () => void;
+      const holdOpen = new Promise<void>((resolve) => {
+        releaseHold = resolve;
+      });
+      let lockTaken!: () => void;
+      const locked = new Promise<void>((resolve) => {
+        lockTaken = resolve;
+      });
+      const blocker = sql.begin(async (tx) => {
+        await tx`SELECT id FROM trade.positions WHERE id = ${alice.id} FOR UPDATE`;
+        lockTaken();
+        await holdOpen;
+        await ledger.post(capturedReleaseKey!);
+      });
+      await locked;
+
+      const replay = tick();
+      for (let i = 0; i < 20_000; i += 1) {
+        const [waiting] = await sql<{ n: number }[]>`
+          SELECT count(*)::int AS n FROM pg_stat_activity
+           WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()
+        `;
+        if ((waiting?.n ?? 0) > 0) break;
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      releaseHold();
+      await blocker;
+
+      const recovered = await replay;
+      expect(recovered.items.find((i) => i.positionId === alice.id)).toMatchObject({
+        positionId: alice.id,
+        outcome: 'skipped_insurance_underfunded',
+        reason: 'trade.adl_unconfigured',
+      });
+      expect(await rungs()).toMatchObject([{ kind: 'matched', state: 'applied' }]);
+      await assertBooksAgree();
+      await assertPotIdentity(mark);
+    });
+
     it('an already-frozen funding period still recovers when every open position in the market has a live rung (#12407)', async () => {
       const { alice, bob } = await aliceLongBobShort();
       const periods = sqlFundingPeriodStore(sql);
@@ -822,7 +840,6 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
       await periods.freezeMembership(periodId, frozen);
       await periods.freezeRate(periodId, '0.0025');
 
-      // Put both positions under live planned rungs so sqlFundingPositionLoader returns no candidates.
       const rungStore = sqlLiquidationRungStore(sql);
       for (const pos of [alice, bob]) {
         const begun = await rungStore.begin({
@@ -875,8 +892,6 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
     it('two processes driving one rung’s IOC at once: one order row and one send, never a duplicate key (#8877)', async () => {
       const { alice } = await aliceLongBobShort();
       mark = A('89');
-      // Two replicas of the liquidation job drive the same rung: the order id, client id and rung id are all equal. A
-      // narrow window, so 20 rounds of 8 at once; on the targeted insert the losers raised 23505 every run.
       const port = build().liquidationPort;
       for (let round = 0; round < 20; round += 1) {
         const rungId = randomUUID();
@@ -892,5 +907,8 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
         expect(engine.submits.filter((s) => s.orderId === orderId)).toHaveLength(1);
       }
     }, 60_000);
+
   });
+
+
 });

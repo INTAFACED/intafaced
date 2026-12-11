@@ -3,10 +3,6 @@ import { venueMarketRow, venueModeOf, venueTickerRow, type VenueMarketState } fr
 import { everyMarket, listedCount, openSpot, pickSource, venueSpotMarkets } from './market-catalogue';
 import type { Loadable, MarketRow } from './types';
 
-// J-cex-spot-14 #1 #2: a venue market's mode and its row on the markets list come from the venue's own state with our
-// listing beside it; where the venue door is off the screens keep today's reads, and a venue that does not answer is
-// never stood in for by our own book. TEST figures.
-
 const OPENS = '2026-11-24T09:00:00.000Z';
 function market(over: Partial<VenueMarketState> = {}, listing: Partial<VenueMarketState['listing']> = {}): VenueMarketState {
   return {
@@ -55,6 +51,7 @@ describe('venueModeOf', () => {
     ['our stop wins over a trading venue', market({ status: 'trading' }, { routing: 'stop' }), 'HALTED'],
     ['the venue cancel-only wins over our close-only', market({ status: 'cancel_only' }, { routing: 'close_only' }), 'CANCEL_ONLY'],
   ] as const)('%s', (_name, m, mode) => expect(venueModeOf(m)).toBe(mode));
+
 });
 
 describe('venueMarketRow', () => {
@@ -72,8 +69,88 @@ describe('venueMarketRow', () => {
   });
 });
 
-// A perpetual's row on the markets list is priced at the venue's mark, with its 24h move from the venue's price 24 hours
-// ago; a spot market keeps its last print. TEST figures.
+const states = (markets: VenueMarketState[]) =>
+  ({
+    status: 'ready',
+    asOf: 1,
+    data: {
+      venueId: 'test-venue-sim',
+      asOf: '2026-11-24T10:00:00.000Z',
+      value: { venue: { id: 'v', displayName: 'TEST' }, markets, test: true },
+    },
+  }) as const;
+const own: Loadable<MarketRow[]> = { status: 'ready', asOf: 1, data: [] };
+
+describe('pickSource (the one markets catalogue: Markets, Home, Home Pro)', () => {
+  const noPrices = { status: 'empty' } as const;
+  const venuePrices = {
+    status: 'ready',
+    asOf: 2,
+    data: {
+      venueId: 'test-venue-sim',
+      asOf: '2026-11-24T10:00:00.000Z',
+      test: true,
+      value: {
+        'BTC-USDC': {
+          symbol: 'BTC-USDC',
+          last: '97000.5',
+          high: '98000',
+          low: '96000',
+          baseVolume: '12.5',
+          quoteVolume: '1212500',
+          bid: '97000',
+          ask: '97001',
+          spread: '1',
+        },
+      },
+    },
+  } as const;
+  it("lists the venue's spot markets with the venue's own prices, never our own book's", () => {
+    const ownPrices = { status: 'ready', asOf: 1, data: { 'BTC-USDC': { symbol: 'BTC-USDC' } as never } } as const;
+    const picked = pickSource(states([market(), market({ symbol: 'BTC-PERP', kind: 'perpetual' })]), own, ownPrices, venuePrices);
+    expect(picked.markets.status === 'ready' && picked.markets.data.map((m) => m.symbol)).toEqual(['BTC-USDC']);
+    // The perpetuals stand apart, so a room lists them only on purpose (the landing's Perps tab).
+    expect(picked.perpetuals.status === 'ready' && picked.perpetuals.data.map((m) => m.symbol)).toEqual(['BTC-PERP']);
+    expect(picked.source).toBe('venue');
+    expect(picked.tickers).toEqual({
+      status: 'ready',
+      asOf: 2,
+      data: {
+        'BTC-USDC': {
+          symbol: 'BTC-USDC',
+          last: '97000.5',
+          bid: '97000',
+          ask: '97001',
+          open24h: null,
+          high24h: '98000',
+          low24h: '96000',
+          change24h: null,
+          changePct24h: null,
+          baseVolume24h: '12.5',
+          quoteVolume24h: '1212500',
+          windowStart: null,
+          source: 'server',
+        },
+      },
+    });
+  });
+  it('keeps the own read where the venue door is off, and shows the venue read otherwise', () => {
+    const tickers = { status: 'ready', asOf: 1, data: {} } as const;
+    expect(pickSource({ status: 'refused', code: 'trade.user_venue_off' }, own, tickers, venuePrices)).toEqual({
+      markets: own,
+      tickers,
+      perpetuals: { status: 'empty' },
+      source: 'own',
+    });
+    expect(pickSource({ status: 'refused', code: 'trade.venue.venue_down' }, own, tickers, venuePrices).markets).toEqual({
+      status: 'refused',
+      code: 'trade.venue.venue_down',
+    });
+    expect(pickSource({ status: 'loading' }, own, tickers, venuePrices).markets.status).toBe('loading');
+  });
+});
+
+
 describe('venueTickerRow', () => {
   const row = {
     symbol: 'BTC-PERP',
@@ -108,8 +185,6 @@ describe('venueTickerRow', () => {
   });
 });
 
-// Home's "All N markets" and Markets' count are one number, and Buy and sell offers the venue's open spot markets
-// where our own book lists none. TEST figures.
 describe('one count and one list of what can be bought', () => {
   const ready = (rows: VenueMarketState[]) => ({
     status: 'ready' as const,
@@ -127,13 +202,11 @@ describe('one count and one list of what can be bought', () => {
   const catalogue = pickSource(venue, empty, { status: 'empty' }, { status: 'empty' });
 
   it('counts the open and announced spot markets and every perpetual, never a delisted one', () => {
-    // PURR-USDC open, SOON-USDC upcoming (listed with its state), two perpetuals; GONE-USDC delisted is not counted.
     expect(listedCount(catalogue)).toBe(4);
   });
 
   it('offers only the venue spot markets that take an order now', () => {
     expect(venueSpotMarkets(catalogue).map((m) => m.symbol)).toEqual(['PURR-USDC']);
-    // Where the venue door is off, our own book's markets stand and nothing is offered from the venue.
     const own = pickSource({ status: 'refused', code: 'trade.user_venue_off' }, empty, { status: 'empty' }, { status: 'empty' });
     expect(venueSpotMarkets(own)).toEqual([]);
   });

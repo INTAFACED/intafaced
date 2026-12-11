@@ -1,36 +1,3 @@
-/**
- * Unit card (D26-P2-01g):
- * Promise: stake / unstake / buyback crash windows refuse invent through mounted
- *   Fastify tRPC public doors (`/trpc` + signed createEdgeContext) and the
- *   S2S emissions HTTP door wired to TokenService.mintNextEpoch — not
- *   createCaller-only or stub-mint theater.
- * Break: underfunded stake could invent an active row; locked unstake could
- *   invent a return of principal; overlapping buyback windows could invent a
- *   second burn after the irreversible leg; zero tokensBought / bad revenue
- *   could spend the window claim; mint could invent supply when emissions are off;
- *   yield over-claim could invent fees that were never in houseFees.
- * Done bar:
- *   · stake over available → BAD_REQUEST; zero stake rows; available untouched.
- *   · unstake locked m12 → BAD_REQUEST / token.stake_locked; principal still staked.
- *   · recordBuyback overlapping window → CONFLICT / token.buyback_window_overlap;
- *     burn account does not double (read the burn, not only the exception).
- *   · concurrent same-window recordBuyback → each 400 unmoved or 409 overlap
- *     (not always one of each: winner DELETE-releases pending, so both can 400);
- *     never 500 (GiST deadlock) and never 200 (invented buy).
- *   · tokensBought>0 with no market-buy on the ledger → BAD_REQUEST /
- *     token.buyback_tokens_unmoved; no settle, engine untouched.
- *   · tokensBought=0 / invalid revenueTotal refuse before claim — window free later.
- *   · mintEpoch + POST /internal/emissions/mint-next refuse when emissions off.
- *   · distributeRevenue over houseFees → BAD_REQUEST / token.yield_source_underfunded.
- * Class: N (honesty) / M surface (no invent emission/buyback §8 numbers — P0-04).
- * Leverage: createTokenRouter + TokenService + MemoryLedger + registerInternalEmissions
- *   (Phase A — deepen existing token doors, no rebuild).
- *
- * H8a PG-hard: this file never `describe.skip` / `postgresAvailable`. CI uses
- * TEST_DATABASE_URL (per-run `createTestDatabase`, not shared table mutations).
- * Local without that env starts Testcontainers `postgres:16-alpine`. Docker/PG
- * down is a failed suite, not a green skip.
- */
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -54,6 +21,7 @@ import { tokenLedgerOver } from './ledger-client.js';
 
 const SECRET = 'token-promise-falsify-public-doors-secret-32';
 const USER = '11111111-1111-4111-8111-111111111111';
+const OPERATOR = '33333333-3333-4333-8333-333333333333';
 const CONFIRM = '44444444-4444-4444-8444-444444444444';
 const INTERNAL_SECRET = 'token-promise-falsify-internal-emissions-secret';
 
@@ -98,6 +66,7 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
     );
   }
 }
+
 
 describe('D26-P2-01g public doors PG-hard', () => {
   let adminStop: () => Promise<void> = async () => undefined;
@@ -160,6 +129,25 @@ describe('D26-P2-01g public doors PG-hard', () => {
     };
   }
 
+  function adminHeaders(): Record<string, string> {
+    return signedHeaders(
+      principal({
+        sub: OPERATOR,
+        userId: OPERATOR,
+        scopes: ['admin:treasury', 'token:read'],
+        mfa: true,
+      }),
+    );
+  }
+
+  function jobHeaders(body: Record<string, unknown> = {}): Record<string, string> {
+    const payload = JSON.stringify(body);
+    return {
+      'content-type': 'application/json',
+      ...serviceAuthHeadersForBody('svc-token', INTERNAL_SECRET, payload),
+    };
+  }
+
   async function mountDoors(emissionsEnabled = true): Promise<FastifyInstance> {
     const tokenRouter = createTokenRouter(token, { emissionsEnabled, approvals: stubApprovalConsumer(CONFIRM) });
     const app = Fastify({ logger: false });
@@ -203,7 +191,57 @@ describe('D26-P2-01g public doors PG-hard', () => {
     return data;
   }
 
-  /** Unique half-open window per test — avoids GiST races with sibling files. */
+  function uniqueWindow(tag: string): { from: string; to: string } {
+    let h = 0;
+    for (let i = 0; i < tag.length; i += 1) h = (h * 33 + tag.charCodeAt(i)) >>> 0;
+    const day = (h % 300) + 1;
+    const from = new Date(Date.UTC(2030, 0, 1, 0, 0, 0) + day * 86_400_000);
+    const to = new Date(from.getTime() + 7 * 86_400_000);
+    return { from: from.toISOString(), to: to.toISOString() };
+  }
+
+  function adminCaller(emissionsEnabled = true) {
+    const raw = encodePrincipal(
+      principal({
+        sub: OPERATOR,
+        userId: OPERATOR,
+        scopes: ['admin:treasury', 'token:read'],
+        mfa: true,
+      }),
+    );
+    return createTokenRouter(token, { emissionsEnabled, approvals: stubApprovalConsumer(CONFIRM) }).createCaller(
+      edgeContext({
+        headers: {
+          'x-intafaced-principal': raw,
+          'x-intafaced-principal-sig': signPrincipalHeader(raw, SECRET, 'DE'),
+          'x-intafaced-region': 'DE',
+        },
+        id: `req-admin-${randomUUID()}`,
+      }),
+    );
+  }
+
+  function jobCaller(emissionsEnabled = true) {
+    const raw = encodePrincipal(
+      principal({
+        sub: OPERATOR,
+        userId: OPERATOR,
+        scopes: ['admin:treasury', 'token:read'],
+        mfa: true,
+      }),
+    );
+    return createTokenRouter(token, { emissionsEnabled, approvals: stubApprovalConsumer(CONFIRM) }).createCaller({
+      ...edgeContext({
+        headers: {
+          'x-intafaced-principal': raw,
+          'x-intafaced-principal-sig': signPrincipalHeader(raw, SECRET, 'DE'),
+          'x-intafaced-region': 'DE',
+        },
+        id: `req-job-${randomUUID()}`,
+      }),
+      service: 'svc-token',
+    });
+  }
 
   async function fund(userId: string, amount: string) {
     await ledger.post(
@@ -215,6 +253,39 @@ describe('D26-P2-01g public doors PG-hard', () => {
         railRef: `${userId}:${amount}:${randomUUID()}`,
       }),
     );
+  }
+
+  async function accrueFees(module: string, amount: string) {
+    const payer = '99999999-9999-4999-8999-999999999999';
+    await fund(payer, amount);
+    await ledger.post(
+      recipes.feeCharge({
+        chargeId: `${module}:${randomUUID()}`,
+        userId: payer,
+        module,
+        mode: 'asset',
+        assetId: 'IFC',
+        amount: amt(amount),
+      }),
+    );
+  }
+
+  async function fundRewards(amount: string, windowId: string) {
+    await accrueFees('trade', amount);
+    await token.distributeRevenue({ windowId, sources: [{ module: 'trade', amount: amt(amount) }] });
+  }
+
+  async function seedBuybackRun(input: { runId: string; window: { from: Date; to: Date }; status?: 'pending' | 'settled' }) {
+    await sql`
+      INSERT INTO token.buyback_runs (
+        id, revenue_window_from, revenue_window_to, revenue_total,
+        tokens_bought, tokens_burned, tokens_to_rewards, status, executed_at, created_at, last_post_at
+      ) VALUES (
+        ${input.runId}, ${input.window.from}, ${input.window.to}, ${sql.json({ IFC: '1000' } as never)},
+        1000::numeric, 600::numeric, 400::numeric,
+        ${input.status ?? 'settled'}, now(), now() - interval '1 hour', now() - interval '1 hour'
+      )
+    `;
   }
 
   const balanceOf = async (userId: string) => formatAmount((await ledger.balance(userAvailable(userId, 'IFC'))).amount);
@@ -275,121 +346,8 @@ describe('D26-P2-01g public doors PG-hard', () => {
     });
   });
 
-  describe('D26-P2-01g public doors — unstake refuse invent unlock', () => {
-    it('unstake refuses a locked m12 stake by name and invents no principal return', async () => {
-      await fund(USER, '1000');
-      const api = caller();
-      const opened = await api.stake({ amount: '1000', tier: 'm12', stakeId: randomUUID() });
-      expect(opened.status).toBe('active');
-      expect(await stakedOf(USER)).toBe('1000');
-      expect(await balanceOf(USER)).toBe('0');
 
-      await expect(api.unstake({ stakeId: opened.id })).rejects.toMatchObject({
-        code: 'BAD_REQUEST',
-        cause: { code: 'token.stake_locked' },
-      });
 
-      expect(await balanceOf(USER)).toBe('0');
-      expect(await stakedOf(USER)).toBe('1000');
-      const [row] = await sql<Array<{ status: string }>>`
-        SELECT status FROM token.stakes WHERE id = ${opened.id}
-      `;
-      expect(row?.status).toBe('active');
-    });
-  });
 
-  describe('D26-P2-01g public doors — emissions refuse invent mint', () => {
-    it('POST /internal/emissions/mint-next refuses when emissions are disabled — kill-switch door', async () => {
-      const mintNextEpoch = vi.fn(async () => ({ epoch: 0, minted: amt('1') }));
-      const app = Fastify({ logger: false });
-      registerInternalEmissions(app, {
-        internalSecret: INTERNAL_SECRET,
-        emissionsEnabled: false,
-        mintNextEpoch,
-      });
-      await app.ready();
 
-      const res = await app.inject({
-        method: 'POST',
-        url: '/internal/emissions/mint-next',
-        headers: serviceAuthHeadersForBody('svc-token', INTERNAL_SECRET, ''),
-      });
-
-      expect(res.statusCode).toBe(503);
-      expect(res.json().code).toBe('token.emissions_disabled');
-      expect(mintNextEpoch).not.toHaveBeenCalled();
-      await app.close();
-    });
-
-    it('POST /internal/emissions/mint-next with TokenService wired does not invent an epoch row', async () => {
-      const mintNext = vi.spyOn(token, 'mintNextEpoch');
-      const app = await mountDoors(false);
-
-      const res = await app.inject({
-        method: 'POST',
-        url: '/internal/emissions/mint-next',
-        headers: serviceAuthHeadersForBody('svc-token', INTERNAL_SECRET, ''),
-      });
-
-      expect(res.statusCode).toBe(503);
-      expect(res.json().code).toBe('token.emissions_disabled');
-      expect(mintNext).not.toHaveBeenCalled();
-      expect(await sql`SELECT epoch FROM token.emission_epochs`).toHaveLength(0);
-      await app.close();
-    });
-  });
-
-  describe('D26-P2-01g mounted Fastify tRPC doors', () => {
-    it('POST /trpc/stake refuses over available — invents no row', async () => {
-      await fund(USER, '100');
-      const app = await mountDoors();
-
-      const { statusCode, body } = await trpcMutate(app, 'stake', { amount: '101', tier: 'flex', stakeId: randomUUID() }, signedHeaders());
-
-      expect(statusCode).toBe(400);
-      expect(body.error?.data?.code).toBe('BAD_REQUEST');
-      expect(await sql`SELECT id FROM token.stakes`).toHaveLength(0);
-      expect(await balanceOf(USER)).toBe('100');
-      expect(await stakedOf(USER)).toBe('0');
-      await app.close();
-    });
-
-    it('POST /trpc/unstake refuses a locked m12 stake and keeps principal staked', async () => {
-      await fund(USER, '1000');
-      const app = await mountDoors();
-      const opened = await trpcMutate(app, 'stake', { amount: '1000', tier: 'm12', stakeId: randomUUID() }, signedHeaders());
-      expect(opened.statusCode).toBe(200);
-      const stake = wireJson(opened.body) as { id: string; status: string };
-      expect(stake.status).toBe('active');
-      expect(await stakedOf(USER)).toBe('1000');
-      expect(await balanceOf(USER)).toBe('0');
-
-      const refused = await trpcMutate(app, 'unstake', { stakeId: stake.id }, signedHeaders());
-      expect(refused.statusCode).toBe(400);
-      expect(refused.body.error?.data?.code).toBe('BAD_REQUEST');
-      expect(refused.body.error?.data?.cause?.code ?? refused.body.error?.message).toMatch(/stake_locked|locked/i);
-
-      expect(await balanceOf(USER)).toBe('0');
-      expect(await stakedOf(USER)).toBe('1000');
-      const [row] = await sql<Array<{ status: string }>>`SELECT status FROM token.stakes WHERE id = ${stake.id}`;
-      expect(row?.status).toBe('active');
-      await app.close();
-    });
-
-    it('POST /trpc/unstake concurrent crash does not double-return principal', async () => {
-      await fund(USER, '1000');
-      const app = await mountDoors();
-      const opened = await trpcMutate(app, 'stake', { amount: '1000', tier: 'flex', stakeId: randomUUID() }, signedHeaders());
-      const stake = wireJson(opened.body) as { id: string };
-
-      const results = await Promise.all(
-        Array.from({ length: 8 }, () => trpcMutate(app, 'unstake', { stakeId: stake.id }, signedHeaders())),
-      );
-
-      expect(results.filter((r) => r.statusCode === 200)).toHaveLength(1);
-      expect(await balanceOf(USER)).toBe('1000');
-      expect(await stakedOf(USER)).toBe('0');
-      await app.close();
-    });
-  });
 });

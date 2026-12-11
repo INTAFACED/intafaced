@@ -3,28 +3,9 @@ import { isRecord } from '@intafaced/contracts/guards';
 import type { EmbeddedWalletPasskey } from '@intafaced/contracts/protocol-embedded-wallet';
 import { getAddress, isAddress, type Address } from 'viem';
 
-/**
- * THE OWNER'S EMBEDDED-WALLET PROVIDER (J-wallet-22), the one svc-protocol's setting names `turnkey`. It lives in
- * svc-identity, the owner of people and their passkeys, so svc-protocol declares no key of any kind
- * (svc-protocol `sovereignty.test.ts`); svc-protocol asks for a wallet through `IDENTITY_EMBEDDED_WALLET_PROVISION`.
- * Server side only, with no vendor SDK: svc-identity signs each request with the
- * organisation's backend API key (P-256), the way the provider's own Apache-2.0 `api-key-stamper` does, and asks two
- * things:
- *
- *   - make the person's wallet: one sub-organisation per person, named `intafaced:<personId>`, whose only root user is the
- *     person's own passkey (its WebAuthn registration), holding one Ethereum account. INTAFACED's key is not a member of
- *     the sub-organisation, so it can never sign for the wallet. No seed phrase is shown or stored anywhere;
- *   - return the one already made: the provider is asked for the sub-organisation by that name first, so a retry after a
- *     crash between the provider's answer and our record gets the same wallet, never a second.
- *
- * The API key is read once at boot from settings, checked against its public half, and held only as a KeyObject. It is
- * never logged, never put in an error, and nothing the provider answers is logged.
- */
-
-const TURNKEY_API_BASE_URL = 'https://api.turnkey.com';
+export const TURNKEY_API_BASE_URL = 'https://api.turnkey.com';
 const STAMP_SCHEME = 'SIGNATURE_SCHEME_TK_API_P256';
 const CREATE_SUB_ORG = 'ACTIVITY_TYPE_CREATE_SUB_ORGANIZATION_V8';
-/** The first Ethereum account of the wallet's seed (BIP-44). */
 const ETH_ACCOUNT = {
   curve: 'CURVE_SECP256K1',
   pathFormat: 'PATH_FORMAT_BIP32',
@@ -39,17 +20,14 @@ const TRANSPORTS: Record<string, string> = {
   hybrid: 'AUTHENTICATOR_TRANSPORT_HYBRID',
   'smart-card': 'AUTHENTICATOR_TRANSPORT_SMART_CARD',
 };
-/** How long svc-identity waits for the provider before it says the provider is down. */
 const PROVIDER_TIMEOUT_MS = 8000;
 
 export interface ProviderWallet {
   readonly walletId: string;
   readonly address: Address;
-  /** The INTAFACED person the provider bound the wallet to. */
   readonly ownerRef: string;
 }
 
-/** The provider answered, and refused to make the wallet with what it was given (a 4xx): retrying won't help. */
 export class ProviderRefusedError extends Error {
   constructor(readonly status: number) {
     super(`wallet provider: refused (${status})`);
@@ -57,7 +35,6 @@ export class ProviderRefusedError extends Error {
   }
 }
 
-/** The provider did not answer, or answered with an error. The message never carries the provider's body. */
 export class ProviderUnavailableError extends Error {
   constructor(readonly detail: string) {
     super(`wallet provider: ${detail}`);
@@ -65,7 +42,6 @@ export class ProviderUnavailableError extends Error {
   }
 }
 
-/** Makes the person's one wallet bound to their passkey, or returns the one the provider already holds for them. */
 export interface EmbeddedWalletMaker {
   createWallet(input: { ownerRef: string; passkey: EmbeddedWalletPasskey }): Promise<ProviderWallet>;
 }
@@ -74,20 +50,14 @@ export interface TurnkeySettings {
   readonly organizationId: string | undefined;
   readonly apiPublicKey: string | undefined;
   readonly apiPrivateKey: string | undefined;
-  /** Tests only; production is always the provider's own API. */
   readonly baseUrl?: string;
 }
 
-/** The sub-organisation one person's wallet lives in. */
-const turnkeySubOrgName = (ownerRef: string) => `intafaced:${ownerRef}`;
+export const turnkeySubOrgName = (ownerRef: string) => `intafaced:${ownerRef}`;
 
 const b64url = (buf: Buffer) => buf.toString('base64url');
 
-/**
- * The API key pair, checked at boot. Each missing or malformed part refuses to boot with a message that names the setting
- * and never its value.
- */
-function turnkeyApiKey(settings: TurnkeySettings): { organizationId: string; publicKey: string; key: KeyObject } {
+export function turnkeyApiKey(settings: TurnkeySettings): { organizationId: string; publicKey: string; key: KeyObject } {
   const organizationId = settings.organizationId?.trim() ?? '';
   const publicKey = settings.apiPublicKey?.trim().toLowerCase() ?? '';
   const privateKey = settings.apiPrivateKey?.trim().toLowerCase() ?? '';
@@ -126,8 +96,7 @@ function turnkeyApiKey(settings: TurnkeySettings): { organizationId: string; pub
   return { organizationId, publicKey, key };
 }
 
-/** The `X-Stamp` header: the API key's DER ECDSA-SHA256 signature over the exact body, with its public key and scheme. */
-function turnkeyStamp(body: string, publicKey: string, key: KeyObject): string {
+export function turnkeyStamp(body: string, publicKey: string, key: KeyObject): string {
   const signer = createSign('SHA256');
   signer.update(body);
   signer.end();
@@ -137,10 +106,6 @@ function turnkeyStamp(body: string, publicKey: string, key: KeyObject): string {
 
 const providerId = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9-]{1,64}$/.test(v);
 
-/**
- * The key settings, read once at boot: all three blank is unset (null: provisioning refuses
- * `wallet.embedded_provider_unset`); any one set and every one must be, well formed, or boot refuses.
- */
 export function turnkeyFromSettings(settings: TurnkeySettings, fetcher: typeof fetch = fetch): EmbeddedWalletMaker | null {
   const blank = [settings.organizationId, settings.apiPublicKey, settings.apiPrivateKey].every((v) => !v?.trim());
   return blank ? null : turnkeyAdapter(settings, fetcher);
@@ -150,7 +115,6 @@ export function turnkeyAdapter(settings: TurnkeySettings, fetcher: typeof fetch 
   const { organizationId, publicKey, key } = turnkeyApiKey(settings);
   const base = settings.baseUrl ?? TURNKEY_API_BASE_URL;
 
-  /** One signed call. 5xx, no answer, a non-JSON answer or our own key refused (401/403) is down; any other 4xx refused. */
   async function call(path: string, payload: unknown): Promise<unknown> {
     const body = JSON.stringify(payload);
     let res: Response;
@@ -173,7 +137,6 @@ export function turnkeyAdapter(settings: TurnkeySettings, fetcher: typeof fetch 
     }
   }
 
-  /** The wallet's Ethereum address in one sub-organisation; null when it holds none. */
   async function addressOf(subOrgId: string, walletId: string): Promise<Address | null> {
     const answer = await call('/public/v1/query/list_wallet_accounts', { organizationId: subOrgId, walletId });
     const accounts = isRecord(answer) && Array.isArray(answer.accounts) ? answer.accounts : [];
@@ -188,7 +151,6 @@ export function turnkeyAdapter(settings: TurnkeySettings, fetcher: typeof fetch 
     return null;
   }
 
-  /** The wallet already made for this person, if the provider holds one. */
   async function existing(ownerRef: string): Promise<ProviderWallet | null> {
     const found = await call('/public/v1/query/list_suborgs', {
       organizationId,
@@ -211,7 +173,7 @@ export function turnkeyAdapter(settings: TurnkeySettings, fetcher: typeof fetch 
   return {
     async createWallet(input) {
       const registration = input.passkey.registration;
-      // The provider binds a passkey only from its WebAuthn registration; a passkey without one cannot be bound.
+      // External: The provider binds a passkey only from its WebAuthn registration; a passkey without one cannot be bound.
       if (!registration) throw new ProviderRefusedError(400);
       const already = await existing(input.ownerRef);
       if (already) return already;

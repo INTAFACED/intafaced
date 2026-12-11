@@ -5,7 +5,6 @@ import { resolveAccess, type AccessInputs } from './resolve';
 import type { MerchantRecord } from '../schemas';
 import type { Membership, MyAccess } from './schemas';
 
-// TEST DATA: none of these people, businesses or ids is real.
 const ME = '22222222-2222-4222-8222-222222222222';
 const MERCHANT = '11111111-1111-4111-8111-111111111111';
 const record = (patch: Partial<MerchantRecord> = {}): MerchantRecord => ({
@@ -44,16 +43,20 @@ const inputs = (patch: Partial<AccessInputs> = {}): AccessInputs => ({
   ...patch,
 });
 
+
+
+
+
+
+
 describe('the authority the older tools need', () => {
   it('is made only for the account owner, with write scopes only when the session can write', () => {
     const owner = resolveAccess(inputs({ merchant: ready(record()) }));
-    // Identity gives an owner session pay:read, pay:write and pay:onboard only: no refund and no payout.
     expect(authorityFromAccess(owner, ME, new Set(['pay:read', 'pay:write', 'pay:onboard']))).toMatchObject({
       merchantId: MERCHANT,
       userId: ME,
       scopes: ['pay:read', 'pay:write'],
     });
-    // The same owner, in a session that does carry them, holds them. The role alone never does.
     expect(authorityFromAccess(owner, ME, new Set(['pay:read', 'pay:write', 'pay:refund', 'pay:payout']))?.scopes).toEqual([
       'pay:read',
       'pay:write',

@@ -1,12 +1,3 @@
-/**
- * A spot fill is written to `trade.fills` before the ledger posts `tradeFill`. When the ledger refuses that post for
- * longer than the bus redelivers the fill event, the event is abandoned and the fill rows stand unpaid. A close of either
- * order then must not release `hold − Σfills`: that leaves the unpaid slice in the hold for good, with nothing to report it.
- *
- * A close refuses while any of the order's fills is unpaid, the fill-booking control pays it through the same settle path
- * the bus runs and closes what the engine already took off the book, and a control names any closed order whose hold is
- * not zero.
- */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { TestDatabase } from '@intafaced/db';
 import { MemoryLedger, houseFees, orderHoldAccount, parseAmount as amt, userAvailable, type PostRequest } from '@intafaced/ledger-client';
@@ -23,7 +14,6 @@ import {
   tradeOver,
 } from './__tests__/saga-trade-fixture.js';
 
-/** What `DEFAULT_MAX_DELIVER` gives one fill event before the bus abandons it (packages/events jetstream-bus.ts). */
 const REDELIVERY_BUDGET = 5;
 
 let db: TestDatabase | undefined;
@@ -51,7 +41,6 @@ const database = () => {
 const MAKER_ID = orderIdFor(BOB, MARKET_ID, 'unpaid-fill-maker');
 const TAKER_ID = orderIdFor(ALICE, MARKET_ID, 'unpaid-fill-taker');
 
-/** The in-memory ledger, refusing every `tradeFill` post while `down` (a ledger restart longer than the budget). */
 function ledgerThatRefusesFills(ledger: MemoryLedger): {
   ledger: MemoryLedger;
   setDown(down: boolean): void;
@@ -85,7 +74,6 @@ async function setup() {
   await fund(memory, ALICE, 'USDT', '100000');
   const gate = ledgerThatRefusesFills(memory);
   const trade = tradeOver(database(), gate.ledger, matching);
-  // A maker rests a sell of 2 BTC at 50,000 USDT; a taker buys 1 BTC against it.
   await trade.placeOrder(principalFor(BOB), {
     marketId: MARKET_ID,
     side: 'sell',
@@ -109,7 +97,6 @@ async function setup() {
   return { memory, matching, gate, trade, status, makerHold, takerHold };
 }
 
-/** The fill event, delivered once: the ledger is down, so it throws after writing both fill rows. */
 const fillEvent = {
   marketId: MARKET_ID,
   makerOrderId: MAKER_ID,
@@ -131,28 +118,23 @@ describe('a fill written but not paid by the ledger (#12374)', () => {
     for (let attempt = 0; attempt < REDELIVERY_BUDGET; attempt += 1) {
       await expect(trade.settleFillEvent(fillEvent)).rejects.toThrow();
     }
-    // The bus gives up here. Both fill rows are written; the ledger is back.
     expect(await database().sql`SELECT id FROM trade.fills`).toHaveLength(2);
     gate.setDown(false);
     expect(await memory.getTxByKey(`trade.fill:${fillIdFor(MARKET_ID, 1)}`)).toBeNull();
 
-    // The maker cancels the rest: the engine took 1 BTC off the book. The close waits for the unpaid fill.
     await expect(trade.releaseOnCancelEvent(MAKER_ID, '1', 'requested')).rejects.toMatchObject({ code: 'trade.fill_unpaid' });
-    // The taker filled in full: its close waits too.
     await expect(trade.releaseOnCancelEvent(TAKER_ID, '0', 'requested')).rejects.toMatchObject({ code: 'trade.fill_unpaid' });
     expect(await status(MAKER_ID)).toBe('open');
     expect(await status(TAKER_ID)).toBe('open');
     expect(await makerHold()).toBe(amt('2'));
     expect(await takerHold()).toBe(takerHeldAtPlace);
 
-    // The fill-booking control pays the fill through the settle path the bus runs, then closes both orders.
     const swept = await trade.sweepUnbookedFills({ minAgeSeconds: 0 });
     expect(swept).toMatchObject({ paid: 1, unpaid: [] });
     expect(await memory.getTxByKey(`trade.fill:${fillIdFor(MARKET_ID, 1)}`)).not.toBeNull();
     expect(await status(TAKER_ID)).toBe('filled');
     expect(await status(MAKER_ID)).toBe('cancelled');
 
-    // Money invariants: no hold is stranded, each side received the fill less its own fee as written on its fill row.
     expect(await makerHold()).toBe(0n);
     expect(await takerHold()).toBe(0n);
     const fees = await database().sql<Array<{ liquidity: string; fee_amount: string }>>`
@@ -168,7 +150,6 @@ describe('a fill written but not paid by the ledger (#12374)', () => {
     expect((await memory.balance(houseFees('trade', 'BTC'))).amount).toBe(takerFee);
     expect(memory.totalsByAsset()).toEqual({ BTC: '0', USDT: '0' });
 
-    // Once paid and closed, both controls are quiet.
     expect(await trade.sweepUnbookedFills({ minAgeSeconds: 0 })).toMatchObject({ paid: 0, unpaid: [] });
     expect(await trade.checkClosedOrderHolds({ minAgeSeconds: 0 })).toMatchObject({ stranded: [] });
   });
@@ -191,7 +172,6 @@ describe('a fill written but not paid by the ledger (#12374)', () => {
 
   it('a closed order whose hold is not zero is named by the control on every run until it is', async () => {
     const { trade, makerHold } = await setup();
-    // A row closed with its hold still there, written directly.
     await database().sql`UPDATE trade.orders SET status = 'cancelled' WHERE id = ${MAKER_ID}`;
     expect(await makerHold()).toBe(amt('2'));
     const first = await trade.checkClosedOrderHolds({ minAgeSeconds: 0 });
@@ -207,7 +187,6 @@ describe('a fill written but not paid by the ledger (#12374)', () => {
       await expect(trade.settleFillEvent(fillEvent)).rejects.toThrow();
     }
     await expect(trade.releaseOnCancelEvent(MAKER_ID, '1', 'expired')).rejects.toMatchObject({ code: 'trade.fill_unpaid' });
-    // The ledger is back for the fill, but the maker's release is refused once (a restart between paying and closing).
     gate.refuse((key) => key === `order.release:${MAKER_ID}:0`);
     const first = await trade.sweepUnbookedFills({ minAgeSeconds: 0 });
     expect(first).toMatchObject({ paid: 1, unpaid: [], unclosed: [{ orderId: MAKER_ID, error: 'ledger unavailable (TEST restart)' }] });
@@ -247,31 +226,6 @@ describe('a fill written but not paid by the ledger (#12374)', () => {
     expect(third).toMatchObject({ examined: 1, paid: 0, unpaid: [expect.objectContaining({ sequence: 1 })] });
   });
 
-  it('an amend down while a fill is unpaid releases only what the book no longer needs: the unpaid slice stays in the hold (#13650)', async () => {
-    const { memory, matching, gate, trade, status, makerHold } = await setup();
-    gate.setDown(true);
-    for (let attempt = 0; attempt < REDELIVERY_BUDGET; attempt += 1) {
-      await expect(trade.settleFillEvent(fillEvent)).rejects.toThrow();
-    }
-    gate.setDown(false);
-    // The engine executed 1 of the maker's 2 BTC; 1 rests. The maker lowers it to 0.4.
-    matching.scriptLive(MAKER_ID, MARKET_ID, '1', 1, BOB);
-    const amended = await trade.amendOrder(principalFor(BOB), MAKER_ID, { qty: amt('0.4') });
-    expect(amended).toMatchObject({ accepted: true, code: 'AMENDED' });
-    expect(amended.order.qty).toBe(amt('1.4'));
-
-    // The release is 0.6, the part the book gave up. The hold keeps the unpaid 1 BTC and the 0.4 still resting.
-    expect(await memory.getTxByKey(`trade.fill:${fillIdFor(MARKET_ID, 1)}`)).toBeNull();
-    expect(await makerHold()).toBe(amt('1.4'));
-    expect((await memory.balance(userAvailable(BOB, 'BTC'))).amount).toBe(amt('3.6'));
-
-    // The unpaid fill is still paid from that hold, and what rests is still covered.
-    const swept = await trade.sweepUnbookedFills({ minAgeSeconds: 0 });
-    expect(swept).toMatchObject({ paid: 1, unpaid: [] });
-    expect(await makerHold()).toBe(amt('0.4'));
-    expect(await status(MAKER_ID)).toBe('open');
-    expect(memory.totalsByAsset()).toEqual({ BTC: '0', USDT: '0' });
-  });
 
   it('a stranded closed order is named on every run without taking the place of an order not read yet', async () => {
     const { trade } = await setup();

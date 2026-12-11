@@ -20,21 +20,12 @@ type T = ReturnType<typeof postQuantumCopy.useCopy>['t'];
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 type Arrival = VenueArrivals['value'][number];
 
-/** The asset a send moves: the venue's USDC. */
 const ASSET = 'USDC';
 
-/**
- * J-wallet-27 #3 in the post-quantum room: moving money from the person's own wallet's venue account into their
- * post-quantum account, which the venue keeps as an account of its own. Their own wallet signs it after their passkey;
- * the app checks before it asks that the signed send goes to this account, for this amount, and svc-trade sends only to
- * the person's own post-quantum account. Every figure is the venue's: the account's balance, and each credit into it, the
- * one that opened it with the venue's one-time fee. INTAFACED holds, moves and signs nothing.
- */
 export function PqMoneyIn(props: {
   api: ApiClient;
   userId: string;
   account: ProtocolPqAccount;
-  /** Goes up each time money left the account (J-wallet-27 #6), so the balance is read from the venue again. */
   moved?: number;
   onRefusal: (r: Refusal | null) => void;
 }) {
@@ -151,7 +142,6 @@ export function PqMoneyIn(props: {
   );
 }
 
-/** Each credit into the account as the venue records it, newest first; the one that opened it names the venue's fee. */
 function Arrivals({ credits, mark, t }: { credits: readonly Arrival[]; mark: (figure: string) => string; t: T }) {
   return (
     <>

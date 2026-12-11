@@ -1,27 +1,15 @@
-/**
- * CARD F2 money proof — margin mode switch refuses (PTX-M08-R02 / R08).
- *
- * Hitch (`checkMarginModeSwitch`) is already on origin/main `margin-mode.ts`.
- * This file does not recut `router.ts`, `trade-service.ts`, `position-service.ts`,
- * `types.ts`, or `ccxt-errors.ts`. POST /positions/margin-mode stays 501 — no
- * live switch product. Mill audits refused attempts. Isolated rows are not
- * one cross book. Owner IM / haircuts stay unset.
- *
- * H8a PG-hard: this file never `describe.skip` / `postgresAvailable`. CI uses
- * TEST_DATABASE_URL (per-run `createTestDatabase`, not shared table mutations).
- * Local without that env starts Testcontainers `postgres:16-alpine`. Docker/PG
- * down is a failed suite, not a green skip.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { describe, expect, it, beforeAll, beforeEach, afterAll } from 'vitest';
-import { readIsolatedMarginAggregation } from './margin-mode.js';
+import { attemptMarginModeSwitch, checkMarginModeSwitch, memoryMarginModeSwitchAudit, ensureMarginModeSwitchAuditTable, readIsolatedMarginAggregation, sqlMarginModeSwitchAudit } from './margin-mode.js';
 import { bootTrade } from '../__tests__/entry.js';
-import { envReadsDuring, loadsRefusing } from './testing/module-fence.js';
+import { LEDGER_CLIENT_ENTRIES, envReadsDuring, loadsRefusing } from './testing/module-fence.js';
 import { bootHeaders } from './testing/router-caller.js';
+import { presentOpenPositions } from '../private-rest.js';
+import { DOOR_USER_ID, doorHeaders, positionsOver, privateRestDoor, storedPositionRow, tradeRouterPaths } from './testing/doors.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -64,6 +52,7 @@ const NOW = new Date('2026-08-06T12:00:00.000Z');
 const MARKET_A = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const MARKET_B = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 
+
 describe('svc-trade margin-mode switch F2 money', () => {
   let adminStop: () => Promise<void> = async () => undefined;
   let db: TestDatabase | undefined;
@@ -94,6 +83,7 @@ describe('svc-trade margin-mode switch F2 money', () => {
     await db?.drop();
     await adminStop();
   }, 30_000);
+
 
   it('two isolated SQL rows do not aggregate as one cross book / shared IM', async () => {
     await sql`
@@ -128,17 +118,13 @@ describe('the switch stays a check-then-audit mill on every path: no live host, 
   const SWITCH = ['checkMarginModeSwitch', 'attemptMarginModeSwitch', 'readIsolatedMarginAggregation', 'auditSwitchAttempt'];
 
   it('owner numbers not invented — no new bps/haircut constants copied into jobs/index', async () => {
-    // The mill exports no figure: no number, and nothing named for a haircut or a bps.
     const mill = await import('./margin-mode.js');
     expect(Object.entries(mill).filter(([, value]) => typeof value === 'number' || typeof value === 'bigint')).toEqual([]);
     expect(Object.keys(mill).filter((name) => /haircut|bps/i.test(name))).toEqual([]);
-    // The jobs cannot reach the mill at all: futures-jobs.ts loads with margin-mode.ts refused.
     const jobs = await loadsRefusing('futures/futures-jobs.ts', ['futures/margin-mode.ts']);
     expect(jobs.reached).toEqual([]);
     expect(jobs.error).toBeNull();
     expect(jobs.notInForce).toEqual([]);
-    // The live boot calls none of the switch's doors, hands the haircut layer nothing but the class it wraps, and
-    // writes no haircut into the env.
     const boot = await envReadsDuring(['TRADE_COLLATERAL_HAIRCUT_BPS'], () =>
       bootTrade(
         {},
@@ -155,17 +141,14 @@ describe('the switch stays a check-then-audit mill on every path: no live host, 
       for (const name of SWITCH) expect(boot.result.calls[name] ?? [], name).toEqual([]);
       expect(boot.result.calls.withCollateralHaircutOpen).toEqual([[boot.result.results.withPositionModeOpen![0]]]);
       expect(boot.writes).toEqual([]);
-      // Read only by the haircut mill (the boot harness's own copy of the env and the env loader aside).
       const readers = boot.reads.filter((r) => r.file !== '__tests__/entry.ts' && !r.file.includes('/node_modules/'));
       expect(readers.filter((r) => !r.file.startsWith('futures/collateral-haircut'))).toEqual([]);
-      // A switch asked of the running service is the 501, and still nothing but the audit path runs the mill.
       const res = await boot.result.request('/api/v1/positions/margin-mode', {
         method: 'POST',
         headers: { 'content-type': 'application/json', ...bootHeaders() },
         body: JSON.stringify({ symbol: 'BTC/USDT-PERP', marginMode: 'cross' }),
       });
       expect(res.status).toBe(501);
-      // The door's own audit (attemptMarginModeSwitch, when an audit is wired) is the most that ran; nothing aggregated.
       expect((boot.result.calls.attemptMarginModeSwitch ?? []).length).toBeLessThanOrEqual(1);
       expect(boot.result.calls.readIsolatedMarginAggregation ?? []).toEqual([]);
       expect(boot.result.calls.auditSwitchAttempt ?? []).toEqual([]);
@@ -173,4 +156,100 @@ describe('the switch stays a check-then-audit mill on every path: no live host, 
       await boot.result.close();
     }
   }, 120_000);
+
+  it('router.ts has no margin-mode recut', async () => {
+    const fence = await loadsRefusing(
+      'router.ts',
+      ['futures/margin-mode.ts'],
+      ['futures/position-service.ts', 'futures/matched-orders.ts', 'private-rest.ts'],
+    );
+    expect(fence.reached).toEqual([]);
+    expect(fence.error).toBeNull();
+    expect(fence.notInForce).toEqual([]);
+    expect(tradeRouterPaths().filter((p) => /margin.?mode|isolated.?margin|cross.?margin/i.test(p))).toEqual([]);
+  });
+
+  it('POST /positions/margin-mode stays 501 — no live switch product, with or without the audit', async () => {
+    for (const marginModeAudit of [undefined, memoryMarginModeSwitchAudit()]) {
+      const app = await privateRestDoor(marginModeAudit ? { marginModeAudit } : {});
+      for (const payload of [
+        { marginMode: 'cross' },
+        { marginMode: 'portfolio' },
+        { marginMode: 'isolated' },
+        { marginMode: 'cash' },
+        {},
+      ]) {
+        const res = await app.inject({
+          method: 'POST',
+          url: '/api/v1/positions/margin-mode',
+          headers: doorHeaders(),
+          payload: { symbol: 'BTC/USDT-PERP', ...payload },
+        });
+        expect(res.statusCode, JSON.stringify(payload)).toBe(501);
+        expect(res.json(), JSON.stringify(payload)).toMatchObject({ code: 'NotSupported', intafacedCode: 'trade.margin_mode_unsupported' });
+      }
+      await app.close();
+      if (marginModeAudit) {
+        const rows = await marginModeAudit.list();
+        expect(rows.map((r) => r.toMode)).toEqual(['cross', 'portfolio', 'isolated', 'cash', null]);
+      }
+    }
+  });
+
+  it('mill attempt is check-then-audit — no ledger post, no margin_mode rewrite', async () => {
+    const fence = await loadsRefusing('futures/margin-mode.ts', [...LEDGER_CLIENT_ENTRIES]);
+    expect(fence.reached).toEqual([]);
+    expect(fence.error).toBeNull();
+    const audit = memoryMarginModeSwitchAudit();
+    const inputs = [
+      { from: 'isolated', to: 'isolated', hasOpenRisk: true, eligible: true },
+      { from: 'isolated', to: 'cross', hasOpenRisk: true, eligible: true },
+      { from: 'isolated', to: 'portfolio', hasOpenRisk: false, eligible: false, migrationPreviewId: 'p1' },
+      { from: 'isolated', to: undefined, hasOpenRisk: false, eligible: true },
+    ];
+    for (const input of inputs) {
+      expect(await attemptMarginModeSwitch({ ...input, now: NOW } as never, audit)).toEqual(checkMarginModeSwitch(input as never));
+    }
+    expect((await audit.list()).map((r) => [r.outcome, r.code])).toEqual(
+      inputs.map((input) => {
+        const check = checkMarginModeSwitch(input as never);
+        return check.ok ? ['admitted', null] : ['refused', check.code];
+      }),
+    );
+    const queries: string[] = [];
+    const sql = Object.assign(
+      (strings: TemplateStringsArray) => {
+        queries.push(strings.join('?'));
+        return Promise.resolve([]);
+      },
+      { unsafe: (text: string) => (queries.push(text), Promise.resolve([])), json: (v: unknown) => v },
+    );
+    await ensureMarginModeSwitchAuditTable(sql as never);
+    const sqlAudit = sqlMarginModeSwitchAudit(sql as never);
+    for (const input of inputs) await attemptMarginModeSwitch({ ...input, now: NOW } as never, sqlAudit);
+    await sqlAudit.list();
+    expect(queries.length).toBeGreaterThan(0);
+    expect(queries.filter((q) => !/margin_mode_switch_audit/.test(q))).toEqual([]);
+    expect(queries.filter((q) => /UPDATE\s+trade\.positions|SET\s+margin_mode/i.test(q))).toEqual([]);
+  });
+
+  it('listOpen / presentOpenPositions do not net isolated IM as a cross book, whatever the rows hold', async () => {
+    const rows = [
+      storedPositionRow({ id: 'aaaaaaaa-aaaa-4aaa-8aaa-000000000001', margin_initial: '10000', margin_current: '9000' }),
+      storedPositionRow({ id: 'aaaaaaaa-aaaa-4aaa-8aaa-000000000002', margin_initial: '25000', margin_current: '25000', side: 'short' }),
+      storedPositionRow({ id: 'aaaaaaaa-aaaa-4aaa-8aaa-000000000003', margin_initial: '1', margin_current: '1', status: 'closing' }),
+    ];
+    const { service, feed } = positionsOver(rows);
+    for (const fed of [false, true]) {
+      if (fed) feed('50000');
+      const listed = await service.listOpen(DOOR_USER_ID);
+      expect(listed.map((p) => [p.id, p.initialMargin, p.collateral])).toEqual(
+        rows.map((r) => [r.id, String(Number(r.margin_initial)), String(Number(r.margin_current))]),
+      );
+      const wire = presentOpenPositions(listed);
+      expect(wire).toEqual(listed.map((p) => ({ ...p, markSource: null })));
+      expect(JSON.stringify(wire)).not.toMatch(/sharedInitialMargin|crossBook|35000|35001/);
+    }
+    expect(presentOpenPositions([])).toEqual([]);
+  });
 });

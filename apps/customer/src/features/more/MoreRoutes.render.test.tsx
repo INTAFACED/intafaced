@@ -1,23 +1,20 @@
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
-// Server rendering has no browser store to subscribe to, so the preferences hook answers with the stored defaults.
 vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
 vi.stubGlobal('location', new URL('https://app.example.com/'));
-// A room may tidy its own address while it renders; on the server there is no history to tidy.
 vi.stubGlobal('history', { state: null, replaceState: () => undefined, pushState: () => undefined });
-// The rooms render as a signed-out visitor (the app holds every room until the boot refresh answers, #8658), so a private
-// section draws the sign-in panel, whose return link reads the address through a browser store; on the server it is `/`.
 vi.mock('../../app/location', async (original) => {
   const real = await original<typeof import('../../app/location')>();
   return { ...real, useReturnLocation: () => '/', currentReturnLocation: () => '/' };
 });
 
 import { SessionProvider } from '../session';
-import { MoreRoutes } from './MoreRoutes';
+import { MoreRoutes, SECTION_TABS } from './MoreRoutes';
+import { MORE_ROUTES } from './more-room-routes';
 
 const page = (path: string) =>
   renderToString(
@@ -27,8 +24,11 @@ const page = (path: string) =>
   );
 
 describe('More room sections and records (MC-order-01)', () => {
+
+
+
+
   it("opens each section address on its own tab, not on the room's first one (Phantom 24 Oct)", () => {
-    // A room on its Volt template names its open section as the current link of its section links; the others press a tab.
     const selected = (html: string) => [...html.matchAll(/aria-(?:pressed="true"|current="page")[^>]*>([^<]*)</g)].map((hit) => hit[1]);
     expect(selected(page('/mining'))).toEqual(['Overview']);
     for (const [path, tab] of [
@@ -47,6 +47,30 @@ describe('More room sections and records (MC-order-01)', () => {
     }
     expect(selected(page('/mining/workers?simulated=true'))).toEqual(['Workers']);
   });
+
+  it("gives every tabbed room's section address a tab, so a new section cannot fall back to the first one", () => {
+    for (const route of MORE_ROUTES) {
+      if (route.kind !== 'part' || !(route.room in SECTION_TABS)) continue;
+      const tabs: Record<string, string> = SECTION_TABS[route.room as keyof typeof SECTION_TABS];
+      expect(tabs[route.pattern.split('/')[2] ?? ''], route.pattern).toBeTruthy();
+    }
+  });
+
+  it("opens an agent's page for any id under /agents/, so one that isn't the person's gets the service's refusal there", () => {
+    for (const path of ['/agents/TEST-not-a-record', '/agents/11111111-1111-4111-8111-111111111111']) {
+      const html = page(path);
+      expect(html, path).not.toContain('This destination has no customer route');
+      expect(html, path).toContain('Your agent');
+    }
+    expect(page('/agents/team')).not.toContain('Your agent');
+    expect(page('/agents/approvals')).not.toContain('Your agent');
+    expect(page('/agents/new')).not.toContain('Your agent');
+    expect(page('/agents/a/b')).toContain('This destination has no customer route');
+  });
+
+
+
+
 
   it("draws the launch rooms' section tabs in the room's section slot, full width, never inside a narrow step or reading column (#11454)", () => {
     for (const path of ['/launch/new', '/launch/check', '/launch/requirements']) {
@@ -68,4 +92,5 @@ describe('More room sections and records (MC-order-01)', () => {
     expect(html).toContain('data-not-connected="owner.decision"');
     expect(html).toContain('Listed questions');
   });
+
 });

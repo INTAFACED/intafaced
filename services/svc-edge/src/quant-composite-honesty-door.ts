@@ -1,11 +1,3 @@
-/**
- * Composite quant honesty door (D35) — chains backtest surface assessment with
- * connect.data-lake surface render evaluation on one HTTP surface.
- *
- * Incomplete backtest evidence or dishonest render framing returns 409 by name.
- * Neither stage computes returns or ranks strategies.
- */
-
 import type { FastifyInstance } from 'fastify';
 import { buildPerformanceContextLabels } from '@intafaced/quant-honesty';
 import { assessBacktestFromBody } from './quant-honesty-door.js';

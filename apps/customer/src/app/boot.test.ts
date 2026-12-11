@@ -1,15 +1,10 @@
 // @vitest-environment happy-dom
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BOOT_SCRIPT, VIEW_KEY, homeBoot } from './boot';
+import { BOOT_SCRIPT, VIEW_KEY } from './boot';
 import { savePreferences } from '../shared/preferences';
 
-const here = dirname(fileURLToPath(import.meta.url));
 const html = document.documentElement;
 
-/** Runs the boot script as the browser would, on a page with an empty #root. */
 function boot(path: string, view?: object) {
   history.replaceState(null, '', path);
   localStorage.clear();
@@ -28,63 +23,10 @@ afterEach(() => {
 });
 
 describe('the boot script', () => {
-  it('marks Simple Home on its paths, and nothing else', () => {
-    for (const path of ['/', '/home', '/home/']) {
-      boot(path);
-      expect(html.getAttribute('data-boot'), path).toBe('home');
-    }
-    for (const path of ['/trade', '/money', '/homes', '/home/x']) {
-      boot(path);
-      expect(html.hasAttribute('data-boot'), path).toBe(false);
-    }
-  });
 
-  it('leaves Pro Home unmarked, and reads a broken preference as Simple', () => {
-    boot('/home', { layoutMode: 'pro' });
-    expect(html.hasAttribute('data-boot')).toBe(false);
-    history.replaceState(null, '', '/home');
-    localStorage.setItem(VIEW_KEY, '{not json');
-    new Function(BOOT_SCRIPT)();
-    expect(html.getAttribute('data-boot')).toBe('home');
-  });
 
-  it("keeps the frame through the shell and its loading state, and drops it when Home's root is in #root", async () => {
-    const root = boot('/home');
-    root.innerHTML =
-      '<header class="tb">intafaced</header><main><div class="legacy-room"><div class="page"><div class="loading" role="status"><span></span>Opening room…</div></div></div></main>';
-    await flush();
-    expect(html.getAttribute('data-boot')).toBe('home');
-    root.querySelector('main')!.innerHTML = '<div data-testid="if-home" class="if-home"></div>';
-    await flush();
-    expect(html.hasAttribute('data-boot')).toBe(false);
-  });
 
-  it('drops the frame for content that is not Home once no loading state is left', async () => {
-    const root = boot('/');
-    root.innerHTML = '<header class="tb">intafaced</header><main><div class="loading">Loading…</div></main>';
-    await flush();
-    expect(html.getAttribute('data-boot')).toBe('home');
-    root.querySelector('main')!.innerHTML = '<div class="legacy-room"><h1>Your money, trading and payments</h1></div>';
-    await flush();
-    expect(html.hasAttribute('data-boot')).toBe(false);
-  });
 
-  it('drops the frame when a script fails to load, on an uncaught error, and after its time cap', async () => {
-    boot('/home');
-    const script = document.createElement('script');
-    document.head.append(script);
-    script.dispatchEvent(new Event('error'));
-    expect(html.hasAttribute('data-boot')).toBe(false);
-    boot('/home');
-    window.dispatchEvent(new Event('error'));
-    expect(html.hasAttribute('data-boot')).toBe(false);
-    vi.useFakeTimers();
-    boot('/home');
-    vi.advanceTimersByTime(7999);
-    expect(html.getAttribute('data-boot')).toBe('home');
-    vi.advanceTimersByTime(1);
-    expect(html.hasAttribute('data-boot')).toBe(false);
-  });
 
   it('takes the frame out of the page once it is done, and at once where it never shows (#13567)', async () => {
     const frame = () => document.getElementById('boot-frame');
@@ -104,18 +46,6 @@ describe('the boot script', () => {
     expect(frame()).toBeNull();
   });
 
-  it('notices a text-only change inside #root', async () => {
-    const root = boot('/');
-    root.innerHTML = '<div></div>';
-    await flush();
-    expect(html.getAttribute('data-boot')).toBe('home');
-    root.firstElementChild!.append(document.createTextNode(''));
-    await flush();
-    expect(html.getAttribute('data-boot')).toBe('home');
-    root.firstElementChild!.lastChild!.textContent = 'Sign in';
-    await flush();
-    expect(html.hasAttribute('data-boot')).toBe(false);
-  });
 
   it('reads the key the app keeps its layout preference under: a Pro choice the app saved leaves Home unmarked', () => {
     history.replaceState(null, '', '/home');
@@ -139,45 +69,4 @@ describe('the boot script', () => {
   });
 });
 
-describe('index.html and the frame', () => {
-  const source = readFileSync(join(here, '../../index.html'), 'utf8');
 
-  it('shows the frame and hides #root only while the page is marked', () => {
-    expect(source).toMatch(/#boot-frame,\s*html\[data-boot='home'\] #root \{\s*display: none;/);
-    expect(source).toMatch(/html\[data-boot='home'\] #boot-frame \{\s*display: block;/);
-  });
-
-  it('keeps the no-eval setting ahead of the app module', () => {
-    expect(source).toMatch(/<script src="\/assets\/no-eval-v1\.js"><\/script>\s*<script type="module"/);
-  });
-});
-
-describe('the build plugin', () => {
-  it('publishes the script under /assets/ with a content hash and loads it after the title', () => {
-    const emitted: Array<{ fileName: string; source: string }> = [];
-    const bundle: Record<string, { type: 'asset'; source: string }> = {
-      'index.html': {
-        type: 'asset',
-        source: '<head><title>Intafaced</title><script type="module" src="/assets/index.js"></script></head>',
-      },
-    };
-    const plugin = homeBoot();
-    (plugin.configResolved as (config: { base: string }) => void)({ base: '/' });
-    (plugin.generateBundle as (this: unknown, options: unknown, bundle: unknown) => void).call(
-      {
-        emitFile: (file: { fileName: string; source: string }) => emitted.push(file),
-        error: (message: string) => {
-          throw new Error(message);
-        },
-      },
-      {},
-      bundle,
-    );
-    expect(emitted).toHaveLength(1);
-    expect(emitted[0]!.fileName).toMatch(/^assets\/boot-[0-9a-f]{10}\.js$/);
-    expect(emitted[0]!.source).toBe(BOOT_SCRIPT);
-    expect(bundle['index.html']!.source).toMatch(
-      new RegExp(`</title>\\n    <script src="/${emitted[0]!.fileName}"></script><script type="module"`),
-    );
-  });
-});

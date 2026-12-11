@@ -1,8 +1,3 @@
-/**
- * Mint a one-time recovery code only after a verified passkey.
- * Refuse if none enrolled. Reuses requireVerifiedPasskey and generateRecoveryCodes.
- * Hash stored; plaintext returned once. No invented challenge.
- */
 import { transaction, type Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
 import { z } from 'zod';
@@ -15,6 +10,10 @@ const RecoveryMintRow = z.object({ webauthn_creds: z.unknown().optional(), recov
 function asStringList(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return value.filter((v): v is string => typeof v === 'string');
+}
+
+export function verifiedPasskeyMintsRecoveryCode(raw: unknown): void {
+  requireVerifiedPasskey(raw);
 }
 
 async function mintOn(q: Queryable, userId: string, lock: boolean): Promise<{ code: string }> {

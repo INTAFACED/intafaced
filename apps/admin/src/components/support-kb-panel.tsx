@@ -10,34 +10,22 @@ import type { SupportKbView } from '@/lib/support/types';
 import { ActionOutcome, ConfirmStep, Failed } from './support-action-parts';
 import { formatAsOf } from '@/lib/as-of';
 
-/**
- * HELP ARTICLES — publish and unpublish.
- *
- * An article is two translation-catalogue keys (a title and a body), not text typed here: the words live in the
- * catalogue, so this form publishes keys. Publishing bumps the revision, and a publish or unpublish must quote the
- * revision it was made from, so two people cannot overwrite each other. svc-support lists only published articles, so
- * an article that is hidden is not listed; its revision is in the answer the unpublish gave, and is needed to publish it again.
- */
-
 export interface KbForm {
   readonly id: string;
   readonly titleKey: string;
   readonly bodyKey: string;
-  /** 0 creates a new article. Otherwise the revision being replaced. */
   readonly baseRevision: string;
   readonly category: string;
-  /** Separated by commas. */
   readonly tags: string;
 }
 
-const emptyKbForm: KbForm = { id: '', titleKey: '', bodyKey: '', baseRevision: '0', category: '', tags: '' };
+export const emptyKbForm: KbForm = { id: '', titleKey: '', bodyKey: '', baseRevision: '0', category: '', tags: '' };
 
 export type KbStep =
   | { readonly kind: 'publish' }
   | { readonly kind: 'unpublish'; readonly id: string; readonly revision: number }
   | { readonly kind: 'audience'; readonly id: string; readonly revision: number; readonly audience: SupportKbAudience };
 
-/** The words for who may read an article. An article with no audience on the wire is public. */
 const KB_AUDIENCE_WORDS: Record<SupportKbAudience, string> = {
   public: 'Everyone',
   signed_in: 'Signed-in customers only',
@@ -46,7 +34,7 @@ const KB_AUDIENCE_WORDS: Record<SupportKbAudience, string> = {
 
 const kbAudienceOf = (a: SupportKbArticle): SupportKbAudience => a.audience ?? 'public';
 
-function kbPublishRequest(form: KbForm): SupportActionRequest | null {
+export function kbPublishRequest(form: KbForm): SupportActionRequest | null {
   const base = form.baseRevision.trim() === '' ? NaN : Number(form.baseRevision);
   const tags = form.tags
     .split(',')
@@ -65,7 +53,7 @@ function kbPublishRequest(form: KbForm): SupportActionRequest | null {
   };
 }
 
-function kbPublishWhy(form: KbForm, busy: boolean): string | null {
+export function kbPublishWhy(form: KbForm, busy: boolean): string | null {
   if (busy) return 'A step is already in progress.';
   if (!form.id.trim()) return 'Give the article an id.';
   if (!form.titleKey.trim() || !form.bodyKey.trim()) return 'Give both the title key and the body key.';
@@ -74,14 +62,13 @@ function kbPublishWhy(form: KbForm, busy: boolean): string | null {
   return kbPublishRequest(form) ? null : 'Use at most 20 tags.';
 }
 
-/** The English words behind a catalogue key, or null when the catalogue has no text for it. */
-function kbEnglishText(key: string): string | null {
+export function kbEnglishText(key: string): string | null {
   if (!Object.prototype.hasOwnProperty.call(en, key)) return null;
   const text: unknown = (en as Record<string, unknown>)[key];
   return typeof text === 'string' && text.trim() !== '' ? text : null;
 }
 
-interface KbPanelViewProps {
+export interface KbPanelViewProps {
   readonly kb: SupportKbView | null;
   readonly loading: boolean;
   readonly form: KbForm;
@@ -95,7 +82,7 @@ interface KbPanelViewProps {
   readonly onSend: () => void;
 }
 
-function KbPanelView(p: KbPanelViewProps) {
+export function KbPanelView(p: KbPanelViewProps) {
   const why = kbPublishWhy(p.form, p.busy);
   const articles = p.kb?.articles;
   const editing = p.step !== null;
@@ -349,7 +336,6 @@ export function KbPanel({ initial }: { initial: SupportKbView | null }) {
       setOutcome(reply);
       setStep(null);
       if (reply.ok && step.kind === 'publish') setForm(emptyKbForm);
-      // Read the list again either way, so "outcome not known" is followed by what is true.
       await refresh();
     } finally {
       lock.current = false;

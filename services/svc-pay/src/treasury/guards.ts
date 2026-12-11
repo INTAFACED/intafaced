@@ -31,9 +31,9 @@ import { INTERNAL_RAIL } from '../withdrawals/internal.js';
  * conversion path must pass its transaction.
  */
 
-export const GUARD_TREASURY_LIMIT_UNSET = 'pay.guard_treasury_limit_unset' as const;
-export const GUARD_TREASURY_EXCEEDED = 'pay.guard_treasury_exposure_exceeded' as const;
-export const GUARD_TREASURY_INVENTORY_UNWIRED = 'pay.guard_treasury_inventory_unwired' as const;
+const GUARD_TREASURY_LIMIT_UNSET = 'pay.guard_treasury_limit_unset' as const;
+const GUARD_TREASURY_EXCEEDED = 'pay.guard_treasury_exposure_exceeded' as const;
+const GUARD_TREASURY_INVENTORY_UNWIRED = 'pay.guard_treasury_inventory_unwired' as const;
 
 export function createTreasuryGuards(deps: {
   /** `off` (the default): no limit enforcement at all. `required`: limits as described above. */

@@ -153,11 +153,15 @@ describe('subscription merchant surface', () => {
 
   const caller = async (scopes: string[], userId?: string) => router.createCaller(await ctx(scopes, userId));
 
+
   it('stranger cannot get a mandate', async () => {
     owner = OTHER;
     const api = await caller(['pay:read'], USER);
     await expect(api.mandate.get({ mandateId: MANDATE })).rejects.toThrow(/mandate_not_found/);
   });
+
+
+
 
   it('stranger cannot list executions', async () => {
     owner = OTHER;
@@ -166,6 +170,7 @@ describe('subscription merchant surface', () => {
     expect(calls).not.toContain('listExecutions');
   });
 
+
   it('stranger cannot list mandates', async () => {
     owner = OTHER;
     const api = await caller(['pay:read'], USER);
@@ -173,12 +178,19 @@ describe('subscription merchant surface', () => {
     expect(calls).not.toContain('listMandates');
   });
 
+
   it('stranger cannot list subscriptions', async () => {
     owner = OTHER;
     const api = await caller(['pay:read'], USER);
     await expect(api.subscription.list({ merchantId: MERCHANT })).rejects.toThrow(/merchant_not_found/);
     expect(calls).not.toContain('listSubscriptions');
   });
+
+
+
+
+
+
 
   it('forwards Idempotency-Key to createSubscription', async () => {
     let seen: string | undefined;

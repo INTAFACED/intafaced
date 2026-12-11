@@ -321,6 +321,15 @@ describe('launch money model: hosted checkout pays the business, our ledger reco
   }
 
   /** Another payment, in our custody, captured into the same business's pooled clearing: the money a wrong debit would take. */
+  const otherPlatformCapture = (merchantId: string, assetId: string, amount: string) =>
+    recipes.paymentCapture({
+      paymentId: '00000000-0000-4000-8000-0000000000ff',
+      merchantId,
+      assetId,
+      amount: amt(amount),
+      rail: 'crypto-native',
+      railRef: '0xtest-other-platform-payment',
+    });
 
   /** The payment a hosted checkout session opened, as svc-pay holds it. */
   const paymentOf = async (sessionToken: string) =>
@@ -330,6 +339,74 @@ describe('launch money model: hosted checkout pays the business, our ledger reco
           FROM pay.checkout_sessions s JOIN pay.payments p ON p.id = s.payment_id
          WHERE s.token_prefix = ${sessionToken.slice(0, 10)} ORDER BY s.created_at DESC LIMIT 1`
     )[0]!;
+
+
+
+
+  it('pays in two transfers to the business’s own address; our ledger records only our fee, once, under the payment', async () => {
+    const pay = service();
+    const m = await business(pay);
+    const saved = await setWallet(m.id);
+    expect(saved.wallet.firstAddress).toBe(receivingAddress(readExtendedPublicKey(XPUB), 0));
+
+    const link = await pay.createPaymentLink({ merchantId: m.id, label: 'TEST invoice', amount: amt('100'), currency: 'USDT' });
+    const { session, sessionToken } = await pay.openCheckoutSession({ linkToken: link.token, geoCountry: 'DE', method: 'crypto' });
+    const address = session.instruction!.reference;
+    // The address the payer is shown is the business's own, at the next index of its key: nobody here holds its key.
+    expect(address).toBe(receivingAddress(readExtendedPublicKey(XPUB), 0));
+    const payment = await paymentOf(sessionToken);
+    expect(payment.custody).toBe('merchant_wallet');
+    // A second payment gets the next address of the same wallet, never the same one.
+    const second = await pay.openCheckoutSession({ linkToken: link.token, geoCountry: 'DE', method: 'crypto' });
+    expect(second.session.instruction!.reference).toBe(receivingAddress(readExtendedPublicKey(XPUB), 1));
+
+    // TEST 60 of TEST 100 arrives and is final: not paid, nothing posted, and the chain's figures say so.
+    chain.creditAnother({ address, assetId: 'USDT', amount: amt('60'), confirmations: 12, txHash: '0xpart1' });
+    expect((await pay.authorize(payment.id)).status).toBe('created');
+    expect(posts).toHaveLength(0);
+    let funds = await outsideFundsOf(sql, ownerOf(m.id));
+    expect(funds.rows).toEqual([
+      expect.objectContaining({ assetId: 'USDT', holder: 'own_wallet', source: 'chain', clearing: '0', available: '60', payments: 1 }),
+    ]);
+
+    // The rest is sent and is still confirming: clearing, as the chain reports it.
+    chain.creditAnother({ address, assetId: 'USDT', amount: amt('40'), confirmations: 2, txHash: '0xpart2' });
+    expect((await pay.authorize(payment.id)).status).toBe('created');
+    funds = await outsideFundsOf(sql, ownerOf(m.id));
+    expect(funds.rows[0]).toMatchObject({ clearing: '40', available: '60' });
+
+    // Final: the payment completes once, and only our fee is booked: 2.5% of 100, owed by the business.
+    chain.setConfirmations(address, 12, '0xpart2');
+    expect((await pay.authorize(payment.id)).status).toBe('authorized');
+    expect((await pay.capture(payment.id)).status).toBe('captured');
+    expect((await pay.capture(payment.id)).status).toBe('captured');
+    expect(posts.map((p) => p.idempotencyKey)).toEqual([`merchant-fee:earned:pay:${payment.id}`]);
+    expect(posts[0]!.reason).toBe('merchant_fee.earned');
+    expect(formatAmount((await ledger.balance(houseFees('pay', 'USDT'))).amount)).toBe('2.5');
+    expect(formatAmount((await ledger.balance(merchantFeeReceivableAccount('pay', m.id, 'USDT'))).amount)).toBe('-2.5');
+    // The payer's money never entered our book.
+    expect(formatAmount((await ledger.balance(merchantClearing(m.id, 'USDT'))).amount)).toBe('0');
+    funds = await outsideFundsOf(sql, ownerOf(m.id));
+    expect(funds.rows[0]).toMatchObject({ clearing: '0', available: '100', payments: 1 });
+
+    // Nothing here settles or refunds it: the money is in the business's own wallet.
+    await expect(
+      pay.settleWindow({ merchantId: m.id, window: 'w-test', assetId: 'USDT', from: new Date(0), to: new Date(Date.now() + 60_000) }),
+    ).rejects.toMatchObject({ code: 'pay.nothing_to_settle' });
+    expect(posts.filter((p) => p.idempotencyKey.startsWith('settlement:'))).toHaveLength(0);
+    await expect(pay.refund(payment.id, amt('10'), { refundId: 'r-test' })).rejects.toMatchObject({
+      code: 'pay.payment_not_in_our_custody',
+    });
+    expect(posts).toHaveLength(1);
+
+    // Nor charges it back: clearing is pooled per business, so a debit here would take another payment's money.
+    await ledger.post(otherPlatformCapture(m.id, 'USDT', '100'));
+    await expect(
+      pay.openChargeback({ disputeId: 'dp-test-wallet', paymentId: payment.id, merchantId: m.id, amount: '100', assetId: 'USDT' }),
+    ).rejects.toMatchObject({ code: 'pay.payment_not_in_our_custody' });
+    expect(posts.filter((p) => p.idempotencyKey.includes('dp-test-wallet'))).toHaveLength(0);
+    expect(formatAmount((await ledger.balance(merchantClearing(m.id, 'USDT'))).amount)).toBe('100');
+  });
 
   it.skipIf(!liveNode)(
     'on a real node, the watch-only chain production builds with custody off: the watcher’s signed delivery captures the payment and books only our fee',
@@ -417,6 +494,43 @@ describe('launch money model: hosted checkout pays the business, our ledger reco
       expect.objectContaining({ holder: 'own_wallet', clearing: '0', available: '100', payments: 1 }),
     ]);
   });
+
+
+  it('a bank transfer goes to the partner: our fee, at our rate with the partner, is owed by the partner, once, and the payer’s money is not booked', async () => {
+    const pay = service();
+    const m = await business(pay);
+    const link = await pay.createPaymentLink({ merchantId: m.id, label: 'TEST bank', amount: amt('30'), currency: 'EUR' });
+    const { session, sessionToken } = await pay.openCheckoutSession({
+      linkToken: link.token,
+      geoCountry: 'DE',
+      method: 'bank_transfer',
+      payerName: 'Grace Hopper',
+    });
+    const ref = session.instruction!.reference;
+    const payment = await paymentOf(sessionToken);
+    expect(payment.custody).toBe('partner');
+    // The TEST partner bank books the transfer and reports it, signed, as its webhook does; a resend changes nothing.
+    const delivery = bank.signWebhook({ type: 'captured', assetId: 'EUR', id: 'bt-test-1', ref, amount: '30', payerName: 'Grace Hopper' });
+    bank.receive(bank.verifyWebhook(delivery));
+    await pay.handleWebhook(bank.id, delivery);
+    await pay.handleWebhook(bank.id, delivery);
+    expect((await paymentOf(sessionToken)).status).toBe('captured');
+    expect(posts.map((p) => p.idempotencyKey)).toEqual([`partner-fee:earned:bank-transfer-sandbox:${payment.id}`]);
+    // 1% of 30, our rate with the partner, not the business's 2.5%.
+    expect(formatAmount((await ledger.balance(partnerFeeReceivableAccount('bank-transfer-sandbox', 'EUR'))).amount)).toBe('-0.3');
+    expect(formatAmount((await ledger.balance(merchantClearing(m.id, 'EUR'))).amount)).toBe('0');
+    const funds = await outsideFundsOf(sql, ownerOf(m.id));
+    expect(funds.rows).toEqual([expect.objectContaining({ assetId: 'EUR', holder: 'partner', source: 'partner', available: '30' })]);
+
+    // A dispute on it is the partner's to take back: nothing is debited from the business's pooled clearing.
+    await ledger.post(otherPlatformCapture(m.id, 'EUR', '30'));
+    await expect(
+      pay.openChargeback({ disputeId: 'dp-test-partner', paymentId: payment.id, merchantId: m.id, amount: '30', assetId: 'EUR' }),
+    ).rejects.toMatchObject({ code: 'pay.payment_not_in_our_custody' });
+    expect(posts.filter((p) => p.idempotencyKey.includes('dp-test-partner'))).toHaveLength(0);
+    expect(formatAmount((await ledger.balance(merchantClearing(m.id, 'EUR'))).amount)).toBe('30');
+  });
+
 
   it("createPayment with the custody layer off uses the merchant's wallet", async () => {
     const pay = service();

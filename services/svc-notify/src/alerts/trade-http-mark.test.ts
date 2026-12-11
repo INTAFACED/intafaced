@@ -1,22 +1,16 @@
-/**
- * Unit card — trade public ticker MarkSource (v22.alerts product residual)
- * 1. Promise: README § Price alerts — "until a real mark feed is wired";
- *    tracker residual "owner mark source before any watch can fire"; bank
- *    already reads the same public ticker (services/svc-bank loans/prices.ts)
- * 2. Break on tip: a ticker timestamp from 2023 still returned `{ kind: 'ok' }`
- *    and evaluateMarket fired the one-shot on a memory
- * 3. Done bar: live source fires on mid/last decimal strings; missing URL stays
- *    dark; bad/empty/stale ticker refuses by name — never invents a price
- * 4. Class P (no ledger; decimal strings only)
- * 5. Paths: services/svc-notify only
- * 6. RED: empty ticker returns ok with "0" or invents mid from nothing
- * 7. Collision: none on wall
- */
+import { describe, expect, it, vi } from 'vitest';
+import { createTradeHttpMarkSource, midDecimalString, priceFromTicker } from './trade-http-mark.js';
 
-import { describe, expect, it } from 'vitest';
-import { midDecimalString, priceFromTicker } from './trade-http-mark.js';
+const MARKET_ID = '11111111-1111-1111-1111-111111111111';
+const SYMBOL = 'BTC/USDT';
+const MARKETS_LIMIT = 100;
+
+function isMarketsList(url: string): boolean {
+  return url.includes('/api/v1/markets?limit=');
+}
 
 describe('midDecimalString / priceFromTicker (no invent)', () => {
+
   it('keeps the half tick of an odd bid+ask sum instead of answering the bid (#10281)', () => {
     expect(midDecimalString('100', '101')).toBe('100.5');
     expect(midDecimalString('100.01', '100.02')).toBe('100.015');
@@ -27,4 +21,37 @@ describe('midDecimalString / priceFromTicker (no invent)', () => {
       quality: 'mid',
     });
   });
+
+});
+
+
+describe('createTradeHttpMarkSource', () => {
+
+  it('a 200 JSON null ticker returns the unavailable refusal and does not throw', async () => {
+    const fetchImpl = vi.fn(async (url: string) => {
+      const u = String(url);
+      if (isMarketsList(u)) {
+        return new Response(JSON.stringify([{ id: MARKET_ID, symbol: SYMBOL }]), { status: 200 });
+      }
+      return new Response(JSON.stringify(null), { status: 200 });
+    }) as typeof fetch;
+
+    const marks = createTradeHttpMarkSource({
+      baseUrl: 'http://trade.test',
+      fetchImpl,
+      marketsLimit: MARKETS_LIMIT,
+    });
+    const q = await marks.quote(MARKET_ID);
+    expect(q).toEqual({
+      kind: 'unavailable',
+      reason: 'stale',
+      detail: 'trade ticker has no usable bid/ask/last',
+    });
+  });
+
+
+
+
+
+
 });

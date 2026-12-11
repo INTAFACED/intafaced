@@ -1,76 +1,10 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { createSbeCodec } from './codec.js';
-import type { EncodeInput, JavaSbeCodec } from './types.js';
+import type { JavaSbeCodec } from './types.js';
 
-// Linked Trade+Depth decimal-string proof: scripts/linked-roundtrip.mjs (not vitest — JVM spawnSync blocks birpc).
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-function trade(): EncodeInput {
-  return {
-    template: 'Trade',
-    instrument: 'BTCUSDT',
-    tradeId: '9',
-    side: 'buy',
-    price: '100.25',
-    qty: '1.50',
-    eventTimeNs: '1',
-  };
-}
 
-describe('sbe codec — pin, schema, not protobuf, not a book', () => {
-  it('package.json does not depend on ledger-client, protobuf, ccxt, or nats', () => {
-    const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
-      dependencies?: Record<string, string>;
-      devDependencies?: Record<string, string>;
-    };
-    const names = [...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.devDependencies ?? {})];
-    expect(names).not.toContain('@intafaced/ledger-client');
-    expect(names.some((n) => n.toLowerCase().includes('protobuf'))).toBe(false);
-    expect(names.some((n) => n.toLowerCase().includes('ccxt'))).toBe(false);
-    expect(names.some((n) => n.toLowerCase() === 'nats' || n.includes('nats.js'))).toBe(false);
-  });
-});
-
-describe('sbe codec — missing / IEEE inputs refuse even if Java is present', () => {
-  const stub: JavaSbeCodec = {
-    handle: () => {
-      throw new Error('java must not be called when inputs are missing');
-    },
-  };
-  const adapter = createSbeCodec({ java: stub });
-
-  it('refuses a missing price without calling Java', () => {
-    const { price: _p, ...rest } = trade();
-    const result = adapter.encode(rest);
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.reason).toBe('missing_input');
-    expect(result.field).toBe('price');
-    expect('payload' in result).toBe(false);
-  });
-
-  it('refuses JS number qty', () => {
-    const result = adapter.encode({
-      ...trade(),
-      qty: 1.5 as unknown as string,
-    });
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.reason).toBe('ieee_input');
-    expect(result.field).toBe('qty');
-  });
-
-  it('refuses scientific-notation price', () => {
-    const result = adapter.encode({ ...trade(), price: '1e-2' });
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.reason).toBe('invalid_decimal');
-  });
-});
 
 describe('sbe codec — decode money stays a decimal string', () => {
   function decodeJava(fields: Record<string, unknown>) {

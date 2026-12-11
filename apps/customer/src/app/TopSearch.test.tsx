@@ -9,10 +9,10 @@ import { setDefaultPoller } from '../data/poll';
 
 let host: HTMLDivElement, root: Root;
 const fetcher = vi.fn();
-/** The owner's help result limit as svc-ops' `home.config` answers it. */
 let helpCap: number | null = null;
 
 const input = () => host.querySelector<HTMLInputElement>('input[name="global-search"]')!;
+const panel = () => host.querySelector('.tb-search-panel');
 const rowTexts = () => Array.from(host.querySelectorAll('[role="option"]')).map((row) => row.textContent);
 async function type(value: string) {
   await act(async () => {
@@ -32,7 +32,6 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('localStorage', new Storage());
   vi.stubGlobal('fetch', fetcher);
-  // Markets and the session refresh are down; Home's owner values leave the help result limit blank; Help answers when asked.
   fetcher.mockReset().mockImplementation(async (url: string) =>
     String(url).includes('home.config')
       ? new Response(
@@ -58,7 +57,6 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   vi.useRealTimers();
-  // Each test's reads start fresh: the tab's one scheduler would otherwise keep the last test's venue read.
   setDefaultPoller(null);
 });
 
@@ -71,6 +69,8 @@ describe('header search: where a page lives and the Help group', () => {
     expect(rowTexts().find((text) => text?.includes('More > '))).toContain('Opens to its blockers');
   });
 
+
+
   it('J-home-ia-02 #5: a search only a Help article matches lists the article and never says it found nothing', async () => {
     vi.useFakeTimers();
     await mount(3);
@@ -79,6 +79,34 @@ describe('header search: where a page lives and the Help group', () => {
     expect(rowTexts()).toEqual(['Sign-in and account access', 'Open Help']);
     expect(host.textContent).not.toContain('No results for');
   });
+
+
+
+
+
+
+
+
+
+
+
+
+  it('closes its results when keyboard focus moves on past the search, and keeps them while focus stays inside', async () => {
+    const next = document.createElement('button');
+    document.body.append(next);
+    await mount();
+    await act(async () => input().focus());
+    expect(panel()).not.toBeNull();
+    const list = host.querySelector<HTMLElement>('[role="listbox"]')!;
+    list.tabIndex = -1;
+    await act(async () => list.focus());
+    expect(panel()).not.toBeNull();
+    await act(async () => next.focus());
+    expect(panel()).toBeNull();
+    next.remove();
+  });
+
+
 });
 
 describe('header search: the venue markets (intafaced issue 12318)', () => {
@@ -115,7 +143,6 @@ describe('header search: the venue markets (intafaced issue 12318)', () => {
     await mount();
     await type('btc');
     await vi.waitFor(() => expect(rowTexts()).toEqual(expect.arrayContaining(['BTC-PERP', 'BTC-USDC'])));
-    // The coin is the spot market's; the perpetual is a market, never a coin of its own.
     expect(rowTexts().map((text) => text?.trim())).toEqual(['BTCBitcoin', 'BTC-USDC', 'BTC-PERP', 'Open Help']);
     const perp = Array.from(host.querySelectorAll<HTMLElement>('[role="option"]')).find((row) => row.textContent === 'BTC-PERP')!;
     await act(async () => perp.click());

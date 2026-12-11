@@ -1,6 +1,3 @@
-//! `academy.tournaments` product policy (`tournaments/tournament-policy.ts`): the public honesty board. Stage-1
-//! ladders only; IFC prizes refuse-closed; no ledger recipe on this path.
-
 use service_kit::json::Json;
 
 use super::prize::{
@@ -8,10 +5,8 @@ use super::prize::{
     PRIZE_REFUSE_CODE,
 };
 
-/// `TOURNAMENT_POLICY_RESIDUAL`.
 pub const TOURNAMENT_POLICY_RESIDUAL: &str = "TRK-academy.tournaments D26-P1-C3 — Stage-1 ladder; IFC prizes refuse-closed; calendar never implies payout";
 
-/// `describeTournamentPolicy()`, in its key order (`tournaments.policy` has no output schema).
 pub fn describe_tournament_policy() -> Json {
     Json::obj([
         ("prizeRefuseCode", Json::str(PRIZE_REFUSE_CODE)),
@@ -38,7 +33,6 @@ pub fn describe_tournament_policy() -> Json {
 
 #[cfg(test)]
 mod tests {
-    //! `tournaments/tournament-policy.test.ts` and the policy half of `tournaments/tournaments.policy-route.test.ts`.
     use super::*;
 
     fn field(key: &str) -> Option<Json> {

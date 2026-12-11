@@ -16,10 +16,6 @@ const ROOMS = [
   { label: 'Quote desk', href: '/otc', match: ['/otc'] },
 ] as const;
 
-/**
- * The one row every Trade room carries (Binance/OKX product switch), so a trader moves between rooms in one click: the
- * kit's section tab bar, its lit tab the route's own (a room it does not list, such as the terminal, lights none).
- */
 export function TradeSubNav() {
   useEventListener<MouseEvent>(
     typeof document === 'undefined' ? null : document,

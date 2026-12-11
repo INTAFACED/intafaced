@@ -5,10 +5,6 @@ import { ticketCopy } from './prediction-ticket-copy';
 
 type OutcomeSide = 'yes' | 'no';
 
-/**
- * The order ticket for one open prediction event, laid out in full and switched off. Prediction markets run on INTACORE, which is
- * not activated, so nothing here sends an order and no trade-service order call is made. The reason sits beside the controls.
- */
 export function PredictionTicket({ market, outcome }: { market: PublishedOutcome; outcome: OutcomeSide }) {
   const copy = ticketCopy.useCopy();
   const why = useId();

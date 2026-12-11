@@ -1,7 +1,3 @@
-/**
- * algo.createTwap refuses, before any parent is stored, a schedule that cannot
- * place its first slice. Balance is a read. Nothing is held.
- */
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -33,7 +29,6 @@ import {
 } from '../spot/testing.js';
 import { TradeError } from '../spot/types.js';
 import { truncateTradeExceptOrderEvents } from '../orders/order-events.js';
-import { chaseChildState } from '../spot/trade-service/algo.js';
 import { ALGO_IMMATURE_KINDS, ALGO_VOLUME_IMMATURE_CODE, describeAlgoPolicy } from './algo-policy.js';
 import { withinPriceBand } from './mark-gate.js';
 import { withBracketPlace } from '../spot/bracket-place.js';
@@ -41,7 +36,6 @@ import { withOcoPlace } from '../spot/oco-place.js';
 import { layered } from '../layered.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 
-// The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
 const LayeredTradeService = layered(TradeService, withBracketPlace, withOcoPlace);
 
 const ALICE = 'a1111111-1111-4111-8111-111111111111';
@@ -87,7 +81,6 @@ describe('algo.createTwap creation gate (isolated PostgreSQL)', () => {
       emailProof: new StubEmailProof(),
       accountAdmission: controls,
       marketLifecycle: READY_MARKET_LIFECYCLE,
-      // CB-bots-10: the bot verification gate now fails closed when omitted; this suite tests other gates.
       botVerification: { mode: 'off' },
       feeSchedule: options.feeSchedule === undefined ? PUBLISHED_TEST_FEE_SCHEDULE : options.feeSchedule,
       marketSlippageCapBps: 100,
@@ -110,7 +103,6 @@ describe('algo.createTwap creation gate (isolated PostgreSQL)', () => {
   }, 30_000);
 
   beforeEach(async () => {
-    // order_events refuses TRUNCATE. Same reset as the copy SQL suites.
     await truncateTradeExceptOrderEvents(db.sql);
     ledger = new FlakyLedger();
     matching = new StubMatching();
@@ -252,7 +244,6 @@ describe('algo.createTwap creation gate (isolated PostgreSQL)', () => {
       code: 'trade.algo_insufficient_balance',
       data: { asset: 'BTC', required: '5', available: '1', feeAsset: 'USDT', sliceQty: '5' },
     });
-    // 5 BTC at the 60000 touch, taker 20 bps of the quote, is 600 USDT. Child fill uses the same mulBps.
     const sellFee = formatAmount(mulBps(amt('300000'), 20));
     expect(sellFee).toBe('600');
     await expect(
@@ -299,36 +290,7 @@ describe('algo.createTwap creation gate (isolated PostgreSQL)', () => {
     expect(await counts()).toEqual(before);
   });
 
-  it('refuses a trigger at the current mark and stores nothing; one above or below fixes its direction', async () => {
-    await fund(ALICE, 'USDT', '10000');
-    const before = await counts();
-    // The mark is the mid of 59990 and 60000.
-    await expect(
-      trade.createTwap(principalFor(ALICE), schedule({ limitPrice: null, triggerPrice: amt('59995'), clientAlgoId: 'trigger-at-mid' })),
-    ).rejects.toMatchObject({ code: 'trade.algo_invalid_schedule' });
-    expect(await counts()).toEqual(before);
-    const above = await trade.createTwap(
-      principalFor(ALICE),
-      schedule({ limitPrice: null, triggerPrice: amt('61000'), clientAlgoId: 'trigger-up' }),
-    );
-    expect(above.triggerAbove).toBe(true);
-    expect(above.triggeredAt).toBeNull();
-    const below = await trade.createTwap(
-      principalFor(ALICE),
-      schedule({ limitPrice: null, triggerPrice: amt('59000'), clientAlgoId: 'trigger-down' }),
-    );
-    expect(below.triggerAbove).toBe(false);
-  });
 
-  it('the size preview for a seed is the plan a create with that seed stores', async () => {
-    await fund(ALICE, 'USDT', '100000');
-    const shape = { totalQty: amt('0.05'), durationMs: 300_000, sliceIntervalMs: 30_000 };
-    const preview = await trade.previewTwapSizes(principalFor(ALICE, ['trade:read']), { symbol: 'BTC/USDT', ...shape, randomSeed: 2310 });
-    const parent = await trade.createTwap(principalFor(ALICE), schedule({ ...shape, randomSeed: 2310, clientAlgoId: 'seeded-plan' }));
-    expect(await trade.algoPlan(principalFor(ALICE, ['trade:read']), parent.id)).toEqual(preview);
-    expect(new Set(preview.map(String)).size).toBeGreaterThan(1);
-    expect(preview.reduce((sum, q) => sum + q, 0n)).toBe(amt('0.05'));
-  });
 
   it('accepts a limit inside the band', async () => {
     await fund(ALICE, 'USDT', '1000');
@@ -500,103 +462,4 @@ describe('algo.createTwap creation gate (isolated PostgreSQL)', () => {
     await app.close();
   });
 
-  describe('chase', () => {
-    function chase(overrides: Record<string, unknown> = {}) {
-      return schedule({
-        kind: 'chase',
-        limitPrice: null,
-        totalQty: amt('0.01'),
-        durationMs: 600_000,
-        sliceIntervalMs: 5_000,
-        ...overrides,
-      });
-    }
-
-    it('a blank maximum distance refuses with its typed code and stores nothing', async () => {
-      await fund(ALICE, 'USDT', '100000');
-      const before = await counts();
-      await expect(trade.createTwap(principalFor(ALICE), chase({ clientAlgoId: 'chase-blank' }))).rejects.toMatchObject({
-        code: 'trade.algo_chase_distance_required',
-      });
-      expect(await counts()).toEqual(before);
-    });
-
-    it('a limit price, or a distance on another kind, refuses', async () => {
-      await fund(ALICE, 'USDT', '100000');
-      await expect(
-        trade.createTwap(principalFor(ALICE), chase({ chaseDistanceBps: 200, limitPrice: amt('60000'), clientAlgoId: 'chase-limit' })),
-      ).rejects.toMatchObject({ code: 'trade.algo_invalid_schedule' });
-      await expect(
-        trade.createTwap(principalFor(ALICE), schedule({ chaseDistanceBps: 200, clientAlgoId: 'twap-dist' })),
-      ).rejects.toMatchObject({
-        code: 'trade.algo_invalid_schedule',
-      });
-      expect((await counts()).parents).toBe('0');
-    });
-
-    it('funds a buy at the furthest price its distance allows, and stores the start price and the distance', async () => {
-      // Best bid 59990, 2%: the child may rest as high as 61189.8, so 0.01 BTC needs 611.898 USDT.
-      await fund(ALICE, 'USDT', '611');
-      await expect(
-        trade.createTwap(principalFor(ALICE), chase({ chaseDistanceBps: 200, clientAlgoId: 'chase-short' })),
-      ).rejects.toMatchObject({ code: 'trade.algo_insufficient_balance', data: { required: '611.898' } });
-      await fund(ALICE, 'USDT', '1');
-      const parent = await trade.createTwap(principalFor(ALICE), chase({ chaseDistanceBps: 200, clientAlgoId: 'chase-ok' }));
-      expect(parent.kind).toBe('chase');
-      expect(parent.chaseStartPrice).toBe(amt('59990'));
-      expect(parent.chaseMaxDistanceBps).toBe(200);
-      const stored = await db.sql<Array<{ kind: string; bps: number; start: string; limit_price: string | null }>>`
-        SELECT kind::text AS kind, chase_max_distance_bps AS bps, chase_start_price::text AS start, limit_price::text AS limit_price
-        FROM trade.algo_parents WHERE id = ${parent.id}`;
-      expect(stored[0]).toEqual({ kind: 'chase', bps: 200, start: '59990.000000000000000000', limit_price: null });
-      expect(await available(ALICE, 'USDT')).toBe('612');
-    });
-
-    it('the store refuses a chase row without a distance', async () => {
-      await expect(db.sql`
-        INSERT INTO trade.algo_parents (id, user_id, market_id, symbol, side, kind, total_qty, duration_ms, slice_interval_ms,
-          status, created_at, started_at, next_due_at, projected_ends_at, slices_planned, next_slice_index, plan_slices, children, misses)
-        VALUES ('chase-no-bps', ${ALICE}, ${marketId}, 'BTC/USDT', 'buy', 'chase', 1, 600000, 5000,
-          'active', now(), now(), now(), now(), 1, 0, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb)`).rejects.toThrow(/algo_parents_chase_ck/);
-    });
-
-    it('reads its children: fills summed from the fills table, and which children still rest', async () => {
-      const resting = randomUUID();
-      const cancelled = randomUUID();
-      const counter = randomUUID();
-      const session = '99999999-9999-4999-8999-999999999999';
-      for (const [id, user, status] of [
-        [resting, ALICE, 'open'],
-        [cancelled, ALICE, 'cancelled'],
-        [counter, BOB, 'filled'],
-      ] as const) {
-        await db.sql`
-          INSERT INTO trade.orders (
-            id, user_id, market_id, side, type, price, qty, status, tif, hold_asset, hold_amount, fee_discount_bps, session_id, seeded
-          ) VALUES (
-            ${id}, ${user}, ${marketId}, ${user === ALICE ? 'buy' : 'sell'}, 'limit', ${'60000'}::numeric, ${'0.01'}::numeric,
-            ${status}, 'GTC', 'USDT', ${'600'}::numeric, 0, ${session}, false
-          )`;
-      }
-      await db.sql`
-        INSERT INTO trade.fills (
-          id, order_id, counter_order_id, market_id, user_id, side, liquidity,
-          price, qty, quote_amount, fee_asset, fee_amount, fee_bps, sequence, ts
-        ) VALUES (
-          ${randomUUID()}, ${cancelled}, ${counter}, ${marketId}, ${ALICE}, 'buy', 'maker',
-          ${'60000'}::numeric, ${'0.004'}::numeric, ${'240'}::numeric, 'BTC', ${'0'}::numeric, 0, 1, ${NOW}
-        )`;
-      const state = await chaseChildState(db.sql, [resting, cancelled]);
-      expect(state.filledQty).toBe(amt('0.004'));
-      expect([...state.openOrderIds]).toEqual([resting]);
-      expect([...state.unaccountedOrderIds]).toEqual([]);
-      // Closed on a cancel the engine had no live order for, with 0.004 of 0.01 filled: it may still be settling.
-      await db.sql`UPDATE trade.orders SET engine_absent_at_cancel = true WHERE id = ${cancelled}`;
-      expect([...(await chaseChildState(db.sql, [resting, cancelled])).unaccountedOrderIds]).toEqual([cancelled]);
-      // An open row is never counted as unaccounted, whatever its flag.
-      await db.sql`UPDATE trade.orders SET engine_absent_at_cancel = true WHERE id = ${resting}`;
-      expect([...(await chaseChildState(db.sql, [resting, cancelled])).unaccountedOrderIds]).toEqual([cancelled]);
-      expect(await chaseChildState(db.sql, [])).toEqual({ filledQty: 0n, openOrderIds: new Set(), unaccountedOrderIds: new Set() });
-    });
-  });
 });

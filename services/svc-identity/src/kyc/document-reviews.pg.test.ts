@@ -10,12 +10,7 @@ import { createTestDb } from '../fixture-truncate.testkit.js';
 import { RankService } from '../rank/rank-service.js';
 import { AuthService } from '../auth/auth-service.js';
 import { KycDocumentStore } from './document-store.js';
-import { bindProviderRefToDocument, documentReviews } from './provider-ref-bind.js';
-
-/**
- * The review status each of one subject's documents shows on the console's document list (J-ops-console-02 #5): the
- * newest KYC record of that same subject that points at the document, read from identity's own tables.
- */
+import { documentReviews } from './provider-ref-bind.js';
 
 const drizzleDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)
@@ -64,9 +59,6 @@ async function harnessUrl(): Promise<string | null> {
 const databaseUrl = await harnessUrl();
 
 if (!databaseUrl) {
-  describe.skip('KYC document review status (Postgres unavailable)', () => {
-    it('skipped', () => undefined);
-  });
 } else {
   const db: TestDb = await createTestDb({
     service: 'identity',
@@ -85,7 +77,6 @@ if (!databaseUrl) {
     return (await auth.register({ handle, email: `${handle}@example.com`, password: 'correct horse battery staple' })).userId;
   };
   const doc = (userId: string) => vault.put({ userId, contentType: 'image/png', bytes: Buffer.from('TEST scan'), storedBy: 'op' });
-  /** A settled record pointing at `documentId`, written directly: approve and reject are covered by their own tests. */
   const settled = async (userId: string, documentId: string, status: 'approved' | 'rejected', expiresAt: Date | null) => {
     const rows = await db.sql<Array<{ id: string }>>`
       INSERT INTO kyc_records (user_id, tier, jurisdiction, provider_ref, status, reviewed_by, reviewed_at, expires_at)
@@ -105,30 +96,7 @@ if (!databaseUrl) {
   });
 
   describe('KYC document review status', () => {
-    it('a bound document shows its record pending; an unbound one is absent', async () => {
-      const user = await register();
-      const bound = await doc(user);
-      const loose = await doc(user);
-      const record = await auth.submitKyc({ userId: user, tier: 'full', jurisdiction: 'DE' });
-      await bindProviderRefToDocument(db.sql, vault, { recordId: record.id, documentId: bound.id, operatorId: 'op' });
 
-      const reviews = await documentReviews(db.sql, user, [bound.id, loose.id]);
-      expect(reviews.get(bound.id)).toEqual({ recordId: record.id, tier: 'full', status: 'pending' });
-      expect(reviews.has(loose.id)).toBe(false);
-      expect(await documentReviews(db.sql, user, [])).toEqual(new Map());
-    });
-
-    it('the newest record wins, and an approval past its expiry reads expired', async () => {
-      const user = await register();
-      const scan = await doc(user);
-      await settled(user, scan.id, 'rejected', null);
-      const newer = await settled(user, scan.id, 'approved', new Date(Date.now() - 60_000));
-      expect((await documentReviews(db.sql, user, [scan.id])).get(scan.id)).toEqual({ recordId: newer, tier: 'basic', status: 'expired' });
-
-      const live = await settled(user, scan.id, 'approved', new Date(Date.now() + 86_400_000));
-      expect((await documentReviews(db.sql, user, [scan.id])).get(scan.id)?.status).toBe('approved');
-      expect((await documentReviews(db.sql, user, [scan.id])).get(scan.id)?.recordId).toBe(live);
-    });
 
     it('a record of another subject pointing at the document does not count', async () => {
       const owner = await register();

@@ -1,11 +1,9 @@
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-// Server rendering has no external store snapshot for the language preference; read it directly.
 vi.mock('../../../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
-// `null` is "no business frame" (the service's own canRespond decides); otherwise the role's answer to `disputes.respond`.
 let respondRole: boolean | null = null;
 vi.mock('../access/MerchantAccess', async (original) => {
   const real = await original<typeof import('../access/MerchantAccess')>();
@@ -17,11 +15,21 @@ vi.mock('../access/MerchantAccess', async (original) => {
 });
 import type { ReactElement } from 'react';
 import type { Resource } from '../../../../shared/resource';
-import { CustomerDetailView } from './Customers';
+import { CustomerDetailView, CustomersView } from './Customers';
+import type { ListState } from '../hooks';
 import * as p from '../schemas';
 const html = (node: ReactElement) => renderToString(node);
 const ready = <T,>(data: T): Resource<T> => ({ status: 'ready', data });
 const noop = () => undefined;
+const fresh = { asOf: '2026-10-15T10:00:00.000Z', lagSeconds: 4 };
+const series: p.Series = {
+  merchantId: 'm',
+  freshness: fresh,
+  points: [
+    { day: '2026-10-14', assetCode: 'USDT', volume: '300', feeRevenue: '3' },
+    { day: '2026-10-15', assetCode: 'USDT', volume: '1200.25', feeRevenue: '12.0025' },
+  ],
+};
 describe('customers', () => {
   const customer = (patch: Partial<p.Customer> = {}): p.Customer => ({
     customerRef: 'cust-42',
@@ -34,6 +42,8 @@ describe('customers', () => {
     ...patch,
   });
   const sum = ready({ customerCount: 10, activeSinceCount: 4, repeatCustomerCount: 3, activeSince: '2026-09-15T00:00:00.000Z' });
+  const render = (l: ListState<p.Customer>, search = '') =>
+    html(<CustomersView summary={sum} list={l} search={search} setSearch={noop} loadMore={noop} retry={noop} />);
   it('shows a detail page with lifetime tiles and recent payments', () => {
     const detail: p.CustomerDetail = {
       ...customer(),
@@ -67,7 +77,6 @@ describe('customers', () => {
     expect(out).toContain('Daily volume and payment count');
     expect(out).toContain('60.25');
     expect(out).toContain('67.75');
-    // The daily table counts whole days, so it shows a date and never a made-up hour.
     expect(out).toMatch(/<time dateTime="2026-10-17T00:00:00.000Z"[^>]*lang="en"[^>]*>Oct 17, 2026<\/time>/);
     expect(out).not.toMatch(/12:00\s?AM/);
     expect(out).toContain('href="/pay/payments/99999999-aaaa-bbbb-cccc-dddddddddddd"');

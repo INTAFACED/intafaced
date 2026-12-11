@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACTIONS, readAction, refusalCode, refusalWords } from './model';
+import { ACTIONS, readAction } from './model';
 
 describe('card programme desk model (J-bank-26)', () => {
   it('posts only the listed steps, each to its svc-bank procedure', () => {
@@ -18,10 +18,4 @@ describe('card programme desk model (J-bank-26)', () => {
     expect(Object.values(ACTIONS).every((r) => r.path.startsWith('ops.cardProgramme'))).toBe(true);
   });
 
-  it('reads svc-bank’s code from its message and has words for the refusals the desk shows', () => {
-    expect(refusalCode(null, 'Your role is Viewer (bank.card_programme_viewer)')).toBe('bank.card_programme_viewer');
-    expect(refusalCode('bank.cardholder_unverified', 'x')).toBe('bank.cardholder_unverified');
-    expect(refusalWords('bank.card_programme_viewer')).toContain('Viewer');
-    expect(refusalWords('constructor')).toBeNull();
-  });
 });

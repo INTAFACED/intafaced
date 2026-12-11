@@ -6,15 +6,15 @@ import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { MemoryEventBus } from '@intafaced/events';
-import { MemoryLedger, parseAmount as amt } from '@intafaced/ledger-client';
+import { formatAmount, MemoryLedger, parseAmount as amt, recipes, userAvailable, orderHoldAccount } from '@intafaced/ledger-client';
 
 import { READY_MARKET_LIFECYCLE, StubMatching, StubPerks, PUBLISHED_TEST_FEE_SCHEDULE } from './testing.js';
 import type { Market } from './types.js';
 import { withGtdGttPlace } from './gtd-gtt-place.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 
-// The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
 const LayeredTradeService = layeredTradeService(withGtdGttPlace);
+
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -53,6 +53,7 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
 }
 const ALICE = '11111111-1111-4111-8111-111111111111';
 
+
 describe('svc-trade gtd-gtt-place (H8a PG-hard)', () => {
   let adminStop: () => Promise<void> = async () => undefined;
   let db: TestDatabase | undefined;
@@ -75,6 +76,22 @@ describe('svc-trade gtd-gtt-place (H8a PG-hard)', () => {
     let matching: StubMatching;
     let trade: TradeService;
     let btcusdt: Market;
+
+    async function fund(userId: string, assetId: string, amount: string) {
+      await ledger.post(
+        recipes.deposit({
+          userId,
+          assetId,
+          amount: amt(amount),
+          rail: 'test',
+          railRef: `${userId}:${assetId}:${amount}:${Math.random()}`,
+        }),
+      );
+    }
+    const avail = async (userId: string, assetId: string) => formatAmount((await ledger.balance(userAvailable(userId, assetId))).amount);
+    const heldFor = async (userId: string, assetId: string, orderId: string) =>
+      formatAmount((await ledger.balance(orderHoldAccount(userId, assetId, orderId))).amount);
+    const postsWithReason = (reason: string) => ledger.journal().filter((tx) => tx.reason === reason);
 
     beforeEach(async () => {
       await sql`TRUNCATE trade.order_replace_requests, trade.fills, trade.orders, trade.markets RESTART IDENTITY CASCADE`;
@@ -100,6 +117,9 @@ describe('svc-trade gtd-gtt-place (H8a PG-hard)', () => {
       });
     });
 
+
+
+
     it("routes an expired OCO leg to finalize (its parent's leg check), and a plain order to the engine's cancel path", async () => {
       const calls: unknown[][] = [];
       const released: unknown[][] = [];
@@ -118,12 +138,12 @@ describe('svc-trade gtd-gtt-place (H8a PG-hard)', () => {
           { orderId: plain, accountId: ALICE, remainingQty: '1', sequence: 2, reason: 'expired' },
         ],
       );
-      // The leg's end is recorded first: the parent's leg check closes it only once both legs' ends are there.
       expect(calls).toEqual([
         ['recordOcoLegEnd', `${parent}:tp`, '1', 'expired'],
         ['finalize', `${parent}:tp`, 'expired', 'expired', { engineLeftQty: amt('1') }],
       ]);
       expect(released).toEqual([[plain, '1', 'expired']]);
     });
+
   });
 });

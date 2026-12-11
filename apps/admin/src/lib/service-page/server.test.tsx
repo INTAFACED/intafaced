@@ -30,7 +30,6 @@ const record = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-/** One alert rule as svc-ops answers it (the record's whole answer, which the call now checks). */
 const alertRule = (name: string, id = '11111111-1111-4111-8111-111111111112') => ({
   id,
   name,
@@ -90,7 +89,6 @@ describe('service page', () => {
         }),
     });
     const view = await loadServicePage(ctx, 'ledger', NOW);
-    // The alerts are those labelled with this module, a bounded page.
     const alertsUrl = new URL(fn.mock.calls.find(([u]) => u.includes('alertRules.states'))![0]);
     expect(JSON.parse(alertsUrl.searchParams.get('input')!)).toEqual({ label: { key: 'module', value: 'ledger' }, limit: 50 });
     const html = renderToStaticMarkup(<ServicePage view={view} />);
@@ -102,8 +100,11 @@ describe('service page', () => {
     for (const id of ['on-call', 'incidents', 'objectives', 'dashboards'])
       expect(html).toMatch(new RegExp(`data-testid="service-${id}" data-state="unwired"`));
     expect(html).toContain('ops.health_source_unwired');
-    // Escalate and declare show, disabled, with the reason.
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Escalate<\/button>/);
     expect(html).toContain('Needs the incident desk');
   });
+
+
+
 });
+

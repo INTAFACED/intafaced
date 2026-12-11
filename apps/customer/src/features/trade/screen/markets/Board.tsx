@@ -33,18 +33,12 @@ import {
   type Mode,
 } from './select';
 
-/** Markets the board can show: priced, and open to trade. */
 const priced = (entries: readonly Entry[]) => entries.filter((entry) => entry.ticker?.last != null && entry.market.orderable);
 
-/**
- * The top of Markets: the most traded market large, with its day on a chart and one press to trade it, and beside it
- * the biggest movers. Drawn only from markets with a price; with none, nothing (the list below says why).
- */
 export function Board({
   entries,
   mode,
 }: {
-  /** Spot and perpetual markets together. */
   entries: readonly Entry[];
   mode: Mode;
 }) {
@@ -119,8 +113,6 @@ function FeaturedMarket({
   const pair = displayName(hero);
   const target = entryTarget(hero, mode, isHiddenPath, signedIn);
   const points = (lines[market.symbol] ?? []).map((value, i) => ({ at: String(i), value }));
-  // The pick's six: the day's range and volume, then a perpetual's open interest, funding and maximum leverage ("—" on
-  // spot, and on a perpetual until the venue read carries them).
   const stats: Array<[string, string]> = [
     [t('24h high'), priceText(market, ticker?.high24h)],
     [t('24h low'), priceText(market, ticker?.low24h)],
@@ -176,14 +168,12 @@ function FeaturedMarket({
   );
 }
 
-/** The hero's chips: the four most traded coins, one chip per coin (BTC-PERP, else BTC/USDC). */
 function pickChips(top: readonly Entry[], shown: Entry): Entry[] {
   const isShownCoin = (entry: Entry) => entry.market.base === shown.market.base;
   const coins = top.filter((entry, i) => top.findIndex((other) => other.market.base === entry.market.base) === i).slice(0, 4);
   return coins.some(isShownCoin) ? coins.map((entry) => (isShownCoin(entry) ? shown : entry)) : [...coins.slice(0, 3), shown];
 }
 
-/** The board at its final size while the markets load: the hero panel and a strip of movers, so nothing moves. */
 export function BoardSkeleton() {
   return <MarketBoardSkeleton data-testid="mkt-board" />;
 }

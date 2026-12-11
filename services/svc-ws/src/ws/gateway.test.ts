@@ -18,16 +18,6 @@ import { registerRoutes } from '../routes.js';
 import { TradeHub } from '../trade/hub.js';
 import { createWebSocketGateway, type WebSocketGateway } from './gateway.js';
 
-/**
- * END TO END, OVER A REAL SOCKET.
- *
- * The hub tests prove the fan-out logic against a fake sink. These prove the
- * glue: that the query parameter is the whole subscription vocabulary, that an
- * unknown market never gets as far as a depth call, that inbound frames are
- * ignored rather than interpreted, and that a browser can rebuild the server's
- * book from the bytes that actually cross a TCP connection.
- */
-
 const MARKET = 'BTC-USDT';
 
 function snapshot(sequence: number, bids: Array<[string, string]> = [['100', '1']], marketId = MARKET): DepthSnapshot {
@@ -49,7 +39,6 @@ class StubSource implements DepthSource {
   }
 }
 
-/** Collects frames off a live socket and lets a test wait for the nth one. */
 class Client {
   readonly socket: WebSocket;
   readonly frames: string[] = [];
@@ -81,7 +70,6 @@ class Client {
     }
   }
 
-  /** Resolves when `count` frames have arrived, or the socket closed. */
   async frameCount(count: number): Promise<void> {
     if (this.frames.length >= count || this.closed) return;
     await new Promise<void>((resolve) => this.#waiters.push({ count, resolve }));
@@ -97,7 +85,6 @@ class Client {
     return this.frames.map((f) => JSON.parse(f) as DepthMessage);
   }
 
-  /** The book a browser would hold, from these frames alone. */
   book(): DepthBook | null {
     let book: DepthBook | null = null;
     for (const message of this.messages()) {
@@ -117,6 +104,7 @@ class Client {
     this.socket.terminate();
   }
 }
+
 
 const log = { info: vi.fn(), warn: vi.fn() };
 
@@ -195,18 +183,32 @@ describe('the websocket gateway, over a real socket', () => {
     return client;
   }
 
+
+
+
+
+
+
+
+  it('detaches the subscription when the socket closes', async () => {
+    const client = connect(`market=${MARKET}`);
+    await client.frameCount(1);
+    expect(hub.connections).toBe(1);
+
+    client.socket.close();
+    await client.closure();
+    await vi.waitFor(() => expect(hub.connections).toBe(0));
+    expect(hub.bookFor(MARKET)).toBeUndefined();
+  });
+
   it('streams public trade prints on channel=trades — no order/account ids, no invented side', async () => {
     const makerOrderId = '11111111-1111-1111-1111-111111111111';
     const takerOrderId = '22222222-2222-2222-2222-222222222222';
     const makerAccountId = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
     const takerAccountId = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
 
-    // Open the tape first — unwatched markets do not pin a ring (W7 residual).
     const watching = tradeHub.connections;
     const client = connect(`market=${MARKET}&channel=trades`);
-    // Wait until the hub holds the subscription: a print before that has no watcher and is dropped. A fixed 50 ms was not
-    // always enough on a loaded runner, and the print never came (#6027). With a ring, a print held while the seat is
-    // still opening is replayed to it.
     await vi.waitFor(() => expect(tradeHub.connections, 'the trades subscription never reached the hub').toBeGreaterThan(watching), {
       timeout: 4_000,
     });
@@ -219,7 +221,6 @@ describe('the websocket gateway, over a real socket', () => {
       qty: '0.1',
       sequence: 50,
       ts: '2026-07-29T12:00:00.000Z',
-      // Residual: private / inventable fields must not cross the gateway wire.
       makerAccountId,
       takerAccountId,
       house: true,
@@ -269,4 +270,25 @@ describe('the websocket gateway, over a real socket', () => {
     expect(live).not.toHaveProperty('side');
     expect(Object.keys(live).sort()).toEqual([...TRADE_PRINT_PUBLIC_KEYS].sort());
   });
+
+
+  it('terminates a public socket that stops answering pings and frees the hub seat', async () => {
+    await gateway.close('reconfigure heartbeat');
+    gateway = createWebSocketGateway({
+      server: app.server,
+      hub,
+      tradeHub,
+      heartbeatMs: 50,
+      log,
+      enabled: () => enabled,
+    });
+
+    const client = connect(`market=${MARKET}`, undefined, { autoPong: false });
+    await client.frameCount(1);
+    expect(hub.connections).toBe(1);
+
+    await vi.waitFor(() => expect(client.closed).not.toBeNull(), { timeout: 2_000 });
+    await vi.waitFor(() => expect(hub.connections).toBe(0), { timeout: 2_000 });
+  });
 });
+

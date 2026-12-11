@@ -73,6 +73,33 @@ describe('guard seams: W5 treasury lock comes before W1 counter locks', () => {
   }, 30_000);
 
   /** Run one payout admission in a transaction whose every statement is recorded in order. */
+  async function admit(amount: string, seen: string[] = []): Promise<string[]> {
+    const guards = buildPayGuards({ sql, ledger });
+    await sql.begin(async (tx) => {
+      const spy = new Proxy(tx, {
+        apply: (target, thisArg, args: unknown[]) => {
+          if (Array.isArray(args[0])) seen.push((args[0] as string[]).join('?').replace(/\s+/g, ' ').trim());
+          return Reflect.apply(target as (...a: unknown[]) => unknown, thisArg, args);
+        },
+        get: (target, prop, receiver) => {
+          const value = Reflect.get(target, prop, receiver) as unknown;
+          return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+        },
+      });
+      await guards.beforePayoutAdmit({
+        tx: spy as never,
+        settlementId: randomUUID(),
+        merchantId,
+        assetId: 'USDT',
+        amount: amt(amount),
+        railId: 'crypto-native',
+        destination: { kind: 'crypto', ref: '0x0000000000000000000000000000000000000f01' },
+        attempt: 0,
+        replay: FRESH,
+      });
+    });
+    return seen;
+  }
 
   const used = async () =>
     (
@@ -80,6 +107,8 @@ describe('guard seams: W5 treasury lock comes before W1 counter locks', () => {
         Array<{ used: string }>
       >`SELECT used FROM pay.control_cap_usage WHERE merchant_id = ${merchantId} AND cap_kind = 'daily_payout'`
     )[0]?.used;
+
+
 
   /** One user-money withdrawal admission by the merchant's owner, every statement recorded in order. */
   async function withdraw(amount: string, seen: string[] = []): Promise<string[]> {

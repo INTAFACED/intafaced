@@ -8,9 +8,66 @@ import { describe, expect, it } from 'vitest';
 import { RailRegistry } from '../rails/registry.js';
 import { UserMoneyService } from '../user-money-service.js';
 import { SendOutDoor } from '../withdrawals/send-out/door.js';
-import { assertWithdrawSignerPosture } from '../withdrawals/send-out/signer-posture.js';
+import { NO_WITHDRAW_SIGNER, assertWithdrawSignerPosture } from '../withdrawals/send-out/signer-posture.js';
+import { WalletPay, railRetryWhileRequested, supportLabel, type ChainReader, type WalletAttempt, type WalletPublish } from './wallet-pay.js';
 
 const USER = '11111111-1111-4111-8111-111111111111';
+const STORED = 'bc1qstored';
+
+function publish(overrides: Partial<WalletPublish> = {}): WalletPublish {
+  return {
+    networkFee: (_asset, _chain, address) => (address === STORED ? '0.00021' : null),
+    withdrawalCap: () => '1',
+    ...overrides,
+  };
+}
+
+function harness(options?: { publish?: WalletPublish; open?: bigint }) {
+  const wallet = new WalletPay({ publish: options?.publish ?? publish(), openHolds: async () => options?.open ?? 0n });
+  return { wallet };
+}
+
+const accepted = (railRef: string | null = '0xabc'): WalletAttempt[] => [{ outcome: 'accepted', railRef }];
+
+describe('SUP-0012 support labels an accepted send irreversible', () => {
+  it('labels irreversible only for an accepted, stored, chain-confirmed send, and unknown otherwise', async () => {
+    const confirmed: ChainReader = { confirm: async () => 'confirmed' };
+    expect(await supportLabel(accepted(), confirmed)).toBe('irreversible');
+    expect(await supportLabel([], confirmed)).toBe('unknown');
+    expect(await supportLabel(accepted('  '), confirmed)).toBe('unknown');
+    expect(await supportLabel([{ outcome: 'requested', railRef: 'x' }], confirmed)).toBe('unknown');
+    expect(await supportLabel(accepted(), { confirm: async () => 'down' })).toBe('unknown');
+    expect(
+      await supportLabel(accepted(), {
+        confirm: async () => {
+          throw new Error('chain reader down');
+        },
+      }),
+    ).toBe('unknown');
+  });
+});
+
+describe('WAL-0163 a requested attempt is not asked again', () => {
+  it('names a requested attempt as unknown and anything else as askable', () => {
+    expect(railRetryWhileRequested('requested')).toBe('unknown');
+    expect(railRetryWhileRequested('accepted')).toBe('ask');
+    expect(railRetryWhileRequested(null)).toBe('ask');
+  });
+});
+
+describe('WAL-0047 and WAL-0079 network fee', () => {
+  it('returns the estimate for that address and marks nothing sent', async () => {
+    const { wallet } = harness();
+    expect(await wallet.estimateFee({ assetId: 'BTC', chain: 'BTC', address: STORED })).toEqual({
+      fee: '0.00021',
+      assetId: 'BTC',
+      address: STORED,
+      sent: false,
+    });
+  });
+
+});
+
 
 describe('WAL-0186 a send out with no custody signer posts no hold (J-wallet-05 #7)', () => {
   it.each([
@@ -46,6 +103,11 @@ describe('WAL-0186 a send out with no custody signer posts no hold (J-wallet-05 
     expect(ledger.journal().length).toBe(before);
     expect(asked).toEqual([]);
     expect(formatAmount((await ledger.balance(userAvailable(USER, 'USDT'))).amount)).toBe('5');
+  });
+
+  it('has no signer anywhere by default', () => {
+    expect(NO_WITHDRAW_SIGNER.testNetworks.size).toBe(0);
+    expect(assertWithdrawSignerPosture({ APP_ENV: 'prod' }).testNetworks.size).toBe(0);
   });
 });
 

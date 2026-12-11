@@ -27,16 +27,9 @@ const STATE_KEY = { active: 'stateActive', halted: 'stateHalted', retired: 'stat
   string
 >;
 
-/**
- * The supported asset and network list (W-balances-05, J-wallet-01 #5): svc-ledger's registry as svc-bank hands it on, the
- * rows Deposit and Withdraw read. Every state is listed; a retired asset keeps its row and a link to its history. On
- * the launch model (the user-venue door on) that history is the records of the places that hold the coin, the wallet,
- * the venue and the partner (`?source=all`, SourceEntries), since our ledger holds none of it; otherwise our ledger's.
- */
 export function SupportedAssets() {
   const { resource, reload } = useSupportedAssets();
   const venue = useVenueMode();
-  // Until the venue door has answered, which history a link opens is not known yet: the list waits for it.
   const sourceRecords = venue.mode === 'checking' ? 'checking' : venue.mode === 'on' && venue.status.available;
   return (
     <SupportedAssetsView
@@ -56,10 +49,7 @@ export function SupportedAssetsView({
 }: {
   resource: Resource<SupportedAssetsData>;
   reload: () => void;
-  /** The history links ask for the sources' own records (the launch model) rather than our ledger's entries; `checking`
-   * while the venue door has not answered, when the list shows its loading line, never a link that may point elsewhere. */
   sourceRecords?: boolean | 'checking';
-  /** On the launch model, where a deposit from the person's own wallet goes: the venue's route (intafaced#14801). */
   venueDeposits?: ReactNode;
 }) {
   const { t } = supportedAssetsCopy.useCopy();

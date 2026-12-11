@@ -111,6 +111,12 @@ const step = (d: Awaited<ReturnType<typeof desk>>['desk'], s: 'restore_clean' | 
   d.step({ restoreNo: 'R-1', step: s, idempotencyKey: `step-${s}-key`, actor: REQUESTER });
 
 describe('restore desk', () => {
+
+
+
+
+
+
   it('refuses validate when identity keeps its count but its integrity moved since the stamp (#7044)', async () => {
     const stamps = createMemoryRestoreStore();
     for (const service of ['ledger', 'identity', 'bank', 'pay'] as const) {
@@ -139,4 +145,13 @@ describe('restore desk', () => {
     });
     expect((await store.steps('R-1')).map((s) => s.step)).toEqual(['restore_clean']);
   });
+
+
+
+
+
+
+
+
+
 });

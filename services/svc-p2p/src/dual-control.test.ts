@@ -5,6 +5,9 @@ const OP = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const CONFIRM = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 
 describe('dualControlRefuse', () => {
+
+
+
   it('a padded or same-case confirm id is not a second operator', () => {
     const paddedSame = `  ${OP}  `;
     const differentCase = OP.toUpperCase();
@@ -16,4 +19,5 @@ describe('dualControlRefuse', () => {
     expect(requireDualControl(OP, `  ${CONFIRM}  `)).toBe(CONFIRM);
     expect(requireDualControl(`  ${OP}  `, `  ${CONFIRM.toUpperCase()}  `)).toBe(CONFIRM.toUpperCase());
   });
+
 });

@@ -9,6 +9,7 @@ import { useVenueMode, VenueFrame } from '../trade';
 import { agentPortfolioCopy } from './agent-portfolio-copy';
 import type { OwnAgent } from '@intafaced/contracts/agents-own';
 import { proposalSchema, listSchema, ordersSchema, approvedSchema } from '@intafaced/contracts/customer-more-agentportfolio';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 type Proposal = z.infer<typeof proposalSchema>;
 
@@ -47,12 +48,11 @@ function Refused({ refusal }: { refusal: Refusal }) {
   return (
     <p role="alert">
       {KNOWN.has(refusal.code) ? t(`code_${refusal.code.replaceAll('.', '_')}` as 'code_other') : t('code_other')}{' '}
-      <code lang="zxx">{refusal.code}</code>
+      <RefusalReference code={refusal.code} />
     </p>
   );
 }
 
-/** "BTC 25, ETH 10" as targets; null when a part is not an asset and a percent. */
 function targetsOf(text: string): { asset: string; percent: string }[] | null {
   const parts = text
     .split(',')
@@ -93,7 +93,6 @@ function Planner({ agent }: { agent: OwnAgent }) {
   const loaded = useResource((signal) => api.rest(`${base}/rebalances`, listSchema, { signal }), `own-rebalances:${agent.id}`);
   const orders = useResource((signal) => api.rest(`${base}/orders`, ordersSchema, { signal }), `own-orders:${agent.id}`);
   const [text, setText] = useState('');
-  // The proposal's id is chosen once per ask: the same ask sent again is the same proposal, never a second one.
   const [proposalId, setProposalId] = useState(() => crypto.randomUUID());
   const [refused, setRefused] = useState<Refusal | null>(null);
   const [said, setSaid] = useState<string | null>(null);

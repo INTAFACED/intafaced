@@ -1,5 +1,5 @@
 /**
- * WorkbenchChart: the chart workbench's own adapter to the vendored Lightweight Charts 5.2.1 (`features/trade/vendor`,
+ * External: WorkbenchChart: the chart workbench's own adapter to the vendored Lightweight Charts 5.2.1 (`features/trade/vendor`,
  * Apache-2.0, notice kept beside the file). The desk keeps `trade/chart/PriceChart`; this one draws every chart style,
  * the colour scheme, older history in front of the loaded bars, a moved view for "go to date", keyboard zoom and pan,
  * and hands a `ChartHost` to the add-ons drawn on top (studies, drawings).
@@ -21,7 +21,6 @@ import { DEFAULT_CHART_SETTINGS, type ChartSettings } from './chart-settings';
 import { ChartLookContext, chartLookOptions, highLowOf, mainSeriesLook, snapOf } from './chart-look';
 import type { PriceLine } from './price-lines';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
-// The chart's own frame (wc-root, wc-stage's floor height): loaded wherever the chart is drawn, not only on /charts.
 import '../../../shared/charts.css';
 import {
   PERCENT_PRICE_FORMAT,
@@ -57,12 +56,6 @@ function readColors(scheme: ColourScheme, box: Element | null) {
   };
 }
 
-/**
- * What the drawing library itself holds, written on the chart's element: the series type it draws, the bars it was
- * given (count, first and last time in epoch ms, like data-first and data-last; the library's own unit is seconds),
- * the up and down colours of a series that has them (candles and bars), its price format, and the background.
- * Read back from the library, not from props, so a check on them is a check on the drawing.
- */
 function writeDrawn(element: HTMLElement | null, chart: ChartApi | null, series: ChartSeries | null) {
   if (!element || !chart || !series) return;
   const options = series.options() as {
@@ -80,7 +73,6 @@ function writeDrawn(element: HTMLElement | null, chart: ChartApi | null, series:
     'data-drawn-up': options.upColor ?? '',
     'data-drawn-down': options.downColor ?? '',
     'data-drawn-bg': layout?.background?.color ?? '',
-    // The axis writes every price through this formatter: zero shows its decimals ("0.00" for a 0.01 tick).
     'data-drawn-format': options.priceFormat?.formatter ? options.priceFormat.formatter(0) : '',
     'data-drawn-min-move': options.priceFormat?.minMove === undefined ? '' : String(options.priceFormat.minMove),
   };
@@ -91,25 +83,17 @@ export interface WorkbenchChartProps {
   candles: readonly Candle[];
   style: ChartStyle;
   scheme: ColourScheme;
-  /** Changes with the market or interval: the view is fitted again; otherwise it stays where the person put it. */
   resetKey: string;
   symbol: string;
   tickSize: string;
   timeZone: string | undefined;
   labels: { open: string; high: string; low: string; close: string; change: string; chart: string; keys: string };
-  /** Called when the person scrolls to the oldest loaded bar. */
   onReachStart?: () => void;
-  /** Percent mode: every price is drawn as percent change from the first loaded bar (the base the chart reports). */
   percent?: boolean;
-  /** Move the view so this bar index is in the middle; `nonce` makes the same index move it again. */
   focus?: { index: number; nonce: number } | null;
-  /** Add-ons drawn on top of the chart (studies, drawings), given the host once the chart exists. */
   children?: (host: ChartHost | null, bars: readonly Candle[]) => ReactNode;
-  /** Told the host whenever it changes (null when the chart goes), so a grid can link charts. */
   onHost?: (host: ChartHost | null) => void;
-  /** The chart settings this device keeps: scales, canvas and which legend parts show. */
   settings?: ChartSettings;
-  /** Price-line overlays: a labelled line at each price, on the main series. */
   priceLines?: readonly PriceLine[];
 }
 
@@ -138,21 +122,14 @@ export function WorkbenchChart({
   reachStart.current = onReachStart;
   const oldest = useRef<Candle | undefined>(undefined);
   oldest.current = candles[0];
-  // Older bars are asked for only once the person moves the chart, never by the chart's own fit on open.
   const moved = useRef(false);
-  // The view keys, which start a key pressed before the chart has drawn the last one from the range that one asked for.
   const [viewKey] = useState(() => viewKeys((run) => void requestAnimationFrame(run)));
   const [hover, setHover] = useState<number | null>(null);
-  /** What percent mode reports: the base the prices are rebased to, and the first drawn value (0.00 when rebased). */
   const [rebase, setRebase] = useState({ base: '', first: '' });
   const zone = useRef({ language, timeZone });
   zone.current = { language, timeZone };
 
-  // One chart per mount; the main series follows the style, scheme and percent mode, made again only when one of them
-  // changes, and the host handed out with it is told to `onHost` (null when the chart goes).
   const stage = useChartStage<Engine, ChartApi, ChartSeries, ChartHost>(element, {
-    // A colour token that reads empty (the page's styles not applied, as under a test DOM) would make the library throw
-    // "Failed to parse color" outside any caller; with no colours there is nothing honest to draw, so no engine is handed over.
     load: () => loadChartLibrary().then(() => (hasEmptyColour(readColors('standard', element.current)) ? undefined : engineOf())),
     create: (lib, el) => {
       const c = readColors('standard', el);
@@ -181,8 +158,6 @@ export function WorkbenchChart({
     },
     onCrosshairMove: (param) => setHover(param.time ?? null),
     onVisibleRangeChange: (range) => {
-      // The bars in view, as logical bar indexes (0 is the earliest bar of any market on the chart), so a zoom or a pan can be read back.
-      // Written here rather than rendered, so a pan or zoom doesn't re-render the chart each frame; no range, no attribute.
       for (const [name, value] of [
         ['data-view-from', range?.from],
         ['data-view-to', range?.to],
@@ -199,15 +174,12 @@ export function WorkbenchChart({
       const format = percent ? PERCENT_PRICE_FORMAT : priceFormat(tickSize, language);
       return { definition: lib[SERIES_KIND[style]], options: { ...seriesOptions(style, colors), priceFormat: format } };
     },
-    // `upColor` ("red for up") changes the token values, so the series is drawn again with them.
     seriesKey: JSON.stringify([style, scheme, tickSize, symbol, upColor, percent, language]),
     host: (lib, api, series, el) => ({ lib, chart: api, main: series, element: el, tickSize, symbol }),
     onHost,
   });
   const { host } = stage;
 
-  // Scales and canvas: applied to the chart in place, so a change never rebuilds the series or moves the view. Log scale
-  // is not drawn with percent mode, which has its own scale.
   const look = useContext(ChartLookContext);
   const lookKey = JSON.stringify(look);
   const bars = SERIES_KIND[style] === 'CandlestickSeries' || SERIES_KIND[style] === 'BarSeries' ? 'bars' : 'line';
@@ -246,8 +218,6 @@ export function WorkbenchChart({
       )
     : [];
 
-  // Price lines: one labelled line per overlay, drawn on the main series at its exact price. A new main series (a new
-  // style or scheme) drops the old lines with it, so they are drawn again on the series that is shown.
   const lineKey = [
     ...priceLines.map((line) => `${line.price}|${line.label}`),
     ...extremeLines.map((line) => `${line.price}|${line.title}`),
@@ -267,8 +237,6 @@ export function WorkbenchChart({
     ],
     lineKey,
     (lines) =>
-      // What the library holds for each drawn line, read back from the line itself, not from props: "<price>|<title>",
-      // lines separated by a newline, so a check on it is a check on the drawing.
       element.current?.setAttribute(
         'data-drawn-price-lines',
         lines
@@ -278,12 +246,9 @@ export function WorkbenchChart({
       ),
   );
 
-  // Feed candles: `update` for the newest ones; a full reset when the window moved, keeping the view on the same bars
-  // when older history was put in front.
   useMainSeriesBars(stage.chart, stage.main, host, candles, {
     key: JSON.stringify([style, scheme, resetKey, percent]),
     fitKey: resetKey,
-    // Heikin Ashi and percent mode redraw every point: a percent base can move with the first bar it is taken from.
     plan: (before, bars) => (style === 'heikin-ashi' || percent ? { kind: 'reset' } : planUpdate(before, bars)),
     points: () => {
       const colors = readColors(scheme, element.current).series;
@@ -295,9 +260,7 @@ export function WorkbenchChart({
       moved.current = false;
     },
     onDrawn: (series, base) => {
-      // What the library holds for the first bar, read back from the series itself.
       const first = firstHeldValue(series);
-      // After the bars are set, so the readback never shows a new series before its data.
       writeDrawn(element.current, stage.chart.current, series);
       setRebase({
         base: percent && base !== null ? String(base) : '',
@@ -306,14 +269,11 @@ export function WorkbenchChart({
     },
   });
 
-  // Go to date: centre the asked bar, keeping the current zoom. Only a new ask moves the view; a new series (style,
-  // scheme) keeps where the person is.
   useCentredBar(stage.chart, focus, (index) => {
     const bar = candles[index];
     return (bar && stage.chart.current && barNumber(stage.chart.current, bar)) ?? index;
   });
 
-  /** Keyboard: arrows pan by ten bars, + and - zoom around the right edge, Home shows the newest bars again (chart-keys.ts). */
   const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
     moved.current = true;
     const scale = stage.chart.current?.timeScale();

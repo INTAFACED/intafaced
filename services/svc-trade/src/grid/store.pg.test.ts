@@ -1,15 +1,12 @@
-/**
- * The grid store on real PostgreSQL (CB-bots-02): the migration's checks, the one-transaction create under the
- * reserve lock, the idempotent order save, and the unused-reserve sum. Rows are TEST.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client';
+import { GridError } from './errors.js';
 import { SqlGridStore } from './store.js';
-import { gridClientOrderId, gridReserveKey, type GridBot, type GridOrder, type GridReserve } from './types.js';
+import { gridClientOrderId, gridReserveKey, gridTopUpKey, type GridBot, type GridOrder, type GridReserve } from './types.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -103,9 +100,12 @@ describe('SqlGridStore (shared test postgres)', () => {
     await db.sql`TRUNCATE trade.grid_bot_top_ups, trade.grid_bot_withdrawals, trade.grid_bot_orders, trade.grid_bot_reserves, trade.grid_bots`;
   });
 
+
+
+
+
+
   it('the same order saved twice at once stores one row and answers both, never a 23505 on grid_bot_orders_pair_uq', async () => {
-    // Two stop() calls (a double Stop press) or a fill tick racing a stop both save the same recovered slot. One
-    // round is a narrow window; 40 rounds of 8 at once lost the race on main.
     await store.createWithReserve(bot(), reserve(), async () => {});
     for (let cycle = 0; cycle < 40; cycle += 1) {
       const order: GridOrder = { ...buy(), cycle, clientOrderId: gridClientOrderId(BOT, 0, 'buy', cycle) };
@@ -116,4 +116,99 @@ describe('SqlGridStore (shared test postgres)', () => {
     }
     expect(await store.listOrders(BOT)).toHaveLength(40);
   }, 60_000);
+
+
+
+
+
+
+
+  describe('top-up (CB-bots-04; J-copy-bots-otc-15 #1)', () => {
+    const KEY = gridTopUpKey(BOT, 'topup-test-0001');
+    const at = { topUpId: KEY, botId: BOT, userId: ALICE, asset: 'USDT' };
+    const levels = [
+      { index: 0, price: A('60000'), qty: A('0.00207'), hold: A('124.2') },
+      { index: 1, price: A('70000'), qty: A('0.00178'), hold: A('124.6') },
+    ];
+    const decide =
+      (amount = '50') =>
+      async (state: { bot: GridBot }) => ({
+        topUp: {
+          topUpId: KEY,
+          botId: BOT,
+          userId: ALICE,
+          requestId: 'topup-test-0001',
+          requestHash: 'h',
+          asset: 'USDT',
+          amount: A(amount),
+          investmentBefore: state.bot.investment,
+          investmentAfter: state.bot.investment + A(amount),
+          freeBefore: A('800'),
+          appliedAt: AT,
+        },
+        levels,
+      });
+
+    it('raises the investment, the reserve and the reinit count together, once per key', async () => {
+      await store.createWithReserve(bot(), reserve(), async () => {});
+      const first = await store.topUp(at, decide());
+      expect(first.created).toBe(true);
+      const again = await store.topUp(at, async () => {
+        throw new Error('decide must not run for a key already stored');
+      });
+      expect(again).toMatchObject({ created: false, topUp: { topUpId: KEY, amount: A('50') } });
+      const read = (await store.findBot(BOT))!;
+      expect(read.investment).toBe(A('250'));
+      expect(read.reinitCount).toBe(1);
+      expect(read.levels).toEqual(levels);
+      expect((await store.getReserve(BOT))!.amount).toBe(A('250'));
+      expect(await store.findTopUp(KEY)).toEqual(first.topUp);
+    });
+
+    it('a refused decide writes nothing, and a released reserve rolls the whole top-up back', async () => {
+      await store.createWithReserve(bot(), reserve(), async () => {});
+      await expect(
+        store.topUp(at, async () => {
+          throw new GridError('no', 'trade.bots_grid_topup_exceeds_free');
+        }),
+      ).rejects.toMatchObject({ code: 'trade.bots_grid_topup_exceeds_free' });
+      await store.releaseReserve(BOT, AT);
+      await expect(store.topUp(at, decide())).rejects.toThrow(/reserve is released/);
+      expect(await store.findTopUp(KEY)).toBeNull();
+      expect((await store.findBot(BOT))!).toMatchObject({ investment: A('200'), reinitCount: 0 });
+    });
+
+    it('the row refuses a top-up above the free figure it was checked against', async () => {
+      await store.createWithReserve(bot(), reserve(), async () => {});
+      await expect(
+        store.topUp(at, async (state) => {
+          const d = await decide('900')(state);
+          return { ...d, topUp: { ...d.topUp, freeBefore: A('800') } };
+        }),
+      ).rejects.toThrow(/grid_bot_top_ups_free_ck/);
+      expect((await store.findBot(BOT))!.investment).toBe(A('200'));
+    });
+  });
+  describe('price exits (CB-bots-03; J-copy-bots-otc-15 #3)', () => {
+    it('saves and clears both exits while live, and writes nothing once stopped', async () => {
+      await store.createWithReserve(bot(), reserve(), async () => {});
+      expect(await store.findBot(BOT)).toMatchObject({ exitBelow: null, exitAbove: null });
+      expect(
+        await store.setExits({ botId: BOT, exits: { exitBelow: A('61000.5'), exitAbove: A('69000') }, at: AT, from: ['running'] }),
+      ).toBe(true);
+      expect(await store.findBot(BOT)).toMatchObject({ exitBelow: A('61000.5'), exitAbove: A('69000') });
+      expect(await store.setExits({ botId: BOT, exits: { exitBelow: null, exitAbove: A('69000') }, at: AT, from: ['running'] })).toBe(true);
+      expect((await store.findBot(BOT))!.exitBelow).toBeNull();
+      await store.setStatus(BOT, 'stopped', 'price_exit', AT, ['running']);
+      expect(await store.setExits({ botId: BOT, exits: { exitBelow: A('1'), exitAbove: null }, at: AT, from: ['running'] })).toBe(false);
+      expect(await store.findBot(BOT)).toMatchObject({ exitBelow: null, exitAbove: A('69000'), statusReason: 'price_exit' });
+    });
+
+    it('the row refuses a falls-to price at or above the rises-to price', async () => {
+      await store.createWithReserve(bot(), reserve(), async () => {});
+      await expect(
+        store.setExits({ botId: BOT, exits: { exitBelow: A('70000'), exitAbove: A('69000') }, at: AT, from: ['running'] }),
+      ).rejects.toThrow(/grid_bots_exits_ck/);
+    });
+  });
 });

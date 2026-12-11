@@ -1,5 +1,3 @@
-// Agreed seam: actual EmailChannel HTTP -> independent relay SQL -> mailbox HTTP.
-// The mailbox is a loopback fixture, not a live send or recipient-arrival proof.
 import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -9,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { EmailChannel } from '../channels/adapters.js';
 import { GuestNotificationService } from '../guests/service.js';
@@ -37,8 +35,6 @@ async function upstream(handle?: (res: ServerResponse) => void | Promise<void>) 
     await new Promise<void>((resolve) => server.close(() => resolve()));
   });
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/send`;
-  // Production configuration requires HTTPS; only the test transport maps it
-  // to an actual loopback HTTP fixture. Redirect policy/signal/headers survive.
   const fetchImpl: typeof fetch = (_url, init) => fetch(url, init);
   return { messages, authorization, fetchImpl, url };
 }
@@ -70,6 +66,13 @@ const request = (url: string, key: string, body: ReturnType<typeof envelope>, si
     body: JSON.stringify(body),
     signal,
   });
+function gate() {
+  let release!: () => void;
+  const promise = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { promise, release };
+}
 async function settled(db: TestDatabase, status: string) {
   await expect
     .poll(async () => (await db.sql`SELECT status FROM notify.mailbox_relay_receipts`)[0]?.status, { timeout: 3000 })
@@ -101,8 +104,6 @@ describe('independent mailbox receipt restore boundary (actual SQL + HTTP)', () 
       const archive = join(dir, 'before-enqueue.dump');
       await run(process.env.PG_DUMP_BIN ?? 'pg_dump', ['--format=custom', '--schema=notify', '--file', archive, '--dbname', first.url]);
       const wire = await upstream();
-      // Each budget outlasts what it wraps (relay < channel < guest < lease), with room for a slow receipt or guest claim
-      // on a busy runner; this case proves restore replay, not deadlines.
       const gateway = await relay(independent, wire.fetchImpl, 5_000);
       const guestBudget = { timeoutMs: 7_000, leaseMs: 12_000 };
       const input = {
@@ -131,6 +132,81 @@ describe('independent mailbox receipt restore boundary (actual SQL + HTTP)', () 
       await rm(dir, { recursive: true, force: true });
     }
   }, 30_000);
+  it('serializes simultaneous attempts, rejects changed delivery, and stores only opaque receipts', async () => {
+    const entered = gate(),
+      release = gate();
+    const wire = await upstream(async (res) => {
+      entered.release();
+      await release.promise;
+      res.writeHead(204).end();
+    });
+    const gateway = await relay(independent, wire.fetchImpl);
+    const key = `synthetic-claim:${randomUUID()}`,
+      body = envelope();
+    const firstAttempt = request(gateway.url, key, body);
+    await entered.promise;
+    const concurrent = await request(gateway.url, key, { ...body, notificationId: randomUUID() });
+    expect(concurrent.status).toBe(503);
+    expect(await concurrent.json()).toEqual({ code: 'notify.relay.acceptance_unknown' });
+    release.release();
+    const firstResponse = await firstAttempt;
+    expect(firstResponse.status).toBe(200);
+    const accepted = await firstResponse.json();
+    const duplicate = await request(gateway.url, key, { ...body, notificationId: randomUUID(), locale: 'fr', severity: 'critical' });
+    expect(duplicate.status).toBe(200);
+    expect(await duplicate.json()).toEqual(accepted);
+    const changed = await request(gateway.url, key, { ...body, text: 'Different private message' });
+    expect(changed.status).toBe(409);
+    expect(wire.messages).toHaveLength(1);
+    const rows = await independent.sql`SELECT * FROM notify.mailbox_relay_receipts`;
+    expect(rows).toHaveLength(1);
+    expect(Object.keys(rows[0]!).sort()).toEqual([
+      'attempted_at',
+      'deadline_at',
+      'envelope_hash',
+      'gateway_id',
+      'key_hash',
+      'settled_at',
+      'status',
+      'upstream_status',
+    ]);
+    const stored = JSON.stringify(rows);
+    for (const value of [key, body.to, body.subject, body.text, body.notificationId, credential, sendToken])
+      expect(stored).not.toContain(value);
+    expect(rows[0]).toMatchObject({
+      key_hash: expect.stringMatching(/^[a-f0-9]{64}$/),
+      envelope_hash: expect.stringMatching(/^[a-f0-9]{64}$/),
+      status: 'accepted',
+    });
+    await expect(independent.sql`UPDATE notify.mailbox_relay_receipts SET status='attempting',settled_at=NULL`).rejects.toThrow();
+    await expect(independent.sql`DELETE FROM notify.mailbox_relay_receipts`).rejects.toThrow();
+  });
+  it('recovers an accepted receipt after the caller loses its HTTP response without another send', async () => {
+    const entered = gate(),
+      release = gate();
+    const wire = await upstream(async (res) => {
+      entered.release();
+      await release.promise;
+      res.writeHead(204).end();
+    });
+    const gateway = await relay(independent, wire.fetchImpl);
+    const key = `synthetic-lost:${randomUUID()}`,
+      body = envelope(),
+      abort = new AbortController();
+    const lostResponse = request(gateway.url, key, body, abort.signal).catch(() => null);
+    await entered.promise;
+    abort.abort();
+    expect(await lostResponse).toBeNull();
+    release.release();
+    await settled(independent, 'accepted');
+    const restarted = await relay(independent, wire.fetchImpl);
+    const recovered = await request(restarted.url, key, { ...body, notificationId: randomUUID() });
+    expect(recovered.status).toBe(200);
+    expect(await recovered.json()).toEqual({
+      id: `relay:${(await independent.sql`SELECT gateway_id FROM notify.mailbox_relay_receipts`)[0]!.gateway_id}`,
+    });
+    expect(wire.messages).toHaveLength(1);
+  });
   it.each(['lost upstream reply', 'upstream timeout', 'unexpected successful status'] as const)(
     'never repeats an unknown attempt after restart: %s',
     async (scenario) => {
@@ -138,8 +214,6 @@ describe('independent mailbox receipt restore boundary (actual SQL + HTTP)', () 
         if (scenario === 'lost upstream reply') res.destroy();
         if (scenario === 'unexpected successful status') res.writeHead(200).end('not a confirmed 204');
       });
-      // The budget covers the receipt claim as well as the send. 150 ms let a slow claim on a busy runner spend it all, so the
-      // relay (correctly) never sent and the mailbox saw nothing; 1 s leaves room and still expires for the hanging reply.
       const gateway = await relay(independent, wire.fetchImpl);
       const key = `synthetic-unknown:${randomUUID()}`,
         body = envelope();
@@ -152,6 +226,44 @@ describe('independent mailbox receipt restore boundary (actual SQL + HTTP)', () 
       expect(wire.messages).toHaveLength(1);
     },
   );
+  it('stores unknown when a non-204 answer arrives after the local deadline and does not send again', async () => {
+    const real = performance.now.bind(performance);
+    let extra = 0;
+    const spy = vi.spyOn(performance, 'now').mockImplementation(() => real() + extra);
+    try {
+      const wire = await upstream((res) => {
+        extra = 2_000;
+        res.writeHead(200).end('not a confirmed 204');
+      });
+      const gateway = await relay(independent, wire.fetchImpl, 1_000);
+      const key = `synthetic-deadline-200:${randomUUID()}`,
+        body = envelope();
+      const unknown = await request(gateway.url, key, body);
+      expect(unknown.status).toBe(503);
+      expect(await unknown.json()).toEqual({ code: 'notify.relay.acceptance_unknown' });
+      extra = 0;
+      expect((await independent.sql`SELECT status FROM notify.mailbox_relay_receipts`)[0]?.status).toBe('unknown');
+      const restarted = await relay(independent, wire.fetchImpl, 1_000);
+      expect((await request(restarted.url, key, { ...body, notificationId: randomUUID() })).status).toBe(503);
+      expect(wire.messages).toHaveLength(1);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+  it('keeps a persisted crash claim unknown and never reclaims it', async () => {
+    const wire = await upstream(),
+      gateway = await relay(independent, wire.fetchImpl);
+    const key = `synthetic-crash:${randomUUID()}`,
+      body = envelope();
+    expect((await request(gateway.url, key, body)).status).toBe(200);
+    const [prior] = await independent.sql`SELECT * FROM notify.mailbox_relay_receipts`;
+    await independent.sql`TRUNCATE notify.mailbox_relay_receipts`;
+    await independent.sql`INSERT INTO notify.mailbox_relay_receipts (key_hash,envelope_hash,gateway_id,status,attempted_at,deadline_at)
+      VALUES (${prior!.key_hash},${prior!.envelope_hash},${prior!.gateway_id},'attempting',clock_timestamp()-interval '2 minutes',clock_timestamp()-interval '1 minute')`;
+    const restarted = await relay(independent, wire.fetchImpl);
+    expect((await request(restarted.url, key, body)).status).toBe(503);
+    expect(wire.messages).toHaveLength(1);
+  });
   it.each([401, 403, 422])('durably refuses upstream %s without retaining or exposing its body', async (status) => {
     const sensitive = `${sendToken} local-proof@example.invalid Synthetic private message`;
     const wire = await upstream((res) => {
@@ -167,6 +279,36 @@ describe('independent mailbox receipt restore boundary (actual SQL + HTTP)', () 
     expect((await request(restarted.url, key, body)).status).toBe(status);
     expect(wire.messages).toHaveLength(1);
     expect(JSON.stringify(await independent.sql`SELECT * FROM notify.mailbox_relay_receipts`)).not.toContain(sensitive);
+  });
+  it('refuses redirects without forwarding the upstream bearer credential', async () => {
+    const destination = await upstream();
+    const redirect = await upstream((res) => {
+      res.writeHead(302, { location: destination.url }).end();
+    });
+    const gateway = await relay(independent, redirect.fetchImpl);
+    const key = `synthetic-redirect:${randomUUID()}`;
+    expect((await request(gateway.url, key, envelope())).status).toBe(503);
+    expect(redirect.messages).toHaveLength(1);
+    expect(destination.messages).toHaveLength(0);
+    expect((await independent.sql`SELECT status FROM notify.mailbox_relay_receipts`)[0]!.status).not.toBe('accepted');
+  });
+  it('rejects unauthorized, unbounded and non-strict requests before creating an attempt', async () => {
+    const wire = await upstream(),
+      gateway = await relay(independent, wire.fetchImpl);
+    const body = envelope(),
+      key = `synthetic-input:${randomUUID()}`;
+    const post = (authorization: string, input: unknown, idempotencyKey = key) =>
+      fetch(gateway.url + '/send', {
+        method: 'POST',
+        headers: { authorization, 'idempotency-key': idempotencyKey, 'content-type': 'application/json' },
+        body: JSON.stringify(input),
+      });
+    expect((await post('Bearer incorrect', body)).status).toBe(401);
+    expect((await post(`Bearer ${credential}`, { ...body, extra: 'not allowed' })).status).toBe(400);
+    expect((await post(`Bearer ${credential}`, body, 'short')).status).toBe(400);
+    expect((await post(`Bearer ${credential}`, { ...body, text: 'x'.repeat(40_000) })).status).toBe(413);
+    expect((await independent.sql`SELECT count(*)::int AS count FROM notify.mailbox_relay_receipts`)[0]!.count).toBe(0);
+    expect(wire.messages).toHaveLength(0);
   });
   it.each(['failed', 'late'] as const)('cannot manufacture acceptance after a %s SQL receipt', async (mode) => {
     await independent.sql.unsafe(`CREATE FUNCTION notify.test_receipt_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN

@@ -1,9 +1,40 @@
 import { describe, expect, it } from 'vitest';
-import { coinMarkets, pickMarket } from './coin-math';
+import { coinMarkets, pickMarket, positionOf } from './coin-math';
 import type { Loadable, MarketRow } from './deps';
 
-// intafaced issue 13383: on the venue, Bitcoin trades as a perpetual (BTC-PERP) with no spot market of its own, and the
-// coin page said "No market". TEST markets.
+
+
+
+
+
+
+
+
+
+
+describe('positionOf (J-portfolio-10 #4)', () => {
+  it('works out the average price, cost basis and result from the open lots, to the cent, half up', () => {
+    expect(positionOf({ openQty: '0.25', openCostUsd: '15000' }, '67812.40')).toEqual({
+      quantity: '0.25',
+      averagePrice: '60000.00',
+      costBasis: '15000.00',
+      result: '1953.10',
+    });
+    expect(positionOf({ openQty: '0.002997', openCostUsd: '195.925' }, '65000')?.costBasis).toBe('195.93');
+    expect(positionOf({ openQty: '1', openCostUsd: '100' }, '90')?.result).toBe('-10.00');
+  });
+  it('keeps an unknown cost unknown, never zero, and has no position without open coins', () => {
+    expect(positionOf({ openQty: '1', openCostUsd: null }, '90')).toEqual({
+      quantity: '1',
+      averagePrice: null,
+      costBasis: null,
+      result: null,
+    });
+    expect(positionOf({ openQty: '1', openCostUsd: '100' }, null)?.result).toBeNull();
+    expect(positionOf({ openQty: '0', openCostUsd: '0' }, '90')).toBeNull();
+  });
+});
+
 describe('coinMarkets and pickMarket: the coin page prices a spot market, else the perpetual', () => {
   const row = (symbol: string, base: string, quote: string, orderable = true): MarketRow => ({
     symbol,
@@ -36,7 +67,6 @@ describe('coinMarkets and pickMarket: the coin page prices a spot market, else t
     const coin = coinMarkets('BTC', false, [usdt], [btcPerp]);
     const noBook: Loadable<unknown> = { status: 'refused', code: 'trade.no_book' };
     expect(pickMarket(coin, { 'BTC-USDT': noBook, 'BTC-PERP': ready }, null).market).toBe(btcPerp);
-    // The venue's read lists no price for it: no price, so no market, never a zero.
     expect(pickMarket(coin, { 'BTC-USDT': noBook, 'BTC-PERP': { status: 'empty' } }, null)).toMatchObject({ market: null, quote: 'USDT' });
   });
   it('lists no market for a dollar coin, a closed market or another coin’s', () => {

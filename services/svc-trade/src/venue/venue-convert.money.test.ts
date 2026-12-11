@@ -13,10 +13,6 @@ import { MemoryConvertQuoteStore, VenueConverts } from './venue-convert.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 
-/**
- * J-cex-spot-11 on the launch money model: a conversion is one venue order the person's wallet signs. Against the TEST
- * venue simulator over loopback HTTP, the door's in-memory action store and the in-memory ledger. TEST amounts only.
- */
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111e1';
 const principal = {
@@ -85,13 +81,19 @@ function desk(opts: { now?: () => Date; windowMs?: number | null; enabled?: bool
   return { door, converts, actions };
 }
 
+
 let n = 0;
 const nextKey = () => `quote-key-${String(++n).padStart(4, '0')}`;
 
+
 describe('venue Convert: accepting signs one swap', () => {
+
+
+
+
+
   it("on a venue whose trades a session key signs, a quote's swap and a limit convert are prepared for the person's session key, which signs them", async () => {
     const { door, converts } = desk();
-    // The person's trading session key, approved on the venue by their wallet (as session-key.ts starts one).
     const session = privateKeyToAccount(keccak256(toHex(`intafaced TEST convert session ${nextKey()}`)));
     const agent = session.address.toLowerCase();
     const approve = await door.prepare(principal, {
@@ -120,7 +122,6 @@ describe('venue Convert: accepting signs one swap', () => {
     const rested = await converts.submit(door, principal, { actionKey: limit.actionKey, signature: await bySession(limit.prepared) });
     expect(rested.outcome).toMatchObject({ definite: true, accepted: true });
 
-    // The wallet stays the default, and a signer that is neither is refused before anything is prepared.
     const q2 = await converts.quote(door, principal, { owner, from: 'USDC', to: 'BTC', amount: a('100'), quoteKey: nextKey() });
     expect((await converts.accept(door, principal, { owner, quoteId: q2.quoteId })).prepared.signer).toEqual({
       role: 'owner',
@@ -132,3 +133,4 @@ describe('venue Convert: accepting signs one swap', () => {
     ).rejects.toMatchObject({ code: 'trade.venue_request_invalid', status: 400 });
   });
 });
+

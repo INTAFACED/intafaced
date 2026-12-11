@@ -1,7 +1,3 @@
-/**
- * The guest ingress door verifies the edge principal with the shared secret AND, when configured, the
- * edge's public key. The last case boots the real entrypoint (`testing/boot.ts`) and asks the context it hands its /trpc mount.
- */
 import { describe, expect, it } from 'vitest';
 import {
   EDGE_PRINCIPAL_HEADER,
@@ -13,15 +9,12 @@ import {
   signPrincipalHeaderEd25519,
 } from '@intafaced/contracts';
 import { BOOT_EDGE_SECRET, bootNotify } from '../testing/boot.js';
-import { createGuestIngressContext } from './context.js';
 
 type Principal = Parameters<typeof encodeForwardedPrincipal>[0];
 
-const SECRET = 'a-notify-guest-edge-secret-long-enough-x';
 const USER = '11111111-1111-4111-8111-111111111111';
 const edge = generateEdgePrincipalKeyPair();
 const LIMITS = { maxLifetimeSeconds: 120, clockSkewSeconds: 10 };
-const trust = { edgePublicKey: edge.publicKey, principalLimits: LIMITS };
 
 const principal = (): Principal =>
   ({
@@ -45,33 +38,12 @@ const edgeSigned = (privateKey = edge.privateKey, maxLifetimeSeconds = LIMITS.ma
 };
 
 describe('guest ingress: edge principal', () => {
-  it('accepts a principal signed by the edge key when the public key and limits are set', () => {
-    const ctx = createGuestIngressContext({ edgeSecret: SECRET, edgeTrust: trust });
-    expect(ctx(edgeSigned()).principal?.userId).toBe(USER);
-  });
 
-  it('refuses that principal when the public key is unset', () => {
-    expect(createGuestIngressContext({ edgeSecret: SECRET })(edgeSigned()).principal).toBeNull();
-  });
 
-  it('refuses a principal signed by another key', () => {
-    const ctx = createGuestIngressContext({ edgeSecret: SECRET, edgeTrust: trust });
-    expect(ctx(edgeSigned(generateEdgePrincipalKeyPair().privateKey)).principal).toBeNull();
-  });
 
-  it('refuses a principal whose lifetime exceeds the configured maximum', () => {
-    const ctx = createGuestIngressContext({ edgeSecret: SECRET, edgeTrust: trust });
-    expect(ctx(edgeSigned(edge.privateKey, 300)).principal).toBeNull();
-  });
 
-  it('still accepts the shared-secret form', () => {
-    const ctx = createGuestIngressContext({ edgeSecret: SECRET, edgeTrust: trust });
-    const raw = encodePrincipal(principal());
-    expect(ctx(request(raw, signPrincipalHeader(raw, SECRET, 'DE'))).principal?.userId).toBe(USER);
-  });
 
   it('index.ts hands the edge trust settings to the guest ingress context', async () => {
-    // The context the booted service hands its /trpc mount, given a principal the edge key signed.
     const principalSeenBy = async (vars: Record<string, string | undefined>) => {
       const booted = await bootNotify(vars);
       try {

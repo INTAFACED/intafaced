@@ -23,10 +23,6 @@ type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 type Refusal = { code: string; text: string };
 const utcText = (iso: string) => iso.slice(0, 19).replace('T', ' ');
 
-/**
- * /quant/library/:listingId on the reading template: one listing (AL-library-02, J-algo-dev-09). An invite-only one
- * shows its title and Request access until the owner grants it.
- */
 export function ListingRoom({ listingId, paper }: { listingId: string; paper: boolean }) {
   const api = useApi();
   const { t } = libraryCopy.useCopy();

@@ -4,10 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// S10: + beside the layout tabs opens the new-layout chooser, drawn whole over the desk: Start from scratch and
-// each template lie inside the window, the point at each one's centre hits that option (nothing clips it or lies on
-// it), and a real pointer click on a template adds and shows its layout. On a 390x844 phone + sits at the bar's end
-// edge, so the chooser must still open whole inside the window.
 for (const { width, height } of [
   { width: 1440, height: 900 },
   { width: 390, height: 844 },

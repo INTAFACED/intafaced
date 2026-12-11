@@ -5,15 +5,6 @@ import { earnPoolReserve, houseFees, userAvailable } from '../accounts.js';
 import { InvalidEntryError } from '../types.js';
 import { recipes } from './index.js';
 
-/**
- * BANK RECIPES (transfer + earn) — package-level.
- *
- * Earn interest is not minted: it debits a funded pool reserve. Transfer refuses
- * cross-asset and lock-kind targets. Pool funding refuses a supplied source on
- * a different asset. Occurrence is part of the transfer key so scheduled
- * re-runs cannot silently no-op.
- */
-
 const USER = '22222222-2222-4222-8222-222222222222';
 const POOL = 'pool-flex-usdt';
 
@@ -35,7 +26,12 @@ async function deposit(userId: string, amount: string, tag: string): Promise<voi
   );
 }
 
+
+
+
 describe('earn — stake stays user-owned; interest is not minted', () => {
+
+
   it('funds one asset: house fees when from is omitted, the source when it matches, and no post when it does not', async () => {
     const amount = amt('40');
     const omitted = recipes.earnPoolFund({
@@ -104,6 +100,7 @@ describe('earn — stake stays user-owned; interest is not minted', () => {
     expect(ledger.reconcile()).toEqual({ ok: true });
   });
 
+
   it('refuses a nonsense accrual day and keeps a real calendar day in the written key', async () => {
     const payouts = [{ userId: USER, amount: amt('1') }];
     for (const date of ['2026-02-31', '2026-13-40', '2026-02-29']) {
@@ -118,3 +115,4 @@ describe('earn — stake stays user-owned; interest is not minted', () => {
     }
   });
 });
+

@@ -3,6 +3,7 @@ import { VenueRefusalError } from '@intafaced/venue-contracts';
 import { createJobHost } from './job-host.js';
 
 describe('createJobHost', () => {
+
   it('backs off exponentially after HTTP 429 errors and resets on a successful tick (#12448)', async () => {
     vi.useFakeTimers();
     try {
@@ -26,26 +27,22 @@ describe('createJobHost', () => {
         if (outcome === 'other') throw new Error('transient 502');
       });
 
-      // First tick at t+1000 fails with 429 -> backs off 2000 ms (next eligible at t+3000).
       await vi.advanceTimersByTimeAsync(1000);
       expect(calls).toBe(1);
       await vi.advanceTimersByTimeAsync(1000);
-      expect(calls).toBe(1); // skipped during backoff
+      expect(calls).toBe(1);
 
-      // At t+3000: second 429 -> backs off 4000 ms (next eligible at t+7000).
       await vi.advanceTimersByTimeAsync(1000);
       expect(calls).toBe(2);
       await vi.advanceTimersByTimeAsync(3000);
-      expect(calls).toBe(2); // still backed off
+      expect(calls).toBe(2);
 
-      // At t+7000: succeeds -> backoff resets, next tick at t+8000 runs immediately.
       outcome = 'ok';
       await vi.advanceTimersByTimeAsync(1000);
       expect(calls).toBe(3);
       await vi.advanceTimersByTimeAsync(1000);
       expect(calls).toBe(4);
 
-      // Non-429 errors do not trigger rate-limit backoff.
       outcome = 'other';
       await vi.advanceTimersByTimeAsync(1000);
       expect(calls).toBe(5);

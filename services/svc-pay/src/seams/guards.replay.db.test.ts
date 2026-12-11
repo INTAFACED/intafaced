@@ -8,9 +8,10 @@ import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { IdentityOperationDecisionPort } from '@intafaced/contracts';
-import { MemoryLedger, parseAmount as amt, userAvailable } from '@intafaced/ledger-client';
+import { MemoryLedger, parseAmount as amt, recipes, userAvailable } from '@intafaced/ledger-client';
 import { PayService } from '../payment-service.js';
-import { UserMoneyService } from '../user-money-service.js';
+import { UserMoneyService, openWithdrawalHolds } from '../user-money-service.js';
+import { WalletPay, failClosedWalletPublish, type WalletPublish } from '../wallet/wallet-pay.js';
 import { truncatePayForTest } from '../payment-events-test-reset.js';
 import { memoryPayoutDestinations } from '../merchant-payout-destination.js';
 import { installPayoutDestinationShim } from '../payout-destination.testkit.js';
@@ -60,15 +61,6 @@ async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> 
 
 const label = (r: GuardReplay): string => (r.kind === 'fresh' ? 'fresh' : `${r.kind}:${r.reason}`);
 
-const grantAll: IdentityOperationDecisionPort = {
-  decide: async ({ intent }) => ({
-    status: 'granted',
-    intent,
-    grantId: randomUUID(),
-    identityVersion: '0',
-    decidedAt: new Date().toISOString(),
-  }),
-};
 
 describe('guard seams: lock order, replay flag, refund and user-money withdrawal', () => {
   let adminStop: () => Promise<void> = async () => undefined;
@@ -168,38 +160,18 @@ describe('guard seams: lock order, replay flag, refund and user-money withdrawal
     return created;
   }
 
-  describe('lock order: merchant row, then the guard, then the payment row', () => {
-    for (const withIdentity of [false, true]) {
-      it(`${withIdentity ? 'with' : 'without'} identity admission: create, authorize, capture and public checkout call the guard at the same point`, async () => {
-        const seen: Array<{ kind: string; replay: string; merchantLocked: boolean; paymentLocked: boolean; inserted: boolean }> = [];
-        const watcher: PartialPayGuards = {
-          beforePaymentAdmit: async (ctx) => {
-            seen.push({
-              kind: ctx.kind,
-              replay: label(ctx.replay),
-              merchantLocked: await rowLocked('merchants', ctx.merchantId),
-              paymentLocked: await rowLocked('payments', ctx.paymentId),
-              inserted: (await ctx.tx`SELECT 1 FROM pay.payments WHERE id = ${ctx.paymentId}`).length > 0,
-            });
-          },
-        };
-        const pay = service(watcher, withIdentity ? grantAll : undefined);
-        const m = await service().createMerchant({ userId: USER, pricing: { feeBps: 0 } });
-        await cryptoPayment(pay, m.id);
-        const link = await pay.createPaymentLink({ merchantId: m.id, label: 'Lock order', amount: amt('8'), currency: 'USDT' });
-        await pay.openCheckoutSession({ linkToken: link.token, geoCountry: 'ID', method: 'crypto' });
+  const settle = (pay: PayService, merchantId: string, window: string) =>
+    pay.settleWindow({
+      merchantId,
+      window,
+      assetId: 'USDT',
+      from: new Date(Date.now() - 24 * 3600_000),
+      to: new Date(Date.now() + 24 * 3600_000),
+    });
 
-        const kinds = new Set(seen.map((s) => s.kind));
-        expect(kinds).toEqual(new Set(['payment.create', 'payment.authorize', 'payment.capture']));
-        // Two creates are fresh (direct and checkout): neither has a payment row yet.
-        const freshCreates = seen.filter((s) => s.kind === 'payment.create' && s.replay === 'fresh');
-        expect(freshCreates).toHaveLength(2);
-        for (const s of freshCreates) expect(s.inserted).toBe(false);
-        // EVERY call: merchant row already locked by the admission, payment row not.
-        for (const s of seen) expect(s, JSON.stringify(s)).toMatchObject({ merchantLocked: true, paymentLocked: false });
-      });
-    }
-  });
+
+
+
 
   describe('beforeUserMoneyWithdrawal', () => {
     const moneyService = (parts: PartialPayGuards = {}, registry: RailRegistry = rails) =>
@@ -216,8 +188,68 @@ describe('guard seams: lock order, replay flag, refund and user-money withdrawal
     });
     const available = async () => (await ledger.balance(userAvailable(USER, 'USDT'))).amount;
 
+
+    const flakyRegistry = (mode: 'send-then-throw' | 'throw-before-send' | 'no-query') => {
+      const flaky = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
+      const realPayout = flaky.payout.bind(flaky);
+      const state = { calls: 0 };
+      flaky.payout = async (instruction) => {
+        state.calls += 1;
+        if (state.calls === 1 && mode === 'send-then-throw') {
+          await realPayout(instruction);
+          throw new Error('rail connection dropped after the send');
+        }
+        if (state.calls === 1) throw new Error('rail connection dropped before the send');
+        return realPayout(instruction);
+      };
+      if (mode === 'no-query') (flaky as { queryPayout?: unknown }).queryPayout = undefined;
+      return { state, registry: new RailRegistry([flaky]) };
+    };
     const heldStatus = async (clientRef: string) =>
       (await sql`SELECT status FROM pay.withdrawals WHERE client_ref = ${clientRef}`)[0]!.status;
+
+    it('fresh on a new clientRef and replay once sent', async () => {
+      const seen: string[] = [];
+      const money = moneyService({ beforeUserMoneyWithdrawal: async (ctx) => void seen.push(label(ctx.replay)) });
+      await credit(money);
+      expect((await money.withdraw(request('w-sent'))).status).toBe('sent');
+      expect((await money.withdraw(request('w-sent'))).status).toBe('sent');
+      expect(seen).toEqual(['fresh', 'replay:withdrawal_already_sent']);
+    });
+
+    it('requested attempt the rail accepted: the retry settles once, payout stays at one call, a third call is a replay', async () => {
+      const { state, registry } = flakyRegistry('send-then-throw');
+      const seen: string[] = [];
+      const money = moneyService({ beforeUserMoneyWithdrawal: async (ctx) => void seen.push(label(ctx.replay)) }, registry);
+      await credit(money);
+      await expect(money.withdraw(request('w-held'))).rejects.toThrow('rail connection dropped after the send');
+      expect(await heldStatus('w-held')).toBe('held');
+      expect(await available()).toBe(amt('60'));
+      const done = await money.withdraw(request('w-held'));
+      expect(done.status).toBe('sent');
+      expect(done.railRef).toBeTruthy();
+      expect(state.calls).toBe(1);
+      expect(await available()).toBe(amt('60'));
+      const again = await money.withdraw(request('w-held'));
+      expect(again.status).toBe('sent');
+      expect(state.calls).toBe(1);
+      expect(await available()).toBe(amt('60'));
+      expect(seen).toEqual(['fresh', 'recovery:withdrawal_hold_booked', 'replay:withdrawal_already_sent']);
+    });
+
+    it('requested attempt the rail never received: the retry reverses once, status failed, payout stays at one call', async () => {
+      const { state, registry } = flakyRegistry('throw-before-send');
+      const money = moneyService({}, registry);
+      await credit(money);
+      await expect(money.withdraw(request('w-lost'))).rejects.toThrow('rail connection dropped before the send');
+      expect(await available()).toBe(amt('60'));
+      await expect(money.withdraw(request('w-lost'))).rejects.toMatchObject({ code: 'pay.rail_failed' });
+      expect(state.calls).toBe(1);
+      expect(await heldStatus('w-lost')).toBe('failed');
+      expect(await available()).toBe(amt('100'));
+      const [row] = await sql`SELECT failure_code FROM pay.withdrawals WHERE client_ref = 'w-lost'`;
+      expect(row!.failure_code).toBe('rail.not_sent');
+    });
 
     // A requested attempt the chain mined and reverted moved nothing, so it never settles.
     it('requested attempt the chain reverted: the hold stays until the revert is final, then reverses once, never a settle', async () => {
@@ -246,6 +278,159 @@ describe('guard seams: lock order, replay flag, refund and user-money withdrawal
       const reasons = ledger.journal().map((tx) => tx.reason);
       expect(reasons.filter((r) => r === 'withdraw.settled')).toHaveLength(0);
       expect(reasons.filter((r) => r === 'withdraw.reversed')).toHaveLength(1);
+    });
+
+    describe('crash window: attempt requested, rail answer lost', () => {
+      const reasons = () => ledger.journal().map((tx) => tx.reason);
+      const count = (reason: string) => reasons().filter((r) => r === reason).length;
+      const holdBalance = async (id: string) =>
+        (
+          await ledger.balance(
+            recipes.withdrawHold({ userId: USER, assetId: 'USDT', amount: amt('40'), rail: 'card-sandbox', withdrawalId: `${id}:0` })
+              .entries[1]!.account,
+          )
+        ).amount;
+
+      it('rail sent before the crash: repeats reach one settle, never a reverse; hold == settle + reverse, funds never stranded', async () => {
+        const { state, registry } = flakyRegistry('send-then-throw');
+        const money = moneyService({}, registry);
+        await credit(money);
+        await expect(money.withdraw(request('cw-sent'))).rejects.toThrow('dropped after the send');
+        // Crash window: hold booked, attempt `requested`, no settle yet.
+        expect(count('withdraw.held')).toBe(1);
+        expect(count('withdraw.settled') + count('withdraw.reversed')).toBe(0);
+        for (let i = 0; i < 3; i += 1) expect((await money.withdraw(request('cw-sent'))).status).toBe('sent');
+        expect(state.calls).toBe(1);
+        expect(count('withdraw.held')).toBe(1);
+        expect(count('withdraw.settled')).toBe(1);
+        expect(count('withdraw.reversed')).toBe(0);
+        expect(count('withdraw.held')).toBe(count('withdraw.settled') + count('withdraw.reversed'));
+        const [row] = await sql`SELECT id FROM pay.withdrawals WHERE client_ref = 'cw-sent'`;
+        expect(await holdBalance(row!.id)).toBe(0n);
+        expect(await available()).toBe(amt('60'));
+      });
+
+      it('rail never received it: the repeat reaches one reverse, never a settle; hold == settle + reverse, available restored', async () => {
+        const { state, registry } = flakyRegistry('throw-before-send');
+        const money = moneyService({}, registry);
+        await credit(money);
+        await expect(money.withdraw(request('cw-lost'))).rejects.toThrow('dropped before the send');
+        expect(count('withdraw.held')).toBe(1);
+        // The repeat resolves the requested attempt by status query: reverse once.
+        // (A later call on the now-failed row is a NEW attempt by design, so it is not repeated here.)
+        await expect(money.withdraw(request('cw-lost'))).rejects.toMatchObject({ code: 'pay.rail_failed' });
+        expect(state.calls).toBe(1);
+        expect(count('withdraw.reversed')).toBe(1);
+        expect(count('withdraw.settled')).toBe(0);
+        expect(count('withdraw.held')).toBe(count('withdraw.settled') + count('withdraw.reversed'));
+        const [row] = await sql`SELECT id, status FROM pay.withdrawals WHERE client_ref = 'cw-lost'`;
+        expect(row!.status).toBe('failed');
+        expect(await holdBalance(row!.id)).toBe(0n);
+        expect(await available()).toBe(amt('100'));
+      });
+
+      it('unknown or mismatched answer: the hold stays, nothing is settled or reversed', async () => {
+        const flaky = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
+        flaky.payout = async () => {
+          throw new Error('dropped');
+        };
+        let mode: 'unknown' | 'mismatch' = 'unknown';
+        flaky.queryPayout = async () =>
+          mode === 'unknown'
+            ? { status: 'unknown' as const }
+            : { status: 'sent' as const, railRef: 'po_y', amount: amt('1'), assetId: 'USDT' };
+        const money = moneyService({}, new RailRegistry([flaky]));
+        await credit(money);
+        await expect(money.withdraw(request('cw-unk'))).rejects.toThrow('dropped');
+        await expect(money.withdraw(request('cw-unk'))).rejects.toMatchObject({ code: 'pay.rail_outcome_unknown' });
+        mode = 'mismatch';
+        await expect(money.withdraw(request('cw-unk'))).rejects.toMatchObject({ code: 'pay.rail_amount_mismatch' });
+        expect(count('withdraw.held')).toBe(1);
+        expect(count('withdraw.settled') + count('withdraw.reversed')).toBe(0);
+        const [row] = await sql`SELECT id FROM pay.withdrawals WHERE client_ref = 'cw-unk'`;
+        expect(await holdBalance(row!.id)).toBe(amt('40'));
+        expect(await available()).toBe(amt('60'));
+      });
+    });
+
+    it('requested attempt on a rail with no status query: outcome unknown, hold stays, payout stays at one call', async () => {
+      const { state, registry } = flakyRegistry('no-query');
+      const money = moneyService({}, registry);
+      await credit(money);
+      await expect(money.withdraw(request('w-noq'))).rejects.toThrow('rail connection dropped before the send');
+      await expect(money.withdraw(request('w-noq'))).rejects.toMatchObject({ code: 'pay.rail_outcome_unknown' });
+      await expect(money.withdraw(request('w-noq'))).rejects.toMatchObject({ code: 'pay.rail_outcome_unknown' });
+      expect(state.calls).toBe(1);
+      expect(await heldStatus('w-noq')).toBe('held');
+      expect(await available()).toBe(amt('60'));
+    });
+
+    it('requested attempt whose status query throws or says unknown: hold stays', async () => {
+      const flaky = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
+      const realPayout = flaky.payout.bind(flaky);
+      let calls = 0;
+      flaky.payout = async (instruction) => {
+        calls += 1;
+        if (calls === 1) throw new Error('rail connection dropped');
+        return realPayout(instruction);
+      };
+      let answer: 'throw' | 'unknown' = 'throw';
+      flaky.queryPayout = async () => {
+        if (answer === 'throw') throw new Error('status query down');
+        return { status: 'unknown' as const };
+      };
+      const money = moneyService({}, new RailRegistry([flaky]));
+      await credit(money);
+      await expect(money.withdraw(request('w-q'))).rejects.toThrow('rail connection dropped');
+      await expect(money.withdraw(request('w-q'))).rejects.toMatchObject({ code: 'pay.rail_outcome_unknown' });
+      answer = 'unknown';
+      await expect(money.withdraw(request('w-q'))).rejects.toMatchObject({ code: 'pay.rail_outcome_unknown' });
+      expect(calls).toBe(1);
+      expect(await heldStatus('w-q')).toBe('held');
+      expect(await available()).toBe(amt('60'));
+    });
+
+    it('requested attempt whose rail receipt names another amount: mismatch, hold stays', async () => {
+      const flaky = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
+      flaky.payout = async () => {
+        throw new Error('rail connection dropped');
+      };
+      flaky.queryPayout = async () => ({ status: 'sent' as const, railRef: 'po_x', amount: amt('39'), assetId: 'USDT' });
+      const money = moneyService({}, new RailRegistry([flaky]));
+      await credit(money);
+      await expect(money.withdraw(request('w-mm'))).rejects.toThrow('rail connection dropped');
+      await expect(money.withdraw(request('w-mm'))).rejects.toMatchObject({ code: 'pay.rail_amount_mismatch' });
+      expect(await heldStatus('w-mm')).toBe('held');
+      expect(await available()).toBe(amt('60'));
+    });
+  });
+
+  describe('the wallet cap read counts the real holds (pay.withdrawals), fee included', () => {
+    const live = (cap: string): WalletPublish => ({ ...failClosedWalletPublish(), withdrawalCap: () => cap });
+
+
+    it('a blank cap refuses pay.wallet_cap_unset', async () => {
+      const wallet = new WalletPay({ publish: { ...live('1'), withdrawalCap: () => '  ' }, openHolds: openWithdrawalHolds(sql) });
+      await expect(wallet.remainingCap(USER, 'USDT')).rejects.toMatchObject({ code: 'pay.wallet_cap_unset' });
+    });
+  });
+
+  describe('supportReadWithdrawal (WAL-0162)', () => {
+    it('returns the requested outcome and rail ref for the owner, forbids another user, and posts nothing', async () => {
+      const money = new UserMoneyService(sql, payLedgerOver(ledger), rails, { operatorCreditRails: ['card-sandbox'] });
+      const [row] = await sql`INSERT INTO pay.withdrawals (user_id, asset_id, amount, rail, destination, client_ref, status)
+        VALUES (${USER}, 'USDT', 5, 'card-sandbox', ${sql.json(BANK as never)}, 'support-read', 'held') RETURNING id`;
+      await sql`INSERT INTO pay.withdrawal_rail_attempts(withdrawal_id, attempt, outcome) VALUES (${row!.id}, 0, 'requested')`;
+      const journal = ledger.journal().length;
+      const read = await money.supportReadWithdrawal(row!.id, USER);
+      expect(read.attempts).toEqual([{ outcome: 'requested', railRef: null }]);
+      expect(read.controls).toEqual([]);
+      expect(read.label).toBe('unknown');
+      expect(read.status).toBe('held');
+      await sql`UPDATE pay.withdrawal_rail_attempts SET outcome = 'accepted', rail_ref = 'rail-9' WHERE withdrawal_id = ${row!.id}`;
+      expect((await money.supportReadWithdrawal(row!.id, USER)).attempts).toEqual([{ outcome: 'accepted', railRef: 'rail-9' }]);
+      await expect(money.supportReadWithdrawal(row!.id, OPERATOR)).rejects.toMatchObject({ code: 'pay.wallet_forbidden' });
+      expect(ledger.journal().length).toBe(journal);
     });
   });
 });

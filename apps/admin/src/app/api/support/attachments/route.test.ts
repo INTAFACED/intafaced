@@ -48,6 +48,7 @@ afterEach(() => {
   gate.session.mockReset();
 });
 
+
 describe('POST attachments', () => {
   it('forwards approvalId and operationId on save, proposes and approves against svc-identity, and explains action_approval.missing', async () => {
     const approval = {

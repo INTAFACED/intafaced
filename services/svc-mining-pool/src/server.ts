@@ -20,7 +20,6 @@ const ledgerUrl = process.env.LEDGER_URL?.trim();
 const internalSecret = process.env.INTERNAL_SERVICE_SECRET?.trim();
 const databaseUrl = process.env.DATABASE_URL?.trim();
 const edgeSecret = process.env.EDGE_PRINCIPAL_SECRET;
-// Per-service keys (S2S v3): unset S2S_AUTH_MODE leaves the ledger calls on the shared secret alone.
 const s2s = s2sFromEnv(process.env, 'svc-mining-pool');
 const ledger: Pick<LedgerClient, 'postRecipe' | 'getTxByKey'> | null =
   ledgerUrl && internalSecret
@@ -85,7 +84,6 @@ if (isDirectRun()) {
   openMinerDoor();
 }
 
-/** The miner door opens only with a database and all its published terms; otherwise the log names why it stays shut. */
 function openMinerDoor(): void {
   if (!sql) {
     console.error('[stratum] miner door closed: mining.pg_unavailable');

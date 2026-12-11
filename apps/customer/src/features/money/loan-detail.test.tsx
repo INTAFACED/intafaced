@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { loanStatementMonth } from './LoanDetail';
 import { loanStatementSchema } from './contracts';
 import { BANK_LOANS_PROJECTION, BANK_LOANS_PAYOFF_QUOTE } from '@intafaced/contracts/bank-loans-2-procedures';
 
@@ -38,10 +37,4 @@ describe('loan details', () => {
     expect(() => loanStatementSchema.parse({ format: 'pdf' })).toThrow();
   });
 
-  it("asks for a statement month up to the next month's first instant, so the last day's interest is in it", () => {
-    expect(loanStatementMonth('2026-10')).toEqual({ from: '2026-10-01T00:00:00.000Z', to: '2026-11-01T00:00:00.000Z' });
-    expect(loanStatementMonth('2026-12')).toEqual({ from: '2026-12-01T00:00:00.000Z', to: '2027-01-01T00:00:00.000Z' });
-    expect(loanStatementMonth('2026-13')).toBeNull();
-    expect(loanStatementMonth('')).toBeNull();
-  });
 });

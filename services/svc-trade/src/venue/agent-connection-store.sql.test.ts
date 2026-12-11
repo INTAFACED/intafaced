@@ -7,8 +7,6 @@ import { parseAmount } from '@intafaced/ledger-client/money';
 import { NO_LIMITS, SqlAgentAccountStore, type AgentAccountRecord } from './agent-account-store.js';
 import { SqlAgentConnectionStore } from './agent-connection-store.js';
 
-// trade.user_venue_agent_connections (J-agents-21 #6): one active connection per key, never deleted, its terms fixed.
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
 const migrations = readdirSync(drizzle)
@@ -69,10 +67,32 @@ describe('SqlAgentConnectionStore on Postgres (trade.user_venue_agent_connection
     await db?.drop();
   }, 30_000);
 
+
+
+  it('#12: end ends the active connection once; latest reads it back ended; a repeat keeps the first end', async () => {
+    const store = new SqlAgentConnectionStore(db!.sql);
+    const keyId = '22222222-2222-4222-8222-2222222222f2';
+    const at = new Date('2026-11-12T09:00:00Z');
+    await store.connectOnce({ keyId, userId: USER, accountId: ACCOUNT_A, createdAt: at, endedAt: null });
+    const ended = await store.end(keyId, new Date('2026-11-12T10:00:00Z'));
+    expect(ended).toEqual({ keyId, userId: USER, accountId: ACCOUNT_A, createdAt: at, endedAt: new Date('2026-11-12T10:00:00Z') });
+    expect(await store.active(keyId)).toBeNull();
+    expect(await store.end(keyId, new Date('2026-11-12T11:00:00Z'))).toEqual(ended);
+    expect(await store.latest(keyId)).toEqual(ended);
+    const early = '22222222-2222-4222-8222-2222222222f3';
+    await store.connectOnce({ keyId: early, userId: USER, accountId: ACCOUNT_B, createdAt: at, endedAt: null });
+    expect((await store.end(early, new Date('2026-11-12T08:00:00Z')))?.endedAt).toEqual(at);
+    expect(await store.latest('22222222-2222-4222-8222-2222222222ff')).toBeNull();
+    const endedOnes = await store.listEnded(USER);
+    expect(endedOnes.every((c) => c.userId === USER && c.endedAt !== null)).toBe(true);
+    expect(endedOnes.map((c) => c.keyId)).toEqual(expect.arrayContaining([keyId, early]));
+    for (let i = 1; i < endedOnes.length; i++)
+      expect(endedOnes[i - 1]!.createdAt.getTime()).toBeGreaterThanOrEqual(endedOnes[i]!.createdAt.getTime());
+    expect(await store.listEnded('another-user')).toEqual([]);
+  });
+
   it('#8887: connects of one key racing in one millisecond all return the one stored connection, never 23505', async () => {
     const store = new SqlAgentConnectionStore(db!.sql);
-    // Equal created_at, as two connects in one millisecond carry (agent-orders.ts, this.deps.now()): both the active key
-    // and the primary key (key_id, created_at) clash, and Postgres may find the clash on either.
     const at = new Date('2026-11-19T12:00:00.123Z');
     for (let round = 0; round < 40; round++) {
       const keyId = `33333333-3333-4333-8333-${String(round).padStart(12, '0')}`;
@@ -88,4 +108,6 @@ describe('SqlAgentConnectionStore on Postgres (trade.user_venue_agent_connection
       expect(rows).toHaveLength(1);
     }
   });
+
+
 });

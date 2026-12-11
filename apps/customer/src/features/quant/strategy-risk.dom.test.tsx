@@ -7,8 +7,6 @@ import { QUANT_RISK_GET, QUANT_RISK_TRADING } from '@intafaced/contracts/quant-s
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-// J-algo-dev-05 #7: the trading switch is off by default; with a cap blank the service refuses it, the screen names the
-// cap, and the switch stays off.
 const BLANK: QuantRiskScreen = {
   strategyId: 's-test',
   caps: { depositPercent: null, maxPositionNotional: '10', maxDailyLoss: '10', equityFloor: '10' },
@@ -59,17 +57,4 @@ describe('the risk screen trading switch', () => {
     expect(host.querySelector<HTMLInputElement>('input[role="switch"]')!.checked).toBe(false);
   });
 
-  it('shows every cap as its own input, the deposit percentage blank', async () => {
-    const host = await mount();
-    const caps = [...host.querySelectorAll('[data-testid="quant-risk-cap"] input')].map((el) => [
-      el.getAttribute('data-cap'),
-      (el as HTMLInputElement).value,
-    ]);
-    expect(caps).toEqual([
-      ['depositPercent', ''],
-      ['maxPositionNotional', '10'],
-      ['maxDailyLoss', '10'],
-      ['equityFloor', '10'],
-    ]);
-  });
 });

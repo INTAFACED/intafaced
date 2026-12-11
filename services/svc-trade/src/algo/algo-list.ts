@@ -6,24 +6,21 @@ import { nextSliceAtIso } from './present.js';
 import type { AlgoSchedulerView } from './scheduler-heartbeat.js';
 import type { AlgoStatus } from './types.js';
 
-/** Calendar months of parent history a caller may list. Not a commercial cap. */
-export const ALGO_LIST_HISTORY_MONTHS = 3;
-export const ALGO_LIST_LIMIT_MAX = 500;
+const ALGO_LIST_HISTORY_MONTHS = 3;
+const ALGO_LIST_LIMIT_MAX = 500;
 
-const TRADE_ALGO_LIST_LIMIT_UNSET = 'trade.algo_list_limit_unset' as const;
-const TRADE_ALGO_LIST_FROM_BEFORE_WINDOW = 'trade.algo_list_from_before_window' as const;
-export const TRADE_ALGO_LIST_CURSOR_INVALID = 'trade.algo_list_cursor_invalid' as const;
+export const TRADE_ALGO_LIST_LIMIT_UNSET = 'trade.algo_list_limit_unset' as const;
+export const TRADE_ALGO_LIST_FROM_BEFORE_WINDOW = 'trade.algo_list_from_before_window' as const;
+const TRADE_ALGO_LIST_CURSOR_INVALID = 'trade.algo_list_cursor_invalid' as const;
 
 const STATUSES: readonly AlgoStatus[] = ['active', 'paused', 'cancelled', 'completed', 'halted'];
 
-/** Kinds a caller may filter "My bots" by. `grid` and `dca` have no engine yet, so they list empty. */
-export const ALGO_LIST_KINDS = ['twap', 'vwap', 'pov', 'chase', 'grid', 'dca'] as const;
+const ALGO_LIST_KINDS = ['twap', 'vwap', 'pov', 'chase', 'grid', 'dca'] as const;
 export type AlgoListKind = (typeof ALGO_LIST_KINDS)[number];
 const TRADE_ALGO_LIST_KIND_INVALID = 'trade.algo_list_kind_invalid' as const;
 
 export interface AlgoListQuery {
   readonly status?: string | null;
-  /** Bot kind filter for "My bots" (CB-bots-01). Grid and DCA list empty until their engines ship. */
   readonly kind?: string | null;
   readonly from?: string | null;
   readonly limit?: number | null;
@@ -52,7 +49,6 @@ interface ParentListRow {
   id: string;
   kind: string;
   symbol: string;
-  /** `trade.order_side`, a Postgres enum of the two. */
   side: 'buy' | 'sell';
   total_qty: string;
   status: AlgoStatus;
@@ -63,24 +59,24 @@ interface ParentListRow {
   children: unknown;
 }
 
-export function algoListWindowStart(now: Date): Date {
+function algoListWindowStart(now: Date): Date {
   const start = new Date(now.getTime());
   start.setUTCMonth(start.getUTCMonth() - ALGO_LIST_HISTORY_MONTHS);
   return start;
 }
 
-export function publishedAlgoListLimit(value: number | undefined | null): number {
+function publishedAlgoListLimit(value: number | undefined | null): number {
   if (value === undefined || value === null || !Number.isInteger(value) || value < 1 || value > ALGO_LIST_LIMIT_MAX) {
     throw new DeskError('algo list limit is unset — refuse to invent 50', TRADE_ALGO_LIST_LIMIT_UNSET);
   }
   return value;
 }
 
-export function encodeAlgoCursor(createdAt: string, id: string): string {
+function encodeAlgoCursor(createdAt: string, id: string): string {
   return Buffer.from(`${createdAt}\n${id}`, 'utf8').toString('base64url');
 }
 
-export function decodeAlgoCursor(cursor: string): { createdAt: string; id: string } {
+function decodeAlgoCursor(cursor: string): { createdAt: string; id: string } {
   let raw: string;
   try {
     raw = Buffer.from(cursor, 'base64url').toString('utf8');
@@ -111,8 +107,7 @@ export function childOrderIds(raw: unknown): string[] {
   return ids;
 }
 
-/** Sum of trade.fills.qty for these child orders. Never children.length. */
-export async function sumFillQtyForOrders(sql: Sql, orderIds: readonly string[]): Promise<Amount> {
+async function sumFillQtyForOrders(sql: Sql, orderIds: readonly string[]): Promise<Amount> {
   if (orderIds.length === 0) return 0n;
   const rows = await sql<Array<{ qty: string }>>`
     SELECT COALESCE(SUM(qty), 0)::text AS qty
@@ -174,7 +169,6 @@ export async function listAlgoParents(
     filledQty: filled.get(row.id) ?? '0',
     status: row.status,
     created: row.created_at.toISOString(),
-    // A schedule waiting for its trigger price has no next slice time until the price is reached.
     nextSliceAt:
       row.trigger_price != null && row.triggered_at == null
         ? null

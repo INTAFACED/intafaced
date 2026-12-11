@@ -9,7 +9,6 @@ import { ErrorsAuthRoom } from './ErrorsAuthRoom';
 import { SandboxRoutes } from './sandbox/SandboxRoutes';
 import { SectionPage, UnknownSection } from './SectionRoom';
 
-/** /developers and the pages under it: the portal home, the base-address table, the market data downloads and one page per section. Public: no sign-in needed. */
 export function DevelopersRoutes({ path }: { path: string }) {
   if (/^\/developers\/sandbox(\/|$)/.test(path.split(/[?#]/)[0]!)) return <SandboxRoutes path={path} />;
   const route = developersRoute(path);

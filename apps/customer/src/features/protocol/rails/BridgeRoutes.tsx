@@ -17,28 +17,14 @@ import { localeDateTime } from '@intafaced/i18n/display';
 
 type Translate = ReturnType<typeof copy.forLocale>['t'];
 
-/** How often the transfers are read again while one is still moving, and once every one is minted. */
 const MOVING_POLL_MS = 2_000;
 const SETTLED_POLL_MS = 15_000;
 
-/** A service refusal reads "bridge.<code>: <sentence>"; the person sees the sentence. */
 const sentence = (message: string) => message.replace(/^[a-z_]+\.[a-z_.]+:\s*/, '');
 
-/**
- * The transfer's business key: its route, its amount and the wallet's next transaction number on the source chain, the
- * one its burn will take. Pressing Review again for the same transfer before the burn is sent answers the same stored
- * transfer; once the burn is sent the number moves on, so the next transfer is a new one.
- */
 const transferKey = (t: { from: number; to: number; asset: string; amount: string; nonce: bigint }) =>
   `bridge-${t.from}-${t.to}-${t.asset}-${t.amount.replace(/[^0-9A-Za-z]/g, '_').slice(0, 30)}-n${t.nonce}`;
 
-/**
- * The rails room's bridge (D-bridge-chain-03): the owner-published route table and the person's transfers. With the table
- * blank (`bridge.routes_unset`) the room keeps its full layout, names the owner decision and offers no route, so Start a
- * transfer stays disabled. With routes, a transfer is a burn on the source chain, the provider's attestation, and a mint
- * on the destination chain: the intent is stored before the burn, the wallet signs the burn and the mint, and each row is
- * read again from the chains, so a closed page finds its transfer where it left it. Nothing posts to the ledger.
- */
 export function BridgeRoutes({ api, t }: { api: ApiClient; t: Translate }) {
   const routes = useResource((signal) => api.call(PROTOCOL_BRIDGE_ROUTES_LIST, undefined, { signal }), 'bridge.routes.list');
   const wallet = useWallet();
@@ -98,7 +84,6 @@ export function BridgeRoutes({ api, t }: { api: ApiClient; t: Translate }) {
   );
 }
 
-/** Signals the transfers table to read again at once, after this page started or signed something. */
 const changed = new Set<() => void>();
 const transfersChanged = () => changed.forEach((now) => now());
 
@@ -125,7 +110,6 @@ function TransferForm({ api, t, routes, account }: { api: ApiClient; t: Translat
       setBusy(false);
       return setLine({ text: t('bridgeNoNonce'), alert: true });
     }
-    // The intent is stored before the wallet is asked; the burn it answers carries the intent id.
     const started = await api.call(PROTOCOL_BRIDGE_TRANSFERS_START, {
       wallet: account,
       fromChainId: from,
@@ -210,7 +194,6 @@ function TransferForm({ api, t, routes, account }: { api: ApiClient; t: Translat
 
 type SendSequence = ReturnType<typeof useWallet>['sendSequence'];
 
-/** One call on the sheet, as the wallet sends it; null when the person or the wallet ended it, with the line saying so. */
 async function sendCall(send: SendSequence, t: Translate, title: string, step: string, call: BridgeCall, transfer: BridgeTransfer) {
   const sequence: Sequence = {
     title,
@@ -235,7 +218,6 @@ async function signBurn(api: ApiClient, send: SendSequence, t: Translate, transf
   if (!sent.hash) return sent.line!;
   const kept = await api.call(PROTOCOL_BRIDGE_TRANSFERS_BURN_SUBMITTED, { wallet: transfer.wallet, id: transfer.id, txHash: sent.hash });
   transfersChanged();
-  // The burn is on chain either way: a row whose hash did not reach the service is found again from the chain.
   return kept.ok ? { text: t('bridgeBurnSent', { hash: sent.hash }), alert: false } : { text: sentence(kept.message), alert: true };
 }
 

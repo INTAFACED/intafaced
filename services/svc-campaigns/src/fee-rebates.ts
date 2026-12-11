@@ -9,31 +9,10 @@ import type { PayoutSaga } from './payouts.js';
 import { drawnOf, limitRefusalOf } from './tasks.js';
 import { voucherRewardKeyOf } from './vouchers.js';
 
-/**
- * Fee rebate coupons (CM-vouchers-coupons-03, J-campaigns-09 #5 #6). A claimed fee rebate coupon pays `fee_rebate_bps`
- * of our builder fee back on each eligible venue fill, up to its face value, from its campaign's budget: INTAFACED's own
- * money, owed once per accrual and paid once to the holder's connected wallet after the coupon's delay, never credited to
- * a balance. Campaigns posts nothing for the fill itself: svc-trade books our builder fee against the venue's record.
- *
- * - Fills: read from the venue's own fills of the holder's orders placed through our door with our builder fee above
- *   zero (svc-trade `GET /internal/venue/our-fills`), as a competition reads volume. A read that fails accrues nothing
- *   and is tried again on the next pass: never "no fills".
- * - Eligible: filled at or after the claim and before the use-by, its builder fee above zero in the coupon's asset. A
- *   zero-fee fill accrues nothing, and nor does a fill whose rebate rounds to nothing in the paying token's decimals.
- * - Once: each fill accrues once per account, keyed by the venue's own fill (venue, venue account, fill id), under a lock
- *   on the account, so a fill read again (a redelivery, a restart, two passes at once) accrues nothing more.
- * - Never past the face: the accrual is cut to what is left on the coupon, read under its lock, and the campaign's budget
- *   and limits are checked as for any reward; with nothing left the fill accrues nothing.
- * - Paid: each accrual is the coupon's next redemption (`voucher:<voucher>:<account>:<n>`), a reward intent owed now by
- *   the saga and held until it accrued plus the delay; the reward payer pays it to the connected wallet noted on it (the
- *   holder's own read of their vouchers notes it), finds a send whose answer was lost on the chain, and books it once.
- */
-
 export interface FeeRebateServiceOptions {
   sql: postgres.Sql;
   saga: PayoutSaga | null;
   fills: CompetitionFillSource | null;
-  /** The paying token's decimals: a rebate is rounded down to them. Null: no accrual is made (nothing could be paid). */
   payDecimals: number | null;
   now?: () => Date;
   log?: (msg: string, detail: Record<string, unknown>) => void;
@@ -60,10 +39,8 @@ const CampaignRow = z.object({
   limits: campaignLimitsSchema.nullable(),
 });
 
-/** One fill to accrue, on the venue that reported it, when it was filled. */
 type FillOf = { accountId: string; venueId: string; fill: CompetitionFill; filledAt: Date };
 
-/** The holders a pass reads: a coupon still claimable for fills, or past its use-by by less than this (a late read). */
 const LATE_READ_MS = 86_400_000;
 
 export class FeeRebateService {
@@ -83,18 +60,15 @@ export class FeeRebateService {
     this.log = options.log ?? (() => undefined);
   }
 
-  /** The rebate on one fill's builder fee: `bps` of it, rounded down to the paying token's decimals. */
   rebateOf(builderFee: string, bps: number): bigint {
     const raw = (parseAmount(builderFee) * BigInt(bps)) / 10_000n;
     return this.unit === null ? 0n : (raw / this.unit) * this.unit;
   }
 
-  /** What is left of a coupon's face, rounded down to the paying token's decimals: a rest finer than the token can never be paid. */
   payableOf(rest: bigint): bigint {
     return this.unit === null || rest <= 0n ? 0n : (rest / this.unit) * this.unit;
   }
 
-  /** One pass: every holder of a live fee rebate coupon has their fills read and each new eligible one accrued once. */
   async tick(): Promise<void> {
     if (!this.fills || !this.saga || this.unit === null) return;
     const holders = HolderRow.array().parse(
@@ -117,7 +91,6 @@ export class FeeRebateService {
     }
   }
 
-  /** Reads one holder's fills since `since` and accrues each new eligible one; returns the reward keys it made. */
   async accrueFor(accountId: string, since: Date): Promise<string[]> {
     if (!this.fills || !this.saga || this.unit === null) return [];
     const answer = await this.fills.ourFills(accountId, since);
@@ -134,20 +107,17 @@ export class FeeRebateService {
       try {
         await this.saga.attempt(key);
       } catch (err) {
-        // Left `qualified`: the reconciler owes it under the same key.
         this.log('campaigns.fee_rebate.owe_failed', { key, message: err instanceof Error ? err.message : String(err) });
       }
     }
     return made;
   }
 
-  /** Accrues one fill once, on the holder's best coupon with room; returns its reward key, or null for none. */
   private async accrue(accountId: string, venueId: string, fill: CompetitionFill): Promise<string | null> {
     const fee = parseAmount(fill.builderFee);
     if (fee <= 0n) return null;
     const filledAt = new Date(fill.filledAt);
     if (Number.isNaN(filledAt.getTime())) return null;
-    // The rebate is paid in the asset our builder fee was charged in; an older read that names none charged it in the quote.
     const feeAsset = fill.feeAsset ?? fill.quoteAsset;
     return transaction(this.sql, async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(hashtext(${`fee-rebate:${accountId}`}))`;
@@ -196,7 +166,6 @@ export class FeeRebateService {
     );
     if (!campaign) return null;
     const live = effectiveState(campaign, this.now());
-    // A claimed coupon is honoured until its use-by after its campaign ends, as a cash voucher is; a stopped one pays nothing.
     if (live !== 'active' && live !== 'ended') return null;
     if (campaign.budget_asset !== v.face_asset || campaign.budget_limit === null) return null;
     if (await limitRefusalOf(tx, v.campaign_id, accountId, campaign.limits)) return null;

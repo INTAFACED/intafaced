@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-/** The Post-quantum account room and its signing page (J-wallet-27). Says only what the account does, never more. */
 export const postQuantumCopy = defineCopy('post-quantum', {
   title: 'Post-quantum account',
   description: 'An account of your own for trading, where moving money out needs a post-quantum signature from your passkey.',
@@ -188,6 +187,36 @@ export const postQuantumCopy = defineCopy('post-quantum', {
   withdrawSignTitle: 'Withdraw',
   withdrawWhat: 'Your post-quantum account sends this amount of USDC from its venue account to this withdrawal address.',
   withdrawAmountRow: 'Amount',
+  withdrawFrom: 'From',
+  fromVenue: 'Your account’s venue balance',
+  fromEvm: 'Your account’s HyperEVM side',
+  withdrawEvmSignTitle: 'Withdraw from the HyperEVM side',
+  withdrawEvmWhat: 'Your post-quantum account sends this amount of USDC from its HyperEVM side to this withdrawal address.',
+  toEvmSide: 'Your account’s HyperEVM side',
+  evmTitle: 'HyperEVM side',
+  evmAbout:
+    'Your account has the same address on the HyperEVM. Move USDC there from its venue balance, and send it out from there to a withdrawal address whose wait is over, within the same day’s limit. Your passkey approves each move.',
+  evmBalance: 'On the HyperEVM side, as the chain reports it',
+  evmMoveAmount: 'Amount to move to the HyperEVM side (USDC)',
+  evmMove: 'Move to the HyperEVM side',
+  evmMoveRefusedTitle: 'Nothing was moved',
+  evmUnitsBody: 'The HyperEVM side counts USDC to fewer decimals. Enter an amount it can hold whole. Nothing moved.',
+  evmShortBody: 'That is more than the HyperEVM side holds. Nothing moved.',
+  evmMovePending: 'Pending',
+  evmMovePendingBody: 'Your account asked the venue to move it, as the chain reports. Waiting for the venue and the HyperEVM to report it…',
+  evmMoveUnreported:
+    'Your account asked the venue to move it, as the chain reports. The venue or the HyperEVM does not list it now, so it is not shown as done.',
+  evmMoveDone: 'Done',
+  evmMoveDoneBody: 'The venue reports it sent, and the HyperEVM side holds it.',
+  evmMoved: 'Moved',
+  evmMoveSignTitle: 'Move to the HyperEVM side',
+  evmMoveWhat:
+    'Your post-quantum account moves this amount of USDC from its venue balance to its own address on the HyperEVM. It stays yours.',
+  evmWithdrawAmount: 'Amount to withdraw from the HyperEVM side (USDC)',
+  evmWithdrawTo: 'Withdraw from the HyperEVM side to this address',
+  evmWithdrawing: 'Your passkey approved it. Your account is sending it…',
+  evmWithdrawDone: 'Done',
+  evmWithdrawDoneBody: 'The chain reports it sent from the HyperEVM side, in this transaction.',
   passkeyRemoved: 'Removed: it approves nothing now',
   removePasskey: 'Remove this passkey',
   removeAbout:
@@ -209,7 +238,6 @@ export const postQuantumCopy = defineCopy('post-quantum', {
 
 type Copy = ReturnType<typeof postQuantumCopy.useCopy>['t'];
 
-/** A withdrawal address's wait, in words: whole hours when it is whole hours, else minutes. */
 export function waitText(seconds: string | number, t: Copy): string {
   const s = Number(seconds);
   if (s >= 3600 && s % 3600 === 0) return s === 3600 ? t('hour') : t('hours', { n: String(s / 3600) });

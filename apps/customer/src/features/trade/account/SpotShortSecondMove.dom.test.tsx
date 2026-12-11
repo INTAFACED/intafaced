@@ -4,9 +4,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AccountModeState } from './AccountMode';
 
-// Two spot buys in a row that each need USDC moved from perps, with no reload. The venue here moves each move key
-// once, as the venue door does, and answers a key it has seen with the first result.
-
 const OWNER = '0x1111111111111111111111111111111111111111';
 const at = (second: number) => new Date(Date.UTC(2026, 11, 4, 0, 0, second)).toISOString();
 const usdc = (free: number) => [{ asset: 'USDC', free: String(free), locked: '0', total: String(free) }];
@@ -69,7 +66,6 @@ describe('a second spot buy that needs a move from perps', () => {
     await show(polled(), null);
     expect(offer()?.dataset.state).toBe('landed');
 
-    // The first buy spent spot's 20; the next one locks 30.
     venue.spot = 0;
     venue.second += 1;
     await show(polled(), '30');
@@ -80,7 +76,6 @@ describe('a second spot buy that needs a move from perps', () => {
     expect(offer()?.dataset.state).toBe('landed');
     expect(venue.moved).toEqual(['20', '30']);
 
-    // Sending the landed move again is that move: nothing more moves.
     await press('spot-short-again-send');
     expect(host.querySelector('[data-testid="spot-short-again"]')?.textContent).toContain('Already sent');
     expect(venue.moved).toEqual(['20', '30']);

@@ -46,6 +46,25 @@ export function screeningSubjectKey(kind: ScreeningSubjectKind, parts: readonly 
 const KEY = /^[a-f0-9]{64}$/;
 const STATUSES = new Set<string>(SCREENING_CASE_STATUSES);
 
+export function createMemoryScreeningCaseStore(): ScreeningCaseStore & { size(): number } {
+  const rows = new Map<string, ScreeningCaseRecord>();
+  const id = (record: Pick<ScreeningCaseRecord, 'subjectKind' | 'subjectKey'>) => `${record.subjectKind}:${record.subjectKey}`;
+  return {
+    size: () => rows.size,
+    async save(record) {
+      rows.set(id(record), {
+        subjectKind: record.subjectKind,
+        subjectKey: record.subjectKey,
+        status: record.status,
+        factors: record.factors.map((item) => ({ code: item.code })),
+      });
+    },
+    async read(subjectKind, subjectKey) {
+      return rows.get(id({ subjectKind, subjectKey })) ?? null;
+    },
+  };
+}
+
 function asRecord(subjectKind: string, subjectKey: string, status: string, factors: unknown): ScreeningCaseRecord | null {
   if (subjectKind !== 'payout' && subjectKind !== 'withdrawal') return null;
   if (!KEY.test(subjectKey) || !STATUSES.has(status)) return null;

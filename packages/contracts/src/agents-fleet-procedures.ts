@@ -2,12 +2,8 @@ import { z } from 'zod';
 import { defineProcedure, NO_INPUT } from './procedure.js';
 import { filterInput, FLEET_ACTIONS, FLEET_KINDS, fleetRowSchema, ref, requestId } from './agents-call-schemas.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-agents `fleet.*`, one record per call, written from its router while its Rust port is in flight: every app caller calls it by its record, and the router keeps its own schemas until the port's switch. */
-
 const base = { service: 'svc-agents', module: 'agents', transport: 'trpc' } as const;
 
-/** One page of the registry under a filter, with the counts over the whole fleet and how many rows the filter matches. */
 export const AGENTS_FLEET_REGISTRY = defineProcedure({
   ...base,
   name: 'agents.fleet.registry',
@@ -35,7 +31,6 @@ export const AGENTS_FLEET_REGISTRY = defineProcedure({
   ],
 });
 
-/** The newest rows of the fleet's audit log (one read shows AGENTS_REGISTRY_LIST_LIMIT rows), newest first. */
 export const AGENTS_FLEET_AUDIT = defineProcedure({
   ...base,
   name: 'agents.fleet.audit',
@@ -64,7 +59,6 @@ export const AGENTS_FLEET_AUDIT = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** The filtered registry as CSV over the full range, never the loaded page, with one audit row per request id. */
 export const AGENTS_FLEET_EXPORT = defineProcedure({
   ...base,
   name: 'agents.fleet.export',

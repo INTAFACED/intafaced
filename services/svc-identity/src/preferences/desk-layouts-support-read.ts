@@ -1,11 +1,3 @@
-/**
- * One account's saved desk layouts, for svc-support's ticket lookup (`GET /internal/desk-layouts/:userId`,
- * `supportDeskLayoutsReadSchema`; C-ops-03 (a), J-charts-desk-19 #1). svc-support names the account from a ticket and
- * writes its audit row before it asks; only svc-support may ask. Read-only: nothing is written.
- *
- * An account with no `trade.desk.layouts` row has no saved layouts: `layouts: []`, never a 404. A stored value that is no
- * longer the shape is a 500, which svc-support reads as unread rather than as "none".
- */
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Sql } from 'postgres';
@@ -18,7 +10,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const PreferenceValueRow = z.object({ value: z.unknown() });
 
-/** The stored layouts, or none. Throws when the stored value is not the shape. */
 export async function deskLayoutsFor(sql: Sql, userId: string): Promise<SupportDeskLayoutsRead> {
   const [row] = PreferenceValueRow.array().parse(
     await sql`SELECT value FROM user_preferences WHERE user_id = ${userId} AND namespace = ${DESK_LAYOUTS_NAMESPACE}`,

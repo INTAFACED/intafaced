@@ -1,14 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { encodeAbiParameters } from 'viem';
-import { decodeCoreWriterAction, takeCoreWriterLogs, type CoreWriterLog } from './core-writer.js';
-import { TestVenueSimulator } from './simulator.js';
+import { decodeCoreWriterAction, payEvmCredits, takeCoreWriterLogs, type CoreWriterLog, type EvmCreditPayer } from './core-writer.js';
+import { TestVenueSimulator, USDC_SYSTEM_ADDRESS } from './simulator.js';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
-
-/**
- * J-wallet-27 #4 at the venue: a contract's CoreWriter action 9 (add API wallet) approves a trading key on the contract's own
- * account, as HyperCore takes it, once per log; a key approved under the name in use replaces the one before it, which is
- * never approved again; anything else is skipped and changes nothing. Every figure is the simulator's own record (TEST).
- */
 
 const AT = new Date(Date.UTC(2026, 11, 6, 8, 0, 0));
 const CONTRACT = '0x00000000000000000000000000000000000c0de1';
@@ -82,11 +76,6 @@ describe('the TEST venue takes a contract’s CoreWriter action (J-wallet-27 #4)
   });
 });
 
-/**
- * J-wallet-27 #6 at the venue: a contract's CoreWriter action 6 (spot send) sends the venue's USDC from the contract's own
- * account to another address, once per log; a send that opens the destination's account costs the sender the venue's
- * one-time fee on top (TEST); anything it cannot cover, or that is not USDC, is skipped and moves nothing.
- */
 describe('the TEST venue takes a contract’s CoreWriter spot send (J-wallet-27 #6)', () => {
   const TO = '0x00000000000000000000000000000000000000b2';
   const spotSend = (to: string, token: bigint, wei: bigint) =>
@@ -128,11 +117,9 @@ describe('the TEST venue takes a contract’s CoreWriter spot send (J-wallet-27 
     const [arrival] = (await sim.arrivals(to)).value;
     expect(arrival).toMatchObject({ kind: 'transfer_in', asset: 'USDC' });
     expect(formatAmount(arrival!.amount)).toBe('20');
-    // The same log read again moves nothing more.
     expect(takeCoreWriterLogs(sim, [log])).toEqual({ taken: [], skipped: [] });
     expect(await usdc(from)).toBe('78');
 
-    // A second send to the same, now open, address costs no fee.
     takeCoreWriterLogs(sim, [logOf(spotSend(TO, 0n, USDC(5n)))]);
     expect(await usdc(from)).toBe('73');
     const second = (await sim.departures(from)).value[1];
@@ -156,5 +143,78 @@ describe('the TEST venue takes a contract’s CoreWriter spot send (J-wallet-27 
     expect(await usdc(from)).toBe('20');
     expect(await usdc(to)).toBe('0');
     expect((await sim.departures(from)).value).toEqual([]);
+  });
+});
+
+describe('the TEST venue moves a contract’s USDC to its own HyperEVM address (J-wallet-27 #9)', () => {
+  const spotSend = (to: string, wei: bigint) =>
+    `0x01000006${encodeAbiParameters([{ type: 'address' }, { type: 'uint64' }, { type: 'uint64' }], [to as `0x${string}`, 0n, wei]).slice(2)}`;
+  const USDC = (whole: bigint) => whole * 10n ** 8n;
+
+  function funded(amount: string) {
+    const sim = new TestVenueSimulator({ clock: () => AT, markets: [] });
+    const from = { venueId: sim.venue.id, owner: CONTRACT, subAccount: null };
+    sim.deposit(from, 'USDC', parseAmount(amount), 'TEST-fund');
+    const usdc = async () => {
+      const row = (await sim.balances(from)).value.find((b) => b.asset === 'USDC');
+      return row ? formatAmount(row.free) : '0';
+    };
+    return { sim, from, usdc };
+  }
+
+  function chain(receipts: Array<boolean | null> = []) {
+    const transfers: Array<{ to: string; units: bigint; hash: string }> = [];
+    const payer: EvmCreditPayer = {
+      async send(to, units) {
+        const hash = `0x${(transfers.length + 1).toString(16).padStart(64, '0')}`;
+        transfers.push({ to, units, hash });
+        return hash;
+      },
+      async receipt() {
+        return receipts.length ? (receipts.shift() as boolean | null) : true;
+      },
+    };
+    return { transfers, payer };
+  }
+
+  it('takes 10 USDC out of the venue account with no fee, names the system address, and owes the contract 10 on the HyperEVM, once per log', async () => {
+    const { sim, from, usdc } = funded('73');
+    const log = logOf(spotSend(USDC_SYSTEM_ADDRESS, USDC(10n)));
+    expect(takeCoreWriterLogs(sim, [log]).taken).toHaveLength(1);
+    expect(await usdc()).toBe('63');
+    const [departure] = (await sim.departures(from)).value;
+    expect(departure).toMatchObject({ kind: 'transfer_out', asset: 'USDC', destination: USDC_SYSTEM_ADDRESS });
+    expect(formatAmount(departure!.amount)).toBe('10');
+    expect(departure!.accountFee).toBeUndefined();
+    expect(sim.evmCreditsOwed()).toEqual([{ ref: expect.any(String), to: CONTRACT, amount: parseAmount('10'), txHash: null }]);
+    expect(takeCoreWriterLogs(sim, [log])).toEqual({ taken: [], skipped: [] });
+    expect(await usdc()).toBe('63');
+    expect(sim.evmCreditsOwed()).toHaveLength(1);
+  });
+
+  it('skips a move it can’t cover; nothing moves and nothing is owed', async () => {
+    const { sim, from, usdc } = funded('5');
+    const out = takeCoreWriterLogs(sim, [logOf(spotSend(USDC_SYSTEM_ADDRESS, USDC(10n)))]);
+    expect(out.skipped[0]?.reason).toMatch(/does not cover the move of 10/);
+    expect(await usdc()).toBe('5');
+    expect((await sim.departures(from)).value).toEqual([]);
+    expect(sim.evmCreditsOwed()).toEqual([]);
+  });
+
+  it('pays the move on the HyperEVM once, in the token’s own decimals; a slow receipt is waited on, a reverted one sent again', async () => {
+    const { sim } = funded('73');
+    takeCoreWriterLogs(sim, [logOf(spotSend(USDC_SYSTEM_ADDRESS, USDC(10n)))]);
+    const { transfers, payer } = chain([null, false, true]);
+    const sent = new Map<string, string>();
+    expect(await payEvmCredits({ sim, payer, decimals: 6, sent })).toEqual([]);
+    expect(transfers).toEqual([{ to: CONTRACT, units: 10_000_000n, hash: expect.any(String) }]);
+    expect(await payEvmCredits({ sim, payer, decimals: 6, sent })).toEqual([]);
+    expect(transfers).toHaveLength(1);
+    const [paid] = [await payEvmCredits({ sim, payer, decimals: 6, sent })];
+    expect(transfers).toHaveLength(2);
+    expect(paid).toHaveLength(1);
+    expect(sim.evmCreditsOwed()).toEqual([]);
+    expect(await payEvmCredits({ sim, payer, decimals: 6, sent })).toEqual([]);
+    expect(transfers).toHaveLength(2);
   });
 });

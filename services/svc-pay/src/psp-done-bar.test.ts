@@ -168,6 +168,7 @@ function stubPsp(): PspModeService {
 }
 
 describe('D26-P1-P1 PSP Done bar — public doors', () => {
+
   it('KYB submission refuses another merchant before changing its dossier', async () => {
     const kyb = stubKyb();
     const api = createKybPspRouter(kyb, stubPsp(), stubApprovalConsumer(CONFIRM), {
@@ -176,4 +177,15 @@ describe('D26-P1-P1 PSP Done bar — public doors', () => {
     await expect(api.kyb.submit({ merchantId: MERCHANT, kybRef: 'dossier-other' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
     expect(await kyb.history(MERCHANT, 50)).toHaveLength(0);
   });
+
+  it('KYB submission refuses when its ownership lookup is unavailable', async () => {
+    const kyb = stubKyb();
+    const api = createKybPspRouter(kyb, stubPsp(), stubApprovalConsumer(CONFIRM)).createCaller(await ctx(['pay:onboard']));
+    await expect(api.kyb.submit({ merchantId: MERCHANT, kybRef: 'dossier-unavailable' })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(await kyb.history(MERCHANT, 50)).toHaveLength(0);
+  });
+
+
+
+
 });

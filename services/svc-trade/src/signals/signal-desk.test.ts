@@ -2,19 +2,23 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { SignalDesk, type SignalPorts } from './signal-desk.js';
 
-/**
- * What an alert can do, and who may place through a webhook (OWNER 88). An alert never picks the market, the venue
- * account, the trader or the parent, and a paused, ended or expired webhook prepares nothing. On every alert the shared check in
- * spot/place-eligibility.ts runs on the creator's live tier, never the tier the stored grant carries. A fake database answers
- * by statement; every write is recorded so a test can see that a refusal prepared nothing. An alert's order is only ever
- * prepared through the user-venue door, for the person's wallet to sign; nothing here sends it.
- */
+
 describe('a webhook prepares an order only for a person who may place a trade order', () => {
   const HOOK = '22222222-2222-4222-8222-222222222222';
   const TOKEN = 'the-webhook-token-0123456789';
   const NOW = new Date('2026-11-07T12:00:00Z');
   const OWNER = '0x00000000000000000000000000000000000000aa';
   const hex = (v: string) => createHash('sha256').update(v).digest('hex');
+  const principal = (tier: 'none' | 'basic') =>
+    ({
+      sub: 'u-1',
+      userId: 'u-1',
+      sid: 's-1',
+      scopes: ['trade:read', 'trade:write'],
+      tier,
+      mfa: false,
+      expiresAt: new Date('2026-11-08T00:00:00Z'),
+    }) as never;
 
   function world(opts: {
     liveTier: 'none' | 'basic' | (() => Promise<'none' | 'basic'>);
@@ -38,7 +42,6 @@ describe('a webhook prepares an order only for a person who may place a trade or
       region: 'DE',
       token_hash: hex(TOKEN),
       token_prefix: TOKEN.slice(0, 6),
-      // The grant the create stored says basic; the alert must read the live tier instead.
       place_grant: { scopes: ['trade:read', 'trade:write'], sid: 's-1', tier: 'basic', mfa: false },
       grant_expires_at: new Date('2026-12-07T12:00:00Z'),
       state: 'active',
@@ -91,6 +94,10 @@ describe('a webhook prepares an order only for a person who may place a trade or
     return { desk, alert, writes, orders, admissions, children, tierAsked };
   }
 
+
+
+
+
   it('refuses an amount too large for the ledger column by its field, not as a server error', async () => {
     const w = world({ liveTier: 'basic' });
     const out = await w.alert('a-huge', { amount: '9'.repeat(80) });
@@ -98,4 +105,16 @@ describe('a webhook prepares an order only for a person who may place a trade or
     expect(w.orders).toEqual([]);
     expect(w.writes).toEqual([]);
   });
+
+
+
+
+
+
+
+
+
+
+
+
 });

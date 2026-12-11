@@ -38,18 +38,6 @@ import type { ProjectedVenueTier } from './venue-risk-logic';
 import { DailyLossRefused, dailyLossRefusal } from '../../risk/DailyLossParts';
 import type { CountedDailyLoss } from '../../risk/daily-loss-source';
 
-/**
- * ROUTING OVER THE VENUES THE PERSON CAN SIGN FOR (J-derivatives-28). Shown only when the deployment has more than one
- * venue (`status.routes`). Every figure is the venue's own, labelled TEST on a TEST venue; a fee a venue doesn't publish
- * reads "not known".
- *
- *   · The venues strip: each venue that lists the market with its best bid and ask, the depth it shows, its fees, our
- *     builder fee, whether the person can sign there ("connect to use" when not), and its health (down: since when, why).
- *   · The routed Review: the venue chosen for this order, its expected fill and fees, why that venue, and the others.
- *     Confirm asks for our builder-fee approval on that venue first when it has none (one signature, once per venue),
- *     then the order: one signature, sent once to that venue under the ticket's client id.
- */
-
 const depthOf = (levels: readonly { amount: string }[]) => sumDecimals(levels.map((l) => l.amount));
 
 function useHealthText() {
@@ -66,7 +54,6 @@ function useMarketVenues(owner: string, symbol: string, side: 'buy' | 'sell') {
   return useVenueRead((signal) => venue.marketVenues(symbol, owner, side, signal), `routes:${owner}:${symbol}:${side}`, VENUE_POLL_MS);
 }
 
-/** The venues strip of one market (J-derivatives-28 #1, #4). */
 export function VenueRoutes({
   symbol,
   owner,
@@ -78,7 +65,6 @@ export function VenueRoutes({
   owner: string;
   side: 'buy' | 'sell';
   run: RunAction;
-  /** The leverage the person set on the primary venue, which "Set here" signs on another venue (one signature each). */
   leverage: { leverageBps: number; marginMode: VenueMarginMode } | null;
 }) {
   const { t } = futuresRoutesCopy.useCopy();
@@ -217,7 +203,6 @@ export function VenueRoutes({
   );
 }
 
-/** One venue's leverage setting on a perpetual, and the one signature that sets it there. */
 function VenueLeverage({
   venueId,
   symbol,
@@ -268,7 +253,6 @@ function VenueLeverage({
   );
 }
 
-/** "Why this venue", in words, from the router's reason and the figures it ranked on (J-derivatives-28 #2). */
 type RoutesT = ReturnType<typeof futuresRoutesCopy.useCopy>['t'];
 
 function routeWhy(t: RoutesT, route: RoutePreview): string {
@@ -322,16 +306,8 @@ function routeWhy(t: RoutesT, route: RoutePreview): string {
 
 type Step = 'review' | 'approval' | 'declined';
 
-/**
- * Brings a refusal into view inside the dialog as it appears, so the person who pressed Approve reads why it failed rather
- * than a line cut off below the dialog's fold (J-derivatives-30 #5).
- */
 const reveal = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: 'nearest' });
 
-/**
- * The venue's own reason when it refused our approval because the wallet already holds the most active builder approvals
- * it allows (J-derivatives-30 #5), at prepare or at submit; null for any other answer.
- */
 function approvalLimit(result: ActionResult | null): string | null {
   if (result?.kind === 'refused' && result.code === 'trade.venue.builder_approval_limit') return result.message;
   if (result?.kind === 'outcome' && !result.outcome.accepted && result.outcome.refusal.code === 'builder_approval_limit')
@@ -339,7 +315,6 @@ function approvalLimit(result: ActionResult | null): string | null {
   return null;
 }
 
-/** The routed Review of one order: the venue chosen, why, and Confirm (approval first where needed, then the order). */
 export function RoutedReview({
   title,
   route,
@@ -362,25 +337,17 @@ export function RoutedReview({
   route: RoutePreview;
   intent: OrderIntent;
   size?: ReactNode;
-  /** The order's own rows (its side, a limit's price, the stop and target typed), read from the order this review sends. */
   rows?: ReactNode;
   status: VenueUp;
   owner: string;
   run: RunAction;
   resend: (intent: OrderIntent, opts: { venueId?: string }) => Promise<ActionResult>;
   confirmLabel: string;
-  /** The person's pre-trade checklist: it holds an opening order at Confirm until every item is ticked. */
   checklist: Checklist;
-  /**
-   * The person's daily loss limit (J-derivatives-35): past an advisory limit an opening order waits at Confirm for the
-   * same "open it anyway" the single and split reviews ask; closes are never held.
-   */
   dailyLoss?: CountedDailyLoss | null;
-  /** The margin tier this order moves into on the venue chosen (J-derivatives-02 #6): a tier that asks a confirm holds it. */
   tier?: ProjectedVenueTier | null;
   onSent: (result: ActionResult) => void;
   onClose: () => void;
-  /** What follows the order once it is sent: the stop and target attached to it. */
   after?: ReactNode;
 }) {
   const { t } = futuresRoutesCopy.useCopy();
@@ -396,7 +363,6 @@ export function RoutedReview({
   const [step, setStep] = useState<Step>('review');
   const [busy, setBusy] = useState(false);
   const [approving, setApproving] = useState<ActionResult | null>(null);
-  // The draft this review's builder approval is asked under: a new review after a revoke asks a new one (J-derivatives-30 #4).
   const [approvalDraft] = useState(() => draftId());
   const [result, setResult] = useState<ActionResult | null>(null);
   const hold = useChecklistHold(checklist, intent);
@@ -422,12 +388,9 @@ export function RoutedReview({
 
   async function confirm() {
     if (!chosen || busy || holds.waits) return;
-    // The checklist holds an opening order until every item is ticked: Confirm names the first one left, nothing is sent.
     if (hold.held()) return;
     setBusy(true);
     try {
-      // The poll's answer may be a read that failed or is older than an approval just signed: Confirm asks the venue once
-      // more before it asks the person to sign an approval they may already hold.
       if (!approved) {
         const now = await approvalAtConfirm(carries, fee, approvalNow, () => venue.builderFeeApproval(owner, undefined, chosen.venueId));
         approval.reload();
@@ -578,6 +541,7 @@ export function RoutedReview({
             <p data-line="approval-words">
               {t('Approval words', { venue: chosen.displayName, bps: displayAmount(status.builder.feeBps) })}
             </p>
+            <p data-line="approval-public">{t('Approval public words', { venue: chosen.displayName })}</p>
             <Button tone="primary" disabled={busy} onClick={() => void approve()}>
               {t('Approve in wallet')}
             </Button>{' '}

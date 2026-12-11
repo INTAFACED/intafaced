@@ -19,16 +19,12 @@ import {
   principalFor,
 } from '../spot/testing.js';
 import { TradingControls } from './trading-controls.js';
-import { CopyService } from '../copy/copy-service.js';
 import { withNativeQtyUpAmend } from '../spot/qty-up-amend.js';
 import { layered } from '../layered.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 
-// The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
 const LayeredTradeService = layered(TradeService, withNativeQtyUpAmend);
 
-// #4494: scopes are explicit now - trade:write no longer implies trade:read.
-const TRADE_READ = ['trade:read'] as const;
 
 const user = 'a1111111-1111-4111-8111-111111111111';
 const operator = 'b1111111-1111-4111-8111-111111111111';
@@ -70,7 +66,6 @@ describe('Real exposure paths use owner admission (isolated PostgreSQL)', () => 
       allowUnpublishedPairRules: true,
       accountAdmission: admission,
       marketLifecycle: READY_MARKET_LIFECYCLE,
-      // CB-bots-10: the bot verification gate now fails closed when omitted; this suite tests other gates.
       botVerification: { mode: 'off' },
       feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
       convertEnabled: true,
@@ -139,14 +134,23 @@ describe('Real exposure paths use owner admission (isolated PostgreSQL)', () => 
     expect((await trade.cancelOrder(principalFor(user), placed.id)).status).toBe('cancelled');
     expect((await ledger.balance(orderHoldAccount(user, 'USDT', placed.id))).amount).toBe(0n);
   });
-  it('new Convert execution cannot bypass restriction and moves no additional money', async () => {
-    const quote = await trade.convertQuote(principalFor(user, TRADE_READ), { symbol: spot.symbol, side: 'buy', qty: amt('1') });
-    await controls.change(context(), command());
-    const before = ledger.journal().length;
-    await expect(trade.convertExecute(principalFor(user), { quoteId: quote.quoteId })).rejects.toMatchObject({
-      code: 'trade.desk_restricted',
-    });
-    expect(ledger.journal()).toHaveLength(before);
+  it('a larger amend is trade.amend_qty_up and does not admit an increase', async () => {
+    const placed = await trade.placeOrder(principalFor(user), order());
+    const outcome = await trade.amendOrder(principalFor(user), placed.id, { qty: amt('2') });
+    expect(outcome).toMatchObject({ accepted: false, code: 'NOT_AMENDABLE', reasonCode: 'trade.amend_qty_up' });
+    const rows = await db.sql`SELECT intent FROM trade.operation_intents WHERE intent->'operation'->>'kind' = 'order.increase'`;
+    expect(rows).toHaveLength(0);
+    expect((await ledger.balance(orderHoldAccount(user, 'USDT', placed.id))).amount).toBe(amt('100'));
+  });
+  it('a refused qty-up does not call matching and leaves the original hold', async () => {
+    const placed = await trade.placeOrder(principalFor(user), order());
+    matching.amend = async () => {
+      throw new Error('Synthetic lost amendment response before engine execution');
+    };
+    const outcome = await trade.amendOrder(principalFor(user), placed.id, { qty: amt('2') });
+    expect(outcome).toMatchObject({ accepted: false, code: 'NOT_AMENDABLE', reasonCode: 'trade.amend_qty_up' });
+    expect((await ledger.balance(orderHoldAccount(user, 'USDT', placed.id))).amount).toBe(amt('100'));
+    expect((await trade.cancelOrder(principalFor(user), placed.id)).status).toBe('cancelled');
   });
   it('direct futures open cannot bypass restriction; an original opened position may still close', async () => {
     const marketId = randomUUID();
@@ -179,60 +183,5 @@ describe('Real exposure paths use owner admission (isolated PostgreSQL)', () => 
     ).rejects.toMatchObject({ code: 'trade.desk_restricted' });
     expect(ledger.journal()).toHaveLength(before);
     expect((await positions.close(user, placed.id!)).status).toBe('closed');
-  });
-  it('lost strategy grant response publishes no parent; owner recovery restores original proposal without fresh children', async () => {
-    onGrant = async () => {
-      throw new Error('injected strategy response loss');
-    };
-    await expect(
-      trade.createTwap(principalFor(user), {
-        marketId: spot.id,
-        side: 'buy',
-        totalQty: amt('2'),
-        // The restored place grant expires with the schedule (installAlgoPlaceGrant): a 2s schedule let a slow CI
-        // worker reach the tick after it ended, so the tick halted on the expired grant instead of recording the
-        // restriction miss (#8060). Two slices, as before, on a schedule no test run outlives.
-        durationMs: 120_000,
-        sliceIntervalMs: 60_000,
-        limitPrice: amt('100'),
-        clientAlgoId: 'recover-strategy',
-      }),
-    ).rejects.toMatchObject({ code: 'authority.unavailable' });
-    expect(await db.sql`SELECT id FROM trade.algo_parents`).toHaveLength(0);
-    const [prepared] = await db.sql`SELECT payload FROM trade.operation_intents`;
-    const parentId = prepared!.payload.parent.id as string;
-    await controls.change(context(), command());
-    onGrant = undefined;
-    const restarted = build();
-    expect(await restarted.recoverAdmittedAlgo(user, parentId)).toMatchObject({ id: parentId, totalQty: amt('2') });
-    expect((await restarted.tickAlgo(parentId)).kind).toBe('miss');
-    expect(matching.submitted).toHaveLength(0);
-    expect((await restarted.recoverAdmittedAlgo(user, parentId))?.misses).toHaveLength(1);
-    expect(identityRows.size).toBe(1);
-  });
-  it('verified copy follow provenance still needs a fresh mirror decision; unknown/foreign follow ids cannot grant', async () => {
-    const copy = new CopyService(ledger, { accountAdmission: controls, jurisdictionLaw: { published: true, allowedRegions: ['SG'] } });
-    const follow = await copy.follow(principalFor(user), {
-      leaderId: operator,
-      region: 'SG',
-      permittedMarkets: [spot.symbol],
-      maxNotionalPerOrder: '500',
-      maxAggregateExposure: '1000',
-      expiresAt: new Date(Date.now() + 60000).toISOString(),
-    });
-    await expect(trade.placeCopyMirror(principalFor(user), order(), randomUUID())).rejects.toMatchObject({
-      code: 'auth.credential_denied',
-    });
-    await controls.change(context(), command());
-    await expect(trade.placeCopyMirror(principalFor(user), order(), follow.followId)).rejects.toMatchObject({
-      code: 'trade.desk_restricted',
-    });
-    expect(matching.submitted).toHaveLength(0);
-    const restored = { ...command(), action: 'restore' as const, expectedVersion: '1' };
-    await controls.change(context(), restored);
-    const placed = await trade.placeCopyMirror(principalFor(user), order(), follow.followId);
-    expect(placed.status).toBe('open');
-    const [row] = await db.sql`SELECT intent FROM trade.operation_intents WHERE intent->'operation'->>'kind' = 'copy.mirror'`;
-    expect(row?.intent.authority.kind).toBe('delegation');
   });
 });

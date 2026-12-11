@@ -4,10 +4,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { privateKeyToAccount } from 'viem/accounts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// A browser wallet not connected to the account starts a trading session from the desk: svc-trade refuses the
-// start, the desk asks for the missing signature in place, as /wallet/venue does, and the session goes on. The panel is
-// the one the futures desk and the new perp desk both show. Only the app's client and the wallet answer here.
-
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const OWNER = '0x1111111111111111111111111111111111111111';
@@ -74,7 +70,6 @@ const api = {
       const prepared = { venueId: 'test-hl', signer, nonce: '3', venueClientOrderId: '0xexit', typedData, digest: `0x${'cd'.repeat(32)}` };
       return ok({ restsOn: 'venue', actionKey: 'protection:a', prepared, reused: false });
     }
-    // The connection can also run out between the prepare and the submit.
     if (world.expiresBeforeSubmit) {
       world.expiresBeforeSubmit = false;
       world.connected = false;
@@ -168,7 +163,6 @@ describe('a wallet not connected to the account starts a trading session from th
         '/venue/session/start',
         '/venue/submit',
       ]);
-      // The same key is asked for again: one session, not two.
       expect(world.started[1]).toEqual(world.started[0]);
       expect(find('venue-session-said')).toBeNull();
       expect(find('account-link-connect')).toBeNull();

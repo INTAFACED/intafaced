@@ -77,4 +77,20 @@ describe('control run: the two-founder steps', () => {
     expect(typeof packet).toBe('string');
     expect(fn.mock.calls[0]![0]).toBe('http://isolated-edge:4000/api/identity/trpc/actionApproval.propose');
   });
+  it('run sends the approved run on the treasury transport and reports the stored run', async () => {
+    const fn = vi.fn(async (_url: string, _init?: RequestInit) => Response.json(runView({ outsideSide: 'unset' })));
+    vi.stubGlobal('fetch', fn);
+    const res = await post({ step: 'execute', request: runNow, confirm: PHRASE, approvalId: 'appr_1', operationId: 'op_1' });
+    expect(res.status).toBe(200);
+    expect((await res.json()).detail).toContain('Outside side: unset');
+    const [url, init] = fn.mock.calls[0]!;
+    expect(url).toBe('http://isolated-edge:4000/admin/ledger/reconciliation/controls/run');
+    expect((init!.headers as Record<string, string>).authorization).toBe(`Bearer ${TREASURY}`);
+    expect(JSON.parse(init!.body as string)).toEqual({
+      controlId: CONTROL_ID,
+      reason: 'LOCAL TEST run the USDT floor control',
+      approvalId: 'appr_1',
+      operationId: 'op_1',
+    });
+  });
 });

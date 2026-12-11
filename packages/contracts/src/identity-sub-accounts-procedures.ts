@@ -2,9 +2,6 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { balance, blocker, feature, SUB_ACCOUNT_KINDS } from './identity-call-schemas.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-identity `subAccounts.*`, one record per call: svc-identity mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
 export const IDENTITY_SUB_ACCOUNTS_CREATE = defineProcedure({
@@ -116,7 +113,6 @@ export const IDENTITY_SUB_ACCOUNTS_SET_FEATURES = defineProcedure({
   ],
 });
 
-/** Limit required — omit never dumps partitions. */
 export const IDENTITY_SUB_ACCOUNTS_LIST = defineProcedure({
   ...base,
   name: 'identity.subAccounts.list',

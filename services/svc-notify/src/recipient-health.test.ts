@@ -11,7 +11,6 @@ import { MemoryRecipientHealthStore } from './recipient-health.js';
 const USER = 'user-1';
 const ADDRESS = 'ada@example.com';
 
-/** An email gateway that answers whatever the test tells it to. */
 class ScriptedEmail implements NotificationChannel {
   readonly channel = 'email' as const;
   readonly unavailableReason = null;
@@ -93,7 +92,20 @@ async function harness(threshold: number | null) {
   return { email, targets, health, dispatcher, service };
 }
 
+
 describe('recipient quarantine', () => {
+
+
+
+
+
+
+
+
+
+
+
+
   it('refuses a held email when the address was quarantined before the hold is released', async () => {
     const { MemoryHoldStore } = await import('./preferences/account.js');
     const { releaseDueHolds } = await import('./preferences/release.js');

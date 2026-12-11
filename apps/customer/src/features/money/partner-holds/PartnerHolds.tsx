@@ -4,7 +4,6 @@ import type { PartnerHolds as Holds } from '../contracts';
 import { Panel } from '../bank-settings/parts';
 import { BANK_PARTNER_HOLDS } from '@intafaced/contracts/bank-partner-holds-procedures';
 
-/** Words for what the partner holds back on Withdraw (J-wallet-01 #3). Every figure here is the partner's own. */
 const partnerHoldsCopy = defineCopy('partner-holds', {
   title: 'Held by {partner}',
   lead: '{partner} holds your money. What it still holds back of a purchase can be withdrawn once it releases it.',
@@ -22,10 +21,6 @@ const partnerHoldsCopy = defineCopy('partner-holds', {
   unread: 'What a partner holds back of your purchases could not be read.',
 });
 
-/**
- * What the partner says can be withdrawn now, read from the same record its Withdraw shows, so the figure at the top of
- * Money and the one in Withdraw are the partner's one figure. An amount the partner does not report is null.
- */
 export type PartnerWithdrawable =
   | { state: 'reading' }
   | { state: 'unread' }
@@ -41,15 +36,10 @@ export function usePartnerWithdrawable(): PartnerWithdrawable {
   return { state: 'read', label: data.label, rows: data.balances.map((b) => ({ asset: b.assetId, amount: b.withdrawable })) };
 }
 
-/**
- * What the partner still holds back of the person's purchases through it, and so what they can withdraw now from their
- * balance there (J-wallet-01 #3). Shown only to a person whose money the partner holds; everyone else sees nothing here.
- */
 export function PartnerHolds() {
   const { t } = partnerHoldsCopy.useCopy();
   const read = useBankRecord(BANK_PARTNER_HOLDS, undefined);
   if (read.resource.status === 'loading') return null;
-  // A read that failed says so in one line, and leaves the rest of Withdraw as it is.
   if (read.resource.status === 'failed') {
     return (
       <p role="status" className="lt-muted" data-testid="partner-holds-unread" data-code={read.resource.failure.code ?? ''}>

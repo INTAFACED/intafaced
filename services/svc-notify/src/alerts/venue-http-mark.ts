@@ -1,32 +1,15 @@
-/**
- * svc-trade's public venue market data → the mark port for alerts on the venue's markets.
- *
- * The venue door lists its markets at `GET /api/v1/venue/market-states` and prices them at `GET /api/v1/venue/tickers`, both
- * public: no credential, signed in or not, the same reads svc-ws makes (`services/svc-ws/src/venue-source.ts`). No import of
- * svc-trade and no shared table.
- *
- * A venue alert names the venue's own symbol (`BTC-PERP`). Its price is the one its source asks for, or none:
- *   mark  the venue's own mark when the row carries one (a perpetual), else mid of bid and ask, else last;
- *   bid, ask, last  that field alone, never another.
- * A symbol the tickers leave out, a door that is off, a body that cannot be read or a price older than the alert mark window
- * is `unavailable`, so the alert holds and never fires on an invented price.
- */
-
 import { isRecord } from '@intafaced/contracts/guards';
 import { refuseIfMarkAged } from './accepted-mark.js';
 import { isValidPositivePrice } from './decimal.js';
 import { priceFromTicker, priceFromTickerSide } from './trade-http-mark.js';
 import { NOTIFY_PRICE_SOURCE_UNAVAILABLE, type AlertPriceSide, type MarkQuote, type MarkSource } from './types.js';
 
-/** Whether the venue door lists a symbol right now. `unavailable`: the list could not be read, which is never "not listed". */
 export type VenueListing = 'listed' | 'unlisted' | 'unavailable';
 
-/** The mark port for venue markets, which can also say whether the venue lists a symbol (checked when an alert is made). */
 export type VenueMarkSource = MarkSource & {
   listing(symbol: string): Promise<VenueListing>;
 };
 
-/** No venue configured: nothing is listed that can be checked, and every quote refuses. */
 export const darkVenueMarks: VenueMarkSource = {
   kind: 'dark',
   async quote() {
@@ -40,9 +23,7 @@ export const darkVenueMarks: VenueMarkSource = {
 export type VenueHttpMarkOptions = {
   readonly baseUrl: string;
   readonly fetchImpl?: typeof fetch;
-  /** Per-request budget. Default 3s, as the trade ticker read. */
   readonly timeoutMs?: number;
-  /** How long the venue's market list is reused. */
   readonly listCacheMs?: number;
 };
 
@@ -55,13 +36,11 @@ type VenueTickerRow = {
 
 type Read<T> = { readonly kind: 'ok'; readonly body: T } | Extract<MarkQuote, { kind: 'unavailable' }>;
 
-/** One ticker row's price fields; anything that is not a string reads as absent. */
 function tickerRowOf(row: Record<string, unknown>): VenueTickerRow {
   const text = (v: unknown) => (typeof v === 'string' ? v : null);
   return { bid: text(row.bid), ask: text(row.ask), last: text(row.last), mark: text(row.mark) };
 }
 
-/** The mark of one venue ticker row: the venue's own mark when it publishes one, else mid of the book, else last. */
 function venueMarkOf(row: VenueTickerRow): string | null {
   if (typeof row.mark === 'string' && isValidPositivePrice(row.mark)) return row.mark.trim();
   return priceFromTicker(row)?.price ?? null;

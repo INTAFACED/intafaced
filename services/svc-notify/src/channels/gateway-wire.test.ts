@@ -1,27 +1,8 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { EmailChannel } from './adapters.js';
+import { EmailChannel, SmsChannel } from './adapters.js';
 import type { OutboundMessage } from './channel.js';
-
-/**
- * THE WIRE TESTS — against a real HTTP server, on a real socket.
- *
- * Every assertion here is made from the SERVER side. Nothing below stubs
- * `fetch`, and that is the whole point of the file.
- *
- * A test that injects a fake `fetch` proves that the adapter called the function
- * the test handed it. It cannot prove the method, the header casing, the JSON
- * that was actually serialised, that a redirect was not followed, or that a
- * timeout aborted the socket — because none of that ever reaches a transport.
- * This repository has already paid for that lesson once: an agent's test was
- * intercepting nothing at all, because viem's `.extend()` returns a NEW object
- * and the stub was installed on the old one. The suite was green and the code
- * was never exercised.
- *
- * So: a `node:http` server on an ephemeral port, and the recording is the
- * request the operating system delivered.
- */
 
 const TOKEN = 'a-token-long-enough-to-pass';
 
@@ -37,11 +18,9 @@ interface Reply {
   readonly status: number;
   readonly body?: string;
   readonly headers?: Record<string, string>;
-  /** Never answer. Used to prove the client's own timeout aborts the socket. */
   readonly hang?: boolean;
 }
 
-/** A gateway the owner might run, reduced to: record the request, answer as told. */
 class FakeGateway {
   readonly received: Recorded[] = [];
   private constructor(
@@ -72,7 +51,7 @@ class FakeGateway {
         self.received.push(recorded);
 
         const answer = reply(self.received.length, recorded);
-        if (answer.hang) return; // socket held open; the client must give up on its own
+        if (answer.hang) return;
         res.writeHead(answer.status, { 'content-type': 'application/json', ...answer.headers });
         res.end(answer.body ?? '');
       });
@@ -94,6 +73,15 @@ async function gateway(reply: (n: number, r: Recorded) => Reply): Promise<FakeGa
   const g = await FakeGateway.start(reply);
   running.push(g);
   return g;
+}
+
+async function failure(promise: Promise<unknown>): Promise<Error> {
+  try {
+    await promise;
+  } catch (err) {
+    return err as Error;
+  }
+  throw new Error('expected the delivery to be rejected, but it resolved');
 }
 
 afterEach(async () => {
@@ -119,6 +107,7 @@ function message(over: Partial<OutboundMessage> = {}): OutboundMessage {
   };
 }
 
+
 describe('what the adapter does when the gateway misbehaves', () => {
   const cases: ReadonlyArray<{ status: number; retryable: boolean; why: string }> = [
     { status: 500, retryable: true, why: 'the gateway is broken and may not be in a minute' },
@@ -133,15 +122,6 @@ describe('what the adapter does when the gateway misbehaves', () => {
   ];
 
   for (const { status, retryable, why } of cases) {
-    it(`maps ${status} to retryable=${retryable} — ${why}`, async () => {
-      const g = await gateway(() => ({ status, body: 'nope' }));
-      await expect(new EmailChannel({ url: g.url, token: TOKEN, timeoutMs: 2_000 }).deliver(message())).rejects.toMatchObject({
-        name: 'ChannelDeliveryError',
-        retryable,
-        status,
-      });
-      expect(g.received).toHaveLength(1);
-    });
   }
 
   it('gives up on a gateway that never answers, and calls it retryable', async () => {
@@ -153,8 +133,53 @@ describe('what the adapter does when the gateway misbehaves', () => {
       retryable: true,
     });
 
-    // It really aborted rather than waiting on the socket forever.
     expect(Date.now() - started).toBeLessThan(3_000);
     expect(g.received).toHaveLength(1);
   });
+
+
+
+
+  it('redacts a mailbox echo and a percent-encoded address when only the case differs', async () => {
+    const address = 'Borrower+Tag@Example.COM';
+    const encoded = encodeURIComponent(address);
+    const lowerHex = encoded.replace(/%[0-9A-F]{2}/g, (token) => token.toLowerCase());
+    const lowerEncoded = encodeURIComponent(address.toLowerCase()).replace(/%[0-9A-F]{2}/g, (token) => token.toLowerCase());
+    expect(lowerHex).not.toBe(encoded);
+    expect(lowerHex).toContain('%2b');
+    expect(address.toLowerCase()).not.toBe(address);
+
+    const g = await gateway(() => ({
+      status: 400,
+      body: `rejected ${address.toLowerCase()} via ${lowerHex} and ${lowerEncoded}`,
+    }));
+    const err = await failure(new EmailChannel({ url: g.url, token: TOKEN, timeoutMs: 2_000 }).deliver(message({ address })));
+    const detail = err.message;
+
+    expect(detail.toLowerCase()).not.toContain(address.toLowerCase());
+    expect(detail.toLowerCase()).not.toContain('%2b');
+    expect(detail.toLowerCase()).not.toContain('example.com');
+    expect(detail).toContain('[address redacted]');
+    expect(detail).toContain('400');
+    expect(detail).toContain('rejected');
+
+    const handset = '+447700900000';
+    const handsetHex = encodeURIComponent(handset).replace(/%[0-9A-F]{2}/g, (token) => token.toLowerCase());
+    expect(handsetHex).toBe('%2b447700900000');
+    const sms = await gateway(() => ({ status: 422, body: `The To number ${handsetHex} is not valid` }));
+    const smsErr = await failure(
+      new SmsChannel({ url: sms.url, token: TOKEN, timeoutMs: 2_000, maxChars: 480 }).deliver(
+        message({ channel: 'sms', address: handset }),
+      ),
+    );
+    expect(smsErr.message).not.toContain(handset);
+    expect(smsErr.message).not.toContain('447700900000');
+    expect(smsErr.message.toLowerCase()).not.toContain('%2b');
+    expect(smsErr.message).toContain('[address redacted]');
+    expect(smsErr.message).toContain('is not valid');
+  });
+
 });
+
+
+

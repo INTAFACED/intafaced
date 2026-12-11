@@ -5,18 +5,13 @@ import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
 import { parseAmount } from '@intafaced/ledger-client/money';
-import { type PreparedVenueAction, type VenueIntent } from '@intafaced/venue-contracts';
+import { VenueRefusalError, type PreparedVenueAction, type VenueIntent } from '@intafaced/venue-contracts';
 import { startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { HttpUserVenue } from './http-user-venue.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
-import { UserVenueDoor } from './user-venue-door.js';
-
-// J-cex-spot-07 at the door: the dead-man switch is the venue's own scheduled cancel. The door arms it only with a
-// timeout the owner published (or 0, which removes it), timed from now, refuses an unpublished one and a blank list
-// before anything is prepared, says "not offered" where the venue has none, and a retry of the same key is the same
-// stored action with the same time. Against the TEST venue simulator over loopback HTTP. Every figure is TEST.
+import { UserVenueDoor, UserVenueDoorError } from './user-venue-door.js';
 
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111c7';
@@ -71,9 +66,18 @@ describe('UserVenueDoor: the venue scheduled cancel (J-cex-spot-07)', { timeout:
     });
   const account = () => ({ venueId: venue.sim.venue.id, owner, subAccount: null });
   const arm = (timeoutSec: number) => ({ kind: 'schedule_cancel', timeoutSec, time: null }) as VenueIntent;
+  const codeOf = async (p: Promise<unknown>) => {
+    try {
+      await p;
+    } catch (error) {
+      if (error instanceof UserVenueDoorError) return error.code;
+      if (error instanceof VenueRefusalError) return error.refusal.code;
+      throw error;
+    }
+    return 'none';
+  };
 
   beforeAll(async () => {
-    // The venue's own clock follows the test's, so the time the door signs is ahead of the venue's now.
     venue = await startTestVenueServer({
       host: '127.0.0.1',
       port: 0,
@@ -86,6 +90,7 @@ describe('UserVenueDoor: the venue scheduled cancel (J-cex-spot-07)', { timeout:
     store = new InMemoryPreparedActionStore();
   });
   afterAll(async () => closeServer(venue.server));
+
 
   it("carries the venue's daily limit on firings where it declares one, and nothing where it declares none (#13206)", async () => {
     const none = await door(PUBLISHED).status();
@@ -101,18 +106,17 @@ describe('UserVenueDoor: the venue scheduled cancel (J-cex-spot-07)', { timeout:
     }
   });
 
+
   it('keeps what was signed and answered in its store, so a restarted door reads the same record (#13209)', async () => {
     const actionKey = `schedule-cancel:${owner}:arm-restart`;
     const first = door(PUBLISHED);
     const prepared = await first.prepare(principal, { owner, signer, intent: arm(60), actionKey });
-    // Signed and stored, its answer not in yet: not known.
     await store.signOnce(USER, actionKey, await sign(prepared.prepared), new Date(clock.now));
     expect((await door(PUBLISHED).signedScheduledCancels(principal, account())).unanswered).toBe(true);
     await first.submit(principal, actionKey, await sign(prepared.prepared));
     const record = await door(PUBLISHED).signedScheduledCancels(principal, account());
     expect(record.unanswered).toBe(false);
     expect(record.accepted.at(-1)).toEqual({ preparedAt: expect.any(Date), cancelsAt: new Date(clock.now + 60_000) });
-    // Another person's record of the same wallet is not theirs.
     const other = {
       ...principal,
       userId: '11111111-1111-4111-8111-1111111111c8',
@@ -120,4 +124,7 @@ describe('UserVenueDoor: the venue scheduled cancel (J-cex-spot-07)', { timeout:
     } as Principal;
     expect(await door(PUBLISHED).signedScheduledCancels(other, account())).toEqual({ unanswered: false, accepted: [] });
   });
+
+
+
 });

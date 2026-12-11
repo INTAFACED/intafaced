@@ -8,16 +8,12 @@ vi.mock('../../../../shared/preferences', async (original) => {
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
 
-// Each test chooses who is signed in and what the activity read answers. TEST data only.
 const world = vi.hoisted(() => ({
   userId: 'u1' as string | null,
   feed: { status: 'loading' } as unknown,
-  // The bank's answer to `transfers.held` (PP-send-request-10): by default no held send has this id.
   held: null as unknown,
-  // The bank's answers to `transfers.sent`, in turn (J-pay-01 #6): by default the id is not the person's own send.
   sent: [] as unknown[],
   asked: [] as Array<{ procedure: string; input: unknown }>,
-  // One client for the whole file, as the session gives one: a new object each render would re-run every read.
   api: {
     query: async (_module: string, procedure: string, input: unknown) => {
       world.asked.push({ procedure, input });
@@ -35,7 +31,6 @@ const world = vi.hoisted(() => ({
         world.held ?? { ok: false, reason: 'error', status: 404, code: 'bank.held_send_not_found', message: 'No held payment with that id' }
       );
     },
-    // A call by its record is the same read, named by the record's module and path.
     call: (record: { module: string; path: string }, input: unknown) => world.api.query(record.module, record.path, input),
   },
 }));
@@ -85,7 +80,19 @@ async function open(path: string) {
 }
 const button = (text: string) => [...host.querySelectorAll('button')].find((candidate) => candidate.textContent?.includes(text));
 
+
 describe('personal Pay rooms render', () => {
+
+
+
+
+
+
+
+
+
+
+
   it('reads a send the review holds as In review with its reason class, before the activity (J-pay-01 #6)', async () => {
     world.feed = { status: 'ready', data: { items: [], hasMore: false, loadingMore: false, moreFailed: false, loadMore: () => undefined } };
     world.held = {
@@ -116,7 +123,6 @@ describe('personal Pay rooms render', () => {
     expect(host.textContent).toContain('60 USDT');
     expect(host.textContent).toContain('@test_friend');
     expect(host.textContent).not.toContain('This payment is not in your latest activity');
-    // A send the review rejected says nothing was sent.
     act(() => root?.unmount());
     root = null;
     world.held = {
@@ -175,4 +181,5 @@ describe('personal Pay rooms render', () => {
     expect(host.textContent).toContain('TEST partner bank reference');
     expect(button('Check again')).toBeUndefined();
   });
+
 });

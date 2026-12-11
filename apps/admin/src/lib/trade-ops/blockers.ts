@@ -1,10 +1,5 @@
 import type { Blocker } from './outcome';
 
-/**
- * The gaps between this desk and the services, named once. A control whose service is missing shows one of these
- * (owner + sentence + requirement id) instead of pretending to work. Each also has a line in
- * ~/.codex/context/work/tasks/TROPS-BACKEND-NEEDS.md.
- */
 const b = (key: string, owner: string, text: string, need: string): Blocker => ({ key, owner, text, need });
 
 export const BLOCKERS = {

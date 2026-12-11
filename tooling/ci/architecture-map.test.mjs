@@ -1,7 +1,3 @@
-/**
- * Tests for architecture-map.mjs: docs/ARCHITECTURE.md's counts and tables follow the folders.
- * No network. Run: node --test tooling/ci/architecture-map.test.mjs
- */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';

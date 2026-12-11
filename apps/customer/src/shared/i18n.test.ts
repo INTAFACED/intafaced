@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defineCopy } from './i18n';
 
+
 describe('a count shown with a noun', () => {
   const copy = defineCopy('test.count-words', {
     orders: { one: '{count} open order in {symbol}', other: '{count} open orders in {symbol}' },

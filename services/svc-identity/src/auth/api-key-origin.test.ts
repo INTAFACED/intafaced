@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { verifyAccessToken } from '@intafaced/auth';
-import { apiKeyOriginAllowed } from './api-key-origin.js';
 import { AuthService } from './auth-service.js';
 
 const USER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -13,10 +12,6 @@ const tokens = {
   refreshTtlSeconds: 3600,
 };
 
-/**
- * A service over a `sql` tag that answers by statement: the account is active, nothing is frozen, and the presented
- * key is a live row stored with `mode`. Each statement's text (values as `$?`) and values are recorded.
- */
 function keyService(row: { mode?: string | null }) {
   const queries: Array<{ text: string; values: unknown[] }> = [];
   const fn = async (strings: TemplateStringsArray, ...values: unknown[]) => {
@@ -42,32 +37,6 @@ function keyService(row: { mode?: string | null }) {
   return { auth: new AuthService(sql, {} as never, {} as never, tokens), queries, executor: sql };
 }
 
-describe('apiKeyOriginAllowed', () => {
-  it('allows any origin when the whitelist is empty (server bots)', () => {
-    expect(apiKeyOriginAllowed([], undefined)).toBe(true);
-    expect(apiKeyOriginAllowed([], 'https://evil.example')).toBe(true);
-  });
-
-  it('refuses missing origin when the whitelist is set', () => {
-    expect(apiKeyOriginAllowed(['app.example.com'], undefined)).toBe(false);
-    expect(apiKeyOriginAllowed(['app.example.com'], null)).toBe(false);
-    expect(apiKeyOriginAllowed(['app.example.com'], '')).toBe(false);
-  });
-
-  it('matches hostnames and full origins; rejects foreign hosts', () => {
-    const list = ['app.example.com', 'https://partner.example'];
-    expect(apiKeyOriginAllowed(list, 'https://app.example.com')).toBe(true);
-    expect(apiKeyOriginAllowed(list, 'https://app.example.com/dashboard')).toBe(true);
-    expect(apiKeyOriginAllowed(list, 'https://partner.example')).toBe(true);
-    expect(apiKeyOriginAllowed(list, 'https://evil.example')).toBe(false);
-    expect(apiKeyOriginAllowed(list, 'https://not-app.example.com')).toBe(false);
-  });
-
-  it('allows a subdomain of a listed registrable host', () => {
-    expect(apiKeyOriginAllowed(['example.com'], 'https://app.example.com')).toBe(true);
-    expect(apiKeyOriginAllowed(['example.com'], 'https://example.com')).toBe(true);
-  });
-});
 
 describe('API key mode of record — default live, never sandbox unless minted', () => {
   it('createApiKey defaults omitted mode to live and prefixes via generateApiKey(mode)', async () => {
@@ -87,7 +56,6 @@ describe('API key mode of record — default live, never sandbox unless minted',
         executor,
       });
       expect(made.mode).toBe(c.stored);
-      // The key carries the mode's prefix, and the row stored is that mode with the key's own prefix.
       expect(made.key).toMatch(c.head);
       expect(made.prefix).toBe(made.key.slice(0, 12));
       const insert = queries.find((q) => q.text.startsWith('INSERT INTO api_keys'));

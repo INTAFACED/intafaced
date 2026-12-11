@@ -36,7 +36,6 @@ async function mount(node: React.ReactNode) {
 }
 const row = (id: string) => host.querySelector(`tr[data-asset="${id}"]`)!;
 
-// TEST rows, not published settings.
 const asset = (over: Partial<SupportedAsset>): SupportedAsset => ({
   assetId: asAssetId('USDT'),
   kind: 'crypto',
@@ -53,6 +52,8 @@ const asset = (over: Partial<SupportedAsset>): SupportedAsset => ({
 const ready = (assets: SupportedAsset[]) => ({ status: 'ready', data: { assets } }) as const;
 
 describe('supported assets and networks', () => {
+
+
   it('while the venue door has not answered, no history link is offered: it could still open the wrong history (#11288)', async () => {
     const assets = ready([
       asset({ assetId: asAssetId('OLD'), networks: [], defaultNetworkId: null, allowedActions: [], state: 'retired' }),
@@ -63,4 +64,5 @@ describe('supported assets and networks', () => {
     await act(async () => root!.render(<SupportedAssetsView resource={assets} reload={() => undefined} sourceRecords />));
     expect(row('OLD').querySelector('a')!.getAttribute('href')).toBe('/money/balance/OLD?source=all');
   });
+
 });

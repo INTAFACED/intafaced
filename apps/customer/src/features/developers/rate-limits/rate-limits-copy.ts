@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The rate-limits page's words (/developers/rate-limits, DV-limits-01 to 03). Every number on the page comes from the
-// services: the tiers from svc-identity, the costs from the edge. None is written here.
 export const rateLimitsCopy = defineCopy('developers-rate-limits', {
   lead: 'How many calls an API key may make, what each call costs, what a refused call tells you, and how to ask for more.',
   modelTitle: 'How the limit works',

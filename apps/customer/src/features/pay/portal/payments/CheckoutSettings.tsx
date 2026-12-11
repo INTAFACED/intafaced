@@ -24,7 +24,6 @@ import { ReceivingWallet } from './ReceivingWallet';
 import type { CheckoutSettings } from './schemas';
 import { walletCopy } from './wallet-copy';
 
-/** `/pay/checkout`: the checkout profile as the service holds it now, and a way for the owner to add a new one. */
 function CheckoutSettingsPage({
   portal,
   merchantId,
@@ -46,7 +45,7 @@ function CheckoutSettingsPage({
   );
 }
 
-function CheckoutSettingsView({
+export function CheckoutSettingsView({
   settings,
   retry,
   merchantId,
@@ -57,7 +56,6 @@ function CheckoutSettingsView({
   retry: () => void;
   merchantId: string;
   authority: PayBusinessAuthority | null;
-  /** Reads and saves the checkout look. Without it (a static preview) that section is left out. */
   portal?: PortalApi;
 }) {
   return (
@@ -98,7 +96,6 @@ function CheckoutSettingsView({
   );
 }
 
-/** Where the page's index links to. */
 const SECTION = {
   look: 'checkout-look',
   methods: 'checkout-methods',
@@ -108,7 +105,6 @@ const SECTION = {
   add: 'checkout-add',
 };
 
-/** `/pay/checkout` on the settings template: the index of its parts, what it means, and the page for the account. */
 export function CheckoutSettingsRoom({ portal, authority }: { portal: PortalApi; authority: PayBusinessAuthority | null }) {
   return (
     <SettingsRoom

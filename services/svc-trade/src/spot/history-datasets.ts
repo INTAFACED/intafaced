@@ -1,15 +1,3 @@
-/**
- * Historical market data datasets (RC-cex-spot-05; J-cex-spot-15 #10).
- *
- * Builds deterministic gzipped NDJSON files with SHA-256 checksums, sequence-based completeness and gap lists, and
- * append-only corrections for trades (from `trade.fills` via `publicTapePrint`), 1m candles (from real taker fills),
- * and book snapshots (captured at the owner-published `TRADE_HISTORY_BOOK_INTERVAL_MS`).
- *
- * With our own book off (the launch desk), the files are instead the outside venue's public prints and book on a market we
- * list, as svc-trade read them (`venue-history.ts`); both kinds share the manifests, the download door and the encoding.
- *
- * Public market data only: no account identifier and no order id ever appear in a dataset row.
- */
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import type { Sql } from 'postgres';
@@ -36,13 +24,11 @@ import type { EngineDepth } from './matching-client.js';
 import type { Market, OrderSide } from './types.js';
 import { TradeError } from './types.js';
 
-/** Business key for a day's dataset. Rerunning the job for the same day targets this exact key. */
-function datasetKeyFor(symbol: string, kind: HistoryDatasetKind, day: string): string {
+export function datasetKeyFor(symbol: string, kind: HistoryDatasetKind, day: string): string {
   return `history:${symbol}:${kind}:${day}`;
 }
 
-/** Business key for an append-only superseding dataset linked from a correction row. */
-function correctionDatasetKeyFor(input: {
+export function correctionDatasetKeyFor(input: {
   readonly symbol: string;
   readonly kind: HistoryDatasetKind;
   readonly day: string;
@@ -51,7 +37,6 @@ function correctionDatasetKeyFor(input: {
   return `history:${input.symbol}:${input.kind}:${input.day}:correction:${input.correctionTag}`;
 }
 
-/** `[windowStart, windowEnd)` UTC bounds for `YYYY-MM-DD`. */
 export function utcDayBounds(day: string): { windowStart: Date; windowEnd: Date } {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
     throw new RangeError(`invalid history day ${day}: expected YYYY-MM-DD`);
@@ -64,10 +49,6 @@ export function utcDayBounds(day: string): { windowStart: Date; windowEnd: Date 
   return { windowStart, windowEnd };
 }
 
-/**
- * Deterministic gzipped NDJSON encoding: canonical JSON lines, gzip level 9, header MTIME zeroed and OS byte pinned to
- * Unix (3) so identical rows always produce byte-for-byte identical output and SHA-256 across runs and hosts.
- */
 export function encodeDeterministicNdjsonGzip(rows: readonly Record<string, unknown>[]): {
   readonly payloadGzip: Buffer;
   readonly byteLength: number;
@@ -75,7 +56,7 @@ export function encodeDeterministicNdjsonGzip(rows: readonly Record<string, unkn
 } {
   const ndjson = rows.map((row) => JSON.stringify(row)).join('\n') + (rows.length > 0 ? '\n' : '');
   const gzipped = Buffer.from(gzipSync(Buffer.from(ndjson, 'utf8'), { level: 9 }));
-  // RFC 1952 header: bytes 4..7 = MTIME (0 = none), byte 9 = OS (3 = Unix).
+  // External: RFC 1952 header: bytes 4..7 = MTIME (0 = none), byte 9 = OS (3 = Unix).
   gzipped[4] = 0;
   gzipped[5] = 0;
   gzipped[6] = 0;
@@ -85,14 +66,6 @@ export function encodeDeterministicNdjsonGzip(rows: readonly Record<string, unkn
   return { payloadGzip: gzipped, byteLength: gzipped.byteLength, sha256 };
 }
 
-/**
- * Sequence completeness and gap report for a file's rows, measured against the sequences the venue's own record says
- * the file should hold (`expected`). The matching engine numbers every accept, fill and cancel of a market, so the
- * numbers between two trades are not trades and a hole in them is never a gap. A gap is a run of expected
- * sequences the file does not hold, reported as `{ fromSequence, toSequence }` (the first and last missing sequence
- * of the run). With no `expected` set (candles, book snapshots: checkpoints, not one row per numbered event),
- * completeness is 100.00 for the observed rows without fabricating missing gaps.
- */
 export function computeSequenceCompleteness(
   sequences: readonly number[],
   opts: { expected?: readonly number[] } = {},
@@ -131,7 +104,6 @@ export function computeSequenceCompleteness(
     }
   }
   if (run) gaps.push(run);
-  // Exact scaled integer math: round(present * 10000 / expected) → two decimals.
   const total = BigInt(expected.length);
   const scaled = (BigInt(present) * 10_000n + total / 2n) / total;
   const whole = scaled / 100n;
@@ -139,7 +111,6 @@ export function computeSequenceCompleteness(
   return { firstSequence, lastSequence, completenessPct: `${whole}.${frac}`, gaps };
 }
 
-/** The words a schema uses for where its rows come from, by source. */
 const SOURCE_WORDS = {
   own_book: {
     provenance: HISTORY_PROVENANCE,
@@ -160,7 +131,6 @@ const SOURCE_WORDS = {
   },
 } as const satisfies Record<HistorySource, Record<string, string>>;
 
-/** Documented public schemas served by GET /api/v1/history/schemas, for the source the files come from. */
 export function publishedHistorySchemas(source: HistorySource = 'own_book'): HistorySchemasResponse {
   const w = SOURCE_WORDS[source];
   const common = {
@@ -220,13 +190,11 @@ export function publishedHistorySchemas(source: HistorySource = 'own_book'): His
   };
 }
 
-/** Public trade row shape written into trades datasets (built through `publicTapePrint`). */
 export interface HistoryTradeRow extends Record<string, unknown> {
   readonly schemaVersion: string;
   readonly symbol: string;
   readonly id: string;
   readonly sequence: number;
-  /** Null only in a venue file, where the venue does not publish the taker's side. */
   readonly side: OrderSide | null;
   readonly price: string;
   readonly qty: string;
@@ -373,7 +341,7 @@ export interface HistoryDatasetDownload {
   readonly payloadGzip: Buffer;
 }
 
-function safeDownloadFileName(input: {
+export function safeDownloadFileName(input: {
   readonly symbol: string;
   readonly kind: HistoryDatasetKind;
   readonly day: string;
@@ -386,7 +354,6 @@ function safeDownloadFileName(input: {
 
 export interface HistoryDatasetsPort {
   readonly bookIntervalMs: number | null;
-  /** Where the published files come from: our own book (the default), or (our own book off) the venue's public prints. */
   readonly source?: HistorySource;
   listDatasets(filter?: { symbol?: string; kind?: HistoryDatasetKind; day?: string }): Promise<HistoryDatasetManifest[]>;
   downloadDataset(id: string): Promise<HistoryDatasetDownload | null>;
@@ -394,12 +361,6 @@ export interface HistoryDatasetsPort {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/**
- * SQL-backed historical dataset store and builder.
- *
- * Crash safety: payload compression and checksum calculation finish in memory before a single atomic INSERT/UPSERT
- * writes both the bytes and manifest metadata together, so a crash mid-file never leaves a partial manifest row.
- */
 export class SqlHistoryDatasets implements HistoryDatasetsPort {
   readonly bookIntervalMs: number | null;
   readonly source: HistorySource;
@@ -412,7 +373,6 @@ export class SqlHistoryDatasets implements HistoryDatasetsPort {
     this.source = opts.source ?? 'own_book';
   }
 
-  /** Store one matching-engine book snapshot. Refuses if `bookIntervalMs` is unset. */
   async captureBookSnapshot(market: Pick<Market, 'id' | 'symbol'>, depth: EngineDepth, capturedAt: Date = new Date()): Promise<void> {
     if (this.bookIntervalMs === null) {
       throw new TradeError('TRADE_HISTORY_BOOK_INTERVAL_MS is blank — no book snapshot is captured', TRADE_HISTORY_BOOK_INTERVAL_UNSET);
@@ -431,11 +391,6 @@ export class SqlHistoryDatasets implements HistoryDatasetsPort {
     `;
   }
 
-  /**
-   * Build (or idempotently verify/refresh) the `trades` dataset for one market and UTC day from `trade.fills` via
-   * `publicTapePrint` (excluding seeded orders, carrying no order or account ids). Returns null when the day has no
-   * real trades.
-   */
   async buildTradesDataset(market: Pick<Market, 'id' | 'symbol'>, day: string): Promise<HistoryDatasetManifest | null> {
     const { windowStart, windowEnd } = utcDayBounds(day);
     const fills = fillRecordSchema.array().parse(
@@ -479,8 +434,6 @@ export class SqlHistoryDatasets implements HistoryDatasetsPort {
       };
     });
 
-    // Measured against the trades the venue recorded for the window (one taker fill each), never against the
-    // engine's numbering, which also numbers accepts and cancels.
     const stats = computeSequenceCompleteness(
       rows.map((r) => r.sequence),
       { expected: fills.map((f) => f.sequence) },
@@ -498,10 +451,6 @@ export class SqlHistoryDatasets implements HistoryDatasetsPort {
     });
   }
 
-  /**
-   * Build the 1m `candles` dataset for one market and UTC day from real non-seeded taker fills.
-   * Empty buckets are absent, never invented. Returns null when the day has no trades.
-   */
   async buildCandlesDataset(market: Pick<Market, 'id' | 'symbol'>, day: string): Promise<HistoryDatasetManifest | null> {
     const { windowStart, windowEnd } = utcDayBounds(day);
     const spanMs = 60_000;
@@ -565,10 +514,6 @@ export class SqlHistoryDatasets implements HistoryDatasetsPort {
     });
   }
 
-  /**
-   * Build the `book_snapshots` dataset for one market and UTC day. Refuses `trade.history_book_interval_unset` when
-   * `TRADE_HISTORY_BOOK_INTERVAL_MS` is blank so no book dataset is ever created without an owner interval.
-   */
   async buildBookSnapshotsDataset(market: Pick<Market, 'id' | 'symbol'>, day: string): Promise<HistoryDatasetManifest | null> {
     if (this.bookIntervalMs === null) {
       throw new TradeError(
@@ -612,7 +557,6 @@ export class SqlHistoryDatasets implements HistoryDatasetsPort {
     });
   }
 
-  /** Sequences of the trades a trades file publishes for a window: non-seeded taker fills, one per trade. */
   private async recordedTradeSequences(marketId: string, windowStart: Date, windowEnd: Date): Promise<number[]> {
     const rows = z
       .object({ sequence: pgBigint })
@@ -634,10 +578,6 @@ export class SqlHistoryDatasets implements HistoryDatasetsPort {
     return rows.map((r) => r.sequence);
   }
 
-  /**
-   * Append-only correction: never modifies the original dataset row. Stores a new superseding dataset and links it
-   * through `trade.history_corrections` so the manifest shows both the original file and every correction.
-   */
   async recordCorrection(input: {
     readonly datasetId: string;
     readonly sequenceFrom: number;
@@ -660,7 +600,6 @@ export class SqlHistoryDatasets implements HistoryDatasetsPort {
     if (!orig) {
       throw new TradeError('Historical dataset not found', TRADE_HISTORY_DATASET_NOT_FOUND);
     }
-    // A venue file is the venue's own record as read; there is no record of ours to correct it against.
     if (orig.market_id === null) {
       throw new TradeError('A venue file is not corrected: it is the venue record as read', TRADE_HISTORY_VENUE_FILE_NOT_CORRECTED);
     }
@@ -694,10 +633,6 @@ export class SqlHistoryDatasets implements HistoryDatasetsPort {
     return { original: presentManifest(orig, corrections.get(orig.id) ?? []), superseding };
   }
 
-  /**
-   * Distinct UTC days (newest first, at most 31) whose own-book dataset still needs building: either no file exists yet,
-   * or the window has closed (`window_end <= now()`) and its source rows changed (`last_sequence` / `row_count`).
-   */
   async daysToBuildForMarket(marketId: string, symbol: string): Promise<{ tradeDays: string[]; candleDays: string[]; bookDays: string[] }> {
     const tradesPrefix = `history:${symbol}:trades:`;
     const candlesPrefix = `history:${symbol}:candles:`;
@@ -761,7 +696,6 @@ export class SqlHistoryDatasets implements HistoryDatasetsPort {
     };
   }
 
-  /** Find distinct UTC days that have non-seeded fills or book snapshots for a market. */
   async activeDaysForMarket(marketId: string): Promise<{ tradeDays: string[]; bookDays: string[] }> {
     const [rawTrades, rawBooks] = await Promise.all([
       this.sql`
@@ -867,10 +801,6 @@ export class SqlHistoryDatasets implements HistoryDatasetsPort {
     return map;
   }
 
-  /**
-   * Write one file and its manifest in one statement. `marketId` names one of our own markets; a venue file names
-   * `venueId` instead and its own `provenance`.
-   */
   async upsertDataset(input: {
     readonly key: string;
     readonly marketId: string | null;
@@ -932,7 +862,6 @@ export class SqlHistoryDatasets implements HistoryDatasetsPort {
                   completeness_pct::text AS completeness_pct, gaps, provenance, generated_at
       `,
     );
-    // No row: the window is still open and its published file stays as it is.
     const [kept] = row
       ? [row]
       : datasetRecordSchema.array().parse(

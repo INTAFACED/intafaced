@@ -85,6 +85,7 @@ describe('captured_over_cap metric and alert', () => {
     `;
   }
 
+
   it('a capture over the daily cap counts once, alerts once, and a repeat does not double either', async () => {
     const m = await merchant();
     const ids = [await open(m.id, '100'), await open(m.id, '100'), await open(m.id, '100'), await open(m.id, '100')];
@@ -97,4 +98,5 @@ describe('captured_over_cap metric and alert', () => {
     expect(capturedOverCapTotal()).toBe(1);
     expect(await notices(m.id)).toHaveLength(1);
   });
+
 });

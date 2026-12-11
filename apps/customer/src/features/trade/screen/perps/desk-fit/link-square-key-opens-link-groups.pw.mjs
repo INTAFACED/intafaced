@@ -3,10 +3,6 @@ import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
-// Issue 13829: a panel's link square is the redesign's key, not only a mark. At its 1710x985 it is the head's whole first
-// cell, 44 wide and 43 tall, square-cornered and still; under the pointer and while pressed its fill alone changes. It
-// opens the link groups the panel may join, and joining one there moves the panel into that group. At phone size the
-// key is still whole and big enough for a finger.
 const measure = (locator) =>
   locator.evaluate((el) => {
     const r = el.getBoundingClientRect();
@@ -35,12 +31,9 @@ test('desk at 1710x985: the link square is a 44 by 43 key opening the groups to 
   await expect(key).toHaveCount(1);
   expect(await measure(key)).toEqual({ width: 44, height: 43, corners: '0px', motion: 'still' });
 
-  // Trade's ticket waits below the window (issue 13830): the column is scrolled to it and rests on it whole
-  // (restWhole in frame/DeskGrid.tsx) before the pointer comes, so the key is not carried away from under it (issue 14032).
   await key.scrollIntoViewIfNeeded();
   await expect.poll(async () => (await ticket.boundingBox()).y).toBeLessThan(985 / 2);
 
-  // Under the pointer and while pressed, only the fill changes.
   await page.mouse.move(1, 1);
   const rest = await look(key);
   await key.hover();
@@ -54,7 +47,6 @@ test('desk at 1710x985: the link square is a 44 by 43 key opening the groups to 
   await page.mouse.move(1, 1);
   await page.mouse.up();
 
-  // It opens the groups; the one in use is named and can't be chosen again; joining another moves the panel there.
   const chip = ticket.locator('.pd-panel-head .color-chip');
   const before = await chip.getAttribute('data-group');
   await key.click();

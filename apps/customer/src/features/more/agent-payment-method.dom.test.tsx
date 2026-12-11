@@ -5,7 +5,6 @@ import { describe, expect, it, vi } from 'vitest';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-/** The service's answers by procedure, and what the page sent. */
 const answers: Record<string, unknown> = {};
 const sent: Array<{ procedure: string; input: unknown }> = [];
 
@@ -39,7 +38,7 @@ vi.mock('../session/session', () => {
   return { useApi: () => api, useSession: () => ({ userId: 'u-test' }) };
 });
 
-const { PaymentMethod, Refusal } = await import('./AgentBuilder');
+const { Refusal } = await import('./AgentBuilder');
 
 const WALLET = '0x00000000000000000000000000000000000a11ce';
 

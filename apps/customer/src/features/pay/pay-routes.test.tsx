@@ -6,7 +6,6 @@ vi.mock('../../shared/preferences', async (original) => {
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
 
-// TEST data only: nobody here is real. The two reads the access provider makes are answered from `answers`.
 const ME = '22222222-2222-4222-8222-222222222222';
 const MERCHANT = '11111111-1111-4111-8111-111111111111';
 const answers: { myAccess: unknown; merchant: unknown } = { myAccess: null, merchant: null };
@@ -38,10 +37,7 @@ const owner = {
   pricingVisibility: 'full',
 };
 
-/**
- * The beta shows `/pay/developer` (Business search offers it as Pay > Developer) but keeps `/pay/developer/keys` off, so
- * sending the browser to the keys address lands back on `/pay/developer`: the address must draw the keys room itself.
- */
+
 describe('/pay/developer in the beta build', () => {
   afterEach(() => vi.unstubAllGlobals());
 

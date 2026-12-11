@@ -8,7 +8,6 @@ import { type BusinessPayApi } from '../../pay-api';
 import { LinksView } from './Links';
 import { linkRowSchema } from './schemas';
 
-// TEST data only: no real merchant, link or token.
 const userId = '11111111-1111-4111-8111-111111111111';
 const merchantId = '22222222-2222-4222-8222-222222222222';
 const linkId = '33333333-3333-4333-8333-333333333333';
@@ -23,13 +22,16 @@ const row = {
   maxUses: null,
   uses: 0,
   createdAt: '2026-01-16T00:00:00Z',
-  // As svc-pay answers for a link minted before its checkout credential was stored.
   token: null,
   checkoutUrl: null,
 };
 
+
+
+
+
+
 describe('the check button for a held deactivate', () => {
-  // The held attempt is `pending` while this tab's own request is in flight and `uncertain` once its answer is lost.
   const render = (held: 'pending' | 'uncertain' | null) => {
     const pay = {
       access: () => null,

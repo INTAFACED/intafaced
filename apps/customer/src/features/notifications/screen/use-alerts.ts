@@ -12,7 +12,6 @@ type Failure = Extract<ApiResult<unknown>, { ok: false }>;
 export type AlertsState =
   { status: 'loading' } | { status: 'failed'; failure: Failure } | { status: 'ready'; items: PriceAlert[]; evaluation: AlertEvaluation };
 
-/** The signed-in person's alerts. Another account's rows and repeated ids are dropped, never shown. */
 export function useAlerts() {
   const { api, userId } = useSession();
   const { resource, reload } = useResource<{ items: PriceAlert[]; evaluation: AlertEvaluation }>(
@@ -28,7 +27,6 @@ export function useAlerts() {
       : held,
     `notify-alerts:${keyOf(api, userId)}`,
   );
-  // Read again (`reload`, or a new session), it keeps what is on screen while the new answer comes.
   const answer = useKept(resource.status === 'loading' ? null : resource);
   const state = useMemo<AlertsState>(
     () =>
@@ -44,25 +42,18 @@ export function useAlerts() {
 
 export interface AlertMarket {
   id: string;
-  /** The market's symbol ("BTC/USDT"), which its price is read under. */
   symbol: string;
   label: string;
   quote: string;
-  /** The price step, so the price beside the form lines up with the market's; null when the listing carries none. */
   tickSize: string | null;
 }
 export type MarketsState =
   | { status: 'loading' }
   | { status: 'failed' }
-  /** `markets` names every listed spot market, so a saved alert on a paused one keeps its name; `tradable` is what a new alert may pick. */
   | { status: 'ready'; markets: AlertMarket[]; tradable: AlertMarket[] };
 
 type ListedMarket = z.infer<typeof marketRow>;
 
-/**
- * The markets an alert can watch: real spot markets that take an order now, as the trade list counts them (orderable,
- * open, and neither announced nor delisted). A paused, halted, upcoming, delisting or delisted market is left out.
- */
 export function tradableAlertMarkets(rows: readonly ListedMarket[]): AlertMarket[] {
   return listedAlertMarkets(
     rows.filter(
@@ -71,7 +62,6 @@ export function tradableAlertMarkets(rows: readonly ListedMarket[]): AlertMarket
   );
 }
 
-/** Every real spot market listed, tradable or not, by name. */
 function listedAlertMarkets(rows: readonly ListedMarket[]): AlertMarket[] {
   return rows
     .filter((row) => row.spot !== false && row.paper !== true)
@@ -85,7 +75,6 @@ function listedAlertMarkets(rows: readonly ListedMarket[]): AlertMarket[] {
     .sort((a, b) => a.label.localeCompare(b.label));
 }
 
-/** The markets an alert can watch (`tradableAlertMarkets`). Read once when the page opens. */
 export function useAlertMarkets(): MarketsState {
   const { api, userId } = useSession();
   const { resource } = useResource<ListedMarket[]>(

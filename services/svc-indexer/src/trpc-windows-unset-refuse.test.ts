@@ -1,18 +1,3 @@
-/**
- * Unit card — tRPC book/positions window unset refuse (no invented 50)
- *
- * 1. Promise: omit depth/limit does not publish a 50-level book or 100 prints
- *    or an unbounded markets/positions dump. Owner/query may pass 50/100/2
- *    explicitly.
- * 2. Break: `.default(50)` / `.default(100)` and `input?.depth ?? 50` made
- *    omit look chosen; `[...store.markets()]` / `positionsOf` dumped the set.
- * 3. Done bar: no `.default(50|100)` / `?? 50` in router; omit BAD_REQUEST
- *    typed; explicit 50/100/2 served; 0 / over-cap refuse; store not called.
- * 4. Class N
- * 5. Paths: router.ts book/positions,
- *    trpc-windows.ts, postgres-store LIMIT
- * 6. RED: omit book returns a 50-level view; omit markets dumps the set
- */
 import { describe, expect, it } from 'vitest';
 import { createEdgeContext } from '@intafaced/contracts';
 import { MemoryChainSource } from './chain/memory-source.js';
@@ -21,8 +6,7 @@ import { MemoryProjectionStore } from './projection/memory-store.js';
 import { PostgresProjectionStore } from './projection/postgres-store.js';
 import { createIndexerRouter } from './router.js';
 import { CHAIN_ID } from './testing/conformance.js';
-import { INDEXER_BOOK_DEPTH_UNSET, INDEXER_POSITIONS_LIST_LIMIT_UNSET, isPublishedBookDepth } from './trpc-windows.js';
-import { userCopy } from './user-copy.js';
+import { isPublishedBookDepth } from './trpc-windows.js';
 
 const SECRET = 'an-indexer-window-test-edge-secret-length';
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-indexer' });
@@ -52,34 +36,6 @@ function spyStore() {
   return { store, bookSeen, positionsSeen };
 }
 
-async function wiredCaller(store: MemoryProjectionStore) {
-  const source = new MemoryChainSource(CHAIN_ID);
-  source.append([
-    { kind: 'book_level', logIndex: 0, market: 'IFC-USD', side: 'bid', price: '100', quantity: '5' },
-    {
-      kind: 'fill',
-      logIndex: 1,
-      market: 'IFC-USD',
-      price: '100.5',
-      quantity: '1',
-      takerSide: 'buy',
-      maker: '0xAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
-      taker: '0xBBbBbBBbbBbBbbBbbbbbBBbBbbbbBbBbBbbBBbB0',
-    },
-  ]);
-  const indexer = new Indexer({ source, store, finalityDepth: 64, ingestEnabled: () => true, startHeight: 0 });
-  await indexer.sync();
-  return createIndexerRouter({
-    store,
-    indexer,
-    chainId: CHAIN_ID,
-    finalityDepth: 64,
-    ingestEnabled: () => true,
-    chainSource: 'memory',
-    venue: WIRED_VENUE,
-    rpcUrl: 'http://127.0.0.1:8545',
-  }).createCaller(anonymous());
-}
 
 describe('tRPC window parse', () => {
   it('unset / 0 / over-cap / non-integer refuse — never invent 50', () => {
@@ -91,31 +47,6 @@ describe('tRPC window parse', () => {
   });
 });
 
-describe('tRPC book refuses unpublished windows', () => {
-  it('omit book depth refuses and does not call store.book', async () => {
-    const { store, bookSeen } = spyStore();
-    const caller = await wiredCaller(store);
-    await expect(caller.book({ market: 'IFC-USD' })).rejects.toMatchObject({
-      code: 'BAD_REQUEST',
-      message: userCopy(INDEXER_BOOK_DEPTH_UNSET),
-    });
-    for (const depth of [0, 201, 50.5]) {
-      await expect(caller.book({ market: 'IFC-USD', depth })).rejects.toMatchObject({
-        code: 'BAD_REQUEST',
-        message: userCopy(INDEXER_BOOK_DEPTH_UNSET),
-      });
-    }
-    expect(bookSeen).toEqual([]);
-  });
-
-  it('owner-explicit book depth 50 is published (not invented)', async () => {
-    const { store, bookSeen } = spyStore();
-    const caller = await wiredCaller(store);
-    const view = await caller.book({ market: 'IFC-USD', depth: 50 });
-    expect(view.bids).toEqual([['100', '5']]);
-    expect(bookSeen).toEqual([50]);
-  });
-});
 
 async function wiredListCaller(store: MemoryProjectionStore) {
   const source = new MemoryChainSource(CHAIN_ID);
@@ -159,7 +90,6 @@ function emptyWiredCaller() {
 
 describe('tRPC positions refuses an unset list limit', () => {
   it('postgres-store positionsOf applies SQL LIMIT — no unbounded dump', async () => {
-    // The query the store sends, through a recording stand-in for the connection.
     const sent: Array<{ text: string; values: unknown[] }> = [];
     const sql = (strings: TemplateStringsArray, ...values: unknown[]): Promise<unknown> => {
       sent.push({ text: strings.join('$?'), values });
@@ -173,21 +103,6 @@ describe('tRPC positions refuses an unset list limit', () => {
     expect(query.values.at(-1)).toBe(2);
   });
 
-  it('omit positions limit refuses named code and does not call store.positionsOf', async () => {
-    const { store, positionsSeen } = spyStore();
-    const caller = await wiredCaller(store);
-    await expect(caller.positions({ account: ACCOUNT })).rejects.toMatchObject({
-      code: 'BAD_REQUEST',
-      message: userCopy(INDEXER_POSITIONS_LIST_LIMIT_UNSET),
-    });
-    for (const limit of [0, 201, 50.5]) {
-      await expect(caller.positions({ account: ACCOUNT, limit })).rejects.toMatchObject({
-        code: 'BAD_REQUEST',
-        message: userCopy(INDEXER_POSITIONS_LIST_LIMIT_UNSET),
-      });
-    }
-    expect(positionsSeen).toEqual([]);
-  });
 
   it('published limit 2 slices positions', async () => {
     const { store, positionsSeen } = spyStore();

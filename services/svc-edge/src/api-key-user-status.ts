@@ -1,9 +1,3 @@
-/**
- * Identity user status at the edge session door (M17 / M01).
- * Frozen or closed cannot open a session. Missing status on the exchange body
- * stays open (identity may omit it). Live GET /internal/account is separate.
- */
-
 export type IdentityUserStatus = 'active' | 'frozen' | 'closed';
 
 export class KeyUserStatusError extends Error {
@@ -18,8 +12,7 @@ export class KeyUserStatusError extends Error {
 
 const STATUSES = new Set<IdentityUserStatus>(['active', 'frozen', 'closed']);
 
-/** Identity / exchange body only. Never invent a freeze. */
-function optionalUserStatus(body: unknown): IdentityUserStatus | undefined {
+export function optionalUserStatus(body: unknown): IdentityUserStatus | undefined {
   if (!body || typeof body !== 'object') return undefined;
   const rec = body as Record<string, unknown>;
   const raw = rec.status ?? rec.userStatus ?? rec.user_status;
@@ -29,7 +22,6 @@ function optionalUserStatus(body: unknown): IdentityUserStatus | undefined {
   return status as IdentityUserStatus;
 }
 
-/** Walk a tRPC envelope or a bare body. Never invent a freeze. */
 export function optionalUserStatusFromExchange(body: unknown): IdentityUserStatus | undefined {
   if (!body || typeof body !== 'object') return undefined;
   const envelope = body as {
@@ -42,7 +34,6 @@ export function optionalUserStatusFromExchange(body: unknown): IdentityUserStatu
   return optionalUserStatus(data);
 }
 
-/** Frozen or closed cannot open a session. Missing / active stay open. */
 function userStatusFrozen(status: string | null | undefined): boolean {
   const value = typeof status === 'string' ? status.trim().toLowerCase() : '';
   return value === 'frozen' || value === 'closed';

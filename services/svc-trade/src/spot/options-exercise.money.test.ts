@@ -1,15 +1,9 @@
-/**
- * R-E5 money proof — options exercise / assignment / expiry mill.
- *
- * Blank TRADE_OPTIONS_SETTLEMENT_FIXING / settlement asset refuses by name
- * with zero posts. Owner decimal classifies; last trade / mark ignored.
- * No ledger-client options recipe exists (PX-S08-O02) — mill never posts.
- * Listing still refuses blank law/fixing (R-E8 SOCKET). router.ts not recut.
- */
 import { MemoryLedger, parseAmount as amt } from '@intafaced/ledger-client';
 import { describe, expect, it } from 'vitest';
-import { OPTIONS_FIXING_UNCONFIGURED } from './options-listing.js';
-import { runOptionsExerciseJob } from './options-exercise.js';
+import { tradeRouterPaths } from '../__tests__/entry.js';
+import { TradeError } from './types.js';
+import { OPTIONS_FIXING_UNCONFIGURED, OPTIONS_SETTLEMENT_LAW_UNSET, resolveOptionsListing } from './options-listing.js';
+import { optionsAssignmentIdFor, optionsExerciseIdFor, optionsExpiryIdFor, runOptionsExerciseJob } from './options-exercise.js';
 
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const POS_LONG = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -21,7 +15,51 @@ function longCall() {
   return { positionId: POS_LONG, userId: ALICE, side: 'long' as const, size: amt('1') };
 }
 
+describe('options exercise hitch (source)', () => {
+  it('router.ts not recut; mill never last-trade; listing refuse kept; no invented recipe', () => {
+    expect(tradeRouterPaths().filter((path) => /exercis/i.test(path))).toEqual(['options.exercises']);
+    expect(optionsExerciseIdFor(POS_LONG)).toBe(`option-exercise:${POS_LONG}`);
+    expect(optionsAssignmentIdFor(POS_LONG)).toBe(`option-assign:${POS_LONG}`);
+    expect(optionsExpiryIdFor(POS_LONG)).toBe(`option-expire:${POS_LONG}`);
+    try {
+      resolveOptionsListing({
+        kind: 'options',
+        settlementAssetLawConfigured: '',
+        settlementFixingConfigured: 'owner-d7',
+        optionType: 'call',
+        strike: amt('100'),
+        expiryAt: EXPIRY,
+      });
+      throw new Error('should have thrown');
+    } catch (err) {
+      expect(err).toBeInstanceOf(TradeError);
+      expect((err as TradeError).code).toBe(OPTIONS_SETTLEMENT_LAW_UNSET);
+    }
+    try {
+      resolveOptionsListing({
+        kind: 'options',
+        settlementAssetLawConfigured: P0_05_LAW,
+        settlementFixingConfigured: '',
+        optionType: 'call',
+        strike: amt('100'),
+        expiryAt: EXPIRY,
+      });
+      throw new Error('should have thrown');
+    } catch (err) {
+      expect(err).toBeInstanceOf(TradeError);
+      expect((err as TradeError).code).toBe(OPTIONS_FIXING_UNCONFIGURED);
+      expect((err as Error).message).toContain('TRADE_OPTIONS_SETTLEMENT_FIXING');
+    }
+  });
+});
+
+
 describe('options exercise mill (hermetic)', () => {
+
+
+
+
+
   it('blank owner decimal refuses fixing_unconfigured; last trade 1 is ignored', async () => {
     const ledger = new MemoryLedger();
     const result = await runOptionsExerciseJob({
@@ -45,4 +83,7 @@ describe('options exercise mill (hermetic)', () => {
     expect(result.code).toBe(OPTIONS_FIXING_UNCONFIGURED);
     expect(result.posts).toEqual([]);
   });
+
+
+
 });

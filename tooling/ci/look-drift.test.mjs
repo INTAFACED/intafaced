@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { blockSides, judgeFile, judgeLine } from './look-drift.mjs';
 
-// Each case compares a judgement with its expected value; the counter proves every case in a block ran.
 function counter() {
   const eq = (got, want, m) => {
     eq.count++;

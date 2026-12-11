@@ -1,12 +1,6 @@
 import { parseAmount } from '../../../shared/money';
 import type { Freshness, HaltScope, HaltStatus, PaymentEvent, Series, Snapshot } from './schemas';
 
-/**
- * Pure helpers for the merchant portal. Money here is only ever compared or formatted: amounts are decimal
- * strings, comparisons go through scaled bigint (`parseAmount`), and no amount becomes a JS number. The one
- * exception is a bar height, which is a ratio of two amounts used for geometry, never shown as money.
- */
-/** A projection older than this is called stale on screen. A display rule only; it moves no money. */
 export const STALE_AFTER_SECONDS = 300;
 
 export const DAY_MS = 86_400_000;
@@ -24,7 +18,6 @@ export function staleness(freshness: Freshness): Staleness {
     : { kind: 'fresh', lagSeconds: freshness.lagSeconds };
 }
 
-/** `{ n, unit }` so the copy layer can pluralise; lag is a duration, not money. */
 export function lagParts(seconds: number): { n: number; unit: 'seconds' | 'minutes' | 'hours' } {
   if (seconds < 60) return { n: seconds, unit: 'seconds' };
   if (seconds < 3600) return { n: Math.floor(seconds / 60), unit: 'minutes' };
@@ -53,7 +46,6 @@ export function assetsOf(snapshot: Snapshot): string[] {
 
 export type Bar = { day: string; volume: string; pct: number; today: boolean };
 
-/** One bar per UTC day for one asset, zero-filled so a quiet day is visible; heights are bigint ratios. */
 export function bars(series: Series, assetCode: string, days: number, todayDay: string): Bar[] {
   const byDay = new Map<string, string>();
   for (const point of series.points) if (point.assetCode === assetCode) byDay.set(point.day, point.volume);
@@ -86,7 +78,6 @@ const BAD_NAME = /[\u0000-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u2028\u202
 
 export const nameProblem = (value: string) => [...value.trim()].length > 120 || BAD_NAME.test(value.trim());
 
-/** A fresh request id. It is the key that makes a retry safe, so it is never made without randomness: no crypto, no id. */
 export function newRequestId(): string {
   const c = globalThis.crypto;
   if (c?.randomUUID) return c.randomUUID();
@@ -107,7 +98,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const isUuid = (value: string) => UUID.test(value);
 
-/** Page sizes the list reads accept: the service takes a limit up to 200 and no cursor. */
 const LIST_LIMITS = [25, 50, 100, 200] as const;
 
 const DEFAULT_LIMIT = 25;
@@ -121,13 +111,23 @@ export const readLimit = (raw: string): number => {
   return (LIST_LIMITS as readonly number[]).includes(n) ? n : DEFAULT_LIMIT;
 };
 
-const sortKeys = ['newest', 'oldest', 'largest', 'smallest'] as const;
+export const sortKeys = ['newest', 'oldest', 'largest', 'smallest'] as const;
 
 export type SortKey = (typeof sortKeys)[number];
 
+export const matchesSearch = (fields: ReadonlyArray<string | null | undefined>, q: string): boolean => {
+  const needle = q.trim().toLowerCase();
+  return needle === '' || fields.some((f) => (f ?? '').toLowerCase().includes(needle));
+};
+
+export const compareAmounts = (a: string, b: string) => {
+  const x = parseAmount(a);
+  const y = parseAmount(b);
+  return x === y ? 0 : x < y ? -1 : 1;
+};
+
 export const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value : null);
 
-/** Event payloads are free-form. An amount is shown only if it is an exact decimal; anything else is left out rather than risk the page. */
 const money = (value: unknown): string | null => {
   const raw = text(value);
   return raw !== null && /^\d+(\.\d{1,18})?$/.test(raw) ? raw : null;
@@ -141,10 +141,6 @@ export type PaymentStep = {
   settlementId: string | null;
 };
 
-/**
- * Only a fixed list of events is shown, and only a few named fields of each. The history also carries the payer's
- * instrument and rail internals; none of that reaches the screen. A failure shows no code, because a rail's code is not an explanation.
- */
 export function historyPayload(event: PaymentEvent): Record<string, unknown> {
   return 'payload' in event ? event.payload : {};
 }
@@ -156,7 +152,6 @@ export function historyAmount(event: PaymentEvent): string | null {
 
 export type PaymentRefund = { refundId: string; amount: string | null; state: 'completed' | 'in_progress' | 'reversed'; at: string };
 
-/** Refunds by their own id: posted to the books, then confirmed by the rail (completed) or put back (reversed). */
 export function paymentRefunds(events: readonly PaymentEvent[]): PaymentRefund[] {
   const byId = new Map<string, PaymentRefund>();
   for (const e of [...events].sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts))) {
@@ -171,7 +166,6 @@ export function paymentRefunds(events: readonly PaymentEvent[]): PaymentRefund[]
   return [...byId.values()];
 }
 
-/** The few identifiers worth copying. The payer's reference is the merchant's own, supplied when the payment was made. */
 export function paymentLinks(events: readonly PaymentEvent[]) {
   const find = (name: string) => events.find((e) => e.event === name);
   const settled = find('settled') ?? find('settlement.included');
@@ -183,7 +177,6 @@ export function paymentLinks(events: readonly PaymentEvent[]) {
   };
 }
 
-/** Why a bank transfer is held for a review of the name it came from (RC-merchant-09), from the code svc-pay records. */
 export type NameHoldReason = 'mismatch' | 'missing' | 'rule_unset';
 const NAME_HOLD_REASONS: Readonly<Record<string, NameHoldReason>> = {
   'pay.payer_name_mismatch': 'mismatch',
@@ -191,10 +184,6 @@ const NAME_HOLD_REASONS: Readonly<Record<string, NameHoldReason>> = {
   'pay.name_match_rule_unset': 'rule_unset',
 };
 
-/**
- * The payment's payer-name hold, when it is still waiting: its reason from the `payer_name.held` event. Nothing was taken
- * while it waits, so a payment that went on to be taken (or failed) is not shown as held. Names are never in the event.
- */
 export function nameHold(status: string, events: readonly PaymentEvent[]): NameHoldReason | null {
   if (status !== 'created') return null;
   const held = events.find((e) => e.event === 'payer_name.held');
@@ -206,7 +195,6 @@ export type PayoutState = 'not_ready' | 'unknown' | 'ready' | 'awaiting_approval
 
 export type Span = { n: number; unit: 'minutes' | 'hours' | 'days' };
 
-/** A length of time in the largest sensible unit. Under a minute reads as zero minutes, which the copy turns into "just now". */
 export function spanParts(ms: number): Span {
   const minutes = Math.max(0, Math.floor(ms / 60_000));
   if (minutes < 60) return { n: minutes, unit: 'minutes' };
@@ -226,7 +214,6 @@ export function usagePct(used: string, limit: string): number {
 
 export type ActiveHalt = { scope: HaltScope; level: 'global' | 'merchant' | 'rail'; railId?: string; changedAt: string | null };
 
-/** Pauses that apply to the given operations. A store that could not be read counts as paused for all of them. */
 export function activeHalts(status: HaltStatus, scopes: readonly HaltScope[]): { unreadable: boolean; halts: ActiveHalt[] } {
   if (!status.readable) return { unreadable: true, halts: [] };
   return {

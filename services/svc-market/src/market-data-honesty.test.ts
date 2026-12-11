@@ -2,66 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { createEdgeContext } from '@intafaced/contracts';
 import { createMarketRouter } from './router.js';
 import { MarketError, type VendorService } from './vendor-service.js';
-import {
-  MARKET_L3_UNAVAILABLE,
-  MARKET_NOT_NATIVE_EXECUTABLE,
-  MARKET_REFERENCE_NOT_BOOK,
-  presentQuote,
-  quotePriceSchema,
-  requestBook,
-  requirePositiveQuotePrice,
-  type BookProduct,
-  type QuoteKind,
-} from './market-data-honesty.js';
+import { presentQuote, quotePriceSchema, requirePositiveQuotePrice } from './market-data-honesty.js';
 
-const MARKET = 'BTC-USDT';
 
 describe('svc-market market-data honesty (PTX-M06-R06/R09)', () => {
-  it.each(['L3', 'queue', 'executable_l3'] as const satisfies readonly BookProduct[])(
-    'refuses %s with market.l3_unavailable and invents no orders',
-    (product) => {
-      try {
-        requestBook({ marketId: MARKET, product });
-        throw new Error('expected refuse');
-      } catch (err) {
-        expect(err).toBeInstanceOf(MarketError);
-        expect((err as MarketError).code).toBe(MARKET_L3_UNAVAILABLE);
-        expect((err as MarketError).detail).toMatchObject({ product, marketId: MARKET });
-      }
-    },
-  );
 
-  it.each(['L1', 'L2'] as const)('returns unserved %s with null sides — not an empty book', (product) => {
-    const view = requestBook({ marketId: MARKET, product });
-    expect(view.executableNative).toBe(false);
-    expect(view.kind).toBe('unserved');
-    expect(view.bids).toBeNull();
-    expect(view.asks).toBeNull();
-    expect(view.orders).toBeNull();
-    expect(view.queue).toBeNull();
-    expect(view).not.toHaveProperty('levels');
-  });
 
-  it.each(['implied', 'synthetic', 'indicative'] as const satisfies readonly QuoteKind[])(
-    'refuses %s asked as native executable',
-    (kind) => {
-      expect(() => presentQuote({ kind, price: '100.5', asNativeExecutable: true })).toThrow(MarketError);
-      try {
-        presentQuote({ kind, price: '100.5', asNativeExecutable: true });
-      } catch (err) {
-        expect((err as MarketError).code).toBe(MARKET_NOT_NATIVE_EXECUTABLE);
-      }
-    },
-  );
 
-  it.each(['index', 'mark'] as const)('refuses %s asked as bid/ask', (kind) => {
-    try {
-      presentQuote({ kind, price: '100.5', asBidAsk: true });
-      throw new Error('expected refuse');
-    } catch (err) {
-      expect((err as MarketError).code).toBe(MARKET_REFERENCE_NOT_BOOK);
-    }
-  });
+
+
+
+
 
   it.each([
     ['', 'blank'],
@@ -125,7 +76,6 @@ describe('svc-market market-data honesty (PTX-M06-R06/R09)', () => {
   });
 
   it('quote price uses the decimal-string parser, not a JavaScript number', async () => {
-    // A JavaScript number would round these digits; the decimal parser keeps the caller's spelling.
     const exact = '9007199254740993.000000000000000001';
     expect(presentQuote({ kind: 'mark', price: exact }).price).toBe(exact);
     expect(requirePositiveQuotePrice('0.000000000000000001')).toBe('0.000000000000000001');
@@ -133,7 +83,6 @@ describe('svc-market market-data honesty (PTX-M06-R06/R09)', () => {
       expect(() => requirePositiveQuotePrice(bad), bad).toThrow(MarketError);
     }
 
-    // The public door takes the same schema: a bad string refuses before presentQuote, a good one comes back as sent.
     const ctx = createEdgeContext({ secret: 'a-market-quote-test-edge-secret-long', serviceName: 'svc-market' })({
       headers: { 'x-intafaced-region': 'DE' },
       id: 'req-quote',

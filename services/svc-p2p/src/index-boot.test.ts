@@ -2,15 +2,11 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { serviceAuthHeadersForBody } from '@intafaced/contracts';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import * as affiliateAccrue from './affiliate-accrue.js';
+import * as affiliatePayout from './affiliate-payout.js';
 import { InstrumentService } from './instrument-service.js';
+import { P2P_MODERATION_UNPROBED } from './moderation-honesty.js';
 import { P2pService } from './p2p-service.js';
-
-/**
- * svc-p2p's entrypoint, booted in this process: `index.ts` is imported for real, so its own composition runs (its
- * env parse, its sweep at boot, its routes, its HTTP listener). Only the two things a unit run has no server for are
- * stood in: the Postgres client answers every query with no rows, and the JetStream bus is the in-memory one. The
- * sweeps and the affiliate clients are watched, not replaced in what they are handed.
- */
 
 const IDENTITY_URL = 'http://identity.test:4002';
 const INTERNAL_SECRET = 'p2p-boot-test-internal-secret-at-least-32';
@@ -98,6 +94,63 @@ afterAll(() => {
 });
 
 describe('svc-p2p entrypoint', () => {
+  it('sweeps at boot with published batch sizes: 100 settlements, 100 deadlines, 500 purged snapshots', () => {
+    expect(sweepSettlements).toHaveBeenCalledWith(100);
+    expect(sweepDeadlines).toHaveBeenCalledWith(undefined, 100);
+    expect(purgeExpiredSnapshots).toHaveBeenCalledWith(500);
+  });
+
+  it('hands the service the HTTP affiliate accrue and payout clients for IDENTITY_URL, on the internal secret', () => {
+    const accrue = vi.mocked(affiliateAccrue.createAffiliateAccrueClient);
+    const payout = vi.mocked(affiliatePayout.createAffiliatePayoutClient);
+    expect(accrue).toHaveBeenCalledTimes(1);
+    expect(accrue.mock.calls[0]!.slice(0, 2)).toEqual([IDENTITY_URL, INTERNAL_SECRET]);
+    expect(payout).toHaveBeenCalledTimes(1);
+    expect(payout.mock.calls[0]!.slice(0, 2)).toEqual([IDENTITY_URL, INTERNAL_SECRET]);
+    const booted: unknown = sweepSettlements.mock.contexts[0];
+    expect(booted).toBeInstanceOf(P2pService);
+    expect(Reflect.get(booted as object, 'affiliateAccrue')).toBe(accrue.mock.results[0]!.value);
+    expect(Reflect.get(booted as object, 'affiliatePayout')).toBe(payout.mock.results[0]!.value);
+    expect(Reflect.get(booted as object, 'affiliateAccrue')).not.toBeInstanceOf(affiliateAccrue.NoopAffiliateAccrue);
+    expect(Reflect.get(booted as object, 'affiliatePayout')).not.toBeInstanceOf(affiliatePayout.NoopAffiliatePayout);
+  });
+
+  it('serves the moderation posture on /health and /ready as configured and unprobed, never reachable', async () => {
+    for (const path of ['/health', '/ready']) {
+      const res = await fetch(`${base}${path}`);
+      expect(res.status, path).toBe(200);
+      const body = (await res.json()) as Record<string, unknown>;
+      expect(body, path).not.toHaveProperty('moderationReachable');
+      expect(body.moderationConfigured, path).toBe(true);
+      expect(body.moderation, path).toEqual({ status: 'configured', code: P2P_MODERATION_UNPROBED });
+    }
+  });
+
+  it('mounts the signed closure check: refused without the internal secret, answered with it', async () => {
+    const raw = JSON.stringify({ userId: MODERATOR, subAccountIds: [] });
+    const post = (headers: Record<string, string>) =>
+      fetch(`${base}/internal/closure-check`, { method: 'POST', body: raw, headers: { 'content-type': 'application/json', ...headers } });
+    expect((await post({})).status).toBe(401);
+    expect((await post(serviceAuthHeadersForBody('svc-identity', 'some-other-secret-that-is-long-enough', raw))).status).toBe(401);
+    const signed = await post(serviceAuthHeadersForBody('svc-identity', INTERNAL_SECRET, raw));
+    expect(signed.status).toBe(200);
+    expect(await signed.json()).toMatchObject({ blockers: [] });
+  });
+
+  it('mounts the signed sweep door: one whole pass, answering what it handed over; an unsigned or edge call is refused', async () => {
+    const raw = '{}';
+    const post = (headers: Record<string, string>) =>
+      fetch(`${base}/internal/jobs/sweep`, { method: 'POST', body: raw, headers: { 'content-type': 'application/json', ...headers } });
+    expect((await post({})).status).toBe(401);
+    expect((await post(serviceAuthHeadersForBody('svc-edge', INTERNAL_SECRET, raw))).status).toBe(401);
+    expect((await post(serviceAuthHeadersForBody('local-test-stack', 'some-other-secret-that-is-long-enough', raw))).status).toBe(401);
+    const before = sweepSettlements.mock.calls.length;
+    const signed = await post(serviceAuthHeadersForBody('local-test-stack', INTERNAL_SECRET, raw));
+    expect(signed.status).toBe(200);
+    expect(await signed.json()).toEqual({ ok: true, handed: { fiatSentNotices: [], followerNotices: [] } });
+    expect(sweepSettlements.mock.calls.length).toBe(before + 1);
+  });
+
   it('mounts the TEST age door closed by default: a signed call ages nothing, an unsigned or edge call is refused', async () => {
     const raw = JSON.stringify({ subject: 'take_quote', id: '44444444-4444-4444-8444-444444444444', ms: 121_000 });
     const post = (headers: Record<string, string>) =>

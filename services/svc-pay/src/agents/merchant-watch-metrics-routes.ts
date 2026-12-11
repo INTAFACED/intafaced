@@ -1,10 +1,3 @@
-/**
- * S2S merchant approval-rate samples for svc-agents merchant watch.
- *
- * Empty store = honest `no_live_metrics`. Operator publishes real samples via
- * POST publish — never seeded with fabricated approval rates.
- */
-
 import type { FastifyInstance } from 'fastify';
 import type { ServiceAuthMode, ServiceVerifier, ServiceBodyBindMode } from '@intafaced/contracts';
 import { retainRawBody } from '@intafaced/contracts/raw-body';
@@ -13,30 +6,30 @@ import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
 import type { MerchantWatchMetricsStore } from './merchant-watch-metrics-store.js';
 
 export const MERCHANT_WATCH_METRICS_PATH = '/internal/agents/merchant-watch-metrics' as const;
-const MERCHANT_WATCH_METRICS_PUBLISH_PATH = '/internal/agents/merchant-watch-metrics/publish' as const;
-const MERCHANT_WATCH_METRICS_REFRESH_PATH = '/internal/agents/merchant-watch-metrics/refresh' as const;
+export const MERCHANT_WATCH_METRICS_PUBLISH_PATH = '/internal/agents/merchant-watch-metrics/publish' as const;
+export const MERCHANT_WATCH_METRICS_REFRESH_PATH = '/internal/agents/merchant-watch-metrics/refresh' as const;
 
-type MerchantWatchMetricsRefuse = {
+export type MerchantWatchMetricsRefuse = {
   readonly ok: false;
   readonly reason: 'no_live_metrics';
 };
 
-type MerchantWatchMetricsPublishRefuse = {
+export type MerchantWatchMetricsPublishRefuse = {
   readonly ok: false;
   readonly reason: 'no_metrics_store' | 'invalid_publish_body';
 };
 
-type MerchantWatchMetricsRefreshRefuse = {
+export type MerchantWatchMetricsRefreshRefuse = {
   readonly ok: false;
   readonly reason: 'no_metrics_store' | 'no_live_metrics';
 };
 
-type MerchantWatchMetricsRefreshOk = {
+export type MerchantWatchMetricsRefreshOk = {
   readonly ok: true;
   readonly materialized: number;
 };
 
-type MerchantWatchMetricsPublishOk = {
+export type MerchantWatchMetricsPublishOk = {
   readonly ok: true;
 };
 
@@ -51,21 +44,16 @@ export type MerchantWatchMetricsOk = {
   }[];
 };
 
+export type MerchantWatchMetricsBody = MerchantWatchMetricsRefuse | MerchantWatchMetricsOk;
+
 export type MerchantWatchMetricsRouteDeps = {
   readonly internalSecret: string;
-  /** Per-service keys (S2S v3). Unset: the shared secret alone, as before. */
   readonly s2s?: { readonly verifier: ServiceVerifier; readonly mode: ServiceAuthMode };
   readonly store?: MerchantWatchMetricsStore;
-  /** `INTERNAL_SERVICE_BODY_BIND`. Isolated tests default to accept-both. */
   readonly bodyBind?: ServiceBodyBindMode;
-  /**
-   * Isolated tests install retention. Production index already called
-   * `retainRawBody` on the same Fastify instance.
-   */
   readonly installRawBody?: boolean;
 };
 
-/** Digits with an optional fraction. Same shape as a non-negative decimal string. */
 const NON_NEGATIVE_DECIMAL = /^\d+(\.\d+)?$/;
 
 function parsePublishBody(raw: unknown): MerchantWatchMetricsOk['points'][number] | null {

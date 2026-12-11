@@ -1,25 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 
-/**
- * BOOT REFUSAL — the half of "the channel refuses honestly" that honesty alone
- * does not cover.
- *
- * A channel with no credentials records a refusal on every message. That is the
- * right behaviour and it is not sufficient: nobody reads `notify.deliveries`
- * until somebody complains, so a production deployment whose SMS gateway was
- * never wired looks healthy for exactly as long as it takes a borrower to be
- * liquidated without warning.
- *
- * So an operator states what the deployment depends on, and the absence of a
- * credential for a declared-required channel STOPS THE BOOT. The model is
- * `EDGE_PRINCIPAL_SECRET` in `@intafaced/config`: no default, no fallback, the
- * process does not start.
- *
- * These tests exercise the schema, not a running process, because the whole
- * point is the state that must never reach a running process.
- */
-
-/** Never connected to. `*_test` per the test-db scan; this suite opens no socket. */
 const BASE = {
   DATABASE_URL: 'postgres://svc_notify:svc_notify@localhost:5432/intafaced_notify_test',
   DATABASE_POOL_MAX: '10',
@@ -36,8 +16,6 @@ const CREDS = {
 let envSchema: any;
 
 beforeAll(async () => {
-  // The module parses `process.env` at import time — deliberately, that is what
-  // "fatal at boot" means — so it needs a loadable environment to import at all.
   Object.assign(process.env, BASE);
   ({ envSchema } = await import('./env.js'));
 });
@@ -49,6 +27,7 @@ function parse(over: Record<string, string>) {
 function messages(result: { success: boolean; error?: { issues: Array<{ message: string }> } }): string {
   return result.error?.issues.map((i) => i.message).join('\n') ?? '';
 }
+
 
 describe('a blank bool is absent and a padded false is off', () => {
   it('does not arm the incident latches when compose leaves them blank', () => {
@@ -95,10 +74,12 @@ describe('a blank bool is absent and a padded false is off', () => {
   });
 });
 
+
+
 describe('the two settings may not disagree about whether messages go out', () => {
+
+
   it('refuses prod when a required channel is wired, out-of-app is on, and fan-out is off', () => {
-    // Credentials and out-of-app on used to satisfy the refine while fan-out
-    // off still acked, inserted nothing, and sent nothing.
     const result = parse({
       APP_ENV: 'prod',
       NOTIFY_REQUIRED_CHANNELS: 'sms',

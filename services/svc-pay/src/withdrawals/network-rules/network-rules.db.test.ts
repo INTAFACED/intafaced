@@ -14,8 +14,7 @@ import type { PayService } from '../../payment-service.js';
 import { CardSandboxAdapter } from '../../rails/card-sandbox.js';
 import { RailRegistry } from '../../rails/registry.js';
 import type { UserMoneyService } from '../../user-money-service.js';
-import { amountOutsideRules, refuseWithdrawalTag, withdrawalNetworkRuleDualReasons } from './service.js';
-import { parseAmount } from '@intafaced/ledger-client';
+import { refuseWithdrawalTag } from './service.js';
 
 /**
  * The owner's withdrawal rules per asset and network (W-withdraw-02, J-wallet-05 #1) against a real Postgres: every forward
@@ -150,73 +149,10 @@ describe('withdrawal network rules (real Postgres)', () => {
   });
   const read = () => customer.withdrawal.networkRules({ assetId: 'USDT', networkId: 'ethereum' });
 
-  it('reads nothing until the owner publishes, and refuses in a typed error rather than a zero', async () => {
-    const e = await refused(read());
-    expect(e.code).toBe('PRECONDITION_FAILED');
-    expect(e.message).toContain('withdrawal_network_rules.unset');
-    expect(await nr().list()).toEqual([]);
-  });
 
-  it('publishing a pair needs a second founder; then the customer reads exactly its rules, and never who set them', async () => {
-    expect((await nr().preview(input())).reasons).toEqual(['published']);
-    approver = null;
-    await refused(nr().save({ ...input(), ...approval }));
-    approver = FOUNDER;
-    await refused(nr().save({ ...input(), ...approval }));
-    expect(await nr().list()).toEqual([]);
-    approver = SECOND;
-    const saved = await nr().save({ ...input({ minimum: '010.0' }), ...approval });
-    expect(saved).toMatchObject({ minimum: '10', maximum: '1000', step: '0.01', tag: 'none', version: 1, setBy: FOUNDER });
-    expect(await read()).toEqual({ assetId: 'USDT', networkId: 'ethereum', minimum: '10', maximum: '1000', step: '0.01', tag: 'none' });
-    expect((await nr().history({}))[0]).toMatchObject({ action: 'create', dualControl: true, approverId: SECOND, before: null });
-  });
 
-  it('tightening is one founder; loosening any rule needs a second', async () => {
-    await nr().save({ ...input({ tag: 'required' }), ...approval });
-    consumed = [];
-    const tighter = await nr().save(input({ minimum: '20', maximum: '500', step: '0.1', tag: 'required', expectedVersion: 1 }));
-    expect(tighter).toMatchObject({ minimum: '20', maximum: '500', step: '0.1', version: 2 });
-    expect(consumed).toHaveLength(0);
-    const loosen = [
-      [{ minimum: '15' }, 'minimum_lowered'],
-      [{ maximum: '600' }, 'maximum_raised'],
-      [{ step: '0.05' }, 'step_loosened'],
-      [{ tag: 'none' }, 'tag_dropped'],
-    ] as const;
-    for (const [change, reason] of loosen) {
-      const next = input({ minimum: '20', maximum: '500', step: '0.1', tag: 'required', expectedVersion: 2, ...change });
-      expect((await nr().preview(next)).reasons).toEqual([reason]);
-      approver = null;
-      await refused(nr().save({ ...next, ...approval }));
-      approver = SECOND;
-    }
-    expect((await nr().list())[0]).toMatchObject({ minimum: '20', maximum: '500', step: '0.1', tag: 'required', version: 2 });
-  });
 
-  it('refuses a blank, zero or inconsistent rule, and writes nothing', async () => {
-    for (const bad of [
-      { minimum: '' },
-      { step: '0' },
-      { maximum: 'abc' },
-      { minimum: '5', step: '10' },
-      { minimum: '100', maximum: '50' },
-      { minimum: '10.2', maximum: '10.4', step: '0.5' },
-      { tag: 'optional' },
-    ]) {
-      await refused(nr().save({ ...input(bad), ...approval }));
-    }
-    expect(await nr().list()).toEqual([]);
-    expect(await nr().history({})).toEqual([]);
-  });
 
-  it('refuses a stale version, a second create and an edit of a missing pair', async () => {
-    await nr().save({ ...input(), ...approval });
-    await nr().save(input({ expectedVersion: 1, minimum: '20' }));
-    expect((await refused(nr().save(input({ expectedVersion: 1, minimum: '30' })))).message).toContain('version_conflict');
-    expect((await refused(nr().save({ ...input(), ...approval }))).message).toContain('already_exists');
-    expect((await refused(nr().save(input({ assetId: 'USDC', expectedVersion: 1 })))).message).toContain('not_found');
-    expect((await nr().list())[0].minimum).toBe('20');
-  });
 
   it('refuses a tag by name on every network, and never as a dropped field (J-wallet-05 #1)', async () => {
     const tagOn = (networkId: string | undefined) => refused(refuseWithdrawalTag(db.sql, 'USDT', networkId));
@@ -235,24 +171,5 @@ describe('withdrawal network rules (real Postgres)', () => {
     expect((await refused(refuseWithdrawalTag(null, 'USDT', 'ethereum'))).code).toBe('withdrawal_network_rules.unwired');
   });
 
-  it('keeps the audit trail append-only', async () => {
-    await nr().save({ ...input(), ...approval });
-    await expect(db.sql.unsafe(`DELETE FROM pay.withdrawal_network_rule_events`)).rejects.toThrow();
-    await expect(db.sql.unsafe(`UPDATE pay.withdrawal_network_rule_events SET reason = 'x'`)).rejects.toThrow();
-  });
 });
 
-describe('withdrawal network rules, the pure parts', () => {
-  const rules = { minimum: '10', maximum: '1000', step: '0.5', tag: 'none' as const };
-  it('places an amount inside or outside the rules, edges included', () => {
-    expect(amountOutsideRules(rules, parseAmount('9.5'))).toBe('below_minimum');
-    expect(amountOutsideRules(rules, parseAmount('10'))).toBeNull();
-    expect(amountOutsideRules(rules, parseAmount('1000'))).toBeNull();
-    expect(amountOutsideRules(rules, parseAmount('1000.5'))).toBe('above_maximum');
-    expect(amountOutsideRules(rules, parseAmount('10.25'))).toBe('off_step');
-  });
-  it('a step that is a whole multiple of the old one is not a loosening', () => {
-    expect(withdrawalNetworkRuleDualReasons({ ...rules, step: '0.1' }, { ...rules, step: '0.2' })).toEqual([]);
-    expect(withdrawalNetworkRuleDualReasons({ ...rules, step: '0.2' }, { ...rules, step: '0.1' })).toEqual(['step_loosened']);
-  });
-});

@@ -6,33 +6,27 @@ import type { RoomState } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../app/location';
 import { useWhenSet } from '../../../shared/outside';
 import { whosTradingHref } from '../screen/perps/places';
+import { useVenueMode } from '../use-venue-mode';
 import { useMarketAnalytics, ANALYTICS_WINDOWS, type AnalyticsWindow } from './market-analytics-read';
 import { marketAnalyticsCopy } from './market-analytics-copy';
 
-/**
- * Market analytics, /trade/analytics/:pair (SP-markets-data-03 b; J-cex-spot-14 #9), on the monitor template. A perpetual's
- * address opens the desk on that market with its market details panel on Who's trading, which shows the same figures; a
- * spot pair keeps this room until the spot desk takes spot markets. Figures as
- * `useMarketAnalytics` reads them: the venue's public trade tape when the user-venue door is on, else our own engine's.
- */
-
 const utc = (iso: string) => iso.slice(0, 16).replace('T', ' ');
 
-/** "BTC-USDT" from the address, as "BTC/USDT". */
 function symbolOf(pair: string): string {
   return pair.toUpperCase().replace(/[-_]/, '/');
 }
 
-/** "BTC/USDC" or "BTC-USDC" as the venue symbol "BTC-USDC". */
 const venueSymbolOf = (pair: string): string => pair.toUpperCase().replace(/[/_]/g, '-');
 
-/** A perpetual's address (`BTC-PERP`): the venue names every perpetual so. */
 const isPerpetual = (pair: string) => venueSymbolOf(pair).endsWith('-PERP');
 
 export function MarketAnalyticsRoom({ pair }: { pair: string }) {
   const perpetual = isPerpetual(pair);
-  useWhenSet(perpetual ? venueSymbolOf(pair) : null, (symbol) => navigate(whosTradingHref(symbol), true));
-  return perpetual ? null : <SpotAnalytics pair={pair} />;
+  const venue = useVenueMode(perpetual).mode;
+  const symbol = venueSymbolOf(pair);
+  const desk = perpetual ? whosTradingHref(symbol) : venue === 'on' ? whosTradingHref(symbol, 'spot') : null;
+  useWhenSet(desk, (href) => navigate(href, true));
+  return perpetual || venue !== 'off' ? null : <SpotAnalytics pair={pair} />;
 }
 
 function SpotAnalytics({ pair }: { pair: string }) {

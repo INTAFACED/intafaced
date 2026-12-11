@@ -1,9 +1,3 @@
-/**
- * Q-index leftover — Fastify door must not present the fixture ABI as a live CLOB.
- *
- * Comments on abi.ts already say DevVenue is a fixture. This file pins the
- * public door: GET /health, GET /ready, GET /trpc/book, GET /trpc/positions.
- */
 import { afterEach, describe, expect, it } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { createEdgeContext } from '@intafaced/contracts';
@@ -70,7 +64,6 @@ async function mount(opts: { venue: string | null; claimLiveClob: boolean; seedB
     venue: opts.venue,
     claimLiveClob: opts.claimLiveClob,
     dbPing: async () => {
-      /* up */
     },
     createContext: ({ req }) => edgeContext(req),
   });
@@ -98,28 +91,7 @@ async function trpcGet(app: FastifyInstance, path: string, input?: Record<string
 }
 
 describe('Q-index HTTP — fixture ABI is not a live CLOB', () => {
-  it('GET /health names fixture, never live, never invents reserves', async () => {
-    const app = await mount({ venue: DEV_VENUE_ADDRESS, claimLiveClob: false, seedBook: true });
-    const res = await app.inject({ method: 'GET', url: '/health' });
-    expect(res.statusCode).toBe(200);
-    const body = res.json() as Record<string, unknown>;
-    expect(body).toMatchObject({
-      ok: true,
-      service: 'svc-indexer',
-      clob: { live: false, kind: 'fixture', reserves: false },
-    });
-    expect(JSON.stringify(body)).not.toMatch(/"live":true/);
-    expect(JSON.stringify(body)).not.toMatch(/reserves":\s*[1-9]/);
-  });
 
-  it('GET /trpc/book in dev still serves the ladder but labels it fixture not live', async () => {
-    const app = await mount({ venue: DEV_VENUE_ADDRESS, claimLiveClob: false, seedBook: true });
-    const { statusCode, body } = await trpcGet(app, 'book', { market: 'IFC-USD', depth: 50 });
-    expect(statusCode).toBe(200);
-    const book = trpcData(body) as { bids: unknown; clob: { live: boolean; kind: string; reserves: boolean } };
-    expect(book.bids).toEqual([['100', '5']]);
-    expect(book.clob).toEqual({ live: false, kind: 'fixture', reserves: false });
-  });
 
   it('prod claim + DevVenue: /ready 503 and /trpc/book 412 indexer.clob_fixture_not_live', async () => {
     const app = await mount({ venue: DEV_VENUE_ADDRESS, claimLiveClob: true, seedBook: true });

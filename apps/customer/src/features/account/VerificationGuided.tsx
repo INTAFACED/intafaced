@@ -31,13 +31,6 @@ type Tier = KycProfileDraft['tier'];
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type Problem = { kind: 'copy'; text: string } | { kind: 'failure'; result: Refusal };
 
-/**
- * I-kyc-compliance-08 (J-identity-08 #2): guided verification on /verification. Six steps with progress; each save
- * keeps the draft on the service, so a person who leaves comes back at the step they left with what they entered. The
- * ID step lists the owner's accepted IDs for the country, or says none is published. The photo is checked against the
- * owner's caps before it is sent and again by the service. With the automatic document check not connected, the page
- * says a person reviews the documents. `tier` is the level the request form has chosen; `onSent` reads the page again.
- */
 export function VerificationGuided({ tier, disabled, onSent }: { tier: Tier; disabled: boolean; onSent: () => void }) {
   const { api, userId } = useSession();
   const { t, Copy } = copy.useCopy();
@@ -78,7 +71,6 @@ export function VerificationGuided({ tier, disabled, onSent }: { tier: Tier; dis
     }
   }
 
-  /** One call to the service; on success the page reads the draft again, and `done` runs with the answer. */
   async function run<T>(call: () => Promise<ApiResult<T>>, caps: KycProfileUploadCaps | null, done?: () => void) {
     setBusy(true);
     setProblem(null);
@@ -87,7 +79,6 @@ export function VerificationGuided({ tier, disabled, onSent }: { tier: Tier; dis
       try {
         answer = await call();
       } catch {
-        // Only reading the chosen file throws here; the API answers every refusal as a result.
         return setProblem({ kind: 'copy', text: t('unreadable') });
       }
       if (!answer.ok) return refused(answer, caps);
@@ -387,7 +378,6 @@ function GuidedStep({
         onSubmit={(event) => {
           event.preventDefault();
           if (!file) return;
-          // The owner's caps, before anything is sent; the service checks them again.
           const tooLarge =
             kib(file.size) === kib(caps.maxBytes)
               ? t('tooLargeBytes', { size: String(file.size), max: String(caps.maxBytes) })
@@ -431,7 +421,6 @@ function GuidedStep({
     [t('legalNameField'), f.legalName],
     [t('localNameField'), f.localName],
     [t('dateOfBirthField'), f.dateOfBirth],
-    // The owner's label for the country, as chosen in step 3; the code itself only if the list cannot be read.
     [
       t('documentTypeField'),
       (types.status === 'ready' && types.data.types.find((row) => row.type === f.documentType)?.label) || f.documentType,

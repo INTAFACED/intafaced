@@ -4,16 +4,8 @@ import { defineProcedure, NO_INPUT } from './procedure.js';
 import { routeDeskSchema } from './agents-routes.js';
 import { changeSchema } from './agents-call-schemas.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-agents `routes.*`, one record per call, written from its router while its Rust port is in flight: every app caller calls it by its record, and the router keeps its own schemas until the port's switch. */
-
 const base = { service: 'svc-agents', module: 'agents', transport: 'trpc' } as const;
 
-/**
- * The routing table as founders read it: each task with its provider and model alias (always from configuration),
- * its ceiling and rates in force now ("not set" is null), a rate that takes effect at the next window, the change
- * waiting for a second founder, the last change two founders made, and the newest audit rows.
- */
 export const AGENTS_ROUTES_DESK = defineProcedure({
   ...base,
   name: 'agents.routes.desk',
@@ -50,7 +42,6 @@ export const AGENTS_ROUTES_PROPOSE = defineProcedure({
   ],
 });
 
-/** The proposer takes back their own pending change; nothing was applied. */
 export const AGENTS_ROUTES_WITHDRAW = defineProcedure({
   ...base,
   name: 'agents.routes.withdraw',
@@ -66,7 +57,6 @@ export const AGENTS_ROUTES_WITHDRAW = defineProcedure({
   ],
 });
 
-/** A second founder, never the proposer, confirms a pending change: it is applied once, with its audit row. */
 export const AGENTS_ROUTES_CONFIRM = defineProcedure({
   ...base,
   name: 'agents.routes.confirm',
@@ -95,7 +85,6 @@ export const AGENTS_ROUTES_LIST = defineProcedure({
       task: z.string(),
       maxOutputTokens: z.number().int(),
       capability: z.enum(['complete', 'stream', 'embed']),
-      /** Null when this deployment publishes no rate for the task: it refuses every run (agents.price_unset). */
       inputPerMillion: z.string().nullable(),
       outputPerMillion: z.string().nullable(),
       assetId: assetIdSchema,

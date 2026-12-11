@@ -41,10 +41,6 @@ function CopyButton({ value, copy }: { value: string; copy: Copy }) {
   );
 }
 
-/**
- * A completed payment between two people has no Cancel: it is final. What it has is the way back, a refund, which is a
- * new payment: the sender asks the other person for it, the recipient sends it back from Pay with the figures filled in.
- */
 function RefundPointer({ item, copy }: { item: ActivityItem; copy: Copy }) {
   if (item.kind !== 'transfer_in' && item.kind !== 'transfer_out') return null;
   const handle = item.counterparty?.handle ?? null;
@@ -55,7 +51,6 @@ function RefundPointer({ item, copy }: { item: ActivityItem; copy: Copy }) {
       </p>
     );
   const sent = item.kind === 'transfer_out';
-  // The sender's way back is a payment request they share with the other person; the recipient's is Send, filled in.
   const href = sent ? '/pay/request' : requestPath({ to: handle, amount: item.amount, asset: item.asset });
   return (
     <p className="lt-hint" data-testid="money-refund">
@@ -69,7 +64,6 @@ function RefundPointer({ item, copy }: { item: ActivityItem; copy: Copy }) {
 
 const titleFor = (item: ActivityItem, copy: Copy) => titleOf(item, copy.t, (key, handle) => copy.t(key, { handle }));
 
-/** One transaction in full: what it was, when, with whom, how much, and the reference support needs. */
 export default function ActivityDetail({ rawId }: { rawId: string }) {
   const copy = moneyCopy.useCopy();
   const { t } = copy;
@@ -81,7 +75,6 @@ export default function ActivityDetail({ rawId }: { rawId: string }) {
   const feed = activity.status === 'ready' ? activity.data : null;
   const group = feed ? findGroup(feed.items, id) : null;
 
-  // The service has no "get one" call, so look back through the history until it turns up, within a bound.
   useWhenSet(feed, (feed) => {
     if (group || !feed.hasMore || feed.loadingMore || feed.moreFailed || pages.current >= DETAIL_MAX_PAGES) return;
     pages.current += 1;
@@ -136,7 +129,6 @@ export default function ActivityDetail({ rawId }: { rawId: string }) {
       </div>
     );
   } else {
-    // The bank does not always name the other person; a payment this device sent is named from the confirmation it kept.
     const item = withDeviceHandle(group.main, userId ? readSent(userId) : []);
     const up = item.direction === 'in';
     const cancelled = group.kind === 'cancelled';
@@ -144,7 +136,6 @@ export default function ActivityDetail({ rawId }: { rawId: string }) {
     const title = cancelled ? t('Order cancelled · nothing spent') : titleFor(item, copy);
     pageTitle = title;
     const amount = fmtAmount(item.amount);
-    // The asset page of a purchase: the asset its purchase line brought in. A sale or a refund has no such line.
     const bought = group.lines.find((line) => line.purchase === true)?.asset ?? null;
     const sharedOrderId = group.lines.length > 1 ? sharedOrder(group.lines) : null;
     const facts: KeyValueRow[] = [

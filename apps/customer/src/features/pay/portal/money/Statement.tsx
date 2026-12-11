@@ -18,13 +18,11 @@ import { defaultStatementRange, runningView, STATEMENT_MAX_DAYS, statementRangeT
 import type { PayStatementLine as StatementLine, PayStatementPage as StatementPage } from '@intafaced/contracts/pay-portal-reads';
 
 type Words = ReturnType<typeof mc.useCopy>['t'];
-/** A line that needs attention, and one that only informs. */
 const WARN_LOOK = 'lt-stale';
 const NOTE_LOOK = 'lt-hint';
 const runningOf = (l: StatementLine) =>
   l.account === 'clearing' ? l.runningClearing : l.account === 'proceeds' ? l.runningProceeds : null;
 
-/** The signed amount of one line, in words a merchant reads: "+ 12.50 USDT" in, "− 3.00 USDT" out. */
 function SignedAmount({
   line,
   test,
@@ -41,7 +39,7 @@ function SignedAmount({
   );
 }
 
-function statementColumns(t: Words, test: boolean, showRunning: boolean) {
+export function statementColumns(t: Words, test: boolean, showRunning: boolean) {
   return [
     { header: t('mnColWhen'), cell: (l: StatementLine) => <DateTime value={l.at} /> },
     {
@@ -81,10 +79,6 @@ function statementColumns(t: Words, test: boolean, showRunning: boolean) {
       : []),
   ];
 }
-/**
- * `/pay/money/activity` on the record-list template, for the business the access resolved; a person whose role may not
- * read settlements sees the template's own state.
- */
 export function StatementRoom({ portal }: { portal: PortalApi }) {
   return (
     <RecordListRoom need="settlements.read">
@@ -93,7 +87,6 @@ export function StatementRoom({ portal }: { portal: PortalApi }) {
   );
 }
 
-/** `/pay/money/activity`: every credit and debit on your balance, newest first, with whether it matches your balance. */
 function Statement({ portal, merchantId }: { portal: PortalApi; merchantId: string }) {
   const { t } = mc.useCopy();
   const filters = useListFilters();

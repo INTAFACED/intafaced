@@ -1,12 +1,5 @@
-/**
- * WooCommerce adapter contract — fail if public REST / HMAC pins drift.
- *
- * Reads plugins/woocommerce-intafaced-pay (PHP) against frozen vectors in
- * webhook-vectors.ts and PAY_PUBLIC_API_BASE from the TypeScript reference client.
- * Does not re-declare HMAC header names.
- */
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -16,9 +9,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, '..', '..', '..', '..');
 const wooRoot = join(repoRoot, 'plugins', 'woocommerce-intafaced-pay');
 
-/** One php -r of the contract helper; hung php must not pin the worker. */
 const PHP_SPAWN_TIMEOUT_MS = 8_000;
-/** Many sequential spawnSync calls; vitest 5s default is below CI php cold-start. */
 const PHP_HELPER_TEST_TIMEOUT_MS = 30_000;
 
 function spawnPhp(code: string) {
@@ -41,7 +32,21 @@ function assertPhpSpawnOk(ran: ReturnType<typeof spawnPhp>, label: string): void
   expect(ran.status, ran.stderr).toBe(0);
 }
 
+function walkFiles(dir: string): string[] {
+  const out: string[] = [];
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) out.push(...walkFiles(p));
+    else out.push(p);
+  }
+  return out;
+}
+
+
 describe('pay.plugins — WooCommerce adapter contract', () => {
+
+
+
   it('does not send IEEE get_total() as the ledger amount', () => {
     const gateway = readFileSync(join(wooRoot, 'includes', 'class-intafaced-pay-gateway.php'), 'utf8');
     const contract = readFileSync(join(wooRoot, 'includes', 'class-intafaced-pay-contract.php'), 'utf8');

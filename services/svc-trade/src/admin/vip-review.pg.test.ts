@@ -1,9 +1,3 @@
-/**
- * Compliance review of VIP applications on Postgres (SP-fees-vip-04 part 2, J-cex-spot-10 #7): a decision needs a second
- * operator's approval bound to it, an approval with no trial published leaves `approved_no_trial` and the grant refuses
- * `vip.trial_unset`, a trial granted is the tier an order is charged at while it lasts, the same approval again answers
- * what it decided, and every refusal writes nothing. TEST rules, a TEST key and TEST people only.
- */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { TestDatabase } from '@intafaced/db';
 import { parseFeeScheduleJson, type OwnerFeeSchedule } from '../spot/fee-schedule.js';
@@ -102,7 +96,6 @@ async function apply(userId: string = ALICE, requestId = 'vip-request-1'): Promi
 }
 
 let approvalSeq = 0;
-/** A consumable approval for a review, bound as the door binds it; `approverId` may be overridden to test four eyes. */
 function approveReview(
   approvals: MemoryApprovalBook,
   applicationId: string,
@@ -126,6 +119,7 @@ function approveReview(
   return { approvalId, operationId };
 }
 
+
 const counts = async () => {
   const [row] = await sql()<Array<{ events: number; trials: number; audits: number }>>`
     SELECT (SELECT count(*)::int FROM trade.vip_application_events) AS events,
@@ -134,7 +128,17 @@ const counts = async () => {
   return row!;
 };
 
+
 describe('deciding a VIP application', () => {
+
+
+
+
+
+
+
+
+
   it('answers the same approval whose twin is decided while it checks, not refusing the trial that twin granted', async () => {
     const approvals = new MemoryApprovalBook();
     const once = approvals.consume.bind(approvals);
@@ -144,7 +148,6 @@ describe('deciding a VIP application', () => {
     const ids = approveReview(approvals, id, 'approve', { tierId: 'test-vip-2', days: 30 });
     const send = () => admin.review(writer(), { applicationId: id, decision: 'approve', reason: REASON, ...ids });
     let twin: ReturnType<typeof send> | undefined;
-    // The second request has passed its replay check and read the application pending; the twin decides it in full now.
     const admin = new VipReviewAdmin({
       sql: sql(),
       approvals,
@@ -159,4 +162,9 @@ describe('deciding a VIP application', () => {
     expect([late.application.status, (await twin!).application.status]).toEqual(['approved', 'approved']);
     expect(await counts()).toMatchObject({ events: 2, trials: 1 });
   });
+
+
+
+
 });
+

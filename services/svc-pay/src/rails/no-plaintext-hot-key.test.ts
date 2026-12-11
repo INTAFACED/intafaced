@@ -4,6 +4,7 @@ import { tryLiveChainFromEnv } from './posture.js';
 import { CryptoNativeAdapter } from './crypto-native.js';
 import { SignerUnsetError } from './evm-signer.js';
 
+
 // Test-only fixture key (public anvil dev account). Never a real value.
 const FIXTURE_KEY = '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
 
@@ -17,6 +18,10 @@ const LIVE_ENV = {
 };
 
 describe('the plaintext hot-wallet key path is gone', () => {
+
+
+
+
   it('a key left in the environment is ignored: with custody on and no signer chosen the live rail refuses', () => {
     expect(() =>
       tryLiveChainFromEnv({ ...LIVE_ENV, LEDGER_CUSTODY_LAYER: 'on', PAY_CRYPTO_HOT_WALLET_KEY: FIXTURE_KEY }, new MemoryBroadcastStore()),

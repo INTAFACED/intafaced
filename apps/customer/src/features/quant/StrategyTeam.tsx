@@ -21,20 +21,13 @@ import { CheckField, SelectField } from '@intafaced/ui/lit/templates';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 const utcText = (iso: string) => iso.slice(0, 19).replace('T', ' ');
-/** The code a refusal starts with, as the service sends it: `quant.edit_locked — …`. */
 export const refusalCode = (result: Failed) => result.code ?? /^([a-z]+\.[a-z_]+) — /.exec(result.message.trim())?.[1] ?? null;
-/** The time a lock refusal names: `… holds the edit lock until <iso>; …`. */
 export const lockedUntil = (result: Failed) => /until (\d{4}-\d\d-\d\dT[\d:.]+Z)/.exec(result.message)?.[1] ?? '';
 
-/**
- * The last data a resource read, kept on screen while it reads again, so a form's own note survives the reload its save
- * starts. Before the first read it is null and the caller shows the loading state.
- */
 export function useLastReady<T>(resource: Resource<T>): T | null {
   return useKept(resource.status === 'ready' ? resource.data : null);
 }
 
-/** The edit lock, as anyone who may edit reads it, with Take and Let go. */
 export function EditLock({ strategyId, lock, onChange }: { strategyId: string; lock: QuantEditLock; onChange: () => void }) {
   const api = useApi();
   const { t } = teamCopy.useCopy();
@@ -89,7 +82,6 @@ export function EditLock({ strategyId, lock, onChange }: { strategyId: string; l
   );
 }
 
-/** The owner's team panel on a strategy's page (AL-team-01): collaborators, the edit lock and support access. */
 export function StrategyTeam({ strategy }: { strategy: QuantStrategyDetail }) {
   const api = useApi();
   const { t } = teamCopy.useCopy();

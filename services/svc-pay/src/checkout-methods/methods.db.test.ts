@@ -3,11 +3,14 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
+import type { Principal } from '@intafaced/auth';
+import type { CheckoutMethodRule, Context } from '@intafaced/contracts';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Sql } from 'postgres';
 import type { MethodRails } from './catalogue.js';
 import { checkoutMethodFor } from './methods.js';
+import { createCheckoutMethodsRouter } from './router.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', 'drizzle');
@@ -28,9 +31,27 @@ async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> 
 }
 
 const nid = () => randomUUID();
+const principalOf = (userId: string, over: Partial<Principal> = {}): Principal => ({
+  userId,
+  sub: userId,
+  sid: nid(),
+  scopes: ['pay:read', 'pay:write'],
+  mfa: true,
+  tier: 'full',
+  expiresAt: new Date(Date.now() + 600_000),
+  ...over,
+});
+const ctxOf = (principal: Principal): Context => ({
+  principal,
+  service: null,
+  region: 'DE',
+  requestId: nid(),
+  forwardedPrincipal: { raw: 'test-principal', signature: 'test-signature', region: 'DE' },
+});
 
-/** The platform as the local stack has it: the crypto rail everywhere, nothing else. */
+
 const CRYPTO_ONLY: MethodRails = new Map([['crypto', { countries: ['*'] }]]);
+
 
 describe('the payment methods a hosted checkout offers (M-adv-payments-core-11, J-merchant-04 step 7)', () => {
   let adminStop: () => Promise<void> = async () => undefined;
@@ -42,6 +63,10 @@ describe('the payment methods a hosted checkout offers (M-adv-payments-core-11, 
   const admin = nid();
   let merchant = '';
   let otherMerchant = '';
+  let rails: MethodRails = CRYPTO_ONLY;
+
+  const as = (userId: string, over: Partial<Principal> = {}) =>
+    createCheckoutMethodsRouter({ sql, rails: () => rails }).createCaller(ctxOf(principalOf(userId, over)));
 
   const link = async (
     merchantId: string,
@@ -83,23 +108,33 @@ describe('the payment methods a hosted checkout offers (M-adv-payments-core-11, 
     await adminStop();
   });
 
+
+
+
+
+
   describe('the method a hosted checkout opens with', () => {
     const now = new Date();
+    const setMethods = async (methods: CheckoutMethodRule[]) => {
+      const current = await as(owner).merchantCheckoutMethods.get({});
+      await as(owner).merchantCheckoutMethods.save({ requestId: nid(), expectedVersion: current.version, methods });
+    };
+
 
     it('for a business that never saved and whose category leaves one method, the default offer decides', async () => {
       const limited = { categoryLimited: true };
-      // The one method the category allows, for a payment it can take; never a blank method routing would refuse.
       const usdt = await link(otherMerchant, '5', 'USDT');
       expect(await checkoutMethodFor(sql, CRYPTO_ONLY, { linkToken: usdt, geoCountry: 'DE' }, now, limited)).toBe('crypto');
-      // Euros the category's one method cannot take refuse by name, not as a crypto payment for euros.
       const eur = await link(otherMerchant, '5', 'EUR');
       await expect(checkoutMethodFor(sql, CRYPTO_ONLY, { linkToken: eur, geoCountry: 'DE' }, now, limited)).rejects.toMatchObject({
         code: 'pay.checkout_no_method',
       });
-      // A country the offer cannot read refuses as a missing country, as for a saved offer.
       await expect(checkoutMethodFor(sql, CRYPTO_ONLY, { linkToken: usdt, geoCountry: 'Germany' }, now, limited)).rejects.toMatchObject({
         code: 'pay.routing_input_missing',
       });
     });
+
+
+
   });
 });

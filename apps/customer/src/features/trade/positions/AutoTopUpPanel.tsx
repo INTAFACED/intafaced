@@ -17,15 +17,10 @@ import { VENUE_POLL_MS } from '../venue/poll';
 import { walletCannotSignFor } from '../venue/VenueKit';
 import { AsOfLine, TestMark } from '../venue/volt/VoltVenue';
 import { positionsCopy } from './positions-copy';
+import { Stamp } from '../../../shared/Stamp';
 
 type View = z.output<typeof autoTopUpViewSchema>;
 
-/**
- * Auto top-up of one isolated position's margin (J-derivatives-06 #4; svc-trade src/venue/auto-top-up.ts): the person sets
- * the margin level that starts a top-up, the amount each adds and a cap, and the first time on the venue account the
- * agent permission's own cap, which their wallet approves once. Our engine adds the amount once per fall to the level,
- * signed by the agent permission, never past either cap. Every figure is the service's and the venue's own.
- */
 export function AutoTopUpPanel({ owner, symbol, venueName }: { owner: string; symbol: string; venueName: string }) {
   const { t } = positionsCopy.useCopy();
   const api = useApi();
@@ -45,12 +40,10 @@ export function AutoTopUpPanel({ owner, symbol, venueName }: { owner: string; sy
 
   const asset = view?.asset ?? '';
   const setting = view?.setting ?? null;
-  // The form starts from the saved terms; what the person types replaces them.
   const levelValue = level ?? setting?.triggerLevel ?? '';
   const eachValue = each ?? setting?.amountEach ?? '';
   const capValue = cap ?? setting?.cap ?? '';
 
-  /** The wallet signs the agent permission the service asked for, and it is sent once under its key. */
   async function approve(next: NonNullable<View['next']>): Promise<View | null> {
     const typed = preparedAnswerSchema.shape.prepared.shape.typedData.safeParse(next.typedData);
     if (!typed.success) {
@@ -254,7 +247,7 @@ export function AutoTopUpPanel({ owner, symbol, venueName }: { owner: string; sy
                       {u.amount}
                     </td>
                     <td className="lt-mono" data-cell="margin-at">
-                      {u.marginAt}
+                      <Stamp at={u.marginAt} />
                     </td>
                     <td data-cell="state">
                       {u.state === 'added'

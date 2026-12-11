@@ -3,8 +3,6 @@ import AxeBuilder from '@axe-core/playwright';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-// Pure actual pinned curriculum / MemoryCertStore, supplied by the isolated proof runner.
-// No invented lesson body, assessment engine, provider, bus or ledger is mounted.
 const service = await import(pathToFileURL(process.env.ACADEMY_SERVICE_FIXTURE).href);
 const {
   MemoryCertStore,

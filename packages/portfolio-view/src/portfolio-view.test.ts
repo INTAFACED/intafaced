@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseAmount as amt, userAvailable } from '@intafaced/ledger-client';
-import {
-  INDEXER_ABSENT,
-  PORTFOLIO_INDEXER_UNWIRED,
-  custodialHoldingSchema,
-  indexerPositionSchema,
-  portfolioViewFromLedgerBalances,
-} from './portfolio-view.js';
+import { INDEXER_ABSENT, PORTFOLIO_INDEXER_UNWIRED, custodialHoldingSchema, indexerPositionSchema, portfolioViewFromLedgerBalances } from './portfolio-view.js';
 
 const USER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
@@ -20,7 +14,14 @@ function balances() {
   ];
 }
 
+
 describe('portfolioViewFromLedgerBalances — ops.portfolio', () => {
+
+
+
+
+
+
   it("rejects '', '   ', and 'nope' for size, entryPrice, and amount", () => {
     const holding = {
       accountId: 'acct-1',
@@ -73,3 +74,5 @@ describe('portfolioViewFromLedgerBalances — ops.portfolio', () => {
     });
   });
 });
+
+

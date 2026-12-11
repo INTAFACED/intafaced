@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { describeDataLakeRetention } from './retention-policy.js';
 
 describe('describeDataLakeRetention', () => {
+
+
   it('does not claim persistence for a day string the purge gate refuses', () => {
     for (const days of ['0', '1.5', 'nope', '', '   ']) {
       expect(
@@ -18,3 +20,4 @@ describe('describeDataLakeRetention', () => {
     }
   });
 });
+

@@ -1,12 +1,3 @@
-/**
- * Hitch basket/rebalance children onto matching POST /markets/:marketId/orders.
- * Generic live slice (twap|vwap|pov) does not cover basket — do not dual-implement
- * a second engine. Qty/price stay decimal strings. Paper never posts and never
- * ledgers. Partial-failure refuse_all: first matching miss stops remaining legs.
- * A later miss, timeout, or unknown names acks already accepted and kills those children.
- * A basket whose children all post is not killed.
- * Kill: unknown matching cancel is killed false — never invent canceled.
- */
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { readMatchingUrl } from './oms-matching-venue-halt.js';
 import { matchingCallSigner, type OmsMatchingS2s } from './oms-kill-parent-matching.js';
@@ -15,13 +6,14 @@ import type { OmsBasketNamedLeg, OmsBasketStartOk } from './oms-basket-start.js'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const DEFAULT_TIMEOUT_MS = 5_000;
 const MIN_SERVICE_SECRET_LENGTH = 32;
-export const SERVICE_SECRET_ENV = 'INTERNAL_SERVICE_SECRET';
+const SERVICE_SECRET_ENV = 'INTERNAL_SERVICE_SECRET';
+export const MATCHING_SERVICE_NAME = 'svc-execution';
 
-type BasketMatchingOrderType = 'market' | 'limit';
-type BasketMatchingSide = 'buy' | 'sell';
-type BasketMatchingTif = 'GTC' | 'IOC' | 'FOK' | 'PO' | 'GTD' | 'GTT';
+export type BasketMatchingOrderType = 'market' | 'limit';
+export type BasketMatchingSide = 'buy' | 'sell';
+export type BasketMatchingTif = 'GTC' | 'IOC' | 'FOK' | 'PO' | 'GTD' | 'GTT';
 
-type OmsBasketMatchingRefuseReason =
+export type OmsBasketMatchingRefuseReason =
   | 'matching_unconfigured'
   | 'matching_service_auth_unconfigured'
   | 'matching_unavailable'
@@ -42,13 +34,11 @@ type OmsBasketMatchingRefuseReason =
   | 'paper_unsupported'
   | 'flatten_remaining_refused';
 
-type OmsBasketMatchingRefusal = {
+export type OmsBasketMatchingRefusal = {
   readonly ok: false;
   readonly reason: OmsBasketMatchingRefuseReason;
   readonly detail: string;
-  /** Acks of children matching already accepted, when a later leg refuses. */
   readonly children?: readonly OmsBasketMatchingChildAck[];
-  /** Kill of that accepted prefix. The start door reads this and does not kill twice. */
   readonly kill?: OmsBasketMatchingKillResult;
 };
 
@@ -73,7 +63,7 @@ export type OmsBasketMatchingChildAck = {
   readonly matching: { readonly accepted: true; readonly sequence: number | null };
 };
 
-type OmsBasketMatchingOk = OmsBasketStartOk & {
+export type OmsBasketMatchingOk = OmsBasketStartOk & {
   readonly children: readonly OmsBasketMatchingChildAck[];
 };
 
@@ -91,7 +81,7 @@ export type OmsBasketMatchingKillOutcome = {
   readonly reason?: string;
 };
 
-type OmsBasketMatchingKillOk = {
+export type OmsBasketMatchingKillOk = {
   readonly ok: true;
   readonly killed: boolean;
   readonly children: readonly OmsBasketMatchingKillOutcome[];
@@ -103,7 +93,7 @@ function refuse(reason: OmsBasketMatchingRefuseReason, detail: string): OmsBaske
   return { ok: false, reason, detail };
 }
 
-export function readInternalServiceSecret(raw: string | undefined): { ok: true; secret: string } | OmsBasketMatchingRefusal {
+function readInternalServiceSecret(raw: string | undefined): { ok: true; secret: string } | OmsBasketMatchingRefusal {
   const secret = raw ?? '';
   if (secret.length < MIN_SERVICE_SECRET_LENGTH) {
     return refuse(
@@ -114,7 +104,6 @@ export function readInternalServiceSecret(raw: string | undefined): { ok: true; 
   return { ok: true, secret };
 }
 
-/** A keypair-only service sends no shared secret, so a blank one is not a refusal there. */
 function readCallSecret(raw: string | undefined, s2s?: OmsMatchingS2s): { ok: true; secret: string } | OmsBasketMatchingRefusal {
   if (s2s?.mode === 'keypair') return { ok: true, secret: raw ?? '' };
   return readInternalServiceSecret(raw);
@@ -176,7 +165,6 @@ function asTif(raw: string | null | undefined): BasketMatchingTif | null {
   return raw === 'GTC' || raw === 'IOC' || raw === 'FOK' || raw === 'PO' || raw === 'GTD' || raw === 'GTT' ? raw : null;
 }
 
-/** A blank PX-S01 proof is absent. Empty string, false, and 0 are not evidence. */
 function isPresentLifecycleProof(value: unknown): boolean {
   if (value === undefined || value === null || value === false || value === 0) return false;
   if (typeof value === 'string' && value.trim() === '') return false;
@@ -381,12 +369,6 @@ async function postOne(
   }
 }
 
-/**
- * POST each named basket leg to matching. Blank MATCHING_URL refuses.
- * First matching miss stops remaining legs (refuse_all — never flatten).
- * Children already accepted are killed, and their acks stay on the refusal.
- * Does not touch ledger. Paper callers must refuse before this door.
- */
 export async function postBasketChildrenToMatching(input: {
   parent: OmsBasketStartOk;
   legs?: readonly OmsBasketMatchingChildInput[] | null;
@@ -397,11 +379,8 @@ export async function postBasketChildrenToMatching(input: {
   matchingUrl?: string | null;
   fetch?: typeof fetch;
   timeoutMs?: number;
-  /** INTERNAL_SERVICE_SECRET. Blank / short refuses before unsigned POST. */
   internalServiceSecret?: string;
-  /** svc-execution's own key. Absent leaves the calls on the shared secret. */
   s2s?: OmsMatchingS2s;
-  /** Fired only after matching accepts a child, before a later leg can refuse. */
   onChildAccepted?: (child: OmsBasketMatchingChildAck) => void;
 }): Promise<OmsBasketMatchingResult> {
   const base = readMatchingUrl(input.matchingUrl);
@@ -510,18 +489,12 @@ async function deleteOne(
   }
 }
 
-/**
- * DELETE basket children on matching. Unknown cancel is killed false.
- * Does not invent a canceled order. Does not ledger.
- */
 export async function killBasketMatchingChildren(input: {
   children?: readonly OmsBasketMatchingKillChild[] | null;
   matchingUrl?: string | null;
   fetch?: typeof fetch;
   timeoutMs?: number;
-  /** INTERNAL_SERVICE_SECRET. Blank / short refuses before unsigned DELETE. */
   internalServiceSecret?: string;
-  /** svc-execution's own key. Absent leaves the cancel on the shared secret. */
   s2s?: OmsMatchingS2s;
 }): Promise<OmsBasketMatchingKillResult> {
   const base = readMatchingUrl(input.matchingUrl);

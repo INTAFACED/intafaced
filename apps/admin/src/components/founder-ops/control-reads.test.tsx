@@ -52,6 +52,8 @@ const founder = (path: string, query: Record<string, string> = {}) =>
   );
 const calls = (seen: ReturnType<typeof serve>, procedure: string) => seen.filter((s) => s.procedure === procedure);
 
+
+
 describe('F54 merchant tiers', () => {
   it('shows every tier with exact caps, reserve, thresholds, lifetime and the merchant count', async () => {
     const seen = serve();
@@ -72,3 +74,5 @@ describe('F54 merchant tiers', () => {
     expect(calls(seen, 'founderAdmin.control.tiers.list')).toHaveLength(1);
   });
 });
+
+

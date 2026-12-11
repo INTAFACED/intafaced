@@ -4,7 +4,10 @@ import { legendValues } from './chart-data';
 
 const candle = (t: number, o: string, h: string, l: string, c: string, v = '1'): Candle => ({ t, o, h, l, c, v, filled: false });
 
+
+
 describe('legendValues', () => {
+
   it("writes the candle's volume beside its prices, never rounded to zero (#12140)", () => {
     expect(legendValues(candle(0, '100', '110', '100', '110', '1234.5'), '0.01').volume).toBe('1.2K');
     expect(legendValues(candle(0, '100', '110', '100', '110', '0.000000003'), '0.01').volume).toBe('0.000000003');
@@ -20,4 +23,6 @@ describe('legendValues', () => {
     expect(vol('12345.12345678', 'fr')).toBe('12,3K');
     expect(vol('0.000000003')).toBe('0.000000003');
   });
+
 });
+

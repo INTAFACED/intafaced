@@ -1,12 +1,3 @@
-/**
- * VIP trial passes granted as a campaign reward (CM-vip-tiers-01, J-campaigns-14 #2 #3).
- *
- * A `trial_pass` campaign names a tier of the owner's tier programme on spend and a span in seconds. An operator grants
- * its pass to one account while the campaign is active; svc-trade holds the pass (`POST /internal/tier-pass`), keyed
- * `trial-pass:<campaign>:<account>`, and charges the account's orders at the pass's tier while it is in force. A grant
- * repeated answers the pass already granted. A later pass replaces the one in force, and a pass ends once: both in
- * svc-trade. Nothing is owed or paid here, so there is no reward intent and no balance.
- */
 import type postgres from 'postgres';
 import type { CampaignState, CampaignTrialPass, ServiceAuthMode, ServiceSigner, TrialPassGrant } from '@intafaced/contracts';
 import { trialPassGrantSchema } from '@intafaced/contracts/campaigns-catalogue';
@@ -14,7 +5,6 @@ import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import { CampaignsError } from './codes.js';
 import { effectiveState } from './campaigns.js';
 
-/** svc-trade's door that grants the pass. Each failure is a typed refusal, never a pass assumed. */
 export interface TierPassDoor {
   grant(input: {
     userId: string;
@@ -93,7 +83,6 @@ export class TrialPassService {
     this.now = deps.now ?? (() => new Date());
   }
 
-  /** Grants `campaignId`'s pass to `accountId`, once. The campaign must be an active `trial_pass` with its terms set. */
   async grant(campaignId: string, accountId: string, by: { actor: string; reason: string }): Promise<TrialPassGrant> {
     const [row] = await this.sql<TrialPassRow[]>`
       SELECT id, type, state, starts_at, ends_at, trial_pass FROM campaigns.campaigns WHERE id = ${campaignId}`;

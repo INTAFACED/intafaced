@@ -26,7 +26,12 @@ const options = {
     currentAuthorityTestReply(input, init, { expectedUserId: USER, expectedCredentialId: SESSION }) ?? new Response(null, { status: 404 }),
 };
 
+
+
+
+
 describe('API key bearers (ifc_…) exchange into access JWTs', () => {
+
   it('calls identity exchange and signs a principal from the returned JWT', async () => {
     const { token: accessToken } = await issueAccessToken(
       { userId: USER, sessionId: SESSION, scopes: ['trade:read'], tier: 'basic', mfa: false },
@@ -57,4 +62,8 @@ describe('API key bearers (ifc_…) exchange into access JWTs', () => {
     expect(result.headers[EDGE_PRINCIPAL_HEADER]).toBeDefined();
     expect(result.headers.authorization).toBeUndefined();
   });
+
+
+
+
 });

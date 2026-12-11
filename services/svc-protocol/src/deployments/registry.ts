@@ -6,7 +6,7 @@ import { z } from 'zod';
 
 const Address = z.string().regex(/^0x[0-9a-fA-F]{40}$/);
 
-export const DeploymentEntrySchema = z.object({
+const DeploymentEntrySchema = z.object({
   name: z.string().min(1),
   address: Address,
   sourceHash: z.string().regex(/^0x[0-9a-fA-F]{64}$/),
@@ -15,7 +15,7 @@ export const DeploymentEntrySchema = z.object({
   verified: z.boolean().default(false),
 });
 
-export const DeploymentRegistrySchema = z.object({
+const DeploymentRegistrySchema = z.object({
   chainId: z.number().int().positive(),
   chainName: z.string().min(1),
   rpcNote: z.string().optional(),

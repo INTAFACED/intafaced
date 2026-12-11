@@ -8,6 +8,7 @@ import {
   MemoryLedger,
   formatAmount,
   parseAmount as amt,
+  recipes,
   userAvailable,
   withdrawalHoldAccount,
   type MemoryLedgerBook,
@@ -80,6 +81,7 @@ describe('cancel a withdrawal (real Postgres)', () => {
   const availableOf = async () => formatAmount((await ledger.balance(userAvailable(USER, 'USDT'))).amount);
   const holdOf = async (id: string, attempt: number) =>
     formatAmount((await ledger.balance(withdrawalHoldAccount(USER, 'USDT', `${id}:${attempt}`))).amount);
+  const reverseTxs = async (id: string, attempt: number) => (await ledger.getTxByKey(`withdraw.reverse:${id}:${attempt}`)) !== null;
 
   async function row(
     status: string,
@@ -92,6 +94,15 @@ describe('cancel a withdrawal (real Postgres)', () => {
       RETURNING id`;
     return r!.id;
   }
+
+  const holdFor = (id: string, attempt = 0) =>
+    ledger.post(
+      recipes.withdrawHold({ userId: USER, assetId: 'USDT', amount: amt('40'), rail: 'card-sandbox', withdrawalId: `${id}:${attempt}` }),
+    );
+
+
+
+
 
   it('a cancel while a lost hold post may still land is refused; once the bound has passed the late hold goes back', async () => {
     // The hold post's reply is lost: the post is still queued at the ledger and has not committed yet.
@@ -152,7 +163,40 @@ describe('cancel a withdrawal (real Postgres)', () => {
     expect(await availableOf()).toBe('100');
   });
 
+
+
+
+
+
+
+
+
   // ── W-withdraw-07: a held withdrawal, judged by its dispatch journal ──
 
   /** A held row as `withdraw` leaves it: marked journalled, its hold booked, and optionally a journal row for its attempt. */
+  async function heldRow(journal: 'requested' | 'accepted' | null, o: { clientRef?: string; hold?: boolean } = {}): Promise<string> {
+    const id = await row('held', { clientRef: o.clientRef ?? 'w-held' });
+    await db.sql`UPDATE pay.withdrawals SET dispatch_journaled = true WHERE id = ${id}`;
+    if (o.hold !== false) await holdFor(id);
+    if (journal) {
+      await db.sql`
+        INSERT INTO pay.withdrawal_rail_attempts (withdrawal_id, attempt, outcome, rail_ref)
+        VALUES (${id}, 0, ${journal}, ${journal === 'accepted' ? 'rail-tx-1' : null})`;
+    }
+    return id;
+  }
+  const statusOf = async (id: string) =>
+    (
+      await db.sql<Array<{ status: string; failure_code: string | null }>>`
+      SELECT status::text, failure_code FROM pay.withdrawals WHERE id = ${id}`
+    )[0];
+
+
+
+
+
+
+
+
+
 });

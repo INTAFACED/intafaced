@@ -2,11 +2,6 @@ import { Button } from '@intafaced/ui/lit';
 import { newsCopy } from './news-copy';
 import { FeedNotice } from './FeedNotice';
 
-/**
- * A market's news on the desk's chart (J-charts-desk-13 #4), as the Charts room's news widget has it: no vendor feed is
- * connected and the store holds no items, so it shows the same feed.news notice as the News room and an honest empty
- * list for the market, never a sample. `onClose` hides it again.
- */
 export function SymbolNews({ id, symbol, onClose }: { id: string; symbol: string; onClose: () => void }) {
   const { t } = newsCopy.useCopy();
   return (

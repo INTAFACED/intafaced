@@ -1,14 +1,3 @@
-/**
- * Shift a live claimed TWAP/VWAP/POV parent to the incoming desk.
- *
- * Atomic: execution owner becomes the incoming operator in one write.
- * Originator stays the first claimer. The parent is never unowned.
- * This door never invents an operator, never steals, never places
- * children, and does not touch matching. Pass remains the offer/accept
- * path; shift is the night-desk move. Unconfirmed EMS fills on the
- * parent refuse the shift — handoff must not hide prints from the
- * incoming owner.
- */
 import type { EmsOrderStore } from './oms-ems-store.js';
 import type { FillConfirmStore } from './oms-fill-confirm.js';
 import type { AlgoKind, ApprovedAlgoParent, ApprovedAlgoParentStore } from './oms-start.js';

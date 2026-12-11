@@ -86,6 +86,36 @@ describe('PostgresBroadcastStore — two connections cannot double-send', () => 
     await adminStop();
   }, 30_000);
 
+  it('exactly one concurrent claimer gets mine; the other converges on the same hash', async () => {
+    if (!sqlB) throw new Error('H8a: svc-pay broadcast-store PG was not opened');
+    const a = new PostgresBroadcastStore(sqlA, opts);
+    const b = new PostgresBroadcastStore(sqlB, opts);
+    const kinds: string[] = [];
+
+    await Promise.all(
+      [a, b].map((store) =>
+        store.claim('payout:e13:db:1').then(async (claim) => {
+          kinds.push(claim.kind);
+          if (claim.kind === 'mine') {
+            await store.putSigned('payout:e13:db:1', '0xraw');
+            await store.put('payout:e13:db:1', '0xabc');
+          } else if (claim.kind === 'resume') {
+            expect(claim.signedRaw).toBe('0xraw');
+            await store.put('payout:e13:db:1', '0xabc');
+          } else {
+            expect(claim).toEqual({ kind: 'done', txHash: '0xabc' });
+          }
+        }),
+      ),
+    );
+
+    expect(kinds.filter((k) => k === 'mine')).toHaveLength(1);
+    expect(kinds.filter((k) => k === 'done' || k === 'resume')).toHaveLength(1);
+    expect(await a.get('payout:e13:db:1')).toBe('0xabc');
+    expect(await b.get('payout:e13:db:1')).toBe('0xabc');
+  });
+
+
   it('a status query racing a send on two clients: exactly one wins the key, and a closed key never broadcasts', async () => {
     if (!sqlA || !sqlB) throw new Error('H8a: svc-pay broadcast-store PG was not opened');
     const a = new PostgresBroadcastStore(sqlA, opts);

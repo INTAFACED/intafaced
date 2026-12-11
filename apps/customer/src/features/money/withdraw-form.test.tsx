@@ -10,7 +10,6 @@ let book: Resource<Destination[]> = { status: 'loading' };
 let networks: Resource<WithdrawAsset[]> = { status: 'loading' };
 vi.mock('./components', async (original) => {
   const real = await original<typeof import('./components')>();
-  // The room reads by its records now: each record's read is served from the same answers, by its path.
   const useBankRead = (procedure: string) => ({
     resource: procedure === 'ramps.destinations.networks' ? networks : book,
     reload: () => undefined,
@@ -25,6 +24,7 @@ vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
+import { WithdrawForm } from './WithdrawForm';
 import { AddressBook, WithdrawalAddresses } from './WithdrawalAddresses';
 
 const ready = (...assets: Held['assets']): Resource<Held> => ({ status: 'ready', data: { assets, spaces: [], holdings: [] } });
@@ -38,7 +38,24 @@ beforeEach(() => {
   };
 });
 
+
+describe('Withdraw leads with the whole form, read from the real catalogue, address book and balances', () => {
+  it('never invents a fee, a network or a saved address', () => {
+    networks = { status: 'ready', data: [] };
+    const html = renderToStaticMarkup(<WithdrawForm />);
+    expect(html).toContain('Get the fee to see it');
+    expect(html).toContain('No network is open for this asset');
+    expect(html).toContain('No saved address for this asset and network');
+    expect(html).toMatch(/<select[^>]*disabled[^>]*aria-describedby="withdraw-network-why"/);
+    expect(html).toMatch(/<select[^>]*disabled[^>]*aria-describedby="withdraw-saved-why"/);
+    expect(html).toMatch(/<input[^>]*aria-describedby="withdraw-amount-help"/);
+    expect(html).toMatch(/<small id="withdraw-amount-help"/);
+  });
+});
+
+
 describe('Withdrawal addresses: the bank address book, and saving to it with a confirmation', () => {
+
   it('shows a refusal through the shared refusal words, never a raw code, and keeps the add form', () => {
     book = {
       status: 'failed',

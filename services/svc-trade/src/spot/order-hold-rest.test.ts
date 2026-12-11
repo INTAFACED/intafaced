@@ -7,8 +7,6 @@ import { fakeOrder, registerPrivateRest, type PrivateRestDeps } from '../private
 import { fakeMarket } from '../public-rest.js';
 import type { OrderHold } from './order-holds.js';
 
-/** The orders API says what each live order still holds, so the open-orders table can show it beside the order. */
-
 const SECRET = 'a-trade-order-hold-edge-secret-long-enough-xx';
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const market = fakeMarket({ id: 'm-btc', symbol: 'BTC/USDT' });
@@ -62,10 +60,20 @@ async function build(withHolds: boolean) {
 }
 
 describe('order hold on the wire', () => {
+  it('a live order carries its hold; an order the store states nothing for carries null', async () => {
+    const app = await build(true);
+    const res = await app.inject({ method: 'GET', url: '/api/v1/orders/open?limit=50', headers: signed(ALICE) });
+    const byId = new Map((res.json() as Array<{ id: string; hold?: unknown }>).map((o) => [o.id, o]));
+    expect(byId.get('bbbbbbbb-0000-4000-8000-000000000001')?.hold).toEqual(HOLD);
+    expect(byId.get('bbbbbbbb-0000-4000-8000-000000000002')?.hold).toBeNull();
+  });
+
   it('the single-order read carries it too, and the wire still parses as an order', async () => {
     const app = await build(true);
     const got = await app.inject({ method: 'GET', url: '/api/v1/orders/bbbbbbbb-0000-4000-8000-000000000001', headers: signed(ALICE) });
     expect(got.json().hold).toEqual(HOLD);
     expect(orderSchema.safeParse(got.json()).success).toBe(true);
   });
+
+
 });

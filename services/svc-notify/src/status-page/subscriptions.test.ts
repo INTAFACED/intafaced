@@ -4,6 +4,7 @@ import { statusChallengeMet, statusChallengeText, statusPageConfigureInputSchema
 import { MemoryStatusPageBook } from './book.js';
 import { NoMailer, type MailOutcome, type StatusMail, type StatusMailer } from './mailer.js';
 import { MemorySubscriptionStore, StatusSubscriptions } from './subscriptions.js';
+import { privateAddress } from './webhook.js';
 
 const FOUNDER = '11111111-1111-4111-8111-111111111111';
 const NOW = new Date('2026-10-23T12:00:00.000Z');
@@ -76,7 +77,18 @@ async function harness(opts: { mailer?: StatusMailer; settings?: Record<string, 
   return { subs, store, mailer, posts, subscribe, at: (iso: string) => (now = new Date(iso)) };
 }
 
+
 describe('status subscriptions', () => {
+
+
+
+
+
+
+
+
+
+
   it('does not count an attempt when the confirmation has no sender (#10011)', async () => {
     const h = await harness({ mailer: new NoMailer() });
     await h.subscribe('pending@example.com');
@@ -87,6 +99,10 @@ describe('status subscriptions', () => {
 });
 
 describe('status subscription review fixes', () => {
+
+
+
+
   it('a reminder whose email lease is still held by another worker stays undelivered (#10009)', async () => {
     const mailer = new Outbox();
     const h = await harness({ mailer });
@@ -104,7 +120,39 @@ describe('status subscription review fixes', () => {
   });
 });
 
+
+describe('webhook targets', () => {
+  it('names private addresses', () => {
+    for (const ip of [
+      '10.1.2.3',
+      '127.0.0.1',
+      '169.254.169.254',
+      '172.20.0.1',
+      '100.64.0.1',
+      '::1',
+      'fd00::1',
+      'fe80::1',
+      '::ffff:10.0.0.1',
+      '2002:5db8:d822::1',
+    ])
+      expect(privateAddress(ip), ip).toBe(true);
+    for (const ip of ['93.184.216.34', '2606:4700::1111', '::ffff:5db8:d822']) expect(privateAddress(ip), ip).toBe(false);
+  });
+
+
+});
+
 describe('subscriber desk (SP-status-04 delivery rows and safeguards)', () => {
+  const notice = { id: 'n-desk', kind: 'incident' as const, title: 'Trading slow', body: 'Looking.', components: ['trading'] };
+
+
+
+
+
+
+
+
+
   it('a new subscription does not receive a retry from before it subscribed (#10010)', async () => {
     class Flaky extends Outbox {
       failUpdates = true;

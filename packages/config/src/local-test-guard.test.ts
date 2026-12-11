@@ -10,15 +10,18 @@ import {
   TEST_BUSINESS_BLOCKS_ENV,
   assertNoLocalTestFixtures,
   baseEnvSchema,
+  hasLocalTestMarker,
   isExplicitDevOrTest,
+  isUserAssignedRegionCode,
   loadEnv,
+  localTestFixtureIssues,
+  screeningFailClosedFromEnv,
   screeningListStandInIssues,
   parseScreeningList,
 } from './index.js';
 
 type Env = Record<string, string | undefined>;
 
-/** [label, APP_ENV value, allowed to run stand-ins?] */
 const ENV_MATRIX: ReadonlyArray<readonly [string, string | undefined, boolean]> = [
   ['dev', 'dev', true],
   ['test', 'test', true],
@@ -30,16 +33,53 @@ const ENV_MATRIX: ReadonlyArray<readonly [string, string | undefined, boolean]> 
 
 const withApp = (appEnv: string | undefined, rest: Env): Env => (appEnv === undefined ? { ...rest } : { ...rest, APP_ENV: appEnv });
 
-// Counsel-style list: real codes, no fixture marker. Illustrative only, not a sanctions list.
 const REAL_LIST: Env = { [SANCTIONS_REGIONS_ENV]: 'KP:programme ref,IR:programme ref', [SANCTIONS_SOURCE_ENV]: 'counsel-memo-2026-08-01' };
 
 describe('isExplicitDevOrTest', () => {
   it.each(ENV_MATRIX)('%s -> %s', (_label, appEnv, allowed) => {
     expect(isExplicitDevOrTest(appEnv)).toBe(allowed);
   });
+  it('treats near-misses as NOT dev', () => {
+    for (const v of ['DEV', ' dev', 'dev ', 'development', 'production', 'local', null]) {
+      expect(isExplicitDevOrTest(v as string | null)).toBe(false);
+    }
+  });
+});
+
+describe('hasLocalTestMarker', () => {
+  it('matches the local-test: prefix only', () => {
+    expect(hasLocalTestMarker('local-test:actor-1')).toBe(true);
+    expect(hasLocalTestMarker('  LOCAL-TEST:grant')).toBe(true);
+    expect(hasLocalTestMarker('local-test')).toBe(false);
+    expect(hasLocalTestMarker('actor:local-test:1')).toBe(false);
+    expect(hasLocalTestMarker(undefined)).toBe(false);
+    expect(hasLocalTestMarker(5)).toBe(false);
+  });
+});
+
+describe('isUserAssignedRegionCode', () => {
+  it('flags AA, QM-QZ, XA-XZ and ZZ but never XK', () => {
+    for (const c of ['AA', 'zz', 'QM', 'QZ', 'XA', 'XX', 'XZ']) expect(isUserAssignedRegionCode(c)).toBe(true);
+    for (const c of ['XK', 'xk', 'QL', 'US', 'KP', 'ZA', 'AB']) expect(isUserAssignedRegionCode(c)).toBe(false);
+  });
 });
 
 describe('screeningListStandInIssues', () => {
+  it('flags ZZ, fixture markers, and all-user-assigned lists', () => {
+    expect(screeningListStandInIssues(parseScreeningList('ZZ:x,KP:y', 'counsel-memo')).join()).toMatch(/ZZ/);
+    expect(screeningListStandInIssues(parseScreeningList('KP:placeholder', 'counsel-memo')).join()).toMatch(/placeholder\/test fixture/);
+    expect(screeningListStandInIssues(parseScreeningList('KP:y', 'test-fixture')).join()).toMatch(/placeholder\/test fixture/);
+    expect(screeningListStandInIssues(parseScreeningList('AA:x,QM:y', 'counsel-memo')).join()).toMatch(/user-assigned/);
+  });
+  it('accepts XK-only and mixed real lists, and a reviewed-empty counsel answer', () => {
+    expect(screeningListStandInIssues(parseScreeningList('XK:programme ref', 'counsel-memo'))).toEqual([]);
+    expect(screeningListStandInIssues(parseScreeningList('XK:r,AA:r', 'counsel-memo'))).toEqual([]);
+    expect(screeningListStandInIssues(parseScreeningList('KP:r,AA:r', 'counsel-memo'))).toEqual([]);
+    expect(screeningListStandInIssues(parseScreeningList('none', 'counsel-memo'))).toEqual([]);
+  });
+  it('flags a fixture-sourced reviewed-empty answer', () => {
+    expect(screeningListStandInIssues(parseScreeningList('none', 'test-fixture')).length).toBeGreaterThan(0);
+  });
   it('flags a screening list whose source or reason starts with local-test:', () => {
     expect(screeningListStandInIssues(parseScreeningList('KP:programme ref', 'local-test:sanctions')).join()).toMatch(/local-test:/);
     expect(screeningListStandInIssues(parseScreeningList('KP:programme ref', ' \tLOCAL-TEST:sanctions')).join()).toMatch(/local-test:/);
@@ -82,6 +122,46 @@ describe.each(ENV_MATRIX)('assertNoLocalTestFixtures under APP_ENV=%s', (_label,
 
   it('XK-only list is accepted everywhere', () => {
     expect(refuses({ [SANCTIONS_REGIONS_ENV]: 'XK:programme ref', [SANCTIONS_SOURCE_ENV]: 'counsel-memo-2026-08-01' })).not.toThrow();
+  });
+});
+
+describe('LOCAL_TEST_KMS outside explicit dev/test', () => {
+  it('refuses a production-shaped env that sets the flag', () => {
+    const env = { APP_ENV: 'production', NODE_ENV: 'production', LOCAL_TEST_KMS: '1' };
+    expect(() => assertNoLocalTestFixtures(env)).toThrow(LocalTestFixtureError);
+    try {
+      assertNoLocalTestFixtures(env);
+      expect.unreachable();
+    } catch (e) {
+      expect(e).toBeInstanceOf(LocalTestFixtureError);
+      const err = e as LocalTestFixtureError;
+      expect(err.code).toBe('config.local_test_fixture_outside_dev_test');
+      expect(err.issues).toContain('LOCAL_TEST_KMS is set');
+    }
+  });
+
+  it('does not treat the flag as a stand-in when APP_ENV is exactly dev or test', () => {
+    expect(localTestFixtureIssues({ APP_ENV: 'dev', LOCAL_TEST_KMS: '1' })).toEqual([]);
+    expect(localTestFixtureIssues({ APP_ENV: 'test', LOCAL_TEST_KMS: '1' })).toEqual([]);
+  });
+});
+
+
+describe('screeningFailClosedFromEnv runtime backstop', () => {
+  it('ignores off when APP_ENV names a non-dev/test environment', () => {
+    for (const appEnv of ['staging', 'prod', 'production', 'DEV']) {
+      expect(screeningFailClosedFromEnv({ APP_ENV: appEnv, [SCREENING_FAIL_CLOSED_ENV]: 'off' })).toBe(true);
+    }
+  });
+  it('honours off only for explicit dev/test environments', () => {
+    expect(screeningFailClosedFromEnv({ APP_ENV: 'dev', [SCREENING_FAIL_CLOSED_ENV]: 'off' })).toBe(false);
+    expect(screeningFailClosedFromEnv({ APP_ENV: 'test', [SCREENING_FAIL_CLOSED_ENV]: '0' })).toBe(false);
+    expect(screeningFailClosedFromEnv({ [SCREENING_FAIL_CLOSED_ENV]: 'off' })).toBe(true);
+    expect(screeningFailClosedFromEnv({ APP_ENV: '', [SCREENING_FAIL_CLOSED_ENV]: 'off' })).toBe(true);
+  });
+  it('unset or unrecognised stays fail-closed everywhere', () => {
+    expect(screeningFailClosedFromEnv({ APP_ENV: 'prod' })).toBe(true);
+    expect(screeningFailClosedFromEnv({ APP_ENV: 'dev', [SCREENING_FAIL_CLOSED_ENV]: 'maybe' })).toBe(true);
   });
 });
 

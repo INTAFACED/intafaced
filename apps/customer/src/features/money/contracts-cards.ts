@@ -1,4 +1,3 @@
-/** Cards: the card, its catalogue and delivery, pay from, controls, details and PIN, 3D Secure, fraud and disputes. */
 import { z } from 'zod';
 import { decimalSchema as money } from '../../shared/money';
 
@@ -18,11 +17,9 @@ export const cardSchema = z.object({
   issuer: z.string(),
   simulated: z.boolean(),
   panTail: z.string(),
-  /** `inactive`: issued, not activated yet (J-bank-13 #5); it declines every payment until the person activates it. */
   status: z.enum(['active', 'inactive', 'frozen', 'closed']),
   cashbackBps: z.number().int(),
   perAuthorizationLimit: money,
-  /** A blank ceiling is `null`: the card has no cap of that kind. It is never shown as zero. */
   dailyLimit: money.nullable(),
   monthlyLimit: money.nullable(),
   cashLimit: money.nullable(),
@@ -32,7 +29,6 @@ export const cardSchema = z.object({
   abroad: z.boolean(),
   cardType: z.enum(['virtual', 'physical']),
   shippingAddress: shippingAddressSchema.nullable(),
-  /** Single-use (1) or n-use: captured payments before the card closes itself. Null is no limit. */
   usesAllowed: z.number().int().nullable().optional(),
   designId: z.string().nullable().optional(),
   deliverySpeed: z.string().nullable().optional(),
@@ -67,7 +63,6 @@ const cardWalletTokensSchema = z.object({
   ),
 });
 export type CardWalletTokens = z.infer<typeof cardWalletTokensSchema>;
-/** A 3D Secure challenge as svc-bank answers it (J-bank-14 #5). `testCode` is the TEST partner's code, TEST stack only. */
 const cardThreeDSChallengeSchema = z.object({
   id: z.string(),
   cardId: z.string(),
@@ -76,17 +71,14 @@ const cardThreeDSChallengeSchema = z.object({
   merchant: z.string().nullable(),
   merchantCountry: z.string().nullable(),
   state: z.enum(['open', 'approved', 'locked']),
-  /** Null while the owner has not set the count. */
   triesLeft: z.number().int().nullable(),
   authorizationId: z.string().nullable(),
-  /** The completed authorisation's own decision: an approved code can still meet a declined purchase. */
   decision: z.enum(['approved', 'declined']).nullable(),
   declineCode: z.string().nullable(),
   createdAt: z.string(),
   testCode: z.string().nullable(),
 });
 export type CardThreeDSChallenge = z.infer<typeof cardThreeDSChallengeSchema>;
-/** One card fraud report (J-bank-14 #7). */
 const cardFraudReportSchema = z.object({
   id: z.string(),
   cardId: z.string(),
@@ -96,4 +88,3 @@ const cardFraudReportSchema = z.object({
 });
 export type CardFraudReport = z.infer<typeof cardFraudReportSchema>;
 
-/** This area's writes to svc-bank `bank.*`, composed into `bankWrites` in contracts.ts. */

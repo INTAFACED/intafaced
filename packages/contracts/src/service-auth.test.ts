@@ -3,17 +3,13 @@ import { serviceAuthHeadersForBody, verifyServiceHeaders, type ServiceRawBody } 
 
 const SECRET = 'a'.repeat(32);
 
-// ── L2-6: the body is in the signature ───────────────────────────────────────
-//
-// The hole this closes, quoting the header comment it replaces: the signature
-// covered `service` and a timestamp, so "within the 300-second skew window, a
-// captured signature is replayable against any body and any procedure on that
-// service". svc-ledger's `/trpc/post` and svc-matching's order writes are S2S
-// surfaces, so that was a replayable money instruction.
 
-// ── The canonical string ─────────────────────────────────────────────────────
 
-// ── Migration: accept-both, then require ─────────────────────────────────────
+
+
+
+
+
 
 describe('service credentials — a body that was announced but never read', () => {
   const UNREAD: ServiceRawBody = { retained: false, unread: true };
@@ -29,3 +25,5 @@ describe('service credentials — a body that was announced but never read', () 
     }
   });
 });
+
+

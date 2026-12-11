@@ -2,35 +2,13 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { MemoryProjectionStore } from './projection/memory-store.js';
-import { NullChainSource } from './chain/memory-source.js';
+import { MemoryChainSource, NullChainSource } from './chain/memory-source.js';
 import { Indexer } from './indexer.js';
 import { createIndexerRouter } from './router.js';
+import { indexerHealthHonesty } from './health-honesty.js';
 import { CHAIN_ID } from './testing/conformance.js';
 
-// This file proves the blank-list refusal. Since OWNER 258 (1) a dev or test process with no env list screens with
-// the owner's unsigned rows (packages/config screening.ts), so the file keeps them out to stay on the blank list.
 process.env.INTAFACED_UNSIGNED_SANCTIONS_ROWS = 'off';
-
-/**
- * THE MOUNT BOUNDARY, for svc-indexer.
- *
- * The context comes from `createEdgeContext` over real headers, exactly as
- * `index.ts` builds it, rather than from a `Context` literal — a literal would
- * keep passing on a service that trusted an unsigned header, which is the bug
- * that decision exists to prevent.
- *
- * Be precise about what is defended here, because it is unusual: NOTHING in
- * this router is gated on a principal, and that is correct. Every fact served
- * is a copy of public chain state. What these tests assert is therefore the
- * §22 property itself — that an anonymous caller gets a real answer — plus the
- * two things that must hold anyway: a forged principal confers nothing (there
- * is nothing to confer), and a signed one is read without changing the answer.
- *
- * If a future edit adds a `scopedProcedure` to this router, the first test here
- * still passes and the reviewer should ask why the procedure exists. A read
- * model of public data that requires a login is a read model that has quietly
- * stopped being §22 infrastructure.
- */
 
 const SECRET = 'an-indexer-mount-test-edge-secret-length';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -50,6 +28,8 @@ function principal(overrides: Partial<Principal> = {}): Principal {
   } as Principal;
 }
 
+const anonymous = (region = 'DE') => edgeContext({ headers: { 'x-intafaced-region': region }, id: 'req-anon' });
+
 function signed(p: Principal = principal(), region = 'DE') {
   const raw = encodePrincipal(p);
   return edgeContext({
@@ -59,6 +39,46 @@ function signed(p: Principal = principal(), region = 'DE') {
       'x-intafaced-region': region,
     },
     id: 'req-signed',
+  });
+}
+
+
+async function seeded() {
+  const store = new MemoryProjectionStore(CHAIN_ID);
+  const source = new MemoryChainSource(CHAIN_ID);
+  source.append([
+    { kind: 'book_level', logIndex: 0, market: 'IFC-USD', side: 'bid', price: '100', quantity: '5' },
+    { kind: 'book_level', logIndex: 1, market: 'IFC-USD', side: 'ask', price: '101', quantity: '2' },
+    {
+      kind: 'fill',
+      logIndex: 2,
+      market: 'IFC-USD',
+      price: '100.5',
+      quantity: '1.5',
+      takerSide: 'buy',
+      maker: '0xAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+      taker: '0xBBbBbBBbbBbBbbBbbbbbBBbBbbbbBbBbBbbBBbB0',
+    },
+    {
+      kind: 'position',
+      logIndex: 3,
+      market: 'IFC-USD',
+      account: '0xAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+      size: '-1.5',
+      entryPrice: '100.5',
+    },
+  ]);
+
+  const indexer = new Indexer({ source, store, finalityDepth: 64, ingestEnabled: () => true, startHeight: 0 });
+  await indexer.sync();
+
+  return createIndexerRouter({
+    store,
+    indexer,
+    chainId: CHAIN_ID,
+    finalityDepth: 64,
+    ingestEnabled: () => true,
+    chainSource: 'memory',
   });
 }
 
@@ -86,5 +106,92 @@ describe('svc-indexer mount — §22 permissionless reads', () => {
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+
+
+  it('serves positions anonymously, with money as decimal strings', async () => {
+    const caller = (await seeded()).createCaller(anonymous());
+
+    const positions = await caller.positions({
+      account: '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      limit: 10,
+    });
+    expect(positions[0]).toMatchObject({ size: '-1.5', entryPrice: '100.5' });
+    expect(typeof positions[0]!.size).toBe('string');
+    expect(typeof positions[0]!.entryPrice).toBe('string');
+
+    await expect(caller.positions({ account: '0x0000000000000000000000000000000000000001', limit: 10 })).resolves.toEqual([]);
+  });
+
+
+
+
+});
+
+
+
+describe('svc-indexer mount — status is honest', () => {
+
+
+
+
+
+
+  it('refuses book/fills/positions when halted — status still answers', async () => {
+    const store = new MemoryProjectionStore(CHAIN_ID);
+    const source = new MemoryChainSource(CHAIN_ID);
+    source.append([{ kind: 'book_level', logIndex: 0, market: 'IFC-USD', side: 'bid', price: '100', quantity: '5' }]);
+    for (let i = 0; i < 5; i++) source.append([]);
+
+    const indexer = new Indexer({ source, store, finalityDepth: 1, ingestEnabled: () => true, startHeight: 0 });
+    await indexer.sync();
+    expect((await store.book('IFC-USD', 10)).bids).toHaveLength(1);
+
+    source.reorg(0, [[], [], []]);
+    await expect(indexer.sync()).rejects.toThrow(/deeper than retained history/);
+
+    const caller = createIndexerRouter({
+      store,
+      indexer,
+      chainId: CHAIN_ID,
+      finalityDepth: 1,
+      ingestEnabled: () => true,
+      chainSource: 'memory',
+    }).createCaller(anonymous());
+
+    await expect(caller.status()).resolves.toMatchObject({
+      halted: expect.objectContaining({ reason: expect.stringMatching(/re-index/) }),
+    });
+
+    await expect(caller.book({ market: 'IFC-USD', depth: 50 })).rejects.toMatchObject({
+      code: 'SERVICE_UNAVAILABLE',
+    });
+    await expect(caller.positions({ account: '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', limit: 2 })).rejects.toMatchObject({
+      code: 'SERVICE_UNAVAILABLE',
+    });
+    await expect(caller.explorer.blocks.list({ chainId: CHAIN_ID })).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+  });
+});
+
+describe('svc-indexer mount — kill-switch is visible on the API', () => {
+  it('reports ingestEnabled false on health and status when the switch is off', async () => {
+    const store = new MemoryProjectionStore(CHAIN_ID);
+    const indexer = new Indexer({
+      source: new NullChainSource(CHAIN_ID),
+      store,
+      finalityDepth: 64,
+      ingestEnabled: () => false,
+    });
+    const router = createIndexerRouter({
+      store,
+      indexer,
+      chainId: CHAIN_ID,
+      finalityDepth: 64,
+      ingestEnabled: () => false,
+      chainSource: 'null',
+    });
+    const caller = router.createCaller(anonymous());
+    expect(indexerHealthHonesty({ ingestEnabled: false, venue: null })).toMatchObject({ ingestEnabled: false });
+    await expect(caller.status()).resolves.toMatchObject({ ingestEnabled: false });
   });
 });

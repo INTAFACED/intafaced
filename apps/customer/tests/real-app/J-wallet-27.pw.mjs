@@ -33,7 +33,11 @@ import { chainRpc } from './chain-node.mjs';
 // #8's other device is the one #2 made the backup passkey on: the first passkey's authenticator was removed there, and a
 // passkey copied out of an authenticator keeps no PRF secret, so the device holding only the backup is this same tab, signed
 // out and signed in afresh. The withdrawal goes to #5's address, whose venue account #6 opened, so no fee is taken.
-// Built so far: #1 to #8.
+// #9's HyperEVM side is the account's own address on the TEST chain, which stands in for the HyperEVM: a move there is the
+// account's spot send to the USDC system address, which the TEST venue pays on the chain in TEST USD, the TEST chain's
+// USDC (packages/venue-sim src/core-writer.ts), from the system address as HyperCore does. The withdrawal from there is the
+// account's own token transfer to #5's address, within the same day's limit.
+// Built: #1 to #9.
 const J = 'J-wallet-27';
 const run = journeyState(`${J}-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 const SIGNING_ORIGIN = stackUrl('customer', 'sign.localhost');
@@ -49,6 +53,19 @@ const ADDRESS_DELAY = '0xed4c148d';
 const LEFT_TODAY = '0x3c594844';
 const WITHDRAWN = '0x3d93fa88fa4229bb2750a42bff8333e85de87e880cb5c78828ab3374455b51b4';
 const USDC_WEI = 10n ** 8n;
+// The HyperEVM side (#9): the account's evmUsdc() and evmBalance() (8-decimal wei), the token's balanceOf(address) and
+// Transfer, and the account's MovedToEvm and WithdrawnFromEvm events. HyperCore's system address for USDC.
+const EVM_USDC = '0x1f8f76e4';
+const EVM_BALANCE = '0xd70b7f92';
+const BALANCE_OF = '0x70a08231';
+const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+const MOVED_TO_EVM = '0x0b739c606b7a44635d604245acd608bb122a6d377ffeb4d80953615d231f88f4';
+const WITHDRAWN_FROM_EVM = '0x9ec38a265806b1d326b663ffa3a34c2cce644d68255452292d4bb4aedd22427d';
+const USDC_SYSTEM_ADDRESS = '0x2000000000000000000000000000000000000000';
+/** A 32-byte word for an address, as a topic or a call's argument. */
+const word = (address) => address.toLowerCase().slice(2).padStart(64, '0');
+/** TEST USD, the TEST chain's USDC: 6 decimals. */
+const TEST_USD = 10n ** 6n;
 
 test.describe.configure({ mode: 'default' });
 test.use({ baseURL: PASSKEY_ORIGIN });
@@ -716,6 +733,152 @@ test(`${J} #8 signs in on another device with only the backup passkey and withdr
   // Coming back reads the same from the chain.
   await openPostQuantum(page);
   await expect(passkeys.locator('[data-pq-removed="main"]')).toHaveText('Removed: it approves nothing now', { timeout: 30_000 });
+  await stepPicture(page);
+
+  // INTAFACED signed nothing and moved nothing: the ledger posted nothing.
+  expect(await ledgerView(who)).toEqual(ledger);
+  authenticator.cdp.off('WebAuthn.credentialAsserted', prompted);
+});
+
+test(`${J} #9 sends TEST USDC from the account to its HyperEVM side, then withdraws it from there to the waited address: both moves shown as the venue and the chain report them; money on the HyperEVM side is never stuck`, async ({
+  stepPicture,
+}) => {
+  test.setTimeout(300_000);
+  const { who, address, withdrawalAddress } = run.read();
+  if (!who || !address) throw new Error(`${J} #2 turned on no account, so this step has nothing to move`);
+  if (!withdrawalAddress) throw new Error(`${J} #5 left no waited withdrawal address, so this step has nowhere to withdraw to`);
+  if (!device?.authenticator) throw new Error(`${J} #2 left no device holding the passkey, so nothing can approve here`);
+  const { page, authenticator } = device;
+  const ledger = await ledgerView(who);
+  let prompts = 0;
+  const prompted = () => (prompts += 1);
+  authenticator.cdp.on('WebAuthn.credentialAsserted', prompted);
+  const token = `0x${(await read(address, EVM_USDC)).slice(-40)}`;
+  const tokenHeld = async (who_) => BigInt(await read(token, `${BALANCE_OF}${word(who_)}`));
+
+  // Where it starts, after #8: the account holds TEST 73 USDC at the venue and nothing on its HyperEVM side; the waited
+  // address holds nothing of TEST USD on the chain.
+  expect(sameDecimal((await venueBalance(address, 'USDC')).total, '73')).toBe(true);
+  expect(BigInt(await read(address, EVM_BALANCE))).toBe(0n);
+  expect(await tokenHeld(address)).toBe(0n);
+  const addressHeld = await tokenHeld(withdrawalAddress);
+  const sendsBefore = (await venueRecord(address, '/departures')).value.length;
+  const leftBefore = BigInt(await read(address, LEFT_TODAY));
+
+  // Every state the room shows the move in, in order, kept by the page itself as it changes.
+  await page.addInitScript(() => {
+    const seen = [];
+    window.__pqEvmMoveSeen = seen;
+    new MutationObserver(() => {
+      const state = document.querySelector('[data-pq-evm-move-state]')?.getAttribute('data-pq-evm-move-state');
+      if (state && seen.at(-1) !== state) seen.push(state);
+    }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-pq-evm-move-state'] });
+  });
+  await openPostQuantum(page);
+  const evm = account(page).locator('[data-pq-evm]');
+  await expect(evm.getByRole('heading', { name: 'HyperEVM side', exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(evm.locator('[data-pq-evm-balance]')).toHaveText('TEST 0 USDC', { timeout: 30_000 });
+
+  // TEST 10 USDC to the HyperEVM side, approved by the backup passkey with one prompt.
+  await evm.getByLabel('Amount to move to the HyperEVM side (USDC)', { exact: true }).fill('10');
+  await evm.getByRole('button', { name: 'Move to the HyperEVM side', exact: true }).click();
+  await expect(page).toHaveURL((url) => url.origin === SIGNING_ORIGIN);
+  const approveMove = page.locator('[data-panel="pq-evm-move-approve"]');
+  await expect(approveMove.getByRole('heading', { name: 'Move to the HyperEVM side', exact: true })).toBeVisible();
+  await expect(approveMove.locator('[data-pq-approve="amount"]')).toHaveText('TEST 10 USDC');
+  await expect(approveMove.locator('[data-pq-approve="to"]')).toHaveText(address);
+  await page.getByRole('button', { name: 'Approve with my passkey', exact: true }).click();
+  await expect(approveMove.locator('[data-pq-signed-by="backup"]')).toHaveText('Signed by Your backup passkey.', { timeout: 120_000 });
+  await page.getByRole('link', { name: 'Back to the app', exact: true }).click();
+  await expect(page).toHaveURL((url) => url.origin === PASSKEY_ORIGIN && url.pathname === '/uc/safe/post-quantum');
+
+  // Pending, then done once the venue lists the send and the HyperEVM side holds it.
+  const moved = evm.locator('[data-pq-evm-move-state]');
+  await expect(moved).toHaveAttribute('data-pq-evm-move-state', 'done', { timeout: 90_000 });
+  expect(await page.evaluate(() => window.__pqEvmMoveSeen)).toEqual(['pending', 'done']);
+  expect(prompts, 'the move asked for one passkey prompt').toBe(1);
+  await expect(moved.locator('[data-pq-evm-move-amount]')).toHaveText('TEST 10 USDC');
+  await expect(moved.locator('[data-pq-evm-move-held]')).toHaveText('TEST 10 USDC');
+  await expect(evm.locator('[data-pq-evm-balance]')).toHaveText('TEST 10 USDC', { timeout: 30_000 });
+  await expect(account(page).locator('[data-pq-money] [data-pq-balance]')).toHaveText('TEST 63 USDC', { timeout: 30_000 });
+  // The move keeps the money the person's: the day's limit is untouched.
+  await expect(evm.locator('[data-pq-evm-left-today]')).toHaveText(`TEST ${leftBefore / USDC_WEI} USDC`);
+  await stepPicture(page);
+
+  // As the chain reports it: the transaction shown is the account's own MovedToEvm of 10, signed by the backup.
+  const moveTx = (await moved.locator('[data-pq-evm-move-tx]').textContent()).trim();
+  const moveReceipt = await chainRpc('eth_getTransactionReceipt', [moveTx]);
+  expect(moveReceipt.status).toBe('0x1');
+  const movedLogs = moveReceipt.logs.filter((l) => l.address.toLowerCase() === address.toLowerCase() && l.topics[0] === MOVED_TO_EVM);
+  expect(movedLogs).toHaveLength(1);
+  expect(BigInt(`0x${movedLogs[0].data.slice(2, 66)}`)).toBe(10n * USDC_WEI);
+  expect(BigInt(`0x${movedLogs[0].data.slice(130, 194)}`)).toBe(1n);
+  // ...and the HyperEVM side was paid by the system address, as HyperCore pays it: one TEST USD transfer of 10 to the account.
+  const credits = await chainRpc('eth_getLogs', [
+    {
+      address: token,
+      fromBlock: moveReceipt.blockNumber,
+      toBlock: 'latest',
+      topics: [TRANSFER, `0x${word(USDC_SYSTEM_ADDRESS)}`, `0x${word(address)}`],
+    },
+  ]);
+  expect(credits).toHaveLength(1);
+  expect(BigInt(credits[0].data)).toBe(10n * TEST_USD);
+  expect(await tokenHeld(address)).toBe(10n * TEST_USD);
+  expect(BigInt(await read(address, EVM_BALANCE))).toBe(10n * USDC_WEI);
+  // As the venue reports it: one send of 10 to the system address, no fee; the account holds 63.
+  const sends = (await venueRecord(address, '/departures')).value;
+  expect(sends).toHaveLength(sendsBefore + 1);
+  expect(sends.at(-1)).toMatchObject({ kind: 'transfer_out', asset: 'USDC', destination: USDC_SYSTEM_ADDRESS });
+  expect(sameDecimal(sends.at(-1).amount, '10')).toBe(true);
+  expect(sends.at(-1).accountFee).toBeUndefined();
+  expect(sameDecimal((await venueBalance(address, 'USDC')).total, '63')).toBe(true);
+
+  // Then all 10 out of the HyperEVM side to the waited address, with one more prompt.
+  await evm.getByLabel('Amount to withdraw from the HyperEVM side (USDC)', { exact: true }).fill('10');
+  await evm
+    .locator(`[data-pq-evm-withdraw-to="${withdrawalAddress}"]`)
+    .getByRole('button', { name: 'Withdraw from the HyperEVM side to this address', exact: true })
+    .click();
+  await expect(page).toHaveURL((url) => url.origin === SIGNING_ORIGIN);
+  const approveOut = page.locator('[data-panel="pq-withdraw-approve"]');
+  await expect(approveOut.getByRole('heading', { name: 'Withdraw from the HyperEVM side', exact: true })).toBeVisible();
+  await expect(approveOut.locator('[data-pq-approve="amount"]')).toHaveText('TEST 10 USDC');
+  await expect(approveOut.locator('[data-pq-approve="from"]')).toHaveText('Your account’s HyperEVM side');
+  await expect(approveOut.locator('[data-pq-approve="to"]')).toHaveText(new RegExp(`^${withdrawalAddress}$`, 'i'));
+  await page.getByRole('button', { name: 'Approve with my passkey', exact: true }).click();
+  await expect(approveOut.locator('[data-pq-signed-by="backup"]')).toHaveText('Signed by Your backup passkey.', { timeout: 120_000 });
+  await page.getByRole('link', { name: 'Back to the app', exact: true }).click();
+  await expect(page).toHaveURL((url) => url.origin === PASSKEY_ORIGIN && url.pathname === '/uc/safe/post-quantum');
+
+  // Done as the chain reports it, in the one transaction shown; the side is empty again and the day's limit fell by 10.
+  const out = evm.locator('[data-pq-evm-withdrawal]');
+  await expect(out).toHaveAttribute('data-pq-evm-withdrawal', 'done', { timeout: 60_000 });
+  expect(prompts, 'the withdrawal from the HyperEVM side asked for one more passkey prompt').toBe(2);
+  await expect(out.locator('[data-pq-evm-withdrawal-amount]')).toHaveText('TEST 10 USDC');
+  await expect(evm.locator('[data-pq-evm-balance]')).toHaveText('TEST 0 USDC', { timeout: 30_000 });
+  await expect(evm.locator('[data-pq-evm-left-today]')).toHaveText(`TEST ${leftBefore / USDC_WEI - 10n} USDC`);
+  const outTx = (await out.locator('[data-pq-evm-withdrawal-tx]').textContent()).trim();
+  const outReceipt = await chainRpc('eth_getTransactionReceipt', [outTx]);
+  expect(outReceipt.status).toBe('0x1');
+  const outLogs = outReceipt.logs.filter((l) => l.address.toLowerCase() === address.toLowerCase() && l.topics[0] === WITHDRAWN_FROM_EVM);
+  expect(outLogs).toHaveLength(1);
+  expect(outLogs[0].topics[1]).toBe(`0x${word(withdrawalAddress)}`);
+  expect(BigInt(`0x${outLogs[0].data.slice(2, 66)}`)).toBe(10n * USDC_WEI);
+  // The token itself moved in that same transaction: 10 TEST USD from the account to the waited address.
+  const moves = outReceipt.logs.filter((l) => l.address.toLowerCase() === token.toLowerCase() && l.topics[0] === TRANSFER);
+  expect(moves).toHaveLength(1);
+  expect(moves[0].topics[1]).toBe(`0x${word(address)}`);
+  expect(moves[0].topics[2]).toBe(`0x${word(withdrawalAddress)}`);
+  expect(BigInt(moves[0].data)).toBe(10n * TEST_USD);
+  // Nothing is left stuck on the HyperEVM side, and the address holds the 10.
+  expect(await tokenHeld(address)).toBe(0n);
+  expect(BigInt(await read(address, EVM_BALANCE))).toBe(0n);
+  expect(await tokenHeld(withdrawalAddress)).toBe(addressHeld + 10n * TEST_USD);
+  expect(BigInt(await read(address, LEFT_TODAY))).toBe(leftBefore - 10n * USDC_WEI);
+  // The venue account was not touched by the send from the HyperEVM side.
+  expect((await venueRecord(address, '/departures')).value).toHaveLength(sendsBefore + 1);
+  expect(sameDecimal((await venueBalance(address, 'USDC')).total, '63')).toBe(true);
   await stepPicture(page);
 
   // INTAFACED signed nothing and moved nothing: the ledger posted nothing.

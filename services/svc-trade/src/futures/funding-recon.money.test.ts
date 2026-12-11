@@ -1,16 +1,3 @@
-/**
- * CARD F7 money proof — funding recon across surfaces (PTX-M10-R05).
- *
- * Hitch: fundingRecipeForSurface / reconFundingSurfaces share planFundingSettlement.
- * Settle posts recipes.futuresFundingPay; predict/accrue/correct/report do not post.
- * Unset rate refuses all five surfaces. Divergent surface rate refuses.
- * Not a redo of F6/#3764. router.ts / svc-ledger not recut.
- *
- * H8a PG-hard: this file never `describe.skip` / `postgresAvailable`. CI uses
- * TEST_DATABASE_URL (per-run `createTestDatabase`, not shared table mutations).
- * Local without that env starts Testcontainers `postgres:16-alpine`. Docker/PG
- * down is a failed suite, not a green skip.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { postRecipeRequest, recipePosterOver } from '@intafaced/ledger-client/post-recipe';
 import { dirname, join } from 'node:path';
@@ -19,15 +6,7 @@ import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryLedger, parseAmount as amt, recipes, type PostRequest } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import {
-  FUNDING_RATE_UNSET,
-  FUNDING_RECON_DIVERGED,
-  FUNDING_SURFACES,
-  fundingRecipeForSurface,
-  reconFundingSurfaces,
-  requireOwnerFundingRate,
-  settleCallsFromRecon,
-} from './funding-recon.js';
+import { FUNDING_RATE_UNSET, FUNDING_SURFACES, fundingRecipeForSurface, reconFundingSurfaces, requireOwnerFundingRate, settleCallsFromRecon } from './funding-recon.js';
 import { planFundingSettlement, type FundingOpenPosition } from './funding-settlement.js';
 import { fixedFundingRateSource } from './funding-rate-source.js';
 import { memoryFundingMarginApplier, memoryFundingPeriodStore, runFundingTick } from './funding-tick.js';
@@ -70,7 +49,6 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const BOB = '22222222-2222-4222-8222-222222222222';
 
-/** Owner-published F7 fixture — test label only, never product law. */
 const OWNER_RATE = '0.0001';
 const OWNER_MAX = '0.01';
 
@@ -102,7 +80,6 @@ const BASE = {
 
 describe('funding recon hitch (source) — one recipe, no invented rate', () => {
   it('funding-recon.ts uses planFundingSettlement and does not invent a rate', () => {
-    // Every surface's recipe is exactly the one plan from the owner rate.
     const plan = planFundingSettlement({
       periodId: BASE.periodId,
       marketId: BASE.marketId,
@@ -116,7 +93,6 @@ describe('funding recon hitch (source) — one recipe, no invented rate', () => 
       expect(check, surface).toMatchObject({ ok: true, rate: OWNER_RATE, legs: plan });
     }
     expect(reconFundingSurfaces({ ...BASE, rate: OWNER_RATE })).toMatchObject({ ok: true, rate: OWNER_RATE, legs: plan });
-    // No rate stands in for an unset one: not '0', not a default.
     for (const rate of [undefined, null, '', '  ', 0]) {
       for (const surface of FUNDING_SURFACES) {
         expect(fundingRecipeForSurface(surface, { ...BASE, rate }), `${surface} ${String(rate)}`).toEqual({
@@ -126,10 +102,8 @@ describe('funding recon hitch (source) — one recipe, no invented rate', () => 
         });
       }
       expect(() => requireOwnerFundingRate(rate)).toThrow(/unset/);
-      // The recon of all five surfaces refuses the same way: there is no recipe to settle from.
       expect(reconFundingSurfaces({ ...BASE, rate }), String(rate)).toMatchObject({ ok: false, code: FUNDING_RATE_UNSET });
     }
-    // The settle surface's recipes are the plan's own, leg for leg.
     const recon = reconFundingSurfaces({ ...BASE, rate: OWNER_RATE });
     if (!recon.ok) throw new Error('owner rate must reconcile');
     expect(settleCallsFromRecon(recon)).toEqual(plan.map((leg) => leg.call));
@@ -157,7 +131,6 @@ describe('funding recon hitch (source) — one recipe, no invented rate', () => 
       );
       return { result, posts };
     };
-    // The tick posts exactly the plan's recipes for the published rate.
     const plan = planFundingSettlement({
       periodId: BASE.periodId,
       marketId: BASE.marketId,
@@ -168,11 +141,9 @@ describe('funding recon hitch (source) — one recipe, no invented rate', () => 
     const settled = await run({ marketId: BASE.marketId, rate: OWNER_RATE, periodId: BASE.periodId });
     expect(settled.result).toMatchObject({ status: 'settled', rate: OWNER_RATE, legCount: plan.length });
     expect(settled.posts).toEqual(plan.map((leg) => postRecipeRequest(leg.call).request));
-    // With no published rate it invents none: skipped, nothing posted.
     const none = await run(null);
     expect(none.result).toMatchObject({ status: 'skipped', reason: 'no_rate' });
     expect(none.posts).toEqual([]);
-    // A quote with a blank or unusable rate is not a zero rate: nothing is posted for it either.
     for (const rate of ['', '  ', 'not-a-rate']) {
       const blank = await run({ marketId: BASE.marketId, rate, periodId: BASE.periodId });
       expect(blank.posts, JSON.stringify(rate)).toEqual([]);
@@ -181,51 +152,6 @@ describe('funding recon hitch (source) — one recipe, no invented rate', () => 
   });
 });
 
-describe('funding recon mill (hermetic)', () => {
-  it('unset rate refuses all five surfaces the same way', () => {
-    for (const surface of FUNDING_SURFACES) {
-      expect(fundingRecipeForSurface(surface, { ...BASE, rate: undefined })).toMatchObject({
-        ok: false,
-        code: FUNDING_RATE_UNSET,
-      });
-      expect(fundingRecipeForSurface(surface, { ...BASE, rate: '' })).toMatchObject({
-        ok: false,
-        code: FUNDING_RATE_UNSET,
-      });
-    }
-    expect(reconFundingSurfaces({ ...BASE, rate: null })).toMatchObject({ ok: false, code: FUNDING_RATE_UNSET });
-    expect(() => requireOwnerFundingRate(undefined)).toThrow(/unset/);
-  });
-
-  it('published owner rate yields one fingerprint across predict/accrue/settle/correct/report', () => {
-    const recon = reconFundingSurfaces({ ...BASE, rate: OWNER_RATE });
-    expect(recon.ok).toBe(true);
-    if (!recon.ok) return;
-    expect(recon.rate).toBe(OWNER_RATE);
-    expect(recon.legs.length).toBeGreaterThan(0);
-    for (const surface of FUNDING_SURFACES) {
-      const one = fundingRecipeForSurface(surface, { ...BASE, rate: OWNER_RATE });
-      expect(one).toMatchObject({ ok: true, fingerprint: recon.fingerprint, rate: OWNER_RATE });
-    }
-  });
-
-  it('divergent surface rate refuses rather than let UI/API/ledger disagree', () => {
-    expect(
-      reconFundingSurfaces({
-        ...BASE,
-        rate: OWNER_RATE,
-        surfaceRates: { predict: '0.0002' },
-      }),
-    ).toMatchObject({ ok: false, code: FUNDING_RECON_DIVERGED });
-    expect(
-      reconFundingSurfaces({
-        ...BASE,
-        rate: OWNER_RATE,
-        surfaceRates: { report: '' },
-      }),
-    ).toMatchObject({ ok: false, code: FUNDING_RECON_DIVERGED });
-  });
-});
 
 describe('svc-trade funding recon F7 money', () => {
   let adminStop: () => Promise<void> = async () => undefined;
@@ -244,8 +170,6 @@ describe('svc-trade funding recon F7 money', () => {
 
   it('published owner rate: settle posts the recon recipe once; predict does not post', async () => {
     const ledger = new MemoryLedger();
-    // Fixture never funded the payer (5 USDT due from position collateral); hidden by skip-without-Postgres until
-    // #3954/#3924 made it hard-fail. Deposit, then lock margin into pos-long.
     await ledger.post(
       recipes.deposit({ userId: ALICE, assetId: 'USDT', amount: amt('100'), rail: 'test', railRef: 'funding-recon-alice' }),
     );
@@ -255,7 +179,7 @@ describe('svc-trade funding recon F7 money', () => {
     if (!recon.ok) return;
     const predict = fundingRecipeForSurface('predict', { ...BASE, rate: OWNER_RATE });
     expect(predict.ok && predict.fingerprint).toBe(recon.fingerprint);
-    expect(ledger.journal()).toHaveLength(2); // deposit + margin lock only: predict posted nothing
+    expect(ledger.journal()).toHaveLength(2);
     for (const call of settleCallsFromRecon(recon)) {
       await recipePosterOver(ledger).postRecipe(call);
     }

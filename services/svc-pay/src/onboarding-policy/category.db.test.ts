@@ -19,12 +19,6 @@ import { FRESH } from '../seams/guards.js';
 import { truncatePayForTest } from '../payment-events-test-reset.js';
 import { CategoryPolicyService, categoryBlockers, checkoutCategoryRule, createCategoryGuards } from './category.js';
 
-/**
- * Business categories (RC-merchant-08, J-merchant-02 step 7): the owner's table, two founders for every edit, the
- * business's choice and what each class does to new payments. Postgres required: TEST_DATABASE_URL, or a
- * Testcontainers postgres:16-alpine. No skip. TEST DATA ONLY: every category here stands in for an owner's table.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)
@@ -164,6 +158,12 @@ describe('business categories', () => {
     merchantId = row!.id;
   });
 
+
+
+
+
+
+
   it('new payments follow the class: prohibited takes nothing, a blank reserve takes nothing, permissionless takes crypto-native only', async () => {
     const service = new CategoryPolicyService(db.sql, approvals);
     const guard = createCategoryGuards({ sql: db.sql }).beforePaymentAdmit!;
@@ -177,7 +177,6 @@ describe('business categories', () => {
         replay: FRESH,
         ...extra,
       });
-    // No category chosen: the go-live checklist says so, and nothing is refused here.
     await expect(admit('card-sandbox')).resolves.toBeUndefined();
 
     await add(SOFTWARE);
@@ -186,7 +185,6 @@ describe('business categories', () => {
     await service.choose(merchants, OWNER, { merchantId, categoryKey: 'test-software', expectedTableVersion: 3 });
     await expect(admit('crypto-native')).resolves.toBeUndefined();
     expect(await refused(admit('card-sandbox'))).toMatchObject({ code: 'pay.guard_category_rail_refused', kind: 'refused' });
-    // A sandbox API key may only use sandbox rails, which move no value: its integration tests keep working.
     await expect(admit('card-sandbox', { payload: { railAdapter: 'card-sandbox', sandbox: true } })).resolves.toBeUndefined();
 
     await service.choose(merchants, OWNER, { merchantId, categoryKey: 'test-travel', expectedTableVersion: 3 });
@@ -195,11 +193,9 @@ describe('business categories', () => {
     await service.choose(merchants, OWNER, { merchantId, categoryKey: 'test-weapons', expectedTableVersion: 3 });
     expect(await refused(admit('crypto-native'))).toMatchObject({ code: 'pay.guard_category_prohibited' });
     expect(await categoryBlockers(db.sql, merchantId)).toEqual(['category_prohibited']);
-    // A payment already admitted is never refused by the category: authorize, capture, a replay and a recovery pass.
     await expect(admit('crypto-native', { kind: 'payment.capture' })).resolves.toBeUndefined();
     await expect(admit('crypto-native', { replay: { kind: 'replay', reason: 'payment_exists' } })).resolves.toBeUndefined();
 
-    // The hosted checkout reads the same rule from the link before it routes.
     const token = 'pl_test_category_token';
     await db.sql`
       INSERT INTO pay.payment_links (merchant_id, token_hash, token_prefix, label)
@@ -208,4 +204,5 @@ describe('business categories', () => {
     expect(await checkoutCategoryRule(db.sql, token)).toEqual({ key: 'test-weapons', class: 'prohibited', reserveSet: false });
     expect(await checkoutCategoryRule(db.sql, 'pl_unknown')).toBeNull();
   });
+
 });

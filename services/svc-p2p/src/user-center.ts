@@ -1,45 +1,26 @@
-/**
- * P2P USER CENTER (P-ads-merchant-20) — own performance and counterparty pay timing.
- *
- * Every number here is recomputed from `p2p.p2p_trades`, never stored as an
- * independent fact, so the user center cannot drift from the order list.
- * Volume is a decimal string per (asset, fiat): money never passes through a
- * JS number. Rates and seconds are counts, not money.
- *
- * No history is honest zeros and null averages. An empty record is not a
- * perfect one, and an average over zero samples is not zero seconds.
- */
 import type { Sql } from 'postgres';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 
 export interface VolumeRow {
   readonly asset: string;
   readonly fiatCurrency: string;
-  /** Sum of released trade amounts in `asset`. Decimal string. */
   readonly amount: string;
-  /** Sum of released trade fiat amounts in `fiatCurrency`. Decimal string. */
   readonly fiatAmount: string;
 }
 
 export interface OwnStats {
-  /** Trades that reached escrow (same denominator as reputation). */
   readonly ordersTotal: number;
   readonly completed: number;
   readonly cancelled: number;
   readonly disputed: number;
-  /** completed / ordersTotal to four decimals; null with no history (blank is not zero). */
   readonly completionRate: number | null;
-  /** escrowed cancellations / ordersTotal to four decimals; null with no history. */
   readonly cancelRate: number | null;
-  /** Seller side: escrow lock to release. Null with no sample. */
   readonly avgReleaseSecs: number | null;
-  /** Buyer side: escrow lock to "marked paid". Null with no sample. */
   readonly avgPaySecs: number | null;
   readonly volume: VolumeRow[];
 }
 
-/** Null when there is no denominator: a new user has no rate, not a 0% rate. */
-function rateOf(part: number, whole: number): number | null {
+export function rateOf(part: number, whole: number): number | null {
   if (whole <= 0) return null;
   return Math.round((part / whole) * 10_000) / 10_000;
 }
@@ -50,8 +31,7 @@ function avgOrNull(total: unknown, samples: unknown): number | null {
   return Math.round(Number(total) / n);
 }
 
-/** Normalise a numeric::text sum ("40.000000000000000000") through the money parser. */
-export function decimalSum(raw: string | null | undefined): string {
+function decimalSum(raw: string | null | undefined): string {
   return formatAmount(parseAmount(raw ?? '0'));
 }
 

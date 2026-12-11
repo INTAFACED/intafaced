@@ -7,8 +7,7 @@ import type { UsageRow } from '../schemas';
 import { DateTime } from '../ui/DateTime';
 import { layoutCopy as c, portalCopy } from './copy';
 
-/** How much of a limit is used, 0 to 100. Exact bigint arithmetic; the bar is only a picture of it. */
-function usagePercent(used: string | null, limit: string): number | null {
+export function usagePercent(used: string | null, limit: string): number | null {
   if (used === null) return null;
   const cap = parseAmount(limit);
   if (cap <= 0n) return null;
@@ -16,7 +15,6 @@ function usagePercent(used: string | null, limit: string): number | null {
   return Math.max(0, Math.min(100, pct));
 }
 
-/** The merchant's tier by name and the first few limits with how much of each is used. A tier that is not set says so. */
 export function TierUsage({ portal, merchantId }: { portal: PortalApi; merchantId: string }) {
   const { t } = c.useCopy();
   const tier = useResource((s) => portal.ownTier(merchantId, s), `portal:home-tier:${merchantId}`);
@@ -30,7 +28,6 @@ export function TierUsage({ portal, merchantId }: { portal: PortalApi; merchantI
         {tier.resource.status === 'loading' ? '…' : name ? name : <NotConfigured>{t('tierNotSet')}</NotConfigured>}
       </p>
       {usage.resource.status === 'loading' && <Loading rows={1} />}
-      {/* Whatever the reason the usage read gave no rows, the card says so once; the tier above comes from the tier ladder read. */}
       {usage.resource.status === 'failed' && <p className="lt-hint">{t('usageUnavailable')}</p>}
       {usage.resource.status === 'ready' && <UsageRows rows={usage.resource.data.rows.slice(0, 3)} />}
       <a className="lt-link" href="/pay/limits">

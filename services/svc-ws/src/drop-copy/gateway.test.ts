@@ -1,5 +1,5 @@
 import { TEST_AUTHORITY } from '../test-support/authority.js';
-import { createServer, type Server } from 'node:http';
+import { createServer, request as httpRequest, type Server } from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { issueAccessToken, type TokenConfig } from '@intafaced/auth';
@@ -22,7 +22,6 @@ const tokens: TokenConfig = {
 
 const HEARTBEAT_MS = 30_000;
 
-/** Heartbeat only. Leave nextTick and setImmediate real so the socket can open. */
 const FAKE_CLOCK: Parameters<typeof vi.useFakeTimers>[0] = {
   toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
 };
@@ -118,7 +117,6 @@ describe('drop-copy WebSocket gateway', () => {
       heartbeatMs?: number;
       maxConnections?: number;
       maxConnectionsPerUser?: number;
-      /** `null` leaves the session replay window unpublished. */
       recentLimit?: number | null;
     } = { tokens },
   ): Promise<void> {
@@ -157,6 +155,39 @@ describe('drop-copy WebSocket gateway', () => {
     const { token } = await issueAccessToken({ userId: USER, sessionId: SESSION, scopes }, tokens);
     return token;
   }
+
+  function upgradeStatus(path: string): Promise<number> {
+    return new Promise((resolve, reject) => {
+      const req = httpRequest(
+        {
+          host: httpHost,
+          port: httpPort,
+          path,
+          method: 'GET',
+          headers: {
+            Connection: 'Upgrade',
+            Upgrade: 'websocket',
+            'Sec-WebSocket-Version': '13',
+            'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==',
+          },
+        },
+        (res) => {
+          resolve(res.statusCode ?? 0);
+          res.resume();
+        },
+      );
+      req.on('upgrade', (_res, socket) => {
+        socket.destroy();
+        resolve(101);
+      });
+      req.on('error', reject);
+      req.end();
+    });
+  }
+
+
+
+
 
   it('keeps the typed close when recent-limit is unset', async () => {
     await boot({ tokens, recentLimit: null });

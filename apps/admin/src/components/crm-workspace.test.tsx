@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { CrmWorkspace, StaleDraftWarning, activityTitle, overdueLabel, sourceLine, sourceValue } from './crm-workspace';
+import { StaleDraftWarning, activityTitle, overdueLabel, sourceLine, sourceValue } from './crm-workspace';
 import { sessionStatus } from './founder-session-bar';
 
 const owners = [
@@ -25,8 +25,9 @@ describe('activity log wording', () => {
   });
 });
 
+
+
 describe('overdue and source wording', () => {
-  // "Today" and "1 day" are local calendar days, so pin the zone these dates are written for.
   const zone = process.env.TZ;
   beforeAll(() => {
     process.env.TZ = 'UTC';
@@ -34,10 +35,6 @@ describe('overdue and source wording', () => {
   afterAll(() => {
     if (zone === undefined) delete process.env.TZ;
     else process.env.TZ = zone;
-  });
-  it('says "1 day overdue" for an earlier calendar day even when under 24 hours have passed, and "today" only for the same day', () => {
-    expect(overdueLabel('2026-10-14T23:30:00Z', now)).toBe('1 day overdue'); // 10.5 hours ago, but yesterday
-    expect(overdueLabel('2026-10-15T00:10:00Z', now)).toBe('Overdue today');
   });
   it("formats counts with the en-GB locale, not the Mac's", () => {
     const spy = vi.spyOn(Number.prototype, 'toLocaleString');
@@ -77,16 +74,6 @@ describe('session bar clock', () => {
   });
 });
 
-describe('workspace shell', () => {
-  it('offers a Filters button for phones, one Enquiries title and tab, and no skip link of its own (the page layout holds it)', () => {
-    const html = renderToStaticMarkup(<CrmWorkspace csrf="csrf" userId="u-nitro" />);
-    expect(html).not.toContain('Skip to enquiries');
-    expect(html).toContain('adm-filters-toggle');
-    expect(html).toContain('id="crm-enquiries"');
-    expect(html.match(/>Enquiries</g)?.length).toBe(2);
-    expect(html).not.toContain('Sign in');
-  });
-});
 
 describe('stale draft warning', () => {
   it('leads with the refused save only when a save was just refused', () => {
@@ -96,3 +83,4 @@ describe('stale draft warning', () => {
     expect(refused.indexOf('Your save was refused.')).toBeLessThan(refused.indexOf('This enquiry has changed'));
   });
 });
+

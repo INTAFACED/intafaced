@@ -4,13 +4,17 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
+import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
+import type { Context } from '@intafaced/contracts';
 import { beforeEach, afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomBytes, randomUUID } from 'node:crypto';
-
-/**
- * KYB documents: checklist and upload (I-kyc-compliance-22).
- * Postgres required, like the other KYB suites: TEST_DATABASE_URL, or a Testcontainers postgres:16-alpine. No skip.
- */
+import { KybApplicationService } from './kyb-application.js';
+import { KybDocumentService } from './kyb-documents.js';
+import { KybEntityTypeService } from './kyb-entity-types.js';
+import { createKybPspRouter } from './kyb-router.js';
+import { stubApprovalConsumer } from './action-approval-consume.js';
+import { KybService } from './kyb-service.js';
+import { PspModeService } from './psp-mode.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', 'drizzle');
@@ -20,6 +24,12 @@ const migrations = readdirSync(drizzle)
   .map((f) => readFileSync(join(drizzle, f), 'utf8'));
 
 const IMAGE = 'postgres:16-alpine';
+const authConfig = {
+  secret: 'a-test-signing-secret-that-is-long-enough',
+  issuer: 'intafaced',
+  audience: 'intafaced.api',
+  accessTtlSeconds: 900,
+};
 const OWNER = '66666666-6666-4666-8666-666666666666';
 
 async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> {
@@ -39,6 +49,15 @@ async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> 
     );
   }
 }
+
+async function ctx(userId: string, scopes: string[] = ['pay:onboard'], mfa = true): Promise<Context> {
+  const { token } = await issueAccessToken(
+    { userId, sessionId: '77777777-7777-4777-8777-777777777777', scopes, tier: 'full', mfa },
+    authConfig,
+  );
+  return { principal: await verifyAccessToken(token, authConfig), service: null, region: 'DE', requestId: 'kyb-documents' };
+}
+
 
 const KEY = randomBytes(32);
 const PDF = 'application/pdf';
@@ -81,13 +100,52 @@ describe('kyb documents', () => {
   const publishRules = (maxBytes = 1024) =>
     sql`INSERT INTO pay.kyb_upload_rules (max_bytes, content_types) VALUES (${maxBytes}, ${[PDF, 'image/png']})`;
 
+  const api = async (opts: { userId?: string; key?: Buffer | null; scopes?: string[]; mfa?: boolean } = {}) => {
+    const kyb = new KybService(sql);
+    const types = new KybEntityTypeService(sql);
+    return createKybPspRouter(
+      kyb,
+      new PspModeService(sql),
+      stubApprovalConsumer('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
+      {
+        getMerchant: async (id) =>
+          (await sql<Array<{ user_id: string }>>`SELECT user_id FROM pay.merchants WHERE id = ${id}`).map((r) => ({
+            userId: r.user_id,
+          }))[0] ?? Promise.reject(new Error('missing')),
+      },
+      types,
+      new KybApplicationService(sql, kyb, types),
+      new KybDocumentService(sql, types, opts.key === undefined ? KEY : opts.key),
+    ).createCaller(await ctx(opts.userId ?? OWNER, opts.scopes, opts.mfa));
+  };
+
+  const startApplication = async () => {
+    const owner = await api();
+    return (await owner.kyb.application.start({ merchantId, entityType: 'trust', country: 'DE' })).applicationId;
+  };
+
+  const b64 = (text: string) => Buffer.from(text).toString('base64');
+
+
+
+
+
+
+
+
+
+
+
+
+
   it('refuses to publish a size cap that cannot fit through the 1 MiB body limits as base64', async () => {
     await expect(publishRules(700 * 1024 + 1)).rejects.toThrow(/kyb_upload_rules_max_bytes_fits_transport/);
     await publishRules(700 * 1024);
-    // The largest file the cap allows still fits, with its request envelope, under the 1 MiB limits.
     const body = JSON.stringify({
       json: { applicationId: randomUUID(), key: 'trust_deed', contentType: PDF, bytesBase64: Buffer.alloc(700 * 1024).toString('base64') },
     });
     expect(Buffer.byteLength(body)).toBeLessThan(1024 * 1024);
   });
+
+
 });

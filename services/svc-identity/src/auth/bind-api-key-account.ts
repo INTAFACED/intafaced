@@ -1,8 +1,3 @@
-/**
- * Bind / refuse an API key to one owned live sub-account.
- * Exchange wrap: a bound key cannot mint a JWT unless the presented account matches.
- * Unbound (null) keys stay on the legacy exchange path.
- */
 import type { Queryable } from '@intafaced/db';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { AuthError, type AuthService } from './auth-service.js';
@@ -47,11 +42,6 @@ export async function bindApiKeyAccount(
   });
 }
 
-/**
- * The owner's cap on live keys bound to one sub-account (`IDENTITY_PORTFOLIO_KEYS_MAX`, DV-sub-accounts-01), for the
- * programmatic bind and mint doors as for the key form. Blank refuses; at the cap refuses. `exceptKeyId` is the key
- * being bound, so binding a key already on this account again is not counted twice.
- */
 export async function assertPortfolioKeyRoom(
   sql: Queryable,
   userId: string,
@@ -115,7 +105,6 @@ export async function assertApiKeyAccount(
   return { id: row.id, accountId: presented };
 }
 
-/** Wrap exchange so a bound key cannot mint a JWT for a foreign / missing / revoked account. */
 export function installApiKeyAccountExchange(auth: AuthService, sql: Queryable): void {
   const orig = auth.exchangeApiKey.bind(auth);
   auth.exchangeApiKey = async (key: string, requestOrigin?: string | null) => {

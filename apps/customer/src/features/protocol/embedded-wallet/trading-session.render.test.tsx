@@ -10,11 +10,6 @@ import type { EmbeddedWalletClient } from './provider-client';
 import { dropKey, freshKey, heldKey, keepKey } from './trading-session';
 import { TradingSession } from './TradingSession';
 
-// J-wallet-22 #8 (issue 9822): the trading session panel offers no action before the read it depends on has answered.
-// On main the panel showed "Approve the builder fee" while that approval was still being read, and the button went away
-// when the read said it was approved: the journey's press landed on a button that was gone and waited out its 10 minutes.
-// It showed "Start trading session" the same way while this sign-in's session was still being read.
-
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
 let root: Root;
@@ -40,11 +35,85 @@ const DOOR = {
   builder: { address: '0x2222222222222222222222222222222222222222', feeBps: '1' },
 };
 
+function heldApi() {
+  const waiting = new Map<string, (body: unknown) => void>();
+  const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+  const api = createApiClient({
+    fetch: async (url) => {
+      const path = new URL(String(url), 'http://app.test').pathname.replace(/^\/api\/v1/, '');
+      if (path === '/venue/status') return reply(DOOR);
+      if (path === '/venue/markets') return reply({ value: [] });
+      return reply(await new Promise((resolve) => waiting.set(path, resolve)));
+    },
+  });
+  const answer = async (path: string, body: unknown) => {
+    const resolve = waiting.get(path);
+    if (!resolve) throw new Error(`${path} was not asked`);
+    await act(async () => {
+      resolve(body);
+      for (let i = 0; i < 20; i += 1) await Promise.resolve();
+    });
+  };
+  return { api, answer };
+}
+
 const client = {} as EmbeddedWalletClient;
 const panel = () => host.querySelector('[data-panel="trading-session"]');
 const button = (name: string) => [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === name);
 
 describe('TradingSession', () => {
+  it('offers no builder-fee approval and no session start until their reads answer', async () => {
+    const { api, answer } = heldApi();
+    const { t } = embeddedWalletCopy.forLocale('en');
+    await act(async () =>
+      root.render(
+        <TradingSession
+          api={api}
+          userId="u1"
+          wallet={{ address: OWNER, providerWalletId: 'w1', test: true } as never}
+          client={client}
+          providerFailure={() => ''}
+          t={t}
+        />,
+      ),
+    );
+    expect(panel()?.getAttribute('data-session-state')).toBe('reading');
+    expect(button('Approve the builder fee')).toBeUndefined();
+    expect(host.textContent).toContain('Reading whether your wallet has approved our builder fee…');
+    expect(host.textContent).toContain('Reading your trading session on the venue…');
+    expect(button('Start trading session')?.disabled).toBe(true);
+
+    await answer('/venue/builder-fee-approval', null);
+    expect(button('Approve the builder fee')?.disabled).toBe(false);
+    expect(button('Start trading session')?.disabled).toBe(true);
+
+    await answer('/venue/session', { venueId: 'test-venue', owner: OWNER, current: null, asOf: new Date().toISOString() });
+    expect(panel()?.getAttribute('data-session-state')).toBe('none');
+    expect(host.textContent).not.toContain('Reading your trading session on the venue…');
+    expect(button('Start trading session')?.disabled).toBe(false);
+  });
+
+  it('never offers Approve when the read says the fee is already approved', async () => {
+    const { api, answer } = heldApi();
+    const { t } = embeddedWalletCopy.forLocale('en');
+    await act(async () =>
+      root.render(
+        <TradingSession
+          api={api}
+          userId="u1"
+          wallet={{ address: OWNER, providerWalletId: 'w1', test: true } as never}
+          client={client}
+          providerFailure={() => ''}
+          t={t}
+        />,
+      ),
+    );
+    expect(button('Approve the builder fee')).toBeUndefined();
+    await answer('/venue/builder-fee-approval', { value: '1' });
+    expect(button('Approve the builder fee')).toBeUndefined();
+    expect(host.querySelector('[data-builder-approved]')).not.toBeNull();
+  });
+
   it('signs nothing when the typed data is not what the button asked for', async () => {
     const withdrawal = {
       domain: { name: 'HyperliquidSignTransaction', version: '1', chainId: 421614, verifyingContract: `0x${'0'.repeat(40)}` },
@@ -212,7 +281,6 @@ describe('TradingSession', () => {
       await flush();
     };
 
-    // Start refuses approving an attacker key and drops the unapproved local key.
     await mount();
     await act(async () => button('Start trading session')!.click());
     await flush();
@@ -221,7 +289,6 @@ describe('TradingSession', () => {
     expect(heldKey('u1')).toBeNull();
     expect(host.querySelector('[data-session-said]')?.textContent).toContain('Nothing was made, signed or sent');
 
-    // Approve the builder fee refuses a higher fee (1% instead of 0.01%) and refuses a foreign builder address.
     await act(async () => button('Approve the builder fee')!.click());
     await flush();
     expect(asked).toEqual([]);
@@ -238,7 +305,6 @@ describe('TradingSession', () => {
     expect(asked).toEqual([]);
     expect(submits).toEqual([]);
 
-    // End refuses an ApproveAgent for an attacker key and keeps the live session key.
     act(() => root.unmount());
     const liveKey = await freshKey('u1');
     currentSession = {
@@ -260,7 +326,6 @@ describe('TradingSession', () => {
     expect(heldKey('u1')?.address).toBe(liveKey.address);
     expect(host.querySelector('[data-session-said]')?.textContent).toContain('Nothing was made, signed or sent');
 
-    // Matching Hyperliquid typed data for End (keyless stand-in), Builder fee (our builder + 0.01%), and Start (this tab's key) DO sign.
     const endNonce = '1762646400000';
     const standIn = `0x${keccak256(toHex(`intafaced hyperliquid revoked agent ${liveKey.address} ${endNonce}`)).slice(-40)}`;
     endReply = wrap({
@@ -290,7 +355,6 @@ describe('TradingSession', () => {
     expect(asked).toHaveLength(2);
     expect(submits).toHaveLength(2);
 
-    // Start: dynamically echo back the exact tab key requested in POST /venue/session/start.
     act(() => root.unmount());
     dropKey('u1');
     currentSession = null;
@@ -346,7 +410,6 @@ describe('TradingSession', () => {
   });
 });
 
-/** Every 64-hex run in `text`, at every offset, that is the private key for `address`: none may be found. */
 function keysFor(address: string, text: string): string[] {
   const found: string[] = [];
   for (const run of text.toLowerCase().match(/[0-9a-f]{64,}/g) ?? []) {
@@ -355,7 +418,6 @@ function keysFor(address: string, text: string): string[] {
       try {
         if (privateKeyToAccount(candidate).address.toLowerCase() === address) found.push(candidate);
       } catch {
-        /* not a valid key */
       }
     }
   }
@@ -481,15 +543,12 @@ describe('TradingSession uncertain order across reload (#12465)', () => {
     expect(submits).toHaveLength(1);
     expect(host.querySelector('[data-session-said]')?.textContent).toContain('no answer came back yet');
 
-    // Simulate a tab reload: component unmounts and the in-memory session key is lost.
     act(() => root.unmount());
     dropKey('u1');
-    // Anything kept outside memory for the pending order must hold no key material.
     expect(keysFor(key.address, everything(sessionStorage))).toEqual([]);
     expect(keysFor(key.address, everything(localStorage))).toEqual([]);
     expect(everything(sessionStorage)).not.toMatch(/privateKey/);
 
-    // After reload, the tab joins the live key from another tab under a new lane (so pendingOrder on the key is null).
     keepKey('u1', { ...key, lane: '1', nextTicket: 1, pendingOrder: null });
     root = createRoot(host);
     await mount(api);
@@ -497,7 +556,6 @@ describe('TradingSession uncertain order across reload (#12465)', () => {
     expect(byKeyReads).toEqual([expectedKey]);
     expect(host.querySelector('[data-session-said]')?.textContent).toContain('Order on TEST venue simulator: open.');
     expect(host.querySelector(`[data-session-orders] li[data-order-key="${expectedKey}"]`)?.textContent).toBe('open');
-    // No second venue order was prepared or submitted.
     expect(prepares).toHaveLength(1);
     expect(submits).toHaveLength(1);
   });
@@ -534,7 +592,6 @@ describe('TradingSession uncertain order across reload (#12465)', () => {
     });
     await flush();
 
-    // Reload: drop key, rejoin under a new lane.
     act(() => root.unmount());
     dropKey('u1');
     keepKey('u1', { ...key, lane: '1', nextTicket: 1, pendingOrder: null });
@@ -547,7 +604,6 @@ describe('TradingSession uncertain order across reload (#12465)', () => {
     const link = warning?.querySelector('a');
     expect(link?.getAttribute('href')).toBe('/trade/orders?product=venue&view=open');
     expect(link?.textContent).toContain('Open orders');
-    // Place order is blocked until the uncertain order is resolved or checked.
     expect(button('Place order')?.disabled).toBe(true);
     await act(async () => {
       button('Place order')?.click();
@@ -556,7 +612,6 @@ describe('TradingSession uncertain order across reload (#12465)', () => {
     expect(prepares).toHaveLength(1);
     expect(submits).toHaveLength(1);
 
-    // Venue now lists the order: Check order status reads it back and unlocks Place order.
     found = true;
     await act(async () => {
       button('Check order status')?.click();
@@ -632,7 +687,6 @@ describe('TradingSession uncertain order across reload (#12465)', () => {
     expect(prepares).toHaveLength(1);
     expect(submits).toHaveLength(1);
 
-    // Reload: session key is gone and no other tab hands it over.
     act(() => root.unmount());
     dropKey('u1');
     root = createRoot(host);

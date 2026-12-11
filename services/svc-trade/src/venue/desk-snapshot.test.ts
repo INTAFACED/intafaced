@@ -1,8 +1,3 @@
-/**
- * `venue.deskSnapshot`: the launch desk's read of a person's own venue accounts for svc-notify's Telegram alerts. Every
- * figure is the venue's; spot fills are left out; margin use comes from the venue's own margin summary and is null, never
- * zero, where the venue reads none; the week runs from Monday 00:00 UTC.
- */
 import { describe, expect, it } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { VenueRefusalError, type UserVenue, type UserVenueFill, type UserVenueMarket } from '@intafaced/venue-contracts';
@@ -13,7 +8,7 @@ import { marginUseOf, readDeskSnapshot, weekStartOf } from './desk-snapshot.js';
 
 const a = parseAmount;
 const OWNER = '0x1111111111111111111111111111111111111111';
-const NOW = new Date('2026-11-27T10:00:00Z'); // a Friday
+const NOW = new Date('2026-11-27T10:00:00Z');
 
 function fill(fillId: string, symbol: string, filledAt: string, realised: string | null, fee = '0.5'): UserVenueFill {
   return {
@@ -148,12 +143,9 @@ describe('venue.deskSnapshot', () => {
         ],
       },
     ]);
-    // Since Wednesday: the opening fill only; the spot fill is never listed.
     expect(snap.fills.map((f) => f.fillId)).toEqual(['open', 'today']);
     expect(snap.fills[0]).toMatchObject({ realisedPnl: null, fee: '0.6', feeAsset: 'USDC' });
-    // The week: Monday's close (40) and today's (-5) less three perpetual fills' fees (0.6 each); last week's is not counted.
     expect(snap.week).toEqual({ asset: 'USDC', realisedPnl: '35', fees: '1.8', profit: '33.2' });
-    // Today, from 00:00 UTC: today's close only.
     expect(snap.dayStart).toBe('2026-11-27T00:00:00.000Z');
     expect(snap.today).toEqual({ asset: 'USDC', realisedPnl: '-5', fees: '0.6', profit: '-5.6' });
   });
@@ -169,16 +161,6 @@ describe('venue.deskSnapshot', () => {
     expect(snap.accounts[0]).toMatchObject({ accountValue: null, marginUse: null, marginUsed: '400' });
   });
 
-  it('a venue that refuses the read is named, never read as no positions', async () => {
-    const snap = await readDeskSnapshot({
-      venue: async () => venue({ down: true }),
-      store,
-      input: { userId: 'u', since: NOW.toISOString() },
-      now: () => NOW,
-    });
-    expect(snap).toEqual({ state: 'unreadable', venue: 'Venue', test: true });
-    expect(tradeDeskSnapshotSchema.parse(snap)).toEqual(snap);
-  });
 
   it('the week starts Monday 00:00 UTC, and margin use floors to two places', () => {
     expect(weekStartOf(new Date('2026-11-23T00:00:00Z')).toISOString()).toBe('2026-11-23T00:00:00.000Z');

@@ -4,8 +4,6 @@ import type { Sql } from 'postgres';
 import { supportDeskLayoutsReadSchema } from '@intafaced/contracts';
 import { deskLayoutsFor } from './desk-layouts-support-read.js';
 
-/** svc-support's read of one account's saved desk layouts (J-charts-desk-19 #1): who may ask, and what "none" reads as. */
-
 const USER = '11111111-1111-4111-8111-111111111111';
 const LAYOUT: SavedDeskLayout = {
   id: 'scalp',
@@ -20,7 +18,12 @@ const LAYOUT: SavedDeskLayout = {
 // oxlint-disable-next-line garden/no-double-cast -- a tagged-template stand-in: no real handle exists in a unit test
 const sqlAnswering = (rows: unknown[]) => (async () => rows) as unknown as Sql;
 
+
+
+
 describe('deskLayoutsFor', () => {
+
+
   it('reads a free-form layout too, and the read keeps its panels', async () => {
     const free: SavedDeskLayout = {
       ...LAYOUT,

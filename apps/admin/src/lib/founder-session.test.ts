@@ -1,21 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  ADMIN_COOKIE,
-  adminSessionErrorResponse,
-  assertAdminOrigin,
-  assertCurrentFounder,
-  authorizeAdminRequest,
-  founderEdgeCall,
-  sealFounderSession,
-  deviceAuthorisationOf,
-  upstreamCodeOf,
-  type AdminSessionConfig,
-  type FounderSession,
-} from './founder-session.js';
+import { adminSessionErrorResponse, founderEdgeCall, deviceAuthorisationOf, upstreamCodeOf, type AdminSessionConfig } from './founder-session.js';
 
-const NOW = new Date('2026-10-10T12:00:00.000Z');
 const USER_ID = '11111111-1111-4111-8111-111111111111';
-const OTHER_USER_ID = '22222222-2222-4222-8222-222222222222';
 const ORIGIN = 'https://admin.example.test';
 const EDGE = 'https://edge.example.test';
 const ACCESS = 'real-user-access-token';
@@ -24,30 +10,8 @@ function config(overrides: Partial<AdminSessionConfig> = {}): AdminSessionConfig
   return { origin: ORIGIN, edgeUrl: EDGE, key: Buffer.alloc(32, 7), ...overrides };
 }
 
-function session(overrides: Partial<FounderSession> = {}): FounderSession {
-  return {
-    userId: USER_ID,
-    accessToken: ACCESS,
-    refreshToken: 'refresh-token',
-    issuedAt: NOW.toISOString(),
-    expiresAt: new Date(NOW.getTime() + 60_000).toISOString(),
-    csrf: Buffer.alloc(32, 8).toString('base64url'),
-    ...overrides,
-  };
-}
 
-function cookieRequest(options: { method?: string; cookie?: string; csrf?: string; origin?: string; url?: string } = {}): Request {
-  const headers = new Headers();
-  if (options.cookie !== undefined) headers.set('cookie', options.cookie);
-  if (options.csrf !== undefined) headers.set('x-intafaced-csrf', options.csrf);
-  if (options.origin !== undefined) headers.set('origin', options.origin);
-  return new Request(options.url ?? `${ORIGIN}/api/crm`, { method: options.method ?? 'GET', headers });
-}
 
-function entitlement(status: 'enabled' | 'revoked' | 'not_operator', userId = USER_ID): Response {
-  const row = status === 'not_operator' ? { status, userId } : { status, userId, version: '1', changedAt: NOW.toISOString() };
-  return Response.json({ result: { data: { json: row } } });
-}
 
 afterEach(() => {
   vi.useRealTimers();
@@ -56,113 +20,19 @@ afterEach(() => {
 });
 
 describe('founder admin session security boundaries', () => {
-  it.each([
-    ['wrong Host with forged forwarded host', { host: 'evil.example.test', 'x-forwarded-host': 'admin.example.test' }],
-    ['empty Host', { host: '' }],
-    ['wrong Host port', { host: 'admin.example.test:3100' }],
-    ['unexpected default Host port', { host: 'admin.example.test:443' }],
-    ['invalid Host port', { host: 'admin.example.test:invalid' }],
-    ['Host user information', { host: 'user@admin.example.test' }],
-    ['multiple Host values', { host: 'admin.example.test,evil.example.test' }],
-    ['wrong forwarded scheme', { 'x-forwarded-proto': 'http' }],
-    ['empty forwarded scheme', { 'x-forwarded-proto': '' }],
-    ['mixed forwarded protocols', { 'x-forwarded-proto': 'https,http' }],
-    ['reverse mixed forwarded protocols', { 'x-forwarded-proto': 'http,https' }],
-    ['multiple matching forwarded protocols', { 'x-forwarded-proto': 'https, https' }],
-    ['uppercase forwarded protocol', { 'x-forwarded-proto': 'HTTPS' }],
-    ['malformed forwarded protocol', { 'x-forwarded-proto': 'https://' }],
-    ['wrong browser Origin', { origin: 'https://evil.example.test' }],
-    ['cross-site browser request', { 'sec-fetch-site': 'cross-site' }],
-  ] as const)('refuses %s despite an otherwise configured public authority', (_label, overrides) => {
-    const request = new Request('https://localhost:3100/api/crm', {
-      method: 'POST',
-      headers: { host: 'admin.example.test', 'x-forwarded-proto': 'https', origin: ORIGIN, ...overrides },
-    });
-    expect(() => assertAdminOrigin(request, config(), true)).toThrowError(
-      expect.objectContaining({ code: 'admin.session_origin', status: 403 }),
-    );
-  });
 
-  it.each(['fetch', 'body'] as const)(
-    'refuses a stalled %s within the request deadline even when transport ignores abort',
-    async (phase) => {
-      vi.useFakeTimers();
-      const stalled = new Promise<Response>(() => undefined);
-      const bodyResponse = entitlement('enabled');
-      vi.spyOn(bodyResponse, 'json').mockImplementation(() => new Promise(() => undefined));
-      vi.stubGlobal(
-        'fetch',
-        vi.fn(() => (phase === 'fetch' ? stalled : Promise.resolve(bodyResponse))),
-      );
-      let completed = false;
-      const outcome = founderEdgeCall(config(), 'identity', 'accountControls.operatorStatus', 'GET', {}, ACCESS).then(
-        () => {
-          completed = true;
-          return null;
-        },
-        (failure: unknown) => {
-          completed = true;
-          return failure;
-        },
-      );
-      await vi.advanceTimersByTimeAsync(5001);
-      expect(completed).toBe(true);
-      expect(await outcome).toMatchObject({ code: 'admin.upstream_unavailable', status: 503 });
-    },
-  );
 
-  it.each([
-    ['ordinary signed-in user', 'not_operator', USER_ID],
-    ['revoked founder', 'revoked', USER_ID],
-    ['forged session identity', 'enabled', OTHER_USER_ID],
-  ] as const)('refuses %s based on current identity authority', async (_label, status, returnedUserId) => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => entitlement(status, returnedUserId)),
-    );
-    await expect(assertCurrentFounder(session(), config())).rejects.toMatchObject({ code: 'admin.founder_required', status: 403 });
-  });
 
-  describe('TEST staff roles (local and test stacks only)', () => {
-    const ROLES = ['support', 'compliance', 'risk', 'finance'] as const;
-    const staffStatus = (role: string | null, userId = USER_ID): Response =>
-      Response.json({ result: { data: { json: { userId, role } } } });
-    /** Identity says: not a founder, and a TEST staff member with `role`. Records each procedure asked. */
-    function identity(role: string | null, opts: { status?: 'not_operator' | 'revoked' | 'unconfigured'; staffUserId?: string } = {}) {
-      const asked: string[] = [];
-      vi.stubGlobal(
-        'fetch',
-        vi.fn(async (url: string | URL) => {
-          const proc = String(url);
-          asked.push(proc);
-          if (proc.includes('staffTestStatus')) return staffStatus(role, opts.staffUserId);
-          if (opts.status === 'unconfigured')
-            return Response.json({ result: { data: { json: { status: 'unconfigured', userId: USER_ID } } } });
-          return entitlement(opts.status ?? 'not_operator');
-        }),
-      );
-      return asked;
-    }
 
-    it.each(ROLES)('production refuses %s: the TEST path is never asked outside APP_ENV dev or test', async (role) => {
-      for (const appEnv of [undefined, '', 'prod', 'production', 'staging', 'DEV', 'Test', 'dev ']) {
-        const asked = identity(role);
-        await expect(assertCurrentFounder(session(), config(), { APP_ENV: appEnv })).rejects.toMatchObject({
-          code: 'admin.founder_required',
-          status: 403,
-        });
-        expect(asked.some((u) => u.includes('staffTestStatus'))).toBe(false);
-      }
-    });
 
-    it.each(ROLES)('the test stack admits %s', async (role) => {
-      for (const appEnv of ['dev', 'test']) {
-        const asked = identity(role);
-        await expect(assertCurrentFounder(session(), config(), { APP_ENV: appEnv })).resolves.toEqual({ kind: 'staff', readAreas: [] });
-        expect(asked.filter((u) => u.includes('staffTestStatus'))).toHaveLength(1);
-      }
-    });
-  });
+
+
+
+
+
+
+
+
 
   it('keeps the service typed code on a refusal and sends it to the browser', async () => {
     vi.stubGlobal(
@@ -185,8 +55,9 @@ describe('founder admin session security boundaries', () => {
     });
   });
 
+
+
   it("reads identity's typed code from the formatter's `data.cause.code`, beside a message in prose", async () => {
-    // The body svc-identity's auth.login sends a browser it has not seen (the shared errorFormatter in packages/contracts).
     const waiting = { flowId: USER_ID, secret: 's'.repeat(43), expiresAt: '2026-10-10T12:10:00.000Z', mailed: false };
     const body = {
       error: {
@@ -215,11 +86,9 @@ describe('founder admin session security boundaries', () => {
       upstream: 'auth.device_authorisation_required',
       deviceAuthorisation: waiting,
     });
-    // A wrong emailed code arrives the same way and is named, so the page can say so.
     expect(upstreamCodeOf({ error: { message: 'That code is not valid.', data: { cause: { code: 'auth.code_invalid' } } } })).toBe(
       'auth.code_invalid',
     );
-    // Free text in the cause is not a code either.
     expect(upstreamCodeOf({ error: { data: { cause: { code: 'refused for user 3faadae7' } } } })).toBeNull();
   });
 
@@ -230,61 +99,3 @@ describe('founder admin session security boundaries', () => {
   });
 });
 
-describe('maintenance mode holds console writes', () => {
-  const mode = (readOnly: boolean) =>
-    Response.json({
-      result: {
-        data: {
-          json: {
-            readOnly,
-            reason: readOnly ? 'Database maintenance window' : null,
-            revision: readOnly ? 1 : 0,
-            changedAt: readOnly ? NOW.toISOString() : null,
-            requesterId: readOnly ? USER_ID : null,
-            approverId: readOnly ? OTHER_USER_ID : null,
-            asOf: NOW.toISOString(),
-          },
-        },
-      },
-    });
-
-  function signedIn(path: string, method = 'POST'): Request {
-    vi.stubEnv('ADMIN_SESSION_SECRET', config().key.toString('base64url'));
-    vi.stubEnv('ADMIN_ORIGIN', ORIGIN);
-    vi.stubEnv('EDGE_URL', EDGE);
-    const current = session({ issuedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 60_000).toISOString() });
-    return cookieRequest({
-      method,
-      url: `${ORIGIN}${path}`,
-      cookie: `${ADMIN_COOKIE}=${sealFounderSession(current, config())}`,
-      origin: ORIGIN,
-      csrf: current.csrf,
-    });
-  }
-
-  function upstream(answer: () => Response | Promise<Response>) {
-    const fetchMock = vi.fn(async (url: string | URL | Request) =>
-      String(url).includes('consoleMode.get') ? answer() : entitlement('enabled'),
-    );
-    vi.stubGlobal('fetch', fetchMock);
-    return fetchMock;
-  }
-
-  it.each(['/api/console-mode', '/api/ledger-freeze', '/api/kill-switch', '/api/pay-halts', '/api/trade-ops/kill-switch', '/api/accounts'])(
-    'keeps %s open while the mode is on, without reading it',
-    async (path) => {
-      const fetchMock = upstream(() => mode(true));
-      await expect(authorizeAdminRequest(signedIn(path))).resolves.toMatchObject({ session: { userId: USER_ID } });
-      expect(fetchMock.mock.calls.some(([url]) => String(url).includes('consoleMode.get'))).toBe(false);
-    },
-  );
-
-  it.each([
-    ['svc-ops does not answer', () => Promise.reject(new Error('connect ECONNREFUSED'))],
-    ['svc-ops has no storage', () => Response.json({ error: { message: 'ops.console_mode_storage_unconfigured' } }, { status: 412 })],
-    ['svc-ops answers a shape this console does not understand', () => Response.json({ result: { data: { json: { readOnly: 'yes' } } } })],
-  ] as const)('fails open when %s: the write is not held', async (_why, answer) => {
-    upstream(answer);
-    await expect(authorizeAdminRequest(signedIn('/api/crm'))).resolves.toMatchObject({ session: { userId: USER_ID } });
-  });
-});

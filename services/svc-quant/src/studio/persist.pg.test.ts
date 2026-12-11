@@ -27,6 +27,7 @@ function testDatabaseUrl(): string {
   return value;
 }
 
+
 const draft = (name: string): StrategyDraft => ({
   name,
   language: 'javascript',
@@ -52,13 +53,6 @@ interface EsbuildPluginBuild {
   onResolve(options: { filter: RegExp }, callback: (args: EsbuildResolveArgs) => { path: string } | undefined): void;
 }
 
-/**
- * One bundle for the whole file. `tsx` on every test paid ~200–400ms of cold
- * start before any SQL (measured 2026-10-18, five samples: tsx cli 368–409ms,
- * `node --import tsx` 173–234ms, this bundle 102–146ms). CI's 5s test budget
- * is the same window a loaded runner spends booting tsx, so the compile happens
- * here, once, and the test spawns plain node.
- */
 async function bundleReopenProbe(outfile: string): Promise<void> {
   const tsxPackage = createRequire(join(SERVICE, 'package.json')).resolve('tsx/package.json');
   const esbuildPath = createRequire(tsxPackage).resolve('esbuild');
@@ -181,8 +175,6 @@ describe('paper strategies survive a new connection to the same database', () =>
       await reopened.end({ timeout: 0 });
     }
 
-    // A second OS process on the bundle from beforeAll. tsx in this budget is
-    // what timed the test out at 5000ms on a loaded CI runner.
     const probe = spawnSync(process.execPath, [probeProgram], {
       cwd: SERVICE,
       encoding: 'utf8',
@@ -252,4 +244,5 @@ describe('paper strategies survive a new connection to the same database', () =>
     `;
     expect(Number(counted[0]?.n)).toBe(2);
   });
+
 });

@@ -1,7 +1,3 @@
-/**
- * How a person arranges a watchlist on this device: the sort and the column widths. These are display choices only, kept in this
- * browser (never on the account, never a money input). A blocked or missing store means the defaults, with no error.
- */
 import { WATCHLIST_COLUMNS, type SortState, type WatchlistColumn } from './model';
 
 export interface WatchlistView {
@@ -9,7 +5,7 @@ export interface WatchlistView {
   widths: Partial<Record<WatchlistColumn, number>>;
 }
 
-const DEFAULT_VIEW: WatchlistView = { sort: null, widths: {} };
+export const DEFAULT_VIEW: WatchlistView = { sort: null, widths: {} };
 export const MIN_WIDTH = 64;
 export const MAX_WIDTH = 480;
 
@@ -45,7 +41,6 @@ export function writeWatchlistView(
   try {
     storage?.setItem(key(userId), JSON.stringify(view));
   } catch {
-    /* The arrangement lasts for this tab only. */
   }
 }
 
