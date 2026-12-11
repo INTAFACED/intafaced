@@ -2,19 +2,20 @@
   "repo": "INTAFACED/intafaced",
   "workflow": "ci.yml",
   "days": 90,
-  "since": "2026-09-09T14:00:55.903Z",
-  "generatedAt": "2026-12-08T14:00:55.903Z",
+  "since": "2026-09-12T02:47:06.863Z",
+  "generatedAt": "2026-12-11T02:47:06.863Z",
   "read": {
-    "failedRuns": 4865,
-    "passedRuns": 12741,
-    "mergedPullRequests": 7194,
-    "fixedHeads": 3804,
+    "failedRuns": 4892,
+    "passedRuns": 13044,
+    "mergedPullRequests": 7315,
+    "fixedHeads": 3858,
     "flakes": 9,
-    "logsRead": 304,
-    "bugFixes": 1420,
+    "logsRead": 325,
+    "bugFixes": 1445,
     "bugFixesUnread": 0
   },
   "catches": {
+    "apps/admin/src/app/(console)/incidents/refusal-full-stop.test.tsx": "2026-12-01T02:31:47Z regression #11980 bug #11455",
     "apps/admin/src/app/(console)/merchants/pages.test.tsx": "2026-11-22T12:24:03Z caught #9843 run 45022077073",
     "apps/admin/src/app/api/admin-bff-auth.test.ts": "2026-11-06T07:35:46Z caught #7247 run 42181912921",
     "apps/admin/src/app/api/crm/workflows/route.test.ts": "2026-10-13T13:56:50Z caught #4635 run 38409158545",
@@ -24,6 +25,8 @@
     "apps/admin/src/app/api/support/attachments/route.test.ts": "2026-12-03T04:32:34Z regression #12656 bug #6509",
     "apps/admin/src/app/api/support/contact/route.test.ts": "2026-12-03T04:32:34Z regression #12656 bug #6509",
     "apps/admin/src/app/api/support/route.test.ts": "2026-11-21T16:43:04Z caught #9462 run 44926086114",
+    "apps/admin/src/app/fonts.test.ts": "2026-11-30T15:35:23Z regression #11838 bug #11476",
+    "apps/admin/src/components/bank-ops-refusals.test.tsx": "2026-11-30T16:16:15Z regression #11843 bug #11425",
     "apps/admin/src/components/campaigns-builder-window.test.tsx": "2026-11-30T19:25:20Z regression #11925 bug #11923",
     "apps/admin/src/components/console-fields.test.ts": "2026-11-30T17:14:48Z regression #11864 bug #11846",
     "apps/admin/src/components/founder-ops/control-reads.test.tsx": "2026-11-22T12:24:03Z caught #9843 run 45022077073",
@@ -34,14 +37,15 @@
     "apps/admin/src/components/operator-queues.test.tsx": "2026-12-03T17:17:04Z regression #12799 bug #12779",
     "apps/admin/src/components/ops-desk.test.tsx": "2026-11-19T15:22:28Z caught #9251 run 44554054977",
     "apps/admin/src/components/pay-halts-desk.test.tsx": "2026-11-30T18:42:04Z regression #11912 bug #9941",
+    "apps/admin/src/components/restore/record-stamp-heading.test.tsx": "2026-12-01T02:31:47Z regression #11980 bug #11455",
     "apps/admin/src/components/support-charts-lookup.test.tsx": "2026-11-27T12:48:36Z regression #11114 bug #11099",
     "apps/admin/src/components/support-groups-panel.hydration.test.tsx": "2026-12-01T09:47:57Z caught #12106 run 46620116480",
     "apps/admin/src/components/trade-ops/approvals-pending-list.render.test.tsx": "2026-11-30T16:39:58Z regression #11860 bug #7538",
     "apps/admin/src/components/trade-ops/approvals-queue.render.test.tsx": "2026-11-30T16:39:58Z regression #11860 bug #7538",
+    "apps/admin/src/components/trade-ops/phone-width.render.test.tsx": "2026-11-29T06:57:58Z regression #11457 bug #11451",
     "apps/admin/src/instrumentation.test.ts": "2026-12-03T06:00:42Z regression #12673 bug #4611",
     "apps/admin/src/lib/admin-bff-gate.test.ts": "2026-11-06T07:35:46Z caught #7247 run 42181912921",
-    "apps/admin/src/lib/admin-mount-vs-tracker.test.ts": "2026-12-07T22:01:19Z caught #14625 run 47929412574",
-    "apps/admin/src/lib/admin-tracker-status-pin.test.ts": "2026-12-07T22:01:19Z caught #14625 run 47929412574",
+    "apps/admin/src/lib/admin-tracker-status-pin.test.ts": "2026-12-08T12:14:13Z caught #14711 run 48057557682",
     "apps/admin/src/lib/as-of.test.ts": "2026-12-01T09:47:57Z caught #12106 run 46620116480",
     "apps/admin/src/lib/crm-list.test.ts": "2026-11-30T18:59:09Z regression #11913 bug #9837",
     "apps/admin/src/lib/customer-record/record.test.ts": "2026-11-23T07:09:40Z regression #10246 bug #10212",
@@ -72,9 +76,10 @@
     "apps/customer/src/app/boot.test.ts": "2026-12-05T12:48:20Z regression #13607 bug #13567",
     "apps/customer/src/app/contracts-subpaths.test.ts": "2026-11-12T14:20:22Z caught #14393 run 43236138226",
     "apps/customer/src/app/feature-registry.test.ts": "2026-12-06T02:50:12Z regression #13952 bug #13943",
+    "apps/customer/src/app/frame-sheet.test.ts": "2026-12-04T20:47:36Z regression #13379 bug #13341",
     "apps/customer/src/app/home-own-wallet.dom.test.tsx": "2026-12-04T09:23:52Z caught #13054 run 47306134007",
     "apps/customer/src/app/home-reads-only.test.tsx": "2026-10-26T16:55:32Z caught #6473 run 40363765538",
-    "apps/customer/src/app/kit-vars-declared.test.ts": "2026-12-06T19:06:16Z caught #14480 run 47689338097",
+    "apps/customer/src/app/kit-vars-declared.test.ts": "2026-12-06T19:06:16Z caught #14884 run 47689338097",
     "apps/customer/src/app/kit/volt-kit.render.test.tsx": "2026-12-07T05:32:29Z caught #14392 run 47757053159",
     "apps/customer/src/app/layout-mode.test.ts": "2026-12-01T09:58:52Z caught #12109 run 46621951639",
     "apps/customer/src/app/lit-look-root.render.test.tsx": "2026-11-22T03:38:05Z caught #9600 run 44981528707",
@@ -83,12 +88,14 @@
     "apps/customer/src/app/no-node-builtins.test.ts": "2026-12-07T11:49:50Z regression #14535 bug #14532",
     "apps/customer/src/app/page-switch.test.ts": "2026-12-05T15:55:44Z regression #13228 bug #13217",
     "apps/customer/src/app/partner-withdraw-sends-out.render.test.tsx": "2026-12-04T09:15:35Z regression #13089 bug #11344",
+    "apps/customer/src/app/pay-room-frame.render.test.tsx": "2026-12-06T11:13:30Z regression #14136 bug #13989",
     "apps/customer/src/app/public-frame.render.test.tsx": "2026-12-06T17:03:13Z regression #13199 bug #12994",
     "apps/customer/src/app/recorded-calls.test.ts": "2026-11-21T07:06:30Z caught #9344 run 44878676948",
     "apps/customer/src/app/render-record/beta-dropped-links.test.tsx": "2026-12-08T13:49:11Z regression #14594 bug #14542",
     "apps/customer/src/app/render-record/beta-dropped-words.test.tsx": "2026-12-02T02:34:01Z regression #12356 bug #12352",
     "apps/customer/src/app/render-record/old-desk-address.test.tsx": "2026-12-05T11:46:56Z regression #13540 bug #13518",
     "apps/customer/src/app/render-record/pay-onboarding.test.tsx": "2026-11-24T13:46:24Z regression #10756 bug #10301",
+    "apps/customer/src/app/room-blocker-width.test.ts": "2026-12-06T11:31:36Z regression #14150 bug #13728",
     "apps/customer/src/app/room-blocker.render.test.tsx": "2026-12-05T23:52:06Z regression #13622 bug #13449",
     "apps/customer/src/app/room-load-failure.render.test.tsx": "2026-12-04T10:48:18Z regression #13138 bug #13080",
     "apps/customer/src/app/rooms/look-gate-rooms.test.ts": "2026-12-07T07:09:25Z regression #14406 bug #14328",
@@ -103,6 +110,7 @@
     "apps/customer/src/data/refusals.test.ts": "2026-11-30T12:47:43Z caught #11804 run 46422055284",
     "apps/customer/src/data/venue-day.test.ts": "2026-12-01T23:57:39Z regression #12323 bug #12317",
     "apps/customer/src/data/venue-market-states.test.ts": "2026-12-04T20:47:30Z regression #13428 bug #13383",
+    "apps/customer/src/features/account/account-sheets.test.ts": "2026-12-07T02:38:35Z caught #14324 run 47736976673",
     "apps/customer/src/features/account/account-subaccount-delete.render.test.tsx": "2026-12-03T04:48:29Z regression #12658 bug #12645",
     "apps/customer/src/features/account/api-key-detail.render.test.tsx": "2026-12-04T15:52:43Z regression #13236 bug #13189",
     "apps/customer/src/features/account/business-verification.render.test.tsx": "2026-12-04T10:55:23Z regression #13204 bug #13186",
@@ -119,17 +127,21 @@
     "apps/customer/src/features/coin/screen/coin-math.test.ts": "2026-12-04T20:47:30Z regression #13428 bug #13383",
     "apps/customer/src/features/developers/developers-reference.test.ts": "2026-12-07T18:51:52Z caught #14627 run 47895629450",
     "apps/customer/src/features/developers/developers.test.tsx": "2026-12-05T15:58:32Z regression #13669 bug #13328",
+    "apps/customer/src/features/developers/permissions-phone.test.tsx": "2026-12-01T02:31:47Z regression #11980 bug #11455",
     "apps/customer/src/features/home/screen/backup-reminder.render.test.tsx": "2026-12-06T07:15:03Z regression #13269 bug #13237",
+    "apps/customer/src/features/home/screen/home-desk.test.ts": "2026-12-04T19:49:48Z regression #13352 bug #13345",
     "apps/customer/src/features/home/screen/home-popular.render.test.tsx": "2026-12-04T02:01:12Z regression #12859 bug #12858",
-    "apps/customer/src/features/home/screen/pay-yourself.test.ts": "2026-12-06T02:46:22Z regression #13888 bug #13865",
+    "apps/customer/src/features/home/screen/pay-yourself.test.ts": "2026-12-10T23:34:33Z regression #14897 bug #14895",
     "apps/customer/src/features/home/screen/PayYourself.lost-submit.render.test.tsx": "2026-12-06T13:25:16Z regression #14202 bug #13292",
-    "apps/customer/src/features/home/screen/PayYourself.no-total.render.test.tsx": "2026-12-07T11:49:45Z regression #14359 bug #14348",
+    "apps/customer/src/features/home/screen/PayYourself.no-total.render.test.tsx": "2026-12-10T23:34:33Z regression #14897 bug #14895",
+    "apps/customer/src/features/home/screen/PayYourself.pay-in.render.test.tsx": "2026-12-08T23:48:35Z regression #14808 bug #14802",
     "apps/customer/src/features/home/screen/started.test.ts": "2026-12-06T07:15:03Z regression #13269 bug #13237",
     "apps/customer/src/features/home/screen/work-list.test.ts": "2026-12-06T07:15:03Z regression #13269 bug #13237",
     "apps/customer/src/features/money/add-money-refusal.test.tsx": "2026-12-06T13:22:35Z regression #14190 bug #13311",
     "apps/customer/src/features/money/add-money-tracker.test.tsx": "2026-12-06T13:22:35Z regression #14190 bug #13311",
     "apps/customer/src/features/money/add-money/AddMoneyRoom.render.test.tsx": "2026-11-30T16:11:22Z regression #11842 bug #11454",
     "apps/customer/src/features/money/calendar.test.tsx": "2026-11-30T19:19:07Z regression #11921 bug #9749",
+    "apps/customer/src/features/money/card-order-retry.test.tsx": "2026-12-01T02:31:47Z regression #11980 bug #11455",
     "apps/customer/src/features/money/cash-out.test.tsx": "2026-11-23T20:10:00Z regression #10494 bug #10462",
     "apps/customer/src/features/money/contracts.test.ts": "2026-11-29T16:49:41Z regression #11625 bug #9792",
     "apps/customer/src/features/money/DepositFunding.render.test.tsx": "2026-12-07T08:49:36Z regression #14018 bug #13987",
@@ -138,43 +150,52 @@
     "apps/customer/src/features/money/loan-detail.test.tsx": "2026-11-23T20:10:00Z regression #10494 bug #10462",
     "apps/customer/src/features/money/LoanApply.render.test.tsx": "2026-11-29T21:40:19Z regression #11705 bug #11700",
     "apps/customer/src/features/money/money-desk-kit.render.test.tsx": "2026-12-07T08:49:36Z regression #14018 bug #13987",
+    "apps/customer/src/features/money/money-sheets.test.ts": "2026-12-06T01:50:07Z regression #13641 bug #13333",
     "apps/customer/src/features/money/partner-send/partner-send.render.test.tsx": "2026-11-29T16:53:52Z regression #11623 bug #11386",
     "apps/customer/src/features/money/plan-rule.test.tsx": "2026-11-23T20:10:00Z regression #10494 bug #10462",
     "apps/customer/src/features/money/recovery-claim.render.test.tsx": "2026-12-06T02:51:16Z regression #13215 bug #12959",
+    "apps/customer/src/features/money/reported-time.test.tsx": "2026-12-01T08:29:03Z caught #12062 run 46607342450",
     "apps/customer/src/features/money/screen/activity-csv.test.ts": "2026-12-06T06:30:06Z regression #13951 bug #13942",
     "apps/customer/src/features/money/screen/activity-detail.render.test.tsx": "2026-12-06T18:44:12Z regression #13221 bug #13181",
     "apps/customer/src/features/money/screen/activity-sources.test.ts": "2026-12-06T01:13:26Z regression #13886 bug #13877",
     "apps/customer/src/features/money/screen/base-units.test.ts": "2026-12-05T19:05:40Z regression #13758 bug #13756",
     "apps/customer/src/features/money/screen/line-amount.test.ts": "2026-12-05T19:05:40Z regression #13758 bug #13756",
     "apps/customer/src/features/money/screen/money-desk.test.ts": "2026-12-05T07:45:48Z regression #13494 bug #13340",
-    "apps/customer/src/features/money/screen/own-wallet-network.render.test.tsx": "2026-12-06T02:15:09Z caught #14458 run 47597244117",
+    "apps/customer/src/features/money/screen/own-wallet-network.render.test.tsx": "2026-12-06T02:15:09Z caught #14811 run 47597244117",
     "apps/customer/src/features/money/screen/pnl-notes.render.test.tsx": "2026-12-04T14:55:23Z regression #13220 bug #13190",
     "apps/customer/src/features/money/screen/source-activity-withdrawals.render.test.tsx": "2026-12-06T01:13:26Z regression #13886 bug #13877",
     "apps/customer/src/features/money/screen/standing.test.ts": "2026-12-04T11:02:47Z caught #12920 run 47321558790",
     "apps/customer/src/features/money/screen/where-it-sits-locked.render.test.tsx": "2026-12-04T10:45:57Z regression #13054 bug #12908",
-    "apps/customer/src/features/money/screen/where-side-network.render.test.tsx": "2026-12-06T02:15:09Z caught #14458 run 47597244117",
+    "apps/customer/src/features/money/screen/where-side-network.render.test.tsx": "2026-12-06T02:15:09Z caught #14811 run 47597244117",
     "apps/customer/src/features/money/screen/where-tiles.render.test.tsx": "2026-12-04T11:02:47Z caught #12920 run 47321558790",
     "apps/customer/src/features/money/screen/where-tiles.test.ts": "2026-12-02T08:37:12Z caught #12495 run 46842963121",
     "apps/customer/src/features/money/withdraw-form.test.tsx": "2026-11-22T02:19:14Z caught #9596 run 44975528170",
     "apps/customer/src/features/money/withdraw-send.render.test.tsx": "2026-11-21T18:06:13Z caught #9445 run 44933661816",
     "apps/customer/src/features/money/withdrawal-approvals.test.tsx": "2026-11-30T19:42:44Z regression #11897 bug #11890",
     "apps/customer/src/features/more/academy-receipts.render.test.tsx": "2026-12-06T12:54:54Z regression #14184 bug #13460",
-    "apps/customer/src/features/more/agent-connect.dom.test.tsx": "2026-12-08T12:33:57Z regression #14589 bug #14581",
+    "apps/customer/src/features/more/agent-allowance-left.dom.test.tsx": "2026-12-10T18:51:18Z regression #14879 bug #14869",
+    "apps/customer/src/features/more/agent-connect.dom.test.tsx": "2026-12-10T19:29:39Z regression #14881 bug #14873",
+    "apps/customer/src/features/more/agent-payment-method.dom.test.tsx": "2026-12-10T19:29:39Z regression #14881 bug #14873",
+    "apps/customer/src/features/more/agent-refusal-words.dom.test.tsx": "2026-12-06T14:27:03Z regression #14199 bug #13310",
     "apps/customer/src/features/more/agent-runs-refresh.dom.test.tsx": "2026-11-30T16:57:20Z regression #11861 bug #7533",
+    "apps/customer/src/features/more/agents-desk.test.ts": "2026-12-05T13:45:30Z regression #13667 bug #13329",
     "apps/customer/src/features/more/agents-team-grant.dom.test.tsx": "2026-11-22T16:40:08Z caught #9911 run 45045116875",
     "apps/customer/src/features/more/guest-request/guest-request-read.dom.test.tsx": "2026-12-06T13:05:07Z regression #14192 bug #13308",
     "apps/customer/src/features/more/launch-signin.render.test.tsx": "2026-11-17T09:44:45Z regression #8752 bug #8658",
     "apps/customer/src/features/more/MoreRoutes.render.test.tsx": "2026-11-30T16:11:22Z regression #11842 bug #11454",
+    "apps/customer/src/features/more/review-account-id.render.test.tsx": "2026-12-04T19:49:20Z regression #13351 bug #13312",
     "apps/customer/src/features/more/screen/room-state.render.test.tsx": "2026-12-02T08:35:01Z regression #12497 bug #12371",
     "apps/customer/src/features/more/screen/tiles.test.ts": "2026-12-04T10:25:33Z caught #13159 run 47315797385",
     "apps/customer/src/features/more/support-guest.test.ts": "2026-12-04T15:52:10Z regression #13222 bug #13184",
+    "apps/customer/src/features/more/support-money-help.dom.test.tsx": "2026-12-08T23:47:02Z regression #14807 bug #14803",
+    "apps/customer/src/features/pay/p2p-empty-board.test.tsx": "2026-12-10T23:54:21Z regression #14899 bug #14896",
     "apps/customer/src/features/pay/p2p-kit-look.test.ts": "2026-12-05T12:44:54Z regression #13661 bug #13330",
     "apps/customer/src/features/pay/pay-api.test.ts": "2026-11-24T02:38:10Z regression #10487 bug #10436",
     "apps/customer/src/features/pay/pay-routes.test.tsx": "2026-12-06T13:31:27Z regression #14201 bug #13307",
     "apps/customer/src/features/pay/personal/contract-escrow-lock.test.ts": "2026-11-18T09:08:13Z regression #8854 bug #8846",
     "apps/customer/src/features/pay/personal/rooms/rooms.render.test.tsx": "2026-11-24T05:56:52Z regression #10675 bug #10587",
     "apps/customer/src/features/pay/portal/access/destination-step-up.test.ts": "2026-12-03T18:59:19Z regression #12790 bug #12771",
-    "apps/customer/src/features/pay/portal/copy-lint.test.ts": "2026-12-05T05:10:50Z caught #13671 run 47482482130",
+    "apps/customer/src/features/pay/portal/copy-lint.test.ts": "2026-12-08T21:13:56Z caught #14787 run 48162809448",
     "apps/customer/src/features/pay/portal/exact-money.test.tsx": "2026-11-23T20:18:21Z caught #10546 run 45257992575",
     "apps/customer/src/features/pay/portal/mock-contract.test.ts": "2026-11-23T11:38:41Z caught #10399 run 45167040055",
     "apps/customer/src/features/pay/portal/no-founder-admin.test.ts": "2026-11-12T10:31:43Z caught #10532 run 43201158170",
@@ -183,7 +204,8 @@
     "apps/customer/src/features/pay/portal/settings/network/network.test.tsx": "2026-12-01T08:39:42Z caught #12563 run 46608976984",
     "apps/customer/src/features/pay/portal/settings/onboarding/application.test.tsx": "2026-11-17T19:29:50Z regression #8786 bug #6228",
     "apps/customer/src/features/pay/portal/settings/onboarding/category.test.tsx": "2026-11-22T16:47:30Z caught #9916 run 45045786342",
-    "apps/customer/src/features/protocol/embedded-wallet/embedded-provider.test.ts": "2026-11-29T01:45:17Z regression #11360 bug #11353",
+    "apps/customer/src/features/pay/portal/volt/not-live.test.tsx": "2026-12-01T02:31:47Z regression #11980 bug #11455",
+    "apps/customer/src/features/protocol/embedded-wallet/embedded-provider.test.ts": "2026-12-09T02:10:44Z regression #14826 bug #14801",
     "apps/customer/src/features/protocol/embedded-wallet/embedded-wallet-chain.test.ts": "2026-12-03T02:21:13Z regression #12615 bug #12614",
     "apps/customer/src/features/protocol/embedded-wallet/embedded-wallet.test.ts": "2026-11-27T10:33:59Z regression #11087 bug #11083",
     "apps/customer/src/features/protocol/embedded-wallet/owner-provider-client.test.ts": "2026-12-02T09:38:21Z regression #12511 bug #12498",
@@ -194,17 +216,20 @@
     "apps/customer/src/features/protocol/embedded-wallet/venue-deposit-lost-reply.test.ts": "2026-12-05T05:05:50Z regression #13197 bug #13163",
     "apps/customer/src/features/protocol/embedded-wallet/your-wallet-cancelled.render.test.tsx": "2026-12-06T07:15:03Z regression #13269 bug #13237",
     "apps/customer/src/features/protocol/post-quantum/pq-address-approval.test.ts": "2026-12-06T10:34:12Z regression #14080 bug #14070",
+    "apps/customer/src/features/protocol/post-quantum/pq-evm-move-approval.test.ts": "2026-12-09T01:05:09Z regression #14811 bug #13453",
     "apps/customer/src/features/protocol/post-quantum/pq-money-in.render.test.tsx": "2026-12-06T10:45:26Z regression #14135 bug #13962",
+    "apps/customer/src/features/protocol/post-quantum/pq-withdraw-approval.test.ts": "2026-12-09T01:05:09Z regression #14811 bug #13453",
     "apps/customer/src/features/protocol/venue-wallet/account-link.test.tsx": "2026-12-05T13:58:54Z regression #13153 bug #13081",
     "apps/customer/src/features/protocol/venue-wallet/deposit-credit.render.test.tsx": "2026-12-05T14:55:04Z regression #13715 bug #13166",
-    "apps/customer/src/features/protocol/venue-wallet/venue-wallet.test.tsx": "2026-12-06T04:58:23Z regression #13766 bug #13164",
+    "apps/customer/src/features/protocol/venue-wallet/venue-wallet.test.tsx": "2026-12-09T02:10:44Z regression #14826 bug #14801",
     "apps/customer/src/features/protocol/venue/VenueFunds.resend.test.tsx": "2026-12-05T13:46:10Z regression #13764 bug #13165",
     "apps/customer/src/features/protocol/wallet-look.test.ts": "2026-12-05T13:50:49Z regression #13496 bug #13339",
     "apps/customer/src/features/protocol/wallet-read-retry.render.test.tsx": "2026-12-04T15:50:10Z regression #13212 bug #13182",
     "apps/customer/src/features/protocol/wallet/activity-units.test.ts": "2026-12-05T16:55:41Z regression #13755 bug #13294",
     "apps/customer/src/features/protocol/wallet/restore.test.tsx": "2026-12-06T07:15:03Z regression #13269 bug #13237",
     "apps/customer/src/features/protocol/wallet/safety-accounts.test.tsx": "2026-12-04T19:47:17Z regression #13155 bug #13031",
-    "apps/customer/src/features/protocol/wallet/wallet.test.tsx": "2026-12-06T16:46:39Z regression #13474 bug #13369",
+    "apps/customer/src/features/protocol/wallet/use-polled.test.tsx": "2026-12-01T04:51:53Z regression #11977 bug #9356",
+    "apps/customer/src/features/protocol/wallet/wallet.test.tsx": "2026-12-09T02:10:44Z regression #14826 bug #14801",
     "apps/customer/src/features/protocol/web3-shell.test.tsx": "2026-12-07T02:44:37Z regression #14322 bug #14307",
     "apps/customer/src/features/public/account-info-copy.render.test.tsx": "2026-11-29T06:41:13Z regression #11459 bug #11452",
     "apps/customer/src/features/public/AuthForm.wrong-password.test.tsx": "2026-12-05T03:36:18Z regression #13202 bug #13187",
@@ -217,6 +242,7 @@
     "apps/customer/src/features/public/my-tier.render.test.tsx": "2026-11-27T12:23:57Z regression #11112 bug #11107",
     "apps/customer/src/features/public/public-links.test.ts": "2026-12-06T01:53:36Z regression #13905 bug #13854",
     "apps/customer/src/features/public/security/security.render.test.tsx": "2026-12-06T17:03:13Z regression #13199 bug #12994",
+    "apps/customer/src/features/public/sign-up.test.ts": "2026-11-23T09:09:43Z regression #10330 bug #10322",
     "apps/customer/src/features/public/status.render.test.tsx": "2026-11-30T16:11:22Z regression #11842 bug #11454",
     "apps/customer/src/features/public/venue-tier-made-wallet.render.test.tsx": "2026-11-27T20:16:46Z regression #11136 bug #11131",
     "apps/customer/src/features/public/venue-tier.render.test.tsx": "2026-11-27T12:23:57Z regression #11112 bug #11107",
@@ -251,6 +277,9 @@
     "apps/customer/src/features/trade/price-alerts.render.test.tsx": "2026-12-01T03:28:49Z caught #11997 run 46568815688",
     "apps/customer/src/features/trade/risk/daily-loss-refused.render.test.tsx": "2026-12-05T07:45:59Z regression #13614 bug #13563",
     "apps/customer/src/features/trade/risk/risk-model.test.ts": "2026-11-24T12:09:46Z regression #10698 bug #10629",
+    "apps/customer/src/features/trade/screen/futures/ticket-preview.render.test.tsx": "2026-12-11T00:46:37Z regression #14860 bug #14857",
+    "apps/customer/src/features/trade/screen/futures/venue-funding-history.render.test.tsx": "2026-12-11T00:46:37Z regression #14860 bug #14857",
+    "apps/customer/src/features/trade/screen/futures/venue-funding-logic.test.ts": "2026-12-11T00:46:37Z regression #14860 bug #14857",
     "apps/customer/src/features/trade/use-venue-mode.render.test.tsx": "2026-12-05T09:49:47Z regression #13007 bug #13000",
     "apps/customer/src/features/trade/venue-api.test.ts": "2026-12-03T01:11:30Z regression #12606 bug #12595",
     "apps/customer/src/features/trade/venue-reconnecting.render.test.tsx": "2026-12-04T19:47:17Z regression #13155 bug #13031",
@@ -262,9 +291,9 @@
     "apps/customer/src/features/trade/venue/review-approval-lost.dom.test.tsx": "2026-12-06T16:45:58Z regression #13548 bug #13526",
     "apps/customer/src/features/trade/venue/review-builder-fee.render.test.tsx": "2026-12-06T07:15:03Z regression #13269 bug #13237",
     "apps/customer/src/features/trade/venue/review-fee-approval.render.test.tsx": "2026-12-04T17:49:20Z regression #13412 bug #13368",
-    "apps/customer/src/features/trade/venue/session-connect.render.test.tsx": "2026-12-06T02:15:09Z caught #14458 run 47597244117",
+    "apps/customer/src/features/trade/venue/session-connect.render.test.tsx": "2026-12-06T02:15:09Z caught #14811 run 47597244117",
     "apps/customer/src/features/trade/venue/session-replaces.render.test.tsx": "2026-12-06T11:02:35Z regression #13417 bug #13371",
-    "apps/customer/src/features/trade/venue/session-rooms.render.test.tsx": "2026-12-06T02:15:09Z caught #14458 run 47597244117",
+    "apps/customer/src/features/trade/venue/session-rooms.render.test.tsx": "2026-12-06T02:15:09Z caught #14811 run 47597244117",
     "apps/customer/src/features/trade/venue/session-signer.test.ts": "2026-12-04T07:26:58Z regression #13045 bug #12996",
     "apps/customer/src/features/trade/venue/shared-read.test.tsx": "2026-12-05T22:43:24Z regression #13569 bug #13554",
     "apps/customer/src/features/trade/venue/trading-address.render.test.tsx": "2026-12-03T03:16:23Z regression #12587 bug #12586",
@@ -276,184 +305,8 @@
     "apps/customer/src/features/watchlists/model.test.ts": "2026-12-04T06:43:21Z regression #12981 bug #12922",
     "apps/customer/src/file-names.test.ts": "2026-11-22T13:18:00Z caught #9772 run 45026739478",
     "apps/customer/src/harness-styles.test.ts": "2026-12-01T20:50:30Z regression #12221 bug #12178",
-    "apps/customer/src/screens/charts/alerts/chart-alerts.test.ts": "2026-12-05T15:44:50Z regression #13593 bug #13362",
-    "apps/customer/src/screens/charts/CandleCountdown.render.test.tsx": "2026-12-04T23:53:09Z regression #13095 bug #13058",
-    "apps/customer/src/screens/charts/chart-look.test.ts": "2026-12-04T23:53:09Z regression #13095 bug #13058",
-    "apps/customer/src/screens/charts/chart-settings-tabs.render.test.tsx": "2026-12-05T14:45:48Z regression #13744 bug #13303",
-    "apps/customer/src/screens/charts/ChartGrid.groups.render.test.tsx": "2026-12-01T03:24:00Z caught #11967 run 46568227413",
-    "apps/customer/src/screens/charts/compare-scale.render.test.tsx": "2026-12-05T12:45:12Z regression #13447 bug #13388",
-    "apps/customer/src/screens/charts/CompareTools.render.test.tsx": "2026-12-02T08:15:31Z regression #12144 bug #12139",
-    "apps/customer/src/screens/charts/drawings/compared-history.render.test.tsx": "2026-12-04T20:49:06Z regression #13466 bug #13381",
-    "apps/customer/src/screens/charts/drawings/drawings.render.test.tsx": "2026-12-01T18:43:40Z regression #12219 bug #12208",
-    "apps/customer/src/screens/charts/studies/pane-labels.render.test.tsx": "2026-12-04T06:43:21Z regression #12981 bug #12922",
-    "apps/customer/src/screens/charts/studies/studies.render.test.tsx": "2026-12-05T14:46:18Z regression #13521 bug #13506",
-    "apps/customer/src/screens/charts/tick-clearance.render.test.ts": "2026-12-05T07:45:51Z regression #13637 bug #13347",
-    "apps/customer/src/screens/charts/WorkbenchChart.look.render.test.tsx": "2026-12-04T20:49:06Z regression #13466 bug #13381",
-    "apps/customer/src/screens/notifications/alert-popups.render.test.tsx": "2026-12-04T07:50:20Z regression #12931 bug #12909",
-    "apps/customer/src/screens/notifications/alert-popups.test.ts": "2026-12-04T07:50:20Z regression #12931 bug #12909",
-    "apps/customer/src/screens/notifications/alerts-actions.test.ts": "2026-12-01T03:28:49Z caught #11997 run 46568815688",
-    "apps/customer/src/screens/notifications/alerts-market-pick.test.tsx": "2026-11-29T23:42:21Z regression #11746 bug #11743",
-    "apps/customer/src/screens/notifications/alerts-market-quote.render.test.tsx": "2026-11-29T23:42:21Z regression #11746 bug #11743",
-    "apps/customer/src/screens/notifications/notification-sheets.test.ts": "2026-12-05T13:45:26Z regression #13640 bug #13334",
-    "apps/customer/src/screens/notifications/notify-view.test.ts": "2026-12-05T12:44:59Z regression #13499 bug #13366",
-    "apps/customer/src/screens/notifications/tab-keys.render.test.tsx": "2026-12-05T14:45:48Z regression #13744 bug #13303",
-    "apps/customer/src/screens/trade/buy/cost.test.ts": "2026-11-24T11:42:43Z regression #10707 bug #10702",
-    "apps/customer/src/screens/trade/buy/receipt.test.ts": "2026-11-24T11:42:43Z regression #10707 bug #10702",
-    "apps/customer/src/screens/trade/chart/chart-data.test.ts": "2026-12-01T16:56:29Z regression #12171 bug #12168",
-    "apps/customer/src/screens/trade/chart/PriceChart.dispose.render.test.tsx": "2026-12-01T17:39:57Z regression #12206 bug #12198",
-    "apps/customer/src/screens/trade/chart/PriceChart.look.render.test.tsx": "2026-12-08T13:49:11Z regression #14594 bug #14542",
-    "apps/customer/src/screens/trade/chart/PriceChart.palette.render.test.tsx": "2026-12-05T08:10:16Z caught #13702 run 47497706694",
-    "apps/customer/src/screens/trade/chart/PriceChart.render.test.tsx": "2026-12-01T14:36:00Z regression #12146 bug #12140",
-    "apps/customer/src/screens/trade/chart/PriceChart.tick-labels.render.test.tsx": "2026-12-05T07:45:51Z regression #13637 bug #13347",
-    "apps/customer/src/screens/trade/convert/OtcConvert.render.test.tsx": "2026-12-03T02:53:17Z regression #12601 bug #12591",
-    "apps/customer/src/screens/trade/convert/VenueConvert.reconnect.render.test.tsx": "2026-12-06T01:48:22Z regression #13689 bug #13680",
-    "apps/customer/src/screens/trade/copybots/live.render.test.tsx": "2026-11-17T09:44:45Z regression #8752 bug #8658",
-    "apps/customer/src/screens/trade/copybots/refusals.test.ts": "2026-12-07T21:08:29Z caught #14638 run 47919442950",
-    "apps/customer/src/screens/trade/copybots/signals-session.render.test.tsx": "2026-11-17T09:44:45Z regression #8752 bug #8658",
-    "apps/customer/src/screens/trade/copybots/wallet-connect.render.test.tsx": "2026-12-05T08:52:00Z regression #13198 bug #12887",
-    "apps/customer/src/screens/trade/desk-kit.test.ts": "2026-12-06T05:56:24Z regression #14015 bug #13995",
-    "apps/customer/src/screens/trade/desk/cancel-then-place.render.test.tsx": "2026-12-04T08:14:33Z regression #13050 bug #12904",
-    "apps/customer/src/screens/trade/desk/desk-fee-read.test.tsx": "2026-11-30T02:40:08Z regression #11769 bug #11767",
-    "apps/customer/src/screens/trade/desk/fee-token.test.ts": "2026-12-02T08:35:01Z regression #12497 bug #12371",
-    "apps/customer/src/screens/trade/desk/flatten-split.test.ts": "2026-12-06T23:18:43Z regression #13802 bug #13799",
-    "apps/customer/src/screens/trade/desk/flatten-unsold.render.test.tsx": "2026-12-05T16:58:39Z regression #13582 bug #13530",
-    "apps/customer/src/screens/trade/desk/link-groups.test.ts": "2026-11-27T11:44:52Z regression #11113 bug #11100",
-    "apps/customer/src/screens/trade/desk/live-book-desk.test.tsx": "2026-12-02T09:10:44Z regression #12504 bug #12365",
-    "apps/customer/src/screens/trade/desk/market.test.ts": "2026-12-05T22:03:45Z regression #13522 bug #13503",
-    "apps/customer/src/screens/trade/desk/money-paths.test.ts": "2026-11-16T05:18:15Z caught #10480 run 43809346023",
-    "apps/customer/src/screens/trade/desk/preview-retry.test.ts": "2026-12-05T16:57:03Z regression #13546 bug #13525",
-    "apps/customer/src/screens/trade/desk/replace-then-cancel.render.test.tsx": "2026-12-01T08:19:07Z regression #12050 bug #12031",
-    "apps/customer/src/screens/trade/desk/saved-layouts.test.ts": "2026-11-27T12:48:36Z regression #11114 bug #11099",
-    "apps/customer/src/screens/trade/desk/spot-conditional-signer.render.test.tsx": "2026-11-27T10:43:08Z regression #11057 bug #11056",
-    "apps/customer/src/screens/trade/desk/spot-flatten-unsold.render.test.tsx": "2026-12-06T23:18:43Z regression #13802 bug #13799",
-    "apps/customer/src/screens/trade/desk/spot-frame.render.test.tsx": "2026-12-07T06:02:57Z regression #14345 bug #14337",
-    "apps/customer/src/screens/trade/desk/spot-privacy.render.test.tsx": "2026-12-06T02:02:53Z caught #14458 run 47596171184",
-    "apps/customer/src/screens/trade/desk/ticket-fees.test.tsx": "2026-11-30T01:24:21Z regression #11745 bug #11744",
-    "apps/customer/src/screens/trade/desk/ticket-stopped.render.test.tsx": "2026-12-06T01:48:13Z regression #13902 bug #13859",
-    "apps/customer/src/screens/trade/desk/value-ticket.render.test.tsx": "2026-12-05T16:57:03Z regression #13546 bug #13525",
-    "apps/customer/src/screens/trade/desk/venue-account.test.tsx": "2026-12-05T16:58:39Z regression #13582 bug #13530",
-    "apps/customer/src/screens/trade/desk/venue-dead-man.render.test.tsx": "2026-12-05T17:03:58Z regression #13230 bug #13206",
-    "apps/customer/src/screens/trade/desk/venue-desk.test.tsx": "2026-12-05T19:03:03Z regression #13559 bug #13538",
-    "apps/customer/src/screens/trade/desk/venue-flow.test.ts": "2026-12-05T23:13:34Z regression #13876 bug #13866",
-    "apps/customer/src/screens/trade/desk/venue-order-reads.render.test.tsx": "2026-11-28T01:21:23Z regression #11224 bug #11082",
-    "apps/customer/src/screens/trade/desk/venue-rules.test.tsx": "2026-12-05T07:45:55Z regression #13583 bug #13529",
-    "apps/customer/src/screens/trade/futures/api.listing.test.ts": "2026-11-13T00:32:56Z regression #8170 bug #4717",
-    "apps/customer/src/screens/trade/futures/beta-move-question.render.test.tsx": "2026-12-04T05:30:31Z regression #12932 bug #12911",
-    "apps/customer/src/screens/trade/futures/bills-not-published.render.test.tsx": "2026-12-06T01:49:43Z regression #13893 bug #13863",
-    "apps/customer/src/screens/trade/futures/breakeven-row.render.test.tsx": "2026-12-05T22:45:46Z regression #13887 bug #13873",
-    "apps/customer/src/screens/trade/futures/builder-deployed.render.test.tsx": "2026-12-02T03:23:00Z regression #12401 bug #12390",
-    "apps/customer/src/screens/trade/futures/chart-lines.test.ts": "2026-12-05T22:45:36Z regression #13423 bug #13399",
-    "apps/customer/src/screens/trade/futures/checklist-holds-every-review.render.test.tsx": "2026-11-28T03:27:15Z regression #11239 bug #11236",
-    "apps/customer/src/screens/trade/futures/close-cost.render.test.tsx": "2026-12-04T07:29:52Z regression #12990 bug #12979",
-    "apps/customer/src/screens/trade/futures/close-held-read.render.test.tsx": "2026-12-06T03:45:48Z regression #13997 bug #13524",
-    "apps/customer/src/screens/trade/futures/close-row-market.render.test.tsx": "2026-12-05T16:57:40Z regression #13436 bug #13404",
-    "apps/customer/src/screens/trade/futures/desk-times.render.test.tsx": "2026-12-05T09:45:51Z regression #13509 bug #13498",
-    "apps/customer/src/screens/trade/futures/edit-order-market.render.test.tsx": "2026-12-05T09:46:01Z regression #13619 bug #13459",
-    "apps/customer/src/screens/trade/futures/exit-lines-privacy.render.test.tsx": "2026-12-03T15:20:04Z regression #12747 bug #12734",
-    "apps/customer/src/screens/trade/futures/exit-lines-scale.render.test.tsx": "2026-12-07T07:17:26Z regression #14414 bug #14397",
-    "apps/customer/src/screens/trade/futures/exit-orders.render.test.tsx": "2026-12-04T19:26:41Z caught #13467 run 47408357197",
-    "apps/customer/src/screens/trade/futures/exit-signer.render.test.tsx": "2026-12-03T03:16:23Z regression #12587 bug #12586",
-    "apps/customer/src/screens/trade/futures/exits-on-each-fill.render.test.tsx": "2026-12-03T13:21:40Z regression #12716 bug #12709",
-    "apps/customer/src/screens/trade/futures/flatten-hold.render.test.tsx": "2026-12-05T12:44:59Z regression #13499 bug #13366",
-    "apps/customer/src/screens/trade/futures/flatten-words.test.ts": "2026-12-04T20:44:28Z regression #13152 bug #13137",
-    "apps/customer/src/screens/trade/futures/futures-layout.render.test.tsx": "2026-12-01T19:11:48Z regression #12149 bug #12137",
-    "apps/customer/src/screens/trade/futures/history-closed.render.test.tsx": "2026-12-05T14:46:42Z regression #13543 bug #13539",
-    "apps/customer/src/screens/trade/futures/ladder-fill.render.test.tsx": "2026-12-05T13:33:00Z caught #13653 run 47525604197",
-    "apps/customer/src/screens/trade/futures/lost-stop.test.ts": "2026-12-05T21:32:39Z regression #13785 bug #13778",
-    "apps/customer/src/screens/trade/futures/margin-short.test.ts": "2026-12-04T07:29:52Z regression #12990 bug #12979",
-    "apps/customer/src/screens/trade/futures/market-worst-price.render.test.tsx": "2026-12-07T07:17:26Z regression #14414 bug #14397",
-    "apps/customer/src/screens/trade/futures/order-notices.render.test.tsx": "2026-12-05T08:26:00Z caught #13256 run 47499068947",
-    "apps/customer/src/screens/trade/futures/order-slippage.test.ts": "2026-12-07T07:17:26Z regression #14414 bug #14397",
-    "apps/customer/src/screens/trade/futures/own-fee-rates.render.test.tsx": "2026-12-04T13:45:26Z regression #13147 bug #13008",
-    "apps/customer/src/screens/trade/futures/position-last.render.test.tsx": "2026-12-07T07:17:26Z regression #14414 bug #14397",
-    "apps/customer/src/screens/trade/futures/protect-dialog.render.test.tsx": "2026-12-06T03:48:33Z regression #13890 bug #13872",
-    "apps/customer/src/screens/trade/futures/protect-held-read.render.test.tsx": "2026-12-05T12:45:40Z regression #13615 bug #13550",
-    "apps/customer/src/screens/trade/futures/reverse-cost.render.test.tsx": "2026-12-05T07:45:44Z regression #13558 bug #13535",
-    "apps/customer/src/screens/trade/futures/review-answers-its-press.render.test.tsx": "2026-12-04T04:47:22Z regression #12950 bug #12938",
-    "apps/customer/src/screens/trade/futures/review-hides-order-key.render.test.tsx": "2026-12-06T08:23:15Z regression #13128 bug #13098",
-    "apps/customer/src/screens/trade/futures/review-total.render.test.tsx": "2026-12-03T01:11:30Z regression #12606 bug #12595",
-    "apps/customer/src/screens/trade/futures/review-whole-order.render.test.tsx": "2026-12-04T06:58:03Z caught #13803 run 47285434890",
-    "apps/customer/src/screens/trade/futures/risk-strip.render.test.tsx": "2026-12-04T05:50:22Z regression #12993 bug #12978",
-    "apps/customer/src/screens/trade/futures/risk-strip.test.ts": "2026-12-05T13:45:34Z regression #13657 bug #13654",
-    "apps/customer/src/screens/trade/futures/routed-review-holds.render.test.tsx": "2026-12-06T16:21:40Z regression #14096 bug #14084",
-    "apps/customer/src/screens/trade/futures/ticket-preview.render.test.tsx": "2026-12-08T09:17:16Z regression #14643 bug #14642",
-    "apps/customer/src/screens/trade/futures/ticket-summary.test.ts": "2026-12-08T09:17:16Z regression #14643 bug #14642",
-    "apps/customer/src/screens/trade/futures/trigger-edit.render.test.tsx": "2026-12-06T07:00:27Z regression #13885 bug #13878",
-    "apps/customer/src/screens/trade/futures/value-size.test.ts": "2026-12-05T07:45:55Z regression #13583 bug #13529",
-    "apps/customer/src/screens/trade/futures/venue-account-privacy.render.test.tsx": "2026-12-04T08:03:33Z regression #13012 bug #12998",
-    "apps/customer/src/screens/trade/futures/venue-calculator-logic.test.ts": "2026-12-04T19:49:30Z regression #13446 bug #13402",
-    "apps/customer/src/screens/trade/futures/venue-calculator.render.test.tsx": "2026-12-06T04:58:23Z regression #13766 bug #13164",
-    "apps/customer/src/screens/trade/futures/venue-desk-kit.test.ts": "2026-12-06T06:44:41Z regression #14036 bug #14014",
-    "apps/customer/src/screens/trade/futures/venue-history-logic.test.ts": "2026-12-01T11:52:20Z regression #12121 bug #12113",
-    "apps/customer/src/screens/trade/futures/venue-protect-logic.test.ts": "2026-12-01T12:51:01Z caught #12158 run 46650253605",
-    "apps/customer/src/screens/trade/futures/venue-risk-logic.test.ts": "2026-12-05T14:56:58Z regression #13774 bug #13148",
-    "apps/customer/src/screens/trade/futures/venue-status-reconnect.render.test.tsx": "2026-12-05T09:49:47Z regression #13007 bug #13000",
-    "apps/customer/src/screens/trade/markets/board.render.test.tsx": "2026-12-03T04:23:21Z regression #12648 bug #12634",
-    "apps/customer/src/screens/trade/markets/markets-list.render.test.tsx": "2026-12-06T01:48:13Z regression #13902 bug #13859",
-    "apps/customer/src/screens/trade/markets/markets-table.render.test.tsx": "2026-11-24T05:54:35Z caught #10692 run 45336582570",
-    "apps/customer/src/screens/trade/markets/select.test.ts": "2026-12-04T18:43:35Z regression #13418 bug #13380",
-    "apps/customer/src/screens/trade/options/model.test.ts": "2026-12-06T06:51:16Z regression #13998 bug #13806",
-    "apps/customer/src/screens/trade/perps/account-privacy.render.test.tsx": "2026-12-05T14:44:52Z regression #13765 bug #13288",
-    "apps/customer/src/screens/trade/perps/chart-keeps-candles-while-range-reads.render.test.tsx": "2026-12-06T02:10:44Z regression #13816 bug #13244",
-    "apps/customer/src/screens/trade/perps/chart-search.render.test.tsx": "2026-12-05T14:57:06Z regression #13462 bug #13384",
-    "apps/customer/src/screens/trade/perps/desk-alerts.render.test.tsx": "2026-12-05T22:57:13Z regression #13762 bug #13289",
-    "apps/customer/src/screens/trade/perps/desk-asset.render.test.tsx": "2026-12-06T07:14:57Z regression #13965 bug #13946",
-    "apps/customer/src/screens/trade/perps/desk-chart-id.test.ts": "2026-12-06T01:49:32Z regression #13846 bug #12941",
-    "apps/customer/src/screens/trade/perps/desk-chart-record.test.ts": "2026-12-06T01:49:32Z regression #13846 bug #12941",
-    "apps/customer/src/screens/trade/perps/desk-idle.render.test.tsx": "2026-12-04T12:48:53Z regression #12989 bug #12929",
-    "apps/customer/src/screens/trade/perps/desk-keys-search.render.test.tsx": "2026-12-05T05:44:46Z regression #13495 bug #13365",
-    "apps/customer/src/screens/trade/perps/desk-markets.render.test.tsx": "2026-12-05T22:45:25Z regression #13803 bug #12900",
-    "apps/customer/src/screens/trade/perps/desk-options.render.test.tsx": "2026-12-06T10:39:44Z regression #14105 bug #14064",
-    "apps/customer/src/screens/trade/perps/desk-pnl.render.test.tsx": "2026-12-04T05:19:17Z regression #12984 bug #12971",
-    "apps/customer/src/screens/trade/perps/desk-render/desk-address.render.test.tsx": "2026-12-05T22:03:45Z regression #13522 bug #13503",
-    "apps/customer/src/screens/trade/perps/desk-render/desk-frame.render.test.tsx": "2026-12-06T01:52:20Z caught #14295 run 47595293904",
-    "apps/customer/src/screens/trade/perps/desk-render/futures-venue-on.render.test.tsx": "2026-12-04T09:28:47Z regression #13114 bug #13020",
-    "apps/customer/src/screens/trade/perps/desk-render/layout-address.render.test.tsx": "2026-12-05T22:53:56Z regression #13776 bug #13286",
-    "apps/customer/src/screens/trade/perps/desk-render/layout-keys-dialog.render.test.tsx": "2026-12-04T19:46:56Z regression #13415 bug #13354",
-    "apps/customer/src/screens/trade/perps/desk-render/layouts.render.test.tsx": "2026-12-05T05:44:52Z regression #13527 bug #13517",
-    "apps/customer/src/screens/trade/perps/desk-render/markets-unread.render.test.tsx": "2026-12-06T01:52:51Z regression #13944 bug #13801",
-    "apps/customer/src/screens/trade/perps/desk-render/no-wallet-dead-man.render.test.tsx": "2026-12-06T00:03:05Z regression #13894 bug #13862",
-    "apps/customer/src/screens/trade/perps/desk-render/option-contract.render.test.tsx": "2026-12-04T09:28:47Z regression #13114 bug #13020",
-    "apps/customer/src/screens/trade/perps/desk-render/order-column-keeps-chart-least-width.render.test.tsx": "2026-12-08T09:35:36Z regression #14585 bug #14563",
-    "apps/customer/src/screens/trade/perps/desk-render/panel-gallery.render.test.tsx": "2026-12-04T09:28:47Z regression #13114 bug #13020",
-    "apps/customer/src/screens/trade/perps/desk-render/partial-fill-recent-orders.render.test.tsx": "2026-12-05T22:57:22Z regression #13467 bug #13356",
-    "apps/customer/src/screens/trade/perps/desk-render/place-again.render.test.tsx": "2026-12-04T10:53:49Z regression #13086 bug #13160",
-    "apps/customer/src/screens/trade/perps/desk-render/positions-table.render.test.tsx": "2026-12-06T00:13:06Z caught #14480 run 47586567165",
-    "apps/customer/src/screens/trade/perps/desk-render/settings.render.test.tsx": "2026-12-05T14:44:59Z regression #13624 bug #13448",
-    "apps/customer/src/screens/trade/perps/desk-render/signed-out-desk.render.test.tsx": "2026-12-07T01:51:52Z regression #14299 bug #13552",
-    "apps/customer/src/screens/trade/perps/desk-render/trading-keys-market.render.test.tsx": "2026-12-05T22:45:25Z regression #13803 bug #12900",
-    "apps/customer/src/screens/trade/perps/desk-render/trigger-orders-recent.render.test.tsx": "2026-12-05T09:48:42Z regression #13571 bug #13534",
-    "apps/customer/src/screens/trade/perps/desk-render/unread-and-focus.render.test.tsx": "2026-12-04T17:49:16Z regression #13055 bug #12914",
-    "apps/customer/src/screens/trade/perps/desk-reset.test.ts": "2026-12-06T05:53:18Z caught #13998 run 47615205331",
-    "apps/customer/src/screens/trade/perps/desk-second-device.render.test.tsx": "2026-12-05T16:57:23Z regression #13472 bug #13378",
-    "apps/customer/src/screens/trade/perps/desk-settings.render.test.tsx": "2026-12-07T05:22:09Z caught #14426 run 47755762794",
-    "apps/customer/src/screens/trade/perps/desk-social.render.test.tsx": "2026-12-08T11:28:27Z regression #14692 bug #14557",
-    "apps/customer/src/screens/trade/perps/desk-studies-offered.render.test.tsx": "2026-12-05T13:08:38Z caught #13521 run 47523383043",
-    "apps/customer/src/screens/trade/perps/frame/phone-menu-folds.render.test.tsx": "2026-12-07T06:18:02Z regression #14418 bug #14399",
-    "apps/customer/src/screens/trade/perps/layouts-book.test.ts": "2026-12-04T17:15:00Z regression #13119 bug #12940",
-    "apps/customer/src/screens/trade/perps/layouts.test.ts": "2026-12-08T13:10:23Z regression #14582 bug #14541",
-    "apps/customer/src/screens/trade/perps/limit-price-follows-book.render.test.tsx": "2026-12-04T06:25:34Z caught #13024 run 47281217879",
-    "apps/customer/src/screens/trade/perps/live-book-column.render.test.tsx": "2026-12-05T18:53:29Z caught #13810 run 47556367655",
-    "apps/customer/src/screens/trade/perps/live-tape-column.render.test.tsx": "2026-12-05T18:53:59Z regression #13823 bug #12930",
-    "apps/customer/src/screens/trade/perps/market-worst-price-follows-book.render.test.tsx": "2026-12-06T01:52:57Z regression #13949 bug #13811",
-    "apps/customer/src/screens/trade/perps/markets-logic.test.ts": "2026-12-05T14:57:06Z regression #13462 bug #13384",
-    "apps/customer/src/screens/trade/perps/OffRangeLines.render.test.tsx": "2026-12-08T13:41:18Z regression #14568 bug #14548",
-    "apps/customer/src/screens/trade/perps/older-candles.render.test.tsx": "2026-12-05T10:45:19Z regression #13465 bug #13382",
-    "apps/customer/src/screens/trade/perps/option-lines.test.ts": "2026-12-06T06:51:16Z regression #13998 bug #13806",
-    "apps/customer/src/screens/trade/perps/panel-keys.test.ts": "2026-12-05T10:44:47Z regression #13592 bug #13363",
-    "apps/customer/src/screens/trade/perps/perps-chart-controls.render.test.tsx": "2026-12-04T11:43:45Z regression #13062 bug #12903",
-    "apps/customer/src/screens/trade/perps/perps-chart.render.test.tsx": "2026-12-08T13:41:18Z regression #14568 bug #14548",
-    "apps/customer/src/screens/trade/perps/perps-desk.render.test.tsx": "2026-12-08T09:17:16Z regression #14643 bug #14642",
-    "apps/customer/src/screens/trade/perps/places.test.ts": "2026-12-05T22:53:56Z regression #13776 bug #13286",
-    "apps/customer/src/screens/trade/perps/price-step.test.ts": "2026-12-05T14:47:27Z regression #13759 bug #13296",
-    "apps/customer/src/screens/trade/perps/reads-held.render.test.tsx": "2026-12-06T01:49:02Z regression #13468 bug #13357",
-    "apps/customer/src/screens/trade/perps/table-views.test.ts": "2026-12-04T17:15:00Z regression #13119 bug #12940",
-    "apps/customer/src/screens/trade/perps/ticket-own-rates.render.test.tsx": "2026-12-04T14:52:31Z caught #12920 run 47358587227",
-    "apps/customer/src/screens/trade/perps/ticket-select.test.ts": "2026-12-04T15:48:31Z regression #13259 bug #13255",
-    "apps/customer/src/screens/trade/perps/trading-keys.render.test.tsx": "2026-12-06T15:08:48Z regression #13792 bug #13788",
-    "apps/customer/src/screens/trade/perps/whos-trading.render.test.tsx": "2026-12-05T16:02:35Z regression #13701 bug #13327",
     "apps/customer/src/shared/api.test.ts": "2026-12-05T16:50:50Z regression #13542 bug #13272",
-    "apps/customer/src/shared/box-colours.test.ts": "2026-12-07T13:39:31Z caught #14585 run 47832949881",
+    "apps/customer/src/shared/box-colours.test.ts": "2026-12-10T16:07:23Z caught #14859 run 48588717537",
     "apps/customer/src/shared/chart-overlay.render.test.tsx": "2026-12-04T10:54:05Z regression #13141 bug #13076",
     "apps/customer/src/shared/chart-overlay.test.ts": "2026-12-01T09:58:52Z caught #12109 run 46621951639",
     "apps/customer/src/shared/chart-stage.render.test.tsx": "2026-11-25T10:05:28Z regression #10955 bug #10288",
@@ -467,6 +320,7 @@
     "apps/customer/src/shared/locale.test.ts": "2026-12-01T09:58:52Z caught #12109 run 46621951639",
     "apps/customer/src/shared/market-maintenance.test.ts": "2026-12-01T09:58:52Z caught #12109 run 46621951639",
     "apps/customer/src/shared/money.test.ts": "2026-12-01T09:58:52Z caught #12109 run 46621951639",
+    "apps/customer/src/shared/reference.test.ts": "2026-12-01T09:58:52Z caught #12109 run 46621951639",
     "apps/customer/src/shared/refusal-code.test.tsx": "2026-11-23T20:10:00Z regression #10494 bug #10462",
     "apps/customer/src/shared/test-banner.render.test.tsx": "2026-11-23T16:53:44Z regression #10470 bug #10207",
     "apps/customer/src/shared/test-build.test.ts": "2026-12-01T08:29:03Z caught #12062 run 46607342450",
@@ -476,7 +330,7 @@
     "apps/customer/tests/demo-world/demo-world.test.mjs": "2026-12-06T03:09:43Z regression #13980 bug #13975",
     "apps/customer/tests/real-app/agent-builder.test.mjs": "2026-12-01T03:24:00Z caught #11967 run 46568227413",
     "apps/customer/tests/real-app/agents.test.mjs": "2026-12-07T08:46:31Z caught #14459 run 47783491392",
-    "apps/customer/tests/real-app/cited-paths.test.mjs": "2026-12-07T20:59:27Z caught #14637 run 47917692492",
+    "apps/customer/tests/real-app/cited-paths.test.mjs": "2026-12-08T12:10:00Z caught #14699 run 48056843947",
     "apps/customer/tests/real-app/claim-cover.test.mjs": "2026-12-06T08:52:02Z regression #14101 bug #14090",
     "apps/customer/tests/real-app/coverage-read.test.mjs": "2026-11-30T02:33:53Z regression #11766 bug #11765",
     "apps/customer/tests/real-app/resample-window.test.mjs": "2026-12-01T10:39:03Z caught #12121 run 46628695926",
@@ -539,12 +393,15 @@
     "packages/ledger-client/src/recipes/live-path-inventory.test.ts": "2026-12-01T22:22:19Z caught #12563 run 46758990657",
     "packages/ledger-client/src/recipes/operator-reverse.test.ts": "2026-11-23T17:46:48Z caught #10805 run 45231316836",
     "packages/ledger-client/src/recipes/reward-owed.money.test.ts": "2026-11-22T22:13:19Z regression #10007 bug #10001",
+    "packages/ledger-client/src/testing/ledger-door.test.ts": "2026-12-03T07:05:27Z regression #12689 bug #4533",
     "packages/sbe-codec/src/codec.test.ts": "2026-09-18T17:04:51Z caught #4347 run 35372218289",
     "packages/sdk-ts/src/drift.test.ts": "2026-12-05T05:04:48Z caught #13665 run 47481948795",
     "packages/service-kit/src/slice-new.test.ts": "2026-11-15T19:48:01Z caught #8539 run 43754429835",
     "packages/telemetry/src/start.test.ts": "2026-10-13T05:42:12Z caught #4584 run 38352752526",
+    "packages/ui/src/components/__gallery__/sections/PageSection.test.tsx": "2026-12-04T02:43:16Z regression #12889 bug #12884",
     "packages/ui/src/components/amount-input-logic.test.ts": "2026-11-30T18:29:22Z regression #11907 bug #9955",
     "packages/ui/src/components/input-logic.test.ts": "2026-12-04T20:45:02Z regression #13420 bug #13397",
+    "packages/ui/src/components/page.test.tsx": "2026-12-01T02:56:48Z regression #11982 bug #11478",
     "packages/ui/src/components/table-view-logic.test.ts": "2026-12-04T17:15:00Z regression #13119 bug #12940",
     "packages/ui/src/components/table.test.tsx": "2026-11-29T08:32:47Z regression #11491 bug #11489",
     "packages/ui/src/lit/components/b2-basics.dom.test.tsx": "2026-12-06T12:38:06Z regression #14178 bug #13473",
@@ -552,9 +409,10 @@
     "packages/ui/src/lit/components/components.test.tsx": "2026-12-05T15:44:50Z regression #13593 bug #13362",
     "packages/ui/src/lit/components/controls.test.tsx": "2026-12-06T02:57:23Z regression #13642 bug #13335",
     "packages/ui/src/lit/components/date-input.test.tsx": "2026-12-06T09:55:20Z regression #14125 bug #14110",
+    "packages/ui/src/lit/components/decimal-unit-row.dom.test.tsx": "2026-12-02T01:07:42Z regression #12282 bug #12259",
     "packages/ui/src/lit/components/exchange.test.tsx": "2026-12-01T23:30:05Z regression #12297 bug #12295",
     "packages/ui/src/lit/components/grid-table.test.tsx": "2026-12-04T14:48:19Z regression #13113 bug #13101",
-    "packages/ui/src/lit/components/market-parts.test.tsx": "2026-12-03T01:11:42Z regression #12604 bug #12596",
+    "packages/ui/src/lit/components/market-parts.test.tsx": "2026-12-08T18:44:35Z regression #14761 bug #14561",
     "packages/ui/src/lit/components/section-tabs-route.test.ts": "2026-11-23T12:08:00Z regression #10340 bug #10303",
     "packages/ui/src/lit/components/table-view.dom.test.tsx": "2026-12-04T17:15:00Z regression #13119 bug #12940",
     "packages/ui/src/lit/components/tile-row-region.test.tsx": "2026-12-01T02:31:47Z regression #11980 bug #11455",
@@ -591,12 +449,13 @@
     "packages/venue-hyperliquid/src/venue-lane.test.ts": "2026-12-05T09:50:22Z regression #13662 bug #11041",
     "packages/venue-hyperliquid/src/venue-layout.test.ts": "2026-12-04T05:07:33Z caught #12993 run 47271523457",
     "packages/venue-hyperliquid/src/venue-server-shared-reads.test.ts": "2026-12-04T08:20:33Z regression #13092 bug #10971",
-    "packages/venue-hyperliquid/src/venue.test.ts": "2026-12-07T11:51:51Z regression #14518 bug #14496",
+    "packages/venue-hyperliquid/src/venue.test.ts": "2026-12-10T15:04:07Z regression #14836 bug #14834",
     "packages/venue-hyperliquid/src/wallet-reads.test.ts": "2026-11-28T02:43:59Z caught #12920 run 46099501981",
     "packages/venue-sim/src/account-mode.sim.test.ts": "2026-11-29T22:05:11Z regression #11714 bug #9964",
     "packages/venue-sim/src/account-switches.test.ts": "2026-12-06T16:45:58Z regression #13548 bug #13526",
     "packages/venue-sim/src/book-stream.test.ts": "2026-12-02T03:56:31Z regression #12364 bug #12343",
     "packages/venue-sim/src/chain-deposits.test.ts": "2026-11-29T11:28:21Z regression #11545 bug #11541",
+    "packages/venue-sim/src/core-writer.sim.test.ts": "2026-12-09T01:05:09Z regression #14811 bug #13453",
     "packages/venue-sim/src/funding.sim.test.ts": "2026-11-29T22:43:47Z regression #11730 bug #11726",
     "packages/venue-sim/src/nonce-window.sim.test.ts": "2026-12-06T10:59:07Z regression #14141 bug #14007",
     "packages/venue-sim/src/order-change.sim.test.ts": "2026-12-04T08:14:33Z regression #13050 bug #12904",
@@ -622,8 +481,6 @@
     "services/svc-campaigns/src/withheld-hold.pg.test.ts": "2026-11-30T16:59:38Z regression #11867 bug #10261",
     "services/svc-dex/src/env-internal-book-fee-blank.test.ts": "2026-10-17T08:18:33Z caught #4877 run 39016874086",
     "services/svc-dex/src/local-test-fixture-boot.e2e.test.ts": "2026-12-03T06:00:42Z regression #12673 bug #4611",
-    "services/svc-dex/src/quote/dex-fee-mount-vs-tracker.test.ts": "2026-12-07T21:08:29Z caught #14638 run 47919442950",
-    "services/svc-dex/src/quote/dex-fee-tracker-status-pin.test.ts": "2026-12-07T21:08:29Z caught #14638 run 47919442950",
     "services/svc-edge/src/admin-ops-backend.test.ts": "2026-10-19T01:42:30Z caught #5063 run 39186577163",
     "services/svc-edge/src/api-key-account-session.test.ts": "2026-11-29T14:33:52Z caught #11595 run 46273519642",
     "services/svc-edge/src/api-key-request-sign.test.ts": "2026-12-03T02:27:50Z regression #12618 bug #6753",
@@ -669,7 +526,7 @@
     "services/svc-identity/src/auth/enroll-after-last-rotate.test.ts": "2026-11-14T08:06:19Z caught #8304 run 43574201189",
     "services/svc-identity/src/auth/factor-gate.test.ts": "2026-12-03T19:05:40Z regression #12815 bug #12780",
     "services/svc-identity/src/auth/factor-step-up-lock.pg.test.ts": "2026-12-03T06:48:35Z regression #12665 bug #12643",
-    "services/svc-identity/src/auth/founder-enrolment.test.ts": "2026-12-01T02:21:27Z caught #11967 run 46560446908",
+    "services/svc-identity/src/auth/founder-enrolment.test.ts": "2026-12-04T09:57:35Z caught #13192 run 47311374981",
     "services/svc-identity/src/auth/gateway-mail.test.ts": "2026-11-23T17:03:49Z regression #10486 bug #9165",
     "services/svc-identity/src/auth/identity-credentials-concurrency.pg.test.ts": "2026-12-03T06:36:12Z regression #12683 bug #4542",
     "services/svc-identity/src/auth/identity-ownership-recovery.pg.test.ts": "2026-12-03T06:15:12Z regression #12680 bug #4543",
@@ -744,7 +601,7 @@
     "services/svc-identity/src/work-items.test.ts": "2026-12-06T07:15:03Z regression #13269 bug #13237",
     "services/svc-indexer/src/chain/evm/reorg.live.test.ts": "2026-10-17T06:45:05Z caught #4861 run 39011062879",
     "services/svc-indexer/src/chain/evm/revert-reason.test.ts": "2026-11-15T04:52:59Z regression #8452 bug #2522",
-    "services/svc-indexer/src/chain/evm/source.live.test.ts": "2026-12-07T20:36:56Z caught #14635 run 47913437191",
+    "services/svc-indexer/src/chain/evm/source.live.test.ts": "2026-12-08T14:04:12Z caught #14714 run 48077088255",
     "services/svc-indexer/src/chain/evm/source.unit.test.ts": "2026-11-29T08:23:43Z regression #11501 bug #7469",
     "services/svc-indexer/src/env-venue-refuse-closed.test.ts": "2026-12-03T05:01:45Z caught #12673 run 47039562756",
     "services/svc-market/scripts/migrate.down.test.ts": "2026-10-17T03:46:24Z caught #4837 run 39000057986",
@@ -761,6 +618,8 @@
     "services/svc-mining-pool/src/local-test-fixture-boot.test.ts": "2026-12-04T02:30:32Z caught #12899 run 47252114760",
     "services/svc-mining-pool/src/reads.db.test.ts": "2026-12-01T03:14:12Z caught #11967 run 46567014041",
     "services/svc-mining-pool/src/window-store.db.test.ts": "2026-11-30T12:34:34Z regression #11794 bug #8910",
+    "services/svc-notify/src/alerts-mount-vs-tracker.test.ts": "2026-12-08T12:10:00Z caught #14699 run 48056843947",
+    "services/svc-notify/src/alerts-tracker-status-pin.test.ts": "2026-12-08T12:10:00Z caught #14699 run 48056843947",
     "services/svc-notify/src/alerts/delivery.test.ts": "2026-11-29T22:30:55Z regression #11715 bug #11712",
     "services/svc-notify/src/alerts/fired-direction.test.ts": "2026-12-04T07:50:20Z regression #12931 bug #12909",
     "services/svc-notify/src/alerts/owner-values.pg.test.ts": "2026-11-18T01:42:49Z caught #8820 run 44217894731",
@@ -770,7 +629,7 @@
     "services/svc-notify/src/channel-store.pg.test.ts": "2026-10-17T09:30:40Z caught #4866 run 39021404939",
     "services/svc-notify/src/channels/gateway-wire.test.ts": "2026-10-17T07:40:08Z caught #4886 run 39014487876",
     "services/svc-notify/src/copy-notify.test.ts": "2026-11-12T23:36:04Z caught #8598 run 43330223264",
-    "services/svc-notify/src/event-href-targets.test.ts": "2026-11-08T19:13:52Z caught #7401 run 42513978031",
+    "services/svc-notify/src/event-href-targets.test.ts": "2026-12-08T11:09:41Z caught #14699 run 48046981823",
     "services/svc-notify/src/event-wiring-matrix.test.ts": "2026-11-08T19:13:52Z caught #7401 run 42513978031",
     "services/svc-notify/src/events-only-asked.test.ts": "2026-11-29T10:46:25Z regression #11540 bug #10280",
     "services/svc-notify/src/gateway/boot.test.ts": "2026-10-19T10:42:24Z caught #5262 run 39239355548",
@@ -850,7 +709,6 @@
     "services/svc-pay/src/custody/tx/tx.db.test.ts": "2026-11-23T04:19:35Z regression #10154 bug #10119",
     "services/svc-pay/src/e2e-scripts.db.test.ts": "2026-12-03T06:44:46Z regression #12687 bug #4535",
     "services/svc-pay/src/fraud/dispute-case-store.db.test.ts": "2026-12-02T11:13:49Z caught #12550 run 46869116512",
-    "services/svc-pay/src/gateway-mount-vs-tracker.test.ts": "2026-12-07T20:24:21Z caught #14634 run 47910998439",
     "services/svc-pay/src/gateway-tracker-status-pin.test.ts": "2026-12-07T20:24:21Z caught #14634 run 47910998439",
     "services/svc-pay/src/halts/halts.db.test.ts": "2026-12-01T03:04:36Z caught #11967 run 46565838150",
     "services/svc-pay/src/index.db.test.ts": "2026-11-30T13:16:51Z caught #11811 run 46426799993",
@@ -916,12 +774,14 @@
     "services/svc-pay/test/isolation/founder.isolation.test.ts": "2026-10-17T17:48:40Z caught #4955 run 39055370135",
     "services/svc-pay/test/isolation/merchant.isolation.test.ts": "2026-11-23T04:26:50Z caught #10577 run 45111897360",
     "services/svc-protocol/scripts/deploy-suite.onchain.test.ts": "2026-11-23T15:52:59Z regression #10471 bug #10205",
+    "services/svc-protocol/scripts/dev-chain.derivation.test.ts": "2026-10-17T07:13:11Z caught #4881 run 39012813987",
     "services/svc-protocol/src/address-risk/risk.pg.test.ts": "2026-12-07T12:03:29Z caught #14537 run 47816144842",
     "services/svc-protocol/src/amm/portfolio.test.ts": "2026-11-29T20:19:02Z regression #11680 bug #10032",
     "services/svc-protocol/src/amm/swap-v2-blocked-hop.test.ts": "2026-11-29T10:23:04Z regression #11535 bug #10334",
     "services/svc-protocol/src/bridge/transfers.pg.test.ts": "2026-11-29T20:27:15Z regression #11682 bug #10030",
     "services/svc-protocol/src/bridge/transfers.test.ts": "2026-11-29T20:27:15Z regression #11682 bug #10030",
-    "services/svc-protocol/src/chain/artifacts.test.ts": "2026-12-06T10:34:12Z regression #14080 bug #14070",
+    "services/svc-protocol/src/card/issuer-adapter.test.ts": "2026-12-04T09:57:35Z caught #13192 run 47311374981",
+    "services/svc-protocol/src/chain/artifacts.test.ts": "2026-12-09T01:05:09Z regression #14811 bug #13453",
     "services/svc-protocol/src/chain/dev-chain-isolation.test.ts": "2026-10-17T07:24:06Z caught #4871 run 39013490689",
     "services/svc-protocol/src/chain/refusal-without-chain.test.ts": "2026-10-17T15:27:15Z caught #4952 run 39045106764",
     "services/svc-protocol/src/deployments/sepolia-deploy-env.test.ts": "2026-11-23T15:52:59Z regression #10471 bug #10205",
@@ -937,13 +797,18 @@
     "services/svc-protocol/src/liquidity/maths.test.ts": "2026-11-29T20:20:49Z regression #11681 bug #10031",
     "services/svc-protocol/src/liquidity/slippage-cap.test.ts": "2026-11-29T10:14:31Z regression #11533 bug #10336",
     "services/svc-protocol/src/merchant/merchant-accept.onchain.test.ts": "2026-10-20T04:37:00Z caught #5370 run 39370511624",
+    "services/svc-protocol/src/pq-account/pq-evm-side.onchain.test.ts": "2026-12-09T01:05:09Z regression #14811 bug #13453",
     "services/svc-protocol/src/pq-account/pq-withdrawal-address.onchain.test.ts": "2026-12-06T10:34:12Z regression #14080 bug #14070",
     "services/svc-protocol/src/pq-account/relay-cap.pg.test.ts": "2026-12-06T11:42:49Z regression #14151 bug #13748",
     "services/svc-protocol/src/pq-account/relay-cap.router.test.ts": "2026-12-06T11:42:49Z regression #14151 bug #13748",
     "services/svc-protocol/src/pq-account/relay-cap.test.ts": "2026-12-06T11:42:49Z regression #14151 bug #13748",
     "services/svc-protocol/src/router.mount.test.ts": "2026-11-29T10:14:49Z regression #11534 bug #10335",
-    "services/svc-protocol/src/session/erc20-recipient-scope.test.ts": "2026-12-06T02:35:53Z caught #14458 run 47599045184",
+    "services/svc-protocol/src/rwa/rwa-mount-vs-tracker.test.ts": "2026-12-08T12:10:00Z caught #14699 run 48056843947",
+    "services/svc-protocol/src/rwa/rwa-tracker-status-pin.test.ts": "2026-12-08T12:10:00Z caught #14699 run 48056843947",
+    "services/svc-protocol/src/session/erc20-recipient-scope.test.ts": "2026-12-08T23:59:41Z caught #14811 run 48191883405",
     "services/svc-protocol/src/sovereignty.test.ts": "2026-11-24T00:24:37Z caught #10585 run 45296915969",
+    "services/svc-protocol/src/vaults/treasury-yield-mount-vs-tracker.test.ts": "2026-12-08T12:10:00Z caught #14699 run 48056843947",
+    "services/svc-protocol/src/vaults/treasury-yield-tracker-status-pin.test.ts": "2026-12-08T12:10:00Z caught #14699 run 48056843947",
     "services/svc-protocol/src/venue-wallet/connection.test.ts": "2026-12-05T13:58:54Z regression #13153 bug #13081",
     "services/svc-quant/src/approval/approval.subaccount-self-review.test.ts": "2026-11-29T09:27:34Z regression #11514 bug #10370",
     "services/svc-quant/src/engine/simulate.exit-clears-pending.test.ts": "2026-11-29T09:02:01Z regression #11509 bug #10372",
@@ -1090,7 +955,6 @@
     "services/svc-trade/src/spot/matching-close.test.ts": "2026-11-13T05:30:13Z regression #8187 bug #4591",
     "services/svc-trade/src/spot/oco-legs.money.test.ts": "2026-12-02T05:48:53Z regression #12461 bug #12409",
     "services/svc-trade/src/spot/option-amend-shared-client.test.ts": "2026-11-17T11:14:35Z regression #8756 bug #8579",
-    "services/svc-trade/src/spot/options-mount-vs-tracker.test.ts": "2026-12-07T21:03:58Z caught #14632 run 47918564820",
     "services/svc-trade/src/spot/options-outside-quotes.test.ts": "2026-12-06T08:54:57Z regression #14103 bug #14030",
     "services/svc-trade/src/spot/options-tracker-status-pin.test.ts": "2026-12-07T21:03:58Z caught #14632 run 47918564820",
     "services/svc-trade/src/spot/order-by-client-id-rest.test.ts": "2026-11-15T05:08:26Z regression #8453 bug #2521",
@@ -1117,7 +981,7 @@
     "services/svc-trade/src/venue/agent-connection-store.sql.test.ts": "2026-11-19T13:12:18Z regression #9031 bug #8887",
     "services/svc-trade/src/venue/agent-key-boot.test.ts": "2026-12-03T05:01:45Z caught #12673 run 47039562756",
     "services/svc-trade/src/venue/agent-key-confined.test.ts": "2026-12-03T04:33:24Z regression #12659 bug #12649",
-    "services/svc-trade/src/venue/agent-orders.test.ts": "2026-12-03T04:33:24Z regression #12659 bug #12649",
+    "services/svc-trade/src/venue/agent-orders.test.ts": "2026-12-10T18:51:18Z regression #14879 bug #14869",
     "services/svc-trade/src/venue/auto-top-up.test.ts": "2026-12-05T08:52:00Z regression #13198 bug #12887",
     "services/svc-trade/src/venue/balance-watch-idle.test.ts": "2026-12-04T08:18:33Z regression #13091 bug #11010",
     "services/svc-trade/src/venue/balance-watch.test.ts": "2026-12-05T09:16:15Z regression #13695 bug #13672",
@@ -1136,6 +1000,7 @@
     "services/svc-trade/src/venue/market-states-read.test.ts": "2026-12-01T23:57:39Z regression #12323 bug #12317",
     "services/svc-trade/src/venue/paid-signatures.test.ts": "2026-12-02T08:16:10Z regression #12482 bug #12384",
     "services/svc-trade/src/venue/perp-facts.test.ts": "2026-12-01T23:57:39Z regression #12323 bug #12317",
+    "services/svc-trade/src/venue/pq-tls.test.ts": "2026-12-08T21:12:53Z regression #13192 bug #12935",
     "services/svc-trade/src/venue/prepared-action-store.sql.test.ts": "2026-12-05T14:45:17Z regression #13757 bug #13295",
     "services/svc-trade/src/venue/profit-lock.test.ts": "2026-12-05T19:05:50Z regression #13561 bug #13556",
     "services/svc-trade/src/venue/protections.test.ts": "2026-12-06T07:00:27Z regression #13885 bug #13878",
@@ -1180,10 +1045,9 @@
     "services/svc-trade/src/venue/venue-statements.test.ts": "2026-12-07T10:17:55Z regression #14495 bug #14479",
     "services/svc-trade/src/venue/venue-trade-clear.test.ts": "2026-12-07T02:46:31Z regression #14315 bug #14304",
     "services/svc-trade/src/venue/wallet-connection.test.ts": "2026-12-03T16:59:10Z regression #12789 bug #12774",
-    "services/svc-trade/src/wire-replay.test.ts": "2026-12-07T08:36:58Z caught #14458 run 47782001870",
+    "services/svc-trade/src/wire-replay.test.ts": "2026-12-07T08:36:58Z caught #14811 run 47782001870",
     "services/svc-ws/src/depth/venue-push.test.ts": "2026-12-02T03:56:31Z regression #12364 bug #12343",
     "services/svc-ws/src/drop-copy/key-ip-stream.test.ts": "2026-11-27T06:08:36Z regression #11040 bug #11038",
-    "services/svc-ws/src/gateway-mount-vs-tracker.test.ts": "2026-12-07T22:06:09Z caught #14627 run 47930322482",
     "services/svc-ws/src/index-wiring.test.ts": "2026-11-29T08:24:13Z regression #11500 bug #7470",
     "services/svc-ws/src/l3-binary-honesty.test.ts": "2026-10-19T03:12:10Z caught #5083 run 39193556191",
     "services/svc-ws/src/private/caller-ip.test.ts": "2026-11-27T05:11:14Z regression #11036 bug #11027",
@@ -1218,7 +1082,7 @@
     "tooling/ci/ci-jobs-seal.test.mjs": "2026-12-06T00:12:30Z regression #13911 bug #4413",
     "tooling/ci/ci-review-carry.test.mjs": "2026-12-04T22:49:20Z regression #13504 bug #13395",
     "tooling/ci/ci-review-notes.test.mjs": "2026-11-25T10:47:06Z regression #10956 bug #9357",
-    "tooling/ci/clock-ahead.test.mjs": "2026-12-01T05:53:20Z regression #11967 bug #11961",
+    "tooling/ci/clock-ahead.test.mjs": "2026-12-08T19:27:21Z regression #14668 bug #14664",
     "tooling/ci/compose-ports.test.mjs": "2026-11-23T05:26:39Z regression #10188 bug #9168",
     "tooling/ci/conflict-keys.test.mjs": "2026-11-30T13:03:15Z regression #11803 bug #11797",
     "tooling/ci/dead-code.test.mjs": "2026-11-29T08:24:09Z regression #11498 bug #11485",
@@ -1227,12 +1091,12 @@
     "tooling/ci/gitleaks-config.test.mjs": "2026-11-29T07:00:18Z regression #11461 bug #10914",
     "tooling/ci/hl-funding-workflows.test.mjs": "2026-12-02T12:40:50Z regression #12554 bug #12387",
     "tooling/ci/journey-carry.test.mjs": "2026-11-27T12:33:39Z regression #11098 bug #11076",
-    "tooling/ci/journey-reach-map.test.mjs": "2026-12-06T14:28:25Z regression #14228 bug #13162",
+    "tooling/ci/journey-reach-map.test.mjs": "2026-12-08T21:41:54Z regression #14715 bug #14713",
     "tooling/ci/journey-seal.test.mjs": "2026-12-07T17:17:25Z regression #14606 bug #13815",
     "tooling/ci/journey-shard.test.mjs": "2026-12-02T08:58:50Z regression #12493 bug #12369",
-    "tooling/ci/journey-touch.test.mjs": "2026-12-08T10:29:21Z regression #14608 bug #14603",
+    "tooling/ci/journey-touch.test.mjs": "2026-12-08T19:38:19Z regression #14767 bug #14764",
     "tooling/ci/journey-verdict.test.mjs": "2026-12-06T12:50:28Z regression #14171 bug #14160",
-    "tooling/ci/journeys-revert.test.mjs": "2026-12-08T10:28:12Z regression #14666 bug #14658",
+    "tooling/ci/journeys-revert.test.mjs": "2026-12-08T19:36:36Z regression #14706 bug #14704",
     "tooling/ci/journeys-revive.test.mjs": "2026-12-06T08:47:34Z regression #14097 bug #14094",
     "tooling/ci/judge-down.test.mjs": "2026-12-04T16:46:05Z regression #13285 bug #13276",
     "tooling/ci/look-drift.test.mjs": "2026-12-06T12:34:45Z regression #14183 bug #13342",
@@ -1240,6 +1104,7 @@
     "tooling/ci/look-gate/launch.test.mjs": "2026-11-29T07:16:18Z regression #11487 bug #11479",
     "tooling/ci/look-gate/look-gate.test.mjs": "2026-12-06T03:23:21Z regression #13818 bug #13787",
     "tooling/ci/look-pictures.test.mjs": "2026-12-04T08:14:01Z regression #13082 bug #13072",
+    "tooling/ci/main-first.test.mjs": "2026-12-08T11:10:29Z caught #14700 run 48047118521",
     "tooling/ci/model-check.test.mjs": "2026-11-16T16:10:19Z regression #8651 bug #8645",
     "tooling/ci/model-runs.test.mjs": "2026-12-06T13:34:43Z regression #14185 bug #13651",
     "tooling/ci/money-browser-time.test.mjs": "2026-12-06T08:47:34Z regression #14097 bug #14094",
@@ -1263,11 +1128,13 @@
     "tooling/ci/test-diff-guard.test.mjs": "2026-12-04T13:49:16Z regression #13261 bug #13260",
     "tooling/ci/venue-offer-scan.test.mjs": "2026-12-06T07:00:27Z regression #13885 bug #13878",
     "tooling/ci/workflow-concurrency.test.mjs": "2026-11-29T16:44:36Z regression #11602 bug #9283",
+    "tooling/ci/year-ahead-issue.test.mjs": "2026-12-08T19:27:21Z regression #14668 bug #14664",
     "tooling/infra/backup/pg-backup.test.mjs": "2026-11-23T06:54:08Z regression #10249 bug #10211",
     "tooling/infra/probe-targets.test.mjs": "2026-11-23T15:10:56Z regression #10457 bug #10250",
     "tooling/infra/rehearsal-env.test.mjs": "2026-12-03T05:32:07Z regression #12671 bug #4707",
     "tooling/lint/deep-entries.test.mjs": "2026-12-07T05:53:02Z caught #14419 run 47759561153",
     "tooling/lint/kit-ceilings.test.mjs": "2026-11-22T09:54:02Z regression #9736 bug #9727",
+    "tooling/lint/oxlint-plugin-garden/box-own-read-rule.test.mjs": "2026-12-05T09:50:22Z regression #13662 bug #11041",
     "tooling/lint/oxlint-plugin-garden/index.test.mjs": "2026-11-16T18:54:53Z regression #8653 bug #8644",
     "tooling/lint/oxlint-plugin-garden/locale-format-rule.test.mjs": "2026-11-29T17:52:57Z regression #11631 bug #9327",
     "tooling/lint/oxlint-plugin-garden/own-market-read-rule.test.mjs": "2026-12-02T08:58:50Z regression #12493 bug #12369",
@@ -1288,7 +1155,189 @@
     "tooling/scripts/roadmap.test.mjs": "2026-11-24T11:41:55Z regression #10703 bug #10626",
     "tooling/scripts/rust-test-roots.test.mjs": "2026-11-22T16:35:03Z regression #9891 bug #9589",
     "tooling/scripts/seed-options-test-listing.test.mjs": "2026-12-06T07:14:57Z regression #13965 bug #13946",
-    "tooling/scripts/verify-app.test.mjs": "2026-11-17T15:39:19Z regression #8759 bug #8757"
+    "tooling/scripts/static-encoding.test.mjs": "2026-12-08T21:12:53Z regression #13192 bug #12935",
+    "tooling/scripts/temp-dir.test.mjs": "2026-12-09T02:57:47Z regression #14833 bug #14832",
+    "tooling/scripts/verify-app.test.mjs": "2026-11-17T15:39:19Z regression #8759 bug #8757",
+    "apps/customer/src/features/money/screen/pnl-model.test.ts": "2026-11-24T11:42:43Z regression #10707 bug #10702",
+    "apps/customer/src/features/pay/screen/send-model.test.ts": "2026-11-24T02:38:10Z regression #10487 bug #10436",
+    "apps/customer/src/features/charts/screen/CandleCountdown.render.test.tsx": "2026-12-04T23:53:09Z regression #13095 bug #13058",
+    "apps/customer/src/features/charts/screen/ChartGrid.groups.render.test.tsx": "2026-12-01T03:24:00Z caught #11967 run 46568227413",
+    "apps/customer/src/features/charts/screen/CompareTools.render.test.tsx": "2026-12-02T08:15:31Z regression #12144 bug #12139",
+    "apps/customer/src/features/charts/screen/WorkbenchChart.look.render.test.tsx": "2026-12-04T20:49:06Z regression #13466 bug #13381",
+    "apps/customer/src/features/charts/screen/alerts/chart-alerts.test.ts": "2026-12-05T15:44:50Z regression #13593 bug #13362",
+    "apps/customer/src/features/charts/screen/chart-look.test.ts": "2026-12-04T23:53:09Z regression #13095 bug #13058",
+    "apps/customer/src/features/charts/screen/chart-settings-tabs.render.test.tsx": "2026-12-05T14:45:48Z regression #13744 bug #13303",
+    "apps/customer/src/features/charts/screen/compare-scale.render.test.tsx": "2026-12-05T12:45:12Z regression #13447 bug #13388",
+    "apps/customer/src/features/charts/screen/drawings/compared-history.render.test.tsx": "2026-12-04T20:49:06Z regression #13466 bug #13381",
+    "apps/customer/src/features/charts/screen/drawings/drawings.render.test.tsx": "2026-12-01T18:43:40Z regression #12219 bug #12208",
+    "apps/customer/src/features/charts/screen/studies/pane-labels.render.test.tsx": "2026-12-04T06:43:21Z regression #12981 bug #12922",
+    "apps/customer/src/features/charts/screen/studies/studies.render.test.tsx": "2026-12-05T14:46:18Z regression #13521 bug #13506",
+    "apps/customer/src/features/charts/screen/tick-clearance.render.test.ts": "2026-12-05T07:45:51Z regression #13637 bug #13347",
+    "apps/customer/src/features/notifications/screen/alert-popups.render.test.tsx": "2026-12-04T07:50:20Z regression #12931 bug #12909",
+    "apps/customer/src/features/notifications/screen/alert-popups.test.ts": "2026-12-04T07:50:20Z regression #12931 bug #12909",
+    "apps/customer/src/features/notifications/screen/alerts-actions.test.ts": "2026-12-01T03:28:49Z caught #11997 run 46568815688",
+    "apps/customer/src/features/notifications/screen/alerts-market-pick.test.tsx": "2026-11-29T23:42:21Z regression #11746 bug #11743",
+    "apps/customer/src/features/notifications/screen/alerts-market-quote.render.test.tsx": "2026-11-29T23:42:21Z regression #11746 bug #11743",
+    "apps/customer/src/features/notifications/screen/notification-sheets.test.ts": "2026-12-05T13:45:26Z regression #13640 bug #13334",
+    "apps/customer/src/features/notifications/screen/notify-view.test.ts": "2026-12-05T12:44:59Z regression #13499 bug #13366",
+    "apps/customer/src/features/notifications/screen/tab-keys.render.test.tsx": "2026-12-05T14:45:48Z regression #13744 bug #13303",
+    "apps/customer/src/features/trade/screen/buy/cost.test.ts": "2026-11-24T11:42:43Z regression #10707 bug #10702",
+    "apps/customer/src/features/trade/screen/buy/receipt.test.ts": "2026-11-24T11:42:43Z regression #10707 bug #10702",
+    "apps/customer/src/features/trade/screen/chart/PriceChart.dispose.render.test.tsx": "2026-12-01T17:39:57Z regression #12206 bug #12198",
+    "apps/customer/src/features/trade/screen/chart/PriceChart.look.render.test.tsx": "2026-12-08T13:49:11Z regression #14594 bug #14542",
+    "apps/customer/src/features/trade/screen/chart/PriceChart.palette.render.test.tsx": "2026-12-05T08:10:16Z caught #13702 run 47497706694",
+    "apps/customer/src/features/trade/screen/chart/PriceChart.render.test.tsx": "2026-12-01T14:36:00Z regression #12146 bug #12140",
+    "apps/customer/src/features/trade/screen/chart/PriceChart.tick-labels.render.test.tsx": "2026-12-05T07:45:51Z regression #13637 bug #13347",
+    "apps/customer/src/features/trade/screen/chart/chart-data.test.ts": "2026-12-01T16:56:29Z regression #12171 bug #12168",
+    "apps/customer/src/features/trade/screen/convert/OtcConvert.render.test.tsx": "2026-12-03T02:53:17Z regression #12601 bug #12591",
+    "apps/customer/src/features/trade/screen/convert/VenueConvert.reconnect.render.test.tsx": "2026-12-06T01:48:22Z regression #13689 bug #13680",
+    "apps/customer/src/features/trade/screen/copybots/live.render.test.tsx": "2026-11-17T09:44:45Z regression #8752 bug #8658",
+    "apps/customer/src/features/trade/screen/copybots/refusals.test.ts": "2026-12-07T21:08:29Z caught #14638 run 47919442950",
+    "apps/customer/src/features/trade/screen/copybots/signals-session.render.test.tsx": "2026-11-17T09:44:45Z regression #8752 bug #8658",
+    "apps/customer/src/features/trade/screen/copybots/wallet-connect.render.test.tsx": "2026-12-05T08:52:00Z regression #13198 bug #12887",
+    "apps/customer/src/features/trade/screen/desk-kit.test.ts": "2026-12-06T05:56:24Z regression #14015 bug #13995",
+    "apps/customer/src/features/trade/screen/desk/cancel-then-place.render.test.tsx": "2026-12-04T08:14:33Z regression #13050 bug #12904",
+    "apps/customer/src/features/trade/screen/desk/dead-man-keep-alive.render.test.tsx": "2026-12-08T17:16:21Z regression #14738 bug #14735",
+    "apps/customer/src/features/trade/screen/desk/desk-fee-read.test.tsx": "2026-11-30T02:40:08Z regression #11769 bug #11767",
+    "apps/customer/src/features/trade/screen/desk/fee-token.test.ts": "2026-12-02T08:35:01Z regression #12497 bug #12371",
+    "apps/customer/src/features/trade/screen/desk/flatten-split.test.ts": "2026-12-06T23:18:43Z regression #13802 bug #13799",
+    "apps/customer/src/features/trade/screen/desk/flatten-unsold.render.test.tsx": "2026-12-05T16:58:39Z regression #13582 bug #13530",
+    "apps/customer/src/features/trade/screen/desk/link-groups.test.ts": "2026-11-27T11:44:52Z regression #11113 bug #11100",
+    "apps/customer/src/features/trade/screen/desk/live-book-desk.test.tsx": "2026-12-02T09:10:44Z regression #12504 bug #12365",
+    "apps/customer/src/features/trade/screen/desk/market.test.ts": "2026-12-05T22:03:45Z regression #13522 bug #13503",
+    "apps/customer/src/features/trade/screen/desk/money-paths.test.ts": "2026-11-16T05:18:15Z caught #10480 run 43809346023",
+    "apps/customer/src/features/trade/screen/desk/preview-retry.test.ts": "2026-12-05T16:57:03Z regression #13546 bug #13525",
+    "apps/customer/src/features/trade/screen/desk/replace-then-cancel.render.test.tsx": "2026-12-01T08:19:07Z regression #12050 bug #12031",
+    "apps/customer/src/features/trade/screen/desk/saved-layouts.test.ts": "2026-11-27T12:48:36Z regression #11114 bug #11099",
+    "apps/customer/src/features/trade/screen/desk/spot-conditional-signer.render.test.tsx": "2026-11-27T10:43:08Z regression #11057 bug #11056",
+    "apps/customer/src/features/trade/screen/desk/spot-flatten-unsold.render.test.tsx": "2026-12-06T23:18:43Z regression #13802 bug #13799",
+    "apps/customer/src/features/trade/screen/desk/spot-frame.render.test.tsx": "2026-12-08T14:33:12Z caught #14739 run 48082764519",
+    "apps/customer/src/features/trade/screen/desk/spot-privacy.render.test.tsx": "2026-12-06T02:02:53Z caught #14811 run 47596171184",
+    "apps/customer/src/features/trade/screen/desk/ticket-fees.test.tsx": "2026-11-30T01:24:21Z regression #11745 bug #11744",
+    "apps/customer/src/features/trade/screen/desk/ticket-stopped.render.test.tsx": "2026-12-06T01:48:13Z regression #13902 bug #13859",
+    "apps/customer/src/features/trade/screen/desk/value-ticket.render.test.tsx": "2026-12-05T16:57:03Z regression #13546 bug #13525",
+    "apps/customer/src/features/trade/screen/desk/venue-account.test.tsx": "2026-12-05T16:58:39Z regression #13582 bug #13530",
+    "apps/customer/src/features/trade/screen/desk/venue-dead-man.render.test.tsx": "2026-12-05T17:03:58Z regression #13230 bug #13206",
+    "apps/customer/src/features/trade/screen/desk/venue-desk.test.tsx": "2026-12-05T19:03:03Z regression #13559 bug #13538",
+    "apps/customer/src/features/trade/screen/desk/venue-flow.test.ts": "2026-12-05T23:13:34Z regression #13876 bug #13866",
+    "apps/customer/src/features/trade/screen/desk/venue-order-reads.render.test.tsx": "2026-11-28T01:21:23Z regression #11224 bug #11082",
+    "apps/customer/src/features/trade/screen/desk/venue-rules.test.tsx": "2026-12-05T07:45:55Z regression #13583 bug #13529",
+    "apps/customer/src/features/trade/screen/futures/api.listing.test.ts": "2026-11-13T00:32:56Z regression #8170 bug #4717",
+    "apps/customer/src/features/trade/screen/futures/beta-move-question.render.test.tsx": "2026-12-04T05:30:31Z regression #12932 bug #12911",
+    "apps/customer/src/features/trade/screen/futures/bills-not-published.render.test.tsx": "2026-12-06T01:49:43Z regression #13893 bug #13863",
+    "apps/customer/src/features/trade/screen/futures/breakeven-row.render.test.tsx": "2026-12-05T22:45:46Z regression #13887 bug #13873",
+    "apps/customer/src/features/trade/screen/futures/builder-deployed.render.test.tsx": "2026-12-02T03:23:00Z regression #12401 bug #12390",
+    "apps/customer/src/features/trade/screen/futures/chart-lines.test.ts": "2026-12-05T22:45:36Z regression #13423 bug #13399",
+    "apps/customer/src/features/trade/screen/futures/checklist-holds-every-review.render.test.tsx": "2026-11-28T03:27:15Z regression #11239 bug #11236",
+    "apps/customer/src/features/trade/screen/futures/close-cost.render.test.tsx": "2026-12-04T07:29:52Z regression #12990 bug #12979",
+    "apps/customer/src/features/trade/screen/futures/close-held-read.render.test.tsx": "2026-12-06T03:45:48Z regression #13997 bug #13524",
+    "apps/customer/src/features/trade/screen/futures/close-row-market.render.test.tsx": "2026-12-05T16:57:40Z regression #13436 bug #13404",
+    "apps/customer/src/features/trade/screen/futures/desk-times.render.test.tsx": "2026-12-05T09:45:51Z regression #13509 bug #13498",
+    "apps/customer/src/features/trade/screen/futures/edit-order-market.render.test.tsx": "2026-12-05T09:46:01Z regression #13619 bug #13459",
+    "apps/customer/src/features/trade/screen/futures/exit-lines-privacy.render.test.tsx": "2026-12-03T15:20:04Z regression #12747 bug #12734",
+    "apps/customer/src/features/trade/screen/futures/exit-lines-scale.render.test.tsx": "2026-12-07T07:17:26Z regression #14414 bug #14397",
+    "apps/customer/src/features/trade/screen/futures/exit-orders.render.test.tsx": "2026-12-04T19:26:41Z caught #13467 run 47408357197",
+    "apps/customer/src/features/trade/screen/futures/exit-signer.render.test.tsx": "2026-12-03T03:16:23Z regression #12587 bug #12586",
+    "apps/customer/src/features/trade/screen/futures/exits-on-each-fill.render.test.tsx": "2026-12-03T13:21:40Z regression #12716 bug #12709",
+    "apps/customer/src/features/trade/screen/futures/flatten-hold.render.test.tsx": "2026-12-05T12:44:59Z regression #13499 bug #13366",
+    "apps/customer/src/features/trade/screen/futures/flatten-words.test.ts": "2026-12-04T20:44:28Z regression #13152 bug #13137",
+    "apps/customer/src/features/trade/screen/futures/futures-layout.render.test.tsx": "2026-12-01T19:11:48Z regression #12149 bug #12137",
+    "apps/customer/src/features/trade/screen/futures/history-closed.render.test.tsx": "2026-12-05T14:46:42Z regression #13543 bug #13539",
+    "apps/customer/src/features/trade/screen/futures/ladder-fill.render.test.tsx": "2026-12-05T13:33:00Z caught #13653 run 47525604197",
+    "apps/customer/src/features/trade/screen/futures/lost-stop.test.ts": "2026-12-05T21:32:39Z regression #13785 bug #13778",
+    "apps/customer/src/features/trade/screen/futures/margin-short.test.ts": "2026-12-04T07:29:52Z regression #12990 bug #12979",
+    "apps/customer/src/features/trade/screen/futures/market-worst-price.render.test.tsx": "2026-12-07T07:17:26Z regression #14414 bug #14397",
+    "apps/customer/src/features/trade/screen/futures/order-notices.render.test.tsx": "2026-12-05T08:26:00Z caught #13256 run 47499068947",
+    "apps/customer/src/features/trade/screen/futures/order-slippage.test.ts": "2026-12-07T07:17:26Z regression #14414 bug #14397",
+    "apps/customer/src/features/trade/screen/futures/own-fee-rates.render.test.tsx": "2026-12-04T13:45:26Z regression #13147 bug #13008",
+    "apps/customer/src/features/trade/screen/futures/position-last.render.test.tsx": "2026-12-07T07:17:26Z regression #14414 bug #14397",
+    "apps/customer/src/features/trade/screen/futures/protect-dialog.render.test.tsx": "2026-12-06T03:48:33Z regression #13890 bug #13872",
+    "apps/customer/src/features/trade/screen/futures/protect-held-read.render.test.tsx": "2026-12-05T12:45:40Z regression #13615 bug #13550",
+    "apps/customer/src/features/trade/screen/futures/reverse-cost.render.test.tsx": "2026-12-05T07:45:44Z regression #13558 bug #13535",
+    "apps/customer/src/features/trade/screen/futures/review-answers-its-press.render.test.tsx": "2026-12-04T04:47:22Z regression #12950 bug #12938",
+    "apps/customer/src/features/trade/screen/futures/review-hides-order-key.render.test.tsx": "2026-12-06T08:23:15Z regression #13128 bug #13098",
+    "apps/customer/src/features/trade/screen/futures/review-total.render.test.tsx": "2026-12-03T01:11:30Z regression #12606 bug #12595",
+    "apps/customer/src/features/trade/screen/futures/review-whole-order.render.test.tsx": "2026-12-04T06:58:03Z caught #13803 run 47285434890",
+    "apps/customer/src/features/trade/screen/futures/risk-strip.render.test.tsx": "2026-12-04T05:50:22Z regression #12993 bug #12978",
+    "apps/customer/src/features/trade/screen/futures/risk-strip.test.ts": "2026-12-05T13:45:34Z regression #13657 bug #13654",
+    "apps/customer/src/features/trade/screen/futures/routed-review-holds.render.test.tsx": "2026-12-06T16:21:40Z regression #14096 bug #14084",
+    "apps/customer/src/features/trade/screen/futures/ticket-summary.test.ts": "2026-12-08T09:17:16Z regression #14643 bug #14642",
+    "apps/customer/src/features/trade/screen/futures/trigger-edit.render.test.tsx": "2026-12-06T07:00:27Z regression #13885 bug #13878",
+    "apps/customer/src/features/trade/screen/futures/value-size.test.ts": "2026-12-05T07:45:55Z regression #13583 bug #13529",
+    "apps/customer/src/features/trade/screen/futures/venue-account-privacy.render.test.tsx": "2026-12-04T08:03:33Z regression #13012 bug #12998",
+    "apps/customer/src/features/trade/screen/futures/venue-calculator-logic.test.ts": "2026-12-04T19:49:30Z regression #13446 bug #13402",
+    "apps/customer/src/features/trade/screen/futures/venue-calculator.render.test.tsx": "2026-12-06T04:58:23Z regression #13766 bug #13164",
+    "apps/customer/src/features/trade/screen/futures/venue-desk-kit.test.ts": "2026-12-06T06:44:41Z regression #14036 bug #14014",
+    "apps/customer/src/features/trade/screen/futures/venue-history-logic.test.ts": "2026-12-01T11:52:20Z regression #12121 bug #12113",
+    "apps/customer/src/features/trade/screen/futures/venue-protect-logic.test.ts": "2026-12-01T12:51:01Z caught #12158 run 46650253605",
+    "apps/customer/src/features/trade/screen/futures/venue-risk-logic.test.ts": "2026-12-05T14:56:58Z regression #13774 bug #13148",
+    "apps/customer/src/features/trade/screen/futures/venue-status-reconnect.render.test.tsx": "2026-12-05T09:49:47Z regression #13007 bug #13000",
+    "apps/customer/src/features/trade/screen/markets/board.render.test.tsx": "2026-12-03T04:23:21Z regression #12648 bug #12634",
+    "apps/customer/src/features/trade/screen/markets/markets-list.render.test.tsx": "2026-12-06T01:48:13Z regression #13902 bug #13859",
+    "apps/customer/src/features/trade/screen/markets/markets-table.render.test.tsx": "2026-11-24T05:54:35Z caught #10692 run 45336582570",
+    "apps/customer/src/features/trade/screen/markets/select.test.ts": "2026-12-04T18:43:35Z regression #13418 bug #13380",
+    "apps/customer/src/features/trade/screen/options/model.test.ts": "2026-12-06T06:51:16Z regression #13998 bug #13806",
+    "apps/customer/src/features/trade/screen/perps/OffRangeLines.render.test.tsx": "2026-12-08T13:41:18Z regression #14568 bug #14548",
+    "apps/customer/src/features/trade/screen/perps/account-privacy.render.test.tsx": "2026-12-08T14:33:12Z caught #14739 run 48082764519",
+    "apps/customer/src/features/trade/screen/perps/chart-keeps-candles-while-range-reads.render.test.tsx": "2026-12-06T02:10:44Z regression #13816 bug #13244",
+    "apps/customer/src/features/trade/screen/perps/chart-search.render.test.tsx": "2026-12-05T14:57:06Z regression #13462 bug #13384",
+    "apps/customer/src/features/trade/screen/perps/desk-alerts.render.test.tsx": "2026-12-05T22:57:13Z regression #13762 bug #13289",
+    "apps/customer/src/features/trade/screen/perps/desk-asset.render.test.tsx": "2026-12-06T07:14:57Z regression #13965 bug #13946",
+    "apps/customer/src/features/trade/screen/perps/desk-chart-id.test.ts": "2026-12-06T01:49:32Z regression #13846 bug #12941",
+    "apps/customer/src/features/trade/screen/perps/desk-chart-place.render.test.tsx": "2026-12-08T14:33:12Z caught #14739 run 48082764519",
+    "apps/customer/src/features/trade/screen/perps/desk-chart-record.test.ts": "2026-12-06T01:49:32Z regression #13846 bug #12941",
+    "apps/customer/src/features/trade/screen/perps/desk-idle.render.test.tsx": "2026-12-08T14:33:12Z caught #14739 run 48082764519",
+    "apps/customer/src/features/trade/screen/perps/desk-keys-search.render.test.tsx": "2026-12-05T05:44:46Z regression #13495 bug #13365",
+    "apps/customer/src/features/trade/screen/perps/desk-markets.render.test.tsx": "2026-12-05T22:45:25Z regression #13803 bug #12900",
+    "apps/customer/src/features/trade/screen/perps/desk-options.render.test.tsx": "2026-12-06T10:39:44Z regression #14105 bug #14064",
+    "apps/customer/src/features/trade/screen/perps/desk-pnl.render.test.tsx": "2026-12-04T05:19:17Z regression #12984 bug #12971",
+    "apps/customer/src/features/trade/screen/perps/desk-render/desk-address.render.test.tsx": "2026-12-05T22:03:45Z regression #13522 bug #13503",
+    "apps/customer/src/features/trade/screen/perps/desk-render/desk-frame.render.test.tsx": "2026-12-08T14:33:12Z caught #14739 run 48082764519",
+    "apps/customer/src/features/trade/screen/perps/desk-render/futures-venue-on.render.test.tsx": "2026-12-04T09:28:47Z regression #13114 bug #13020",
+    "apps/customer/src/features/trade/screen/perps/desk-render/layout-address.render.test.tsx": "2026-12-05T22:53:56Z regression #13776 bug #13286",
+    "apps/customer/src/features/trade/screen/perps/desk-render/layout-keys-dialog.render.test.tsx": "2026-12-04T19:46:56Z regression #13415 bug #13354",
+    "apps/customer/src/features/trade/screen/perps/desk-render/layout-presets.render.test.tsx": "2026-12-08T14:33:12Z caught #14739 run 48082764519",
+    "apps/customer/src/features/trade/screen/perps/desk-render/layouts.render.test.tsx": "2026-12-05T05:44:52Z regression #13527 bug #13517",
+    "apps/customer/src/features/trade/screen/perps/desk-render/markets-unread.render.test.tsx": "2026-12-08T14:33:12Z caught #14739 run 48082764519",
+    "apps/customer/src/features/trade/screen/perps/desk-render/no-wallet-dead-man.render.test.tsx": "2026-12-06T00:03:05Z regression #13894 bug #13862",
+    "apps/customer/src/features/trade/screen/perps/desk-render/option-contract.render.test.tsx": "2026-12-04T09:28:47Z regression #13114 bug #13020",
+    "apps/customer/src/features/trade/screen/perps/desk-render/order-column-keeps-chart-least-width.render.test.tsx": "2026-12-08T14:33:12Z caught #14739 run 48082764519",
+    "apps/customer/src/features/trade/screen/perps/desk-render/panel-gallery.render.test.tsx": "2026-12-04T09:28:47Z regression #13114 bug #13020",
+    "apps/customer/src/features/trade/screen/perps/desk-render/partial-fill-recent-orders.render.test.tsx": "2026-12-08T14:33:12Z caught #14739 run 48082764519",
+    "apps/customer/src/features/trade/screen/perps/desk-render/place-again.render.test.tsx": "2026-12-08T14:33:12Z caught #14739 run 48082764519",
+    "apps/customer/src/features/trade/screen/perps/desk-render/positions-table.render.test.tsx": "2026-12-06T00:13:06Z caught #14884 run 47586567165",
+    "apps/customer/src/features/trade/screen/perps/desk-render/settings.render.test.tsx": "2026-12-05T14:44:59Z regression #13624 bug #13448",
+    "apps/customer/src/features/trade/screen/perps/desk-render/signed-out-desk.render.test.tsx": "2026-12-08T14:33:12Z caught #14739 run 48082764519",
+    "apps/customer/src/features/trade/screen/perps/desk-render/trading-keys-market.render.test.tsx": "2026-12-08T14:33:12Z caught #14739 run 48082764519",
+    "apps/customer/src/features/trade/screen/perps/desk-render/trigger-orders-recent.render.test.tsx": "2026-12-05T09:48:42Z regression #13571 bug #13534",
+    "apps/customer/src/features/trade/screen/perps/desk-render/unread-and-focus.render.test.tsx": "2026-12-08T14:33:12Z caught #14739 run 48082764519",
+    "apps/customer/src/features/trade/screen/perps/desk-reset.test.ts": "2026-12-06T05:53:18Z caught #13998 run 47615205331",
+    "apps/customer/src/features/trade/screen/perps/desk-second-device.render.test.tsx": "2026-12-05T16:57:23Z regression #13472 bug #13378",
+    "apps/customer/src/features/trade/screen/perps/desk-settings.render.test.tsx": "2026-12-07T05:22:09Z caught #14426 run 47755762794",
+    "apps/customer/src/features/trade/screen/perps/desk-social.render.test.tsx": "2026-12-08T11:28:27Z regression #14692 bug #14557",
+    "apps/customer/src/features/trade/screen/perps/desk-studies-offered.render.test.tsx": "2026-12-05T13:08:38Z caught #13521 run 47523383043",
+    "apps/customer/src/features/trade/screen/perps/frame/phone-menu-folds.render.test.tsx": "2026-12-07T06:18:02Z regression #14418 bug #14399",
+    "apps/customer/src/features/trade/screen/perps/layouts-book.test.ts": "2026-12-04T17:15:00Z regression #13119 bug #12940",
+    "apps/customer/src/features/trade/screen/perps/layouts.test.ts": "2026-12-08T13:10:23Z regression #14582 bug #14541",
+    "apps/customer/src/features/trade/screen/perps/limit-price-follows-book.render.test.tsx": "2026-12-04T06:25:34Z caught #13024 run 47281217879",
+    "apps/customer/src/features/trade/screen/perps/live-book-column.render.test.tsx": "2026-12-05T18:53:29Z caught #13810 run 47556367655",
+    "apps/customer/src/features/trade/screen/perps/live-tape-column.render.test.tsx": "2026-12-05T18:53:59Z regression #13823 bug #12930",
+    "apps/customer/src/features/trade/screen/perps/market-worst-price-follows-book.render.test.tsx": "2026-12-06T01:52:57Z regression #13949 bug #13811",
+    "apps/customer/src/features/trade/screen/perps/markets-logic.test.ts": "2026-12-05T14:57:06Z regression #13462 bug #13384",
+    "apps/customer/src/features/trade/screen/perps/older-candles.render.test.tsx": "2026-12-05T10:45:19Z regression #13465 bug #13382",
+    "apps/customer/src/features/trade/screen/perps/option-lines.test.ts": "2026-12-06T06:51:16Z regression #13998 bug #13806",
+    "apps/customer/src/features/trade/screen/perps/panel-keys.test.ts": "2026-12-05T10:44:47Z regression #13592 bug #13363",
+    "apps/customer/src/features/trade/screen/perps/perps-chart-controls.render.test.tsx": "2026-12-04T11:43:45Z regression #13062 bug #12903",
+    "apps/customer/src/features/trade/screen/perps/perps-chart.render.test.tsx": "2026-12-08T13:41:18Z regression #14568 bug #14548",
+    "apps/customer/src/features/trade/screen/perps/perps-desk.render.test.tsx": "2026-12-08T14:33:12Z caught #14739 run 48082764519",
+    "apps/customer/src/features/trade/screen/perps/places.test.ts": "2026-12-05T22:53:56Z regression #13776 bug #13286",
+    "apps/customer/src/features/trade/screen/perps/price-step.test.ts": "2026-12-05T14:47:27Z regression #13759 bug #13296",
+    "apps/customer/src/features/trade/screen/perps/reads-held.render.test.tsx": "2026-12-06T01:49:02Z regression #13468 bug #13357",
+    "apps/customer/src/features/trade/screen/perps/table-views.test.ts": "2026-12-04T17:15:00Z regression #13119 bug #12940",
+    "apps/customer/src/features/trade/screen/perps/ticket-own-rates.render.test.tsx": "2026-12-08T14:33:12Z caught #14739 run 48082764519",
+    "apps/customer/src/features/trade/screen/perps/ticket-select.test.ts": "2026-12-04T15:48:31Z regression #13259 bug #13255",
+    "apps/customer/src/features/trade/screen/perps/trading-keys.render.test.tsx": "2026-12-06T15:08:48Z regression #13792 bug #13788",
+    "apps/customer/src/features/trade/screen/perps/whos-trading.render.test.tsx": "2026-12-05T16:02:35Z regression #13701 bug #13327"
   },
   "cases": {
     "apps/admin/src/app/(console)/merchants/pages.test.tsx": [
@@ -1339,9 +1388,6 @@
       "a free-form layout shows its panel count and types, an unknown type included"
     ],
     "apps/admin/src/lib/admin-bff-gate.test.ts": ["adminBffGate > refuses ordinary user even with a valid signed cookie"],
-    "apps/admin/src/lib/admin-mount-vs-tracker.test.ts": [
-      "ops.admin mount vs tracker honest gaps > backend done bar met on tip — console pages + operator BFF routes wired"
-    ],
     "apps/admin/src/lib/admin-tracker-status-pin.test.ts": [
       "ops.admin tracker status pin > operator console shipped; fee writes + SSO ACL gaps remain honest"
     ],
@@ -1503,6 +1549,10 @@
       "filters the changelog with the kit controls: the area select named by its words alone, the breaking box beside its words",
       "keeps Published for a section the beta shows, and for every section in other builds"
     ],
+    "apps/customer/src/features/home/screen/home-desk.test.ts": [
+      "aligns desk panels to their content and keeps the chart height capped",
+      "balances the columns: the centre holds the markets, the open positions and orders and the recent activity"
+    ],
     "apps/customer/src/features/home/screen/started.test.ts": [
       "counts all five steps, and is complete only when every one is done",
       "has the five steps in order, identity verification not among them, each leading to a live screen",
@@ -1573,7 +1623,12 @@
       "shows the network a send goes out on beside its destination"
     ],
     "apps/customer/src/features/more/agent-connect.dom.test.tsx": [
+      "a refused connect revokes the key it made and brings the form back to correct (#14873)",
+      "after a reload, a revoke the wallet has not signed still offers Sign the venue's revoke, and asks the wallet again (#14870)",
       "stacks each Activity row as labelled fields, so a long code and both order ids stay inside the panel (#14581)"
+    ],
+    "apps/customer/src/features/more/agent-payment-method.dom.test.tsx": [
+      "paid by a partner, names the partner’s method, its reported figure and as-of time (#14874)"
     ],
     "apps/customer/src/features/more/agents-team-grant.dom.test.tsx": [
       "AgentsTeam roles > keeps a saved tick shown and locked while a team read sent before the save lands, until a read holding it lands"
@@ -1653,14 +1708,20 @@
       "keeps an uncertain order outside the session-key prefix with no key material",
       "the ticket count and an order still waiting for its answer are kept with the key, so no press in this tab reuses an order key"
     ],
+    "apps/customer/src/features/protocol/post-quantum/pq-withdraw-approval.test.ts": [
+      "signs the account’s own HyperEVM-side encoding for a send from there (J-wallet-27 #9)"
+    ],
     "apps/customer/src/features/protocol/venue-wallet/venue-wallet.test.tsx": [
       "a summary that can’t be read leaves the figure unread, never a guessed asset or 0",
-      "the figure is the free balance of the asset the venue withdraws, never spot USDC"
+      "names the network as Money does, the asset and the fee, with the venue’s own name beside it when it differs (#14801)",
+      "the figure is the free balance of the asset the venue withdraws, never spot USDC",
+      "the withdraw form fills the network by the venue’s own name, else the app’s name for its chain (J-dex-protocol-05 #3, #14825)"
     ],
     "apps/customer/src/features/protocol/wallet/safety-accounts.test.tsx": [
       "says it is reconnecting while the venue status read keeps failing and is retried (#13031)"
     ],
     "apps/customer/src/features/protocol/wallet/wallet.test.tsx": [
+      "a no from the wallet after Continue carries the wallet’s own words, so a check that did not pass is not called the person’s cancel (#14801)",
       "a sheet of several steps names itself inside the dialog, with its steps, its exact data and its buttons, the exact data closed",
       "opens with Continue and Cancel in the footer that never scrolls, and the exact data closed but one press away"
     ],
@@ -1762,6 +1823,10 @@
       "is uncertain on an answer with no definite outcome, never done or nothing",
       "says who refused when nothing was cancelled"
     ],
+    "apps/customer/src/features/trade/screen/futures/ticket-preview.render.test.tsx": [
+      "says the rate is not published where the venue publishes none, never a zero",
+      "shows the rate, the next payment and that a short receives it at a positive rate"
+    ],
     "apps/customer/src/features/trade/use-venue-mode.render.test.tsx": [
       "backs off (1s, 2s, 4s, 8s, 15s), then keeps reading every 15s, never off, and opens when the service answers (#13000)",
       "keeps reload() on and reading every 15 s past the schedule, then applies the fresh status (#13000)",
@@ -1817,454 +1882,6 @@
     ],
     "apps/customer/src/file-names.test.ts": [
       "customer source file names > has no two files or folders in one folder that a case-insensitive disk resolves to the same import"
-    ],
-    "apps/customer/src/screens/charts/alerts/chart-alerts.test.ts": [
-      "sets two alerts at one price side by side, never one over the other",
-      "sits past every label at its height, the position’s entry and its Breakeven key alike",
-      "starts at the line’s inline start when nothing else is at its height"
-    ],
-    "apps/customer/src/screens/charts/CandleCountdown.render.test.tsx": [
-      "is its own setting: with the price label off it takes the label’s own place, on the last price (#13058)",
-      "is off for a person who never chose"
-    ],
-    "apps/customer/src/screens/charts/chart-look.test.ts": [
-      "a line series has only its value: every snap target snaps there",
-      "draws the app’s own up and down by default",
-      "keeps the accessible pair while Accessible colours is on, whatever was picked",
-      "never reads a pair whose up and down are the same: that part keeps its default",
-      "starts as the redesign does: unticking the candle body leaves hollow outlines, not bare wicks (#13058)"
-    ],
-    "apps/customer/src/screens/charts/ChartGrid.groups.render.test.tsx": [
-      "a sync group command > reaches a chart whose price chart was not loaded when it fired, once it mounts"
-    ],
-    "apps/customer/src/screens/charts/CompareTools.render.test.tsx": [
-      "never asks the engine for the data class of a venue market, so BTC-PERP is no 404",
-      "owner values on a venue chart (#12139) > never asks the engine for the data class of a venue market, so BTC-PERP is no 404"
-    ],
-    "apps/customer/src/screens/charts/drawings/drawings.render.test.tsx": [
-      "places a point where the chart crosshair reads it when the chart starts on a fractional pixel (#12208)"
-    ],
-    "apps/customer/src/screens/charts/studies/studies.render.test.tsx": [
-      "adding, changing or removing a study leaves the same candles in view, with Ichimoku drawing ahead or not (#13506)",
-      "each indicator added takes a colour of its own, and the settings name the colours (#13389)",
-      "the desk's price chart names each indicator with its value, in its line's colour, with no setting turned on (#13389)"
-    ],
-    "apps/customer/src/screens/notifications/alerts-actions.test.ts": [
-      "cancel an alert > cancels and says so",
-      "cancel an alert > does not call an already-fired alert cancelled",
-      "read the alerts > always sends a page size and reads the decimal price as text",
-      "read the alerts > sends added conditions only when there are some",
-      "save an alert > accepts the same price spelled differently by the service",
-      "save an alert > sends exactly what was reviewed, price as a string, once",
-      "save an alert > sends the condition, name, message and expiry only when they were reviewed"
-    ],
-    "apps/customer/src/screens/notifications/notify-view.test.ts": [
-      "says when a price alert fired in the viewer's own zone, not in UTC (#13366)"
-    ],
-    "apps/customer/src/screens/trade/buy/cost.test.ts": [
-      "a fee in a dollar coin is that many dollars",
-      "a fee in the coin is counted at the order's price, rounded up",
-      "is the ask less the bid, and its share of the middle price",
-      "is unknown with either side missing, or an ask below the bid",
-      "is unknown without a price, for another asset, or with no fee",
-      "shows the best bid, the best ask, the spread, and the fee in dollars beside its own unit (#10702)"
-    ],
-    "apps/customer/src/screens/trade/buy/receipt.test.ts": [
-      "says what a fee in the coin is worth in dollars, at the fills' average price (#10702)"
-    ],
-    "apps/customer/src/screens/trade/chart/chart-data.test.ts": [
-      "keeps a large or long volume short enough for a phone (#12168)",
-      "writes the candle's volume beside its prices, never rounded to zero (#12140)"
-    ],
-    "apps/customer/src/screens/trade/chart/PriceChart.palette.render.test.tsx": [
-      "accessible colours turned on redraw the open chart: candles and volume bars, no reload (#12737)",
-      "the trade chart draws the colours of the box it is in (intafaced issue 11370) > accessible colours turned on redraw the open chart: candles and volume bars, no reload (#12737)"
-    ],
-    "apps/customer/src/screens/trade/chart/PriceChart.render.test.tsx": [
-      "reads the candle's volume as a number beside its open, high, low and close (#12140)"
-    ],
-    "apps/customer/src/screens/trade/convert/OtcConvert.render.test.tsx": [
-      "reads in plain words, names what to do, and shows no service code"
-    ],
-    "apps/customer/src/screens/trade/copybots/live.render.test.tsx": ["reads once with the token the session brought"],
-    "apps/customer/src/screens/trade/copybots/refusals.test.ts": [
-      "roomRefusal > maps every code the signal calls refuse with (J-copy-bots-otc-22)",
-      "roomRefusal > maps every copy and algo code the service throws",
-      "roomRefusal > maps every grid code the service throws, and the bot verification codes",
-      "screens never print a service sentence > has no .residual, .statusLine or .message rendered from a service reply"
-    ],
-    "apps/customer/src/screens/trade/copybots/signals-session.render.test.tsx": [
-      "shows the publish form once the boot refresh brings a session"
-    ],
-    "apps/customer/src/screens/trade/desk/fee-token.test.ts": ["skips svc-token calls when /token is hidden on the beta"],
-    "apps/customer/src/screens/trade/desk/market.test.ts": [
-      "names none for a market not listed, no address, or two that only case tells apart",
-      "takes the exact symbol, else the one market that reads the same in any case"
-    ],
-    "apps/customer/src/screens/trade/desk/money-paths.test.ts": [
-      "no float in the desk > no desk source file converts a money value to a float"
-    ],
-    "apps/customer/src/screens/trade/desk/saved-layouts.test.ts": ["a delete keeps the desks’ defaults another device saved"],
-    "apps/customer/src/screens/trade/desk/value-ticket.render.test.tsx": [
-      "a refusal of the order itself is not asked again",
-      "choosing USDC puts the cursor in Total, and the field that follows is a figure with no tab stop",
-      "fails the first preview, answers the second by itself, and the Buy key comes on with nothing edited",
-      "says what the order comes to after rounding: 15 at 4.6 in whole coins is 3, which is 13.8"
-    ],
-    "apps/customer/src/screens/trade/desk/venue-account.test.tsx": [
-      "2.9979 free on a step of 1: the note names 2 sold and 0.9979 unsold, and Flatten asks for exactly those",
-      "3 free on a step of 1: all of it is sold, and the note says so"
-    ],
-    "apps/customer/src/screens/trade/desk/venue-flow.test.ts": [
-      "keeps the tick where it is coarser, with no cap, and while no price is read",
-      "steps a spot price by the venue’s significant figures, not its 8-place tick"
-    ],
-    "apps/customer/src/screens/trade/desk/venue-rules.test.tsx": [
-      "admits the same buy once it is worth the minimum at the ask, and a buy resting below the ask at its own price",
-      "allows building a limit intent even when the venue publishes no smallest order value or price band, while a blank owner cap still blocks market orders",
-      "judges a market buy at the best ask, not its worst price",
-      "leaves a sell at its own price, the least it fills at, and a buy at its own price while no ask is read",
-      "refuses a limit buy worth the minimum at its own price but under it at the best ask, and builds no order to fund or sign"
-    ],
-    "apps/customer/src/screens/trade/futures/chart-lines.test.ts": [
-      "#13399: an engine exit is drawn only beside the position it closes: none with no position, none beside a reversed one"
-    ],
-    "apps/customer/src/screens/trade/futures/exit-signer.render.test.tsx": [
-      "with the wallet on another network, or another address than the owner, signs nothing and sends nothing"
-    ],
-    "apps/customer/src/screens/trade/futures/flatten-hold.render.test.tsx": [
-      "#2 #3 cancels the exits attached to an entry by the key our door placed them under, on a venue with no batch cancel (#12195)",
-      "#2 a leg the wallet has not signed yet is not marked sent: it waits for the wallet, then reads sent (#12325)",
-      "#3 a cancel that failed on an order the venue then reads as gone is not left failed beside All clear (#12195)",
-      "All clear says the time it was read in the trader's own zone, not as a UTC code (#13366)",
-      "Flatten (desk A) > after a full hold closes every position whole, reduce-only at the market, under one business key each",
-      "Flatten everything (J-derivatives-33) > #2 a leg the wallet has not signed yet is not marked sent: it waits for the wallet, then reads sent (#12325)",
-      "a market with no position and no order starts no hold",
-      "cancels and closes ETH only, leaves BTC as it is, and reads all clear on ETH while BTC stays open"
-    ],
-    "apps/customer/src/screens/trade/futures/margin-short.test.ts": [
-      "a blank or unknown figure is no figure",
-      "a buy on the long, or with nothing held, opens all of it; reduce-only opens nothing",
-      "a flip from a 40 short by a buy of 50 opens a fifth of it",
-      "an order that flips a position is short by the cost of the part past it only",
-      "selling a 0.5 long in full opens nothing, so none of the 3,000 margin of a new 0.5 short is needed",
-      "selling half of it opens nothing either",
-      "selling past it opens only the part past the long: 0.25 of 0.75",
-      "the part is rounded up, never understated"
-    ],
-    "apps/customer/src/screens/trade/futures/protect-dialog.render.test.tsx": [
-      "cancels nothing when a last-price stop is moved, since a perpetual publishes no last traded price",
-      "cancels nothing when the mark cannot be read to check the new trigger",
-      "cancels nothing when the new stop is refused before signing, and says the old stop still rests",
-      "cancels nothing when the venue refuses the new stop, and says the old stop still rests",
-      "cancels nothing when the venue reports no mark for the market, and the first stop still rests",
-      "moves a stop larger than what is left after a partial close onto what the position holds now",
-      "refuses a long's stop moved above the mark before anything is cancelled, and the first stop still rests",
-      "refuses a stop moved to the mark itself, as svc-trade does",
-      "says both stops rest when the new one is placed and the old one is not cancelled",
-      "says nothing while a stop is armed, when the venue ended it with a position, or with no fills read",
-      "says the stop was cancelled while the position stayed open",
-      "submits the new stop before it cancels the old one"
-    ],
-    "apps/customer/src/screens/trade/futures/risk-strip.render.test.tsx": [
-      "RiskStrip > a position whose opening fills the venue history no longer covers says the opening fees are not known (#12053)",
-      "a position whose opening fills the venue history no longer covers says the opening fees are not known (#12053)",
-      "names its open P&L as after fees, apart from the chart's before-fee one (#12978)",
-      "open P&L is netted at the mark after fees, and says not known when a fee is missing (#12032)"
-    ],
-    "apps/customer/src/screens/trade/futures/risk-strip.test.ts": [
-      "draws each of the market's resting limit orders at its price with what is left of it",
-      "names why a figure is not known: a fee unpublished on any position in it, else opening fills out of history (#12053)",
-      "open P&L is the close at the mark after fees in and out, never the venue's before-fee figure (#12032)",
-      "riskOf (J-derivatives-32 #1) > names why a figure is not known: a fee unpublished on any position in it, else opening fills out of history (#12053)",
-      "rounds the loss at the stop up to the cent and writes both places",
-      "shows the exact loss where the cent above it would read more than the risk typed"
-    ],
-    "apps/customer/src/screens/trade/futures/ticket-summary.test.ts": [
-      "#14642: no maintenance rate published: the gap is named, never a figure",
-      "J-derivatives-01 #6 (#14642): a cross long still gets a liquidation price, that of its own margin alone",
-      "a buy adds to the long: its whole margin",
-      "a cross position: margin from its leverage; no account-wide liquidation (it rests on the whole account)",
-      "a limit before the book is read: no role, so no fee until review, never a guessed rate",
-      "a limit buy at or through the best ask takes: the taker rate, named as taker",
-      "a limit buy below the best ask rests: the maker rate, named as maker",
-      "a limit price still being typed, or malformed, gives no role and no fee, never a broken ticket",
-      "a limit sell above the best bid rests; at or below it takes",
-      "a limit with no opposite side on the book rests: maker",
-      "a resting limit with no published maker rate: no fee, never the taker rate in its place",
-      "half of it: no margin, its own 1.5 fee",
-      "past it, to a 0.25 short: the margin of that 0.25 only, 1,500, and the whole 4.5 fee",
-      "reduce-only: none",
-      "selling a 0.5 long at 10x in full at 60,000: no margin, only the 3 fee",
-      "ticketSummary > a limit before the book is read: no role, so no fee until review, never a guessed rate",
-      "ticketSummary > a limit buy at or through the best ask takes: the taker rate, named as taker",
-      "ticketSummary > a limit buy below the best ask rests: the maker rate, named as maker",
-      "ticketSummary > a limit sell above the best bid rests; at or below it takes",
-      "ticketSummary > a limit with no opposite side on the book rests: maker",
-      "ticketSummary > a resting limit with no published maker rate: no fee, never the taker rate in its place",
-      "ticketSummary > an isolated 5x long: value, margin, liquidation and one opening fee",
-      "ticketSummary > no position yet: the leverage is not known, so neither margin nor liquidation is shown"
-    ],
-    "apps/customer/src/screens/trade/futures/value-size.test.ts": [
-      "judges a typed size at the ask and names the smallest order at the limit price",
-      "refuses a typed value that buys a size worth less than the minimum at the ask, and names the value that buys enough"
-    ],
-    "apps/customer/src/screens/trade/futures/venue-calculator-logic.test.ts": [
-      "tiers with a deduction: the price the venue liquidates at, on the position’s value there, isolated or cross"
-    ],
-    "apps/customer/src/screens/trade/futures/venue-calculator.render.test.tsx": [
-      "waits for the venue’s rates before Calculate, and a rate read after Calculate is shown, never \"not published\""
-    ],
-    "apps/customer/src/screens/trade/futures/venue-protect-logic.test.ts": [
-      "exitsDue > protects nothing new when nothing more filled",
-      "exitsDue > protects only what filled since the last read",
-      "exitsDue > protects the part a resting entry has filled so far, while it keeps resting",
-      "is blank while no position is read",
-      "keeps what the person typed, a blank included, over the position",
-      "starts as the whole position, so an exit order for the whole position needs no size typed"
-    ],
-    "apps/customer/src/screens/trade/futures/venue-risk-logic.test.ts": [
-      "offers the settle asset and every held asset, never the market's own margin balance a second time"
-    ],
-    "apps/customer/src/screens/trade/markets/markets-table.render.test.tsx": [
-      "names every pair, in Pro, with no link the beta would drop",
-      "the markets table and top cards in the beta's build > names every pair, in Pro, with no link the beta would drop"
-    ],
-    "apps/customer/src/screens/trade/markets/select.test.ts": [
-      "no target while the desk is hidden too (the beta leaves it out), so the row draws its name with no link",
-      "the venue's market opens its spot desk in either mode, signed in or out, never the coin page or the Buy card"
-    ],
-    "apps/customer/src/screens/trade/options/model.test.ts": [
-      "a buy that costs more than the buying power is short; one that costs exactly it is not",
-      "a buy uses its cost, price × size × contract size, and leaves the rest",
-      "a sell uses none of it: it closes contracts held and brings its price in",
-      "counts whole UTC days: today 0, then 1 and 3, and moves on at midnight UTC",
-      "nothing until size, price and contract size are usable numbers"
-    ],
-    "apps/customer/src/screens/trade/perps/desk-alerts.render.test.tsx": [
-      "Escape closes the market search alone, and a press inside it closes neither the dialog nor the panel (#13289)",
-      "Right, Left, Home and End move between Activity and Manage, and only the chosen tab is a Tab stop",
-      "a spot pair typed in the market search is chosen, and the alert is made on that pair; one the venue no longer lists is refused with today’s words (#13289)",
-      "closing the editor with Escape gives the keyboard back to the hub, so the next Escape closes the hub (#12088)",
-      "draws a dropdown indicator at the end of the select, with room kept for it",
-      "groups fired alerts under a heading for each day in the person’s zone, newest day first, each row its market, rule, price and time (#13289)",
-      "naming another listed market shows its mark, puts an untouched target at it, and steps by its tick (#12086)",
-      "on a computer, leaves the select room for the longest trigger, words and indicator whole",
-      "on a phone, stacks each field so the select takes the dialog's whole width",
-      "opened from a chart on another market, the dialog names that chart's market, its mark and its tick (#12312)",
-      "opened from the bell on the chart's last price, the target is that price, not the mark, and nothing is sent until Save (#12903)",
-      "the market is a key that opens the desk’s market search over every market the venue lists, and a press on the mark puts it in the target (#12735, #13289)",
-      "the perp desk alerts panel > groups fired alerts under a heading for each day in the person’s zone, newest day first, each row its market, rule, price and time (#13289)"
-    ],
-    "apps/customer/src/screens/trade/perps/desk-asset.render.test.tsx": [
-      "a coin the source doesn't cover says so, and a source not set or not read says that, with no figure filled in",
-      "a coin with no options listed says so; a refused read shows unknown, never zero",
-      "a range or change still being read, or not read, never says the venue publishes none",
-      "counts volume and open interest in the base asset and says so, as the watchlist beside it counts money",
-      "has the redesign's three summary tabs in its order, then the contract and who is trading",
-      "lists each headline under the Summary's volume: its age, its words linking to the article, and its site",
-      "names the step the venue really takes at the price: 1 at 54,731 where its tick is 0.1 and it takes 5 figures",
-      "no headline naming the coin, a site not read, no source set and no feed read each say so, with nothing else filled in",
-      "shows the market cap, circulating, total and max supply, the description, and where and when they were read",
-      "shows the volume in the coin beside the venue volume, read for this coin"
-    ],
-    "apps/customer/src/screens/trade/perps/desk-chart-record.test.ts": [
-      "a chart nobody changed shows what the desk shows today: the shared settings",
-      "a write starts from the record as it is now, so another chart’s change made meanwhile stays",
-      "keeps an emptied chart empty instead of falling back to the shared settings",
-      "over the cap, drops the charts no layout uses first, then the oldest, never the one written",
-      "two charts of one market differ, through the account and back"
-    ],
-    "apps/customer/src/screens/trade/perps/desk-idle.render.test.tsx": [
-      "draws the ticket and the totals first, and each other panel when it comes near or the page is idle"
-    ],
-    "apps/customer/src/screens/trade/perps/desk-keys-search.render.test.tsx": [
-      "Ctrl or ⌘ with K puts focus in the same market search, from a field too, as the menu's \"Search markets, Ctrl K\" says (#13365)"
-    ],
-    "apps/customer/src/screens/trade/perps/desk-markets.render.test.tsx": [
-      "Favourites opens the person’s first list, its own rows and keys",
-      "Favourites with no list yet is empty and says how to start one; + Add then shows the new list there",
-      "Gainers lists the perpetuals up over 24 hours, Losers those down; the layout keeps the tab, a row still opens",
-      "a kept Gainers tab opens on Gainers after a reload",
-      "a person’s own list picked from the switcher presses Favourites",
-      "a press outside closes the watchlist menu",
-      "from + Add, Escape closes the search and adds nothing",
-      "from + Add, a spot pair is added too, not opened on its desk",
-      "from + Add, pressing a market puts it on the list and closes; the desk keeps its market (#13057)",
-      "holds one key in its field: Close with nothing typed, Clear search once something is, which empties the field",
-      "keeps the sort with the layout, and on that third press keeps it cleared, so a reload keeps the list’s own order",
-      "names the perpetual account it shows, its figures in USDC, never the venue account whole in USDC-PERP (#12978)",
-      "on a phone, where the headers step aside, a Sort group of its own sorts by market, mark, funding or open interest (#12251)",
-      "on the spot desk, All is the spot list and an empty Gainers or Losers names spot pairs, not perpetuals",
-      "privacy mode masks the equity on the chip and in its panel, today’s change and the value readout (#12224)",
-      "signed out, Favourites asks to sign in and lists nothing",
-      "sit under the list’s name, in one named group, All pressed on the venue’s perpetuals",
-      "the head’s key shows a magnifier, and its search still opens a market",
-      "the watchlist > lists the venue’s perpetuals as a grid named Markets, numbered, the picked one marked, each a named contract key",
-      "the watchlist > on a phone, where the headers step aside, a Sort group of its own sorts by market, mark, funding or open interest (#12251)",
-      "today’s % is the change over the venue’s own account value at the point the day is taken from, else none (#12900)",
-      "today’s change is the P&L since 00:00 UTC of the series’ own last day, exact; no point near the start, no figure (#12971)",
-      "today’s change still being read, or not read, never says the venue publishes none (#12978)",
-      "with no 24 h change from the venue, Gainers and Losers say so, never a blank table"
-    ],
-    "apps/customer/src/screens/trade/perps/desk-options.render.test.tsx": [
-      "a blank paper starting amount refuses every paper order by name (#13806)",
-      "a contract an outside market quotes shows that market's figures unlabelled, and the chain names the market and the read (#13946)",
-      "a paper buy above its buying power is refused by name, with nothing reviewed or sent (#13806)",
-      "a paper ticket shows its buying power, what the order uses of it and the total, before and in its review (#13806)",
-      "a row whose latest read failed shows its last good quote's own time, and the ticket shows it beside the price it fills at (#14064)",
-      "names each expiry by its date with its days left in brackets, and Today on the day itself",
-      "the perp desk's Options layout > a row whose latest read failed shows its last good quote's own time, and the ticket shows it beside the price it fills at (#14064)",
-      "the ticket's Buy/Sell moves an untouched price to the new side's quote, as the chain's does; a typed price stays (#13060)"
-    ],
-    "apps/customer/src/screens/trade/perps/desk-pnl.render.test.tsx": [
-      "the day's P&L is since 00:00 UTC, not the venue's rolling day: 0 yesterday, 50 at the start of today, 60 now is +10 (#12971)"
-    ],
-    "apps/customer/src/screens/trade/perps/desk-render/positions-table.render.test.tsx": [
-      "/trade/perps, the positions table > draws every order status as the redesign’s pill, a cancelled one in the down colour",
-      "shows each price at its market’s own digits, the venue’s exact figure on hover"
-    ],
-    "apps/customer/src/screens/trade/perps/desk-reset.test.ts": [
-      "Reset desk names every field of the record > the chart: each field is reset or kept, none in neither"
-    ],
-    "apps/customer/src/screens/trade/perps/desk-social.render.test.tsx": [
-      "opens on the feed for a person who joined on another device, with everyone’s posts and a box to post in",
-      "posts what was written with its business key, clears the box, and reads the post back into the feed",
-      "says an unread feed and reads it again on Try again"
-    ],
-    "apps/customer/src/screens/trade/perps/layouts.test.ts": [
-      "J-desk-walk S03: a part picked in one layout does not follow into the next",
-      "J-desk-walk S03: the Scanner layout opens on its scanner, the Options layout on its chain",
-      "J-desk-walk S90 S91: the Scanner layout opens on the part that holds its scanner",
-      "Reset layout brings back Two charts' second chart in its own group, and the order ticket on the desk's market",
-      "Reset layout puts a preset back after a panel was added, one removed, one moved and a border dragged (#13358)",
-      "Reset layout says why it can do nothing: the layout is as its preset, or it started from scratch",
-      "a Trade kept as it shipped before issue 13097, its ticket below the window, opens in Trade's arrangement now; one arranged since stays",
-      "a layout with no chart keeps its order",
-      "a step before trading: the chart, then the account, then the rest in their order",
-      "a trader: the chart, the positions and orders, the ticket, then the account and the markets",
-      "every preset shows every panel once, and opens on its scanner, else its chart, else its positions, else its first part",
-      "keep a panel's least width in this window's grid columns, and never squeeze one already under it (#14563)",
-      "maps the desk's docked columns onto the 24-column grid without loss: each split's shares are whole grid cells that sum to its part"
-    ],
-    "apps/customer/src/screens/trade/perps/markets-logic.test.ts": [
-      "Gainers holds the risers only, biggest rise first; Losers the fallers, biggest fall first; unmoved in neither",
-      "a change the venue publishes none of, or that is not a decimal, is in neither list",
-      "a header the person presses sorts the movers instead",
-      "each tab has its own list, kept with the layout; Favourites opens the person’s first list, or an empty one",
-      "lists the closest match first, with or without a deployer’s prefix, and finds a coin by its plain name",
-      "on the spot desk, All is the spot list and keeps its tab",
-      "prices a spot pair, which has no mark, at its last price, with its 24h move (#13386)"
-    ],
-    "apps/customer/src/screens/trade/perps/option-lines.test.ts": [
-      "a held BTC call draws one solid line at its strike, named by its contract and size",
-      "another asset’s, a settled one and one sold to nothing draw no line"
-    ],
-    "apps/customer/src/screens/trade/perps/perps-chart.render.test.tsx": [
-      "\"Chart intervals\" holds one pressed interval, inside the chart, and a press asks the venue for that interval",
-      "\"Today\" is the result since 00:00 UTC, not the venue's rolling day: 0 yesterday, 50 at the start of today, 60 now is +10 (#12971)",
-      "Buy and Sell only bring the ticket up, and a book level only puts its price on the tickets: nothing goes to the venue",
-      "Long and Short only set the ticket's side and the ladder's size: nothing goes to the venue",
-      "a picked ask fills a buy and a picked bid a sell at its price and the ladder’s size (J-charts-desk-14 #4)",
-      "closes a keyboard-opened chart menu on Escape while focus is still on its key, and hands focus back to the key (#12200)",
-      "draws once each figure the spot journeys read, inside the market: the venue's last print, best bid and ask and their time",
-      "draws the book row the perp desk speed measure waits for and plants in (#12127)",
-      "draws the chart’s market and the DOM key in the chart, and \"Trade from the chart\" and the DOM under it",
-      "heads the panel with the venue's last price and the change from the chart's first open to its last close, naming when it starts",
-      "keeps the chart source on the venue before chart-markets load, so a listed perp never queries engine owner values (#12599)",
-      "keeps the interval picked for the next visit on this device: a reload opens at 1h, not 15m (#12252, J-charts-desk-01)",
-      "keeps the interval picked for the next visit on this device: a reload opens at 1h, not 5m (#12252, J-charts-desk-01)",
-      "labels the figure as the account's day P&L wherever it shows it, so it is never read as this market's (#13059)",
-      "marks each book row by its side and each trade row by the venue’s trade id, as the spot journeys read them",
-      "names each of its account lines at the plot’s edge while it is priced out of view, so a switch that hides a far order changes what is seen (#14551, #14548)",
-      "names its open P&L as before fees, so it is never read as the risk strip's after-fee one (#12978)",
-      "names the market and the interval it draws in the panel's header, and the header follows a new pick (J-charts-desk-01 #1)",
-      "says Buy and Sell, never Long or Short, and no button’s name reads \"buy btc\": the ticket’s own \"Buy BTC\" stays the one",
-      "says a day P&L the venue did not publish is not published, never zero",
-      "the book column's day P&L and the account panel's Today are one read, so a fill moves both at once (#12871)",
-      "the book's Long limit key fills a buy at the best ask it shows, with the ladder's size; nothing goes to the venue (#13287)",
-      "the ladder's middle shows the venue's last trade, highlighted, between the best ask and the best bid",
-      "the ladder’s Flatten holds the flatten on its market while pressed and lets go when released; off with nothing there (#12900)",
-      "the ladder’s Hide P&L key masks its open and day P&L and shows them again (#12900)",
-      "the perp chart panel > Long and Short only set the ticket's side and the ladder's size: nothing goes to the venue",
-      "the perp chart panel > a picked ask fills a buy and a picked bid a sell at its price and the ladder’s size (J-charts-desk-14 #4)",
-      "the perp chart panel > the size stepper between Long and Short steps by the lot and never below one lot",
-      "the size stepper between Long and Short steps by the lot and never below one lot",
-      "the size stepper’s minus is off at one lot and on above it, as the redesign ladder draws it (#12900)",
-      "two chart panels on one desk each point their book toggle and tabs at their own column, with no id repeated",
-      "where the venue’s smallest order is above one lot, the minus stays on there, so a size under it can be tried and refused on the ticket",
-      "with no position on this market, its ladder shows no open P&L and no day P&L, never the account's day as this market's (#13059)",
-      "with no print yet the ladder shows no last trade, only the spread",
-      "with the book unread the Long limit key is disabled, says why, and fills nothing",
-      "with the positions read unanswered, says the position was not read, never \"No position\" (#12914)",
-      "without `spot`, the futures chart draws as it did: Long and Short, its own row marks, no spot figures or interval keys"
-    ],
-    "apps/customer/src/screens/trade/perps/perps-desk.render.test.tsx": [
-      "#14642: with no maintenance rate published, the ticket names that gap rather than a review it cannot reach",
-      "/trade/perps's layouts > a layout reopens on the market it was left on: chart, ticket and address, by tab, key and reload (#12326)",
-      "/trade/perps's layouts > shows the presets as layout tabs, each drawing its own panels; Alt with the arrows or a number switches",
-      "/trade/perps's panel gallery > a removed panel comes back from the gallery, and the ticket keeps what it holds throughout; kept on the device",
-      "/trade/perps, its settings on the desk > a limit order takes the account’s perpetual time in force when the market offers it, and says so; today’s desk is unchanged",
-      "/trade/perps, its settings on the desk > a limit order’s time in force is chosen in the ticket, from only what the market offers, without changing the default",
-      "/trade/perps, the chart > privacy mode leaves the account's lines off the chart, keeping the market's own high and low; all return when shown (#12734)",
-      "/trade/perps, the new perp desk > Back to the bare /trade/perps address moves the chart and ticket back to the default market",
-      "/trade/perps, the new perp desk > a market chosen in Markets shows on the chart at the interval the chart already has (#12227)",
-      "/trade/perps, the new perp desk > fits the window: its height leaves out the space the page keeps below the frame, so the page never scrolls",
-      "/trade/perps, the new perp desk > heads each panel with a search field showing its market and a ⋮ menu (#12038)",
-      "/trade/perps, the new perp desk > keeps Lime A on every dialog and popover opened from the desk",
-      "/trade/perps, the new perp desk > keeps the market chosen in Markets in the address, and a reload reopens it",
-      "/trade/perps, the positions, orders and history tabs under the chart > shows each position in the redesign’s columns, its figures grouped, opening sorted by market",
-      "/trade/perps, the ticket’s steppers, bid and ask, estimate block and Clear key > on the venue’s recorded answers, a funded account reads the perp account’s free margin, not spot USDC, and Review is on (#12936)",
-      "/trade/perps, the ticket’s steppers, bid and ask, estimate block and Clear key > the estimate block: the cost is the margin plus the opening fee, with the margin available under it, masked in privacy mode",
-      "/trade/perps, the ticket’s steppers, bid and ask, estimate block and Clear key > with no position, the leverage set on the market gives the margin and the estimated cost before the review",
-      "Back to the bare /trade/perps address moves the chart and ticket back to the default market",
-      "Buy to open and Sell to open bring the ticket up on that side at its price; Back returns the market's chart",
-      "Escape closes the new-layout popover wherever focus is: on + after a click, or nowhere after Alt+N (#12293)",
-      "J-derivatives-01 #6: typing a size on a cross market shows a liquidation price in the ticket, before any review",
-      "a layout reopens on the market it was left on: chart, ticket and address, by tab, key and reload (#12326)",
-      "a limit order’s time in force is chosen in the ticket, from only what the market offers, without changing the default",
-      "a market chosen in Markets shows on the chart at the interval the chart already has (#12227)",
-      "a market the venue stops listing is named, the desk shows another, the address is put right and what was typed for it goes (#12925)",
-      "a markets read gone stale keeps the desk and what is typed, with the mark price gone and the silence named (#12925)",
-      "an old link to a market that is not listed says so and puts the address right (#12925)",
-      "draws a resting limit order as a line at its price with its size, with no position held (#12223)",
-      "fits the window: its height leaves out the space the page keeps below the frame, so the page never scrolls",
-      "heads each panel with a search field showing its market and a ⋮ menu (#12038)",
-      "keeps the market chosen in Markets in the address, and a reload reopens it",
-      "lists a cancelled limit order in History’s recent orders, as an outlined Cancelled chip (#12197)",
-      "on the venue’s recorded answers, a funded account reads the perp account’s free margin, not spot USDC, and Review is on (#12936)",
-      "privacy mode leaves no size, entry or order price readable in any list, in its text or its markup; all return when shown (#12734)",
-      "privacy mode leaves the account's lines off the chart, keeping the market's own high and low; all return when shown (#12734)",
-      "privacy mode masks the venue balances and the account’s day and open P&L on this desk, and nothing on today’s desk",
-      "reads the venue’s status once for the whole page",
-      "separates Avg fill price from Limit in History’s recent orders, never showing a market order’s slippage bound as its fill price (#12594)",
-      "sorts History’s recent orders by Status and by decimal figures, with the arrow on the sorted header (#12598)",
-      "the book’s \"As of\" carries its date when it is not today’s (#12925)",
-      "trading hotkeys work on the full desk after closing Hotkeys: Shift+Q focuses size, Shift+S prepares a short limit at the bid, and F holds flatten (#12593)",
-      "turns the chart into the contract's own, drawn from its own hourly trades, with the last candle's figures",
-      "with no position, the leverage set on the market gives the margin and the estimated cost before the review",
-      "with no trade and no quote it says there is nothing to draw",
-      "with no trade it draws nothing and says so, naming the quote when there is one",
-      "with no wallet, the account panel carries the key that makes one; with a wallet, it is gone (#12856)",
-      "with the order panel removed the open order is still listed, and Long on the book opens the ticket over the desk"
-    ],
-    "apps/customer/src/screens/trade/perps/places.test.ts": [
-      "changes only the layout, keeping the market, the place and the hash",
-      "names the layout, and nothing when the address has none"
-    ],
-    "apps/customer/src/screens/trade/perps/trading-keys.render.test.tsx": [
-      "Good til cancelled by default on a market that offers Post only: Shift+B and Shift+S keep the ask and the bid",
-      "Post only by default: Shift+B reviews and sends a limit buy at the bid with ALO",
-      "Post only by default: Shift+S reviews and sends a limit sell at the ask with ALO",
-      "Post only with no bid on the book: Shift+B names the missing bid and asks nothing of the venue",
-      "a hidden dialog or a closed <dialog role=\"alertdialog\"> does not block trading keys, while a shown dialog does",
-      "holding F past 0.65 s (including key repeats) runs the flatten hold",
-      "the book's Long limit key fills a long limit at the price it shows with the book's size and opens its review; nothing is sent",
-      "the book's Long limit key follows the time in force chosen on the ticket: Post only at the bid, Good til cancelled at the ask",
-      "the book's Long limit key takes Shift+B's price under Post only: the bid it rests at",
-      "with the book unread the Long limit key is disabled and its title says why; pressing it does nothing",
-      "with the single keys turned off, B, S, Shift+B, Shift+S and F open no review, start no hold and send nothing",
-      "with the single keys turned off, the comma opens no Settings"
     ],
     "apps/customer/src/shared/api.test.ts": [
       "is sent again only once: a refused replacement is the answer",
@@ -2436,6 +2053,7 @@
       "operatorReverse > refuses an ordinal that is not a whole number from one"
     ],
     "packages/ledger-client/src/recipes/reward-owed.money.test.ts": ["reclaims, once, a reward whose owe key is the full 200 characters"],
+    "packages/ledger-client/src/testing/ledger-door.test.ts": ["returns booked metadata on /trpc/txById"],
     "packages/sbe-codec/src/codec.test.ts": [
       "sbe codec — official stubs encode/decode or refuse sbe_unavailable > roundtrips trade qty/price as decimal strings when Java SBE is linked"
     ],
@@ -2461,6 +2079,7 @@
       "refuses the 19th decimal while typing, never cutting it to another number",
       "the keyboard's own mark before three digits is still the decimal point"
     ],
+    "packages/ui/src/components/page.test.tsx": ["wraps long labels in full and keeps the full text in title"],
     "packages/ui/src/components/table.test.tsx": [
       "Table virtualisation > a sideways-scrolling table keeps its empty and error states within the visible width (#11489)",
       "a sideways-scrolling table keeps its empty and error states within the visible width",
@@ -2480,8 +2099,10 @@
       "draws the last trade highlighted between the best ask and the best bid, and none when it is not given"
     ],
     "packages/ui/src/lit/components/market-parts.test.tsx": [
+      "hides a thead from sight only, never with display: none, which drops its column headers and row group",
       "keeps extra figure columns marked and visible with their labels on a phone (#12596)",
-      "keeps sort keys of its own for a phone, outside the header row it hides there, the one in force saying its order"
+      "keeps sort keys of its own for a phone, outside the header row it hides there, the one in force saying its order",
+      "takes the hidden header's sort keys out of reach and names each column with its words alone"
     ],
     "packages/ui/src/lit/components/toast.test.tsx": [
       "a room's own provider nested in the app's host draws its own region inside it, and the contract says so (#13677)"
@@ -2594,6 +2215,7 @@
       "answered resting: an open record is the answer, read once",
       "answers the list over the venue protocol, where it refused it not_offered before",
       "approveAgent refuses a name over 16 characters before anything is signed, and takes 16 with an expiry",
+      "approveAgent refuses a name over 16 characters, or over 15 with an expiry, before anything is signed",
       "approveAgent with an expiry signs `<name> valid_until <ms>`, and an expiry past or beyond 180 days refuses",
       "approveBuilderFee and approveAgent: the testnet typed data; a nameless agent and a revoke of no agent refuse",
       "approveBuilderFee and approveAgent: the testnet typed data; a nameless agent, a revoke of no agent and amend refuse",
@@ -2670,6 +2292,11 @@
     ],
     "packages/venue-sim/src/chain-deposits.test.ts": [
       "the TEST settle control given an account and a nonce settles that one withdrawal only, once"
+    ],
+    "packages/venue-sim/src/core-writer.sim.test.ts": [
+      "pays the move on the HyperEVM once, in the token’s own decimals; a slow receipt is waited on, a reverted one sent again",
+      "skips a move it can’t cover; nothing moves and nothing is owed",
+      "takes 10 USDC out of the venue account with no fee, names the system address, and owes the contract 10 on the HyperEVM, once per log"
     ],
     "packages/venue-sim/src/funding.sim.test.ts": [
       "TEST venue funding (J-derivatives-08) > pays funding only from what the position holds: repeated settlements never leave its margin below zero (#9962)",
@@ -2748,12 +2375,6 @@
     ],
     "services/svc-dex/src/env-internal-book-fee-blank.test.ts": [
       "DEX_INTERNAL_BOOK_FEE_BPS blank is not published as 0 > whitespace-only or blank stays unset so the quote refuses; explicit integers still load"
-    ],
-    "services/svc-dex/src/quote/dex-fee-mount-vs-tracker.test.ts": [
-      "socket.dex-fee-source mount vs tracker (S-I3) > backend done bar met on tip — paired CLOB cost env + refuse-closed gate"
-    ],
-    "services/svc-dex/src/quote/dex-fee-tracker-status-pin.test.ts": [
-      "socket.dex-fee-source tracker status pin > CLOB fee compose gaps closed; internal-book + eth_call residuals remain"
     ],
     "services/svc-edge/src/admin-ops-backend.test.ts": [
       "admin ops back end on the edge > refuses a one-operator disposition before anything is cleared"
@@ -2879,6 +2500,7 @@
       "still need a fresh step-up for a further factor once they have one"
     ],
     "services/svc-identity/src/auth/founder-enrolment.test.ts": [
+      "generateFounderInvites > the invite library loads no network, file, process or database module and reads no settings",
       "generateFounderInvites > the script prints two grouped codes plus the two env lines, and nothing else needs a network or a file"
     ],
     "services/svc-identity/src/auth/last-passkey-unenroll.test.ts": [
@@ -3148,6 +2770,12 @@
     "services/svc-mining-pool/src/reads.db.test.ts": [
       "mining pool reads > a share naming Rig-A makes one worker Rig-A; a share with no name goes to the default worker"
     ],
+    "services/svc-notify/src/alerts-mount-vs-tracker.test.ts": [
+      "v22.alerts mount vs tracker honest gaps (D26-P1-A1) > backend done bar met on tip — price watch doors + sweep driver wired"
+    ],
+    "services/svc-notify/src/alerts-tracker-status-pin.test.ts": [
+      "v22.alerts tracker status pin > sourced-mark watches shipped; intelligence/mobile/gateway gaps remain"
+    ],
     "services/svc-notify/src/alerts/delivery.test.ts": [
       "a one-shot alert cancelled while its email waits on a retry is never sent, by a sweep or a check now (#11712)",
       "a one-shot alert whose email failed permanently is marked fired and never tried again",
@@ -3181,7 +2809,11 @@
     "services/svc-notify/src/copy-notify.test.ts": [
       "copy notices (J-copy-bots-otc-03 #6) > every reason has words with a next step and no raw code; the leader is never told"
     ],
-    "services/svc-notify/src/event-href-targets.test.ts": ["emitted href targets > events.ts emits only pinned targets"],
+    "services/svc-notify/src/event-href-targets.test.ts": [
+      "emitted href targets > events.ts emits only pinned targets",
+      "emitted href targets > market-halt-notice.ts emits only pinned targets",
+      "emitted href targets > no emitter still targets a path that is not a room"
+    ],
     "services/svc-notify/src/event-wiring-matrix.test.ts": [
       "notify event-wiring matrix — Class B no silent growth > pins the known consumer count (growth is a deliberate matrix edit)"
     ],
@@ -3379,9 +3011,6 @@
     ],
     "services/svc-pay/src/fraud/dispute-case-store.db.test.ts": [
       "Postgres dispute cases survive a new store > opens the ledger case when the rail due date is not a date"
-    ],
-    "services/svc-pay/src/gateway-mount-vs-tracker.test.ts": [
-      "pay.gateway mount vs tracker honest gaps (D26-P1-P1) > backend done bar met on tip"
     ],
     "services/svc-pay/src/gateway-tracker-status-pin.test.ts": [
       "pay.gateway tracker status pin > hosted checkout + merchant lifecycle shipped; card/KYB socket residuals remain"
@@ -3611,6 +3240,9 @@
       "M: merchant isolation > M1 (tRPC): B’s ids look exactly like nonexistent ids > merchantOps.invoices.void as A's session: positive control",
       "M: merchant isolation > M1 (tRPC): B’s ids look exactly like nonexistent ids > timing class: B’s id and a nonexistent id take the same time (no fast-path oracle)"
     ],
+    "services/svc-protocol/scripts/dev-chain.derivation.test.ts": [
+      "suite account derivation > derives the HD seed once and returns the same account object"
+    ],
     "services/svc-protocol/src/amm/portfolio.test.ts": [
       "counts deposits and withdrawals even when both land in one block on an empty wallet"
     ],
@@ -3621,9 +3253,14 @@
       "moves a submitted burn the chain dropped onto the mined replacement for its intent, then on to mint_ready (#10029)",
       "preserves the waiting count when two tabs start a transfer at once (#10030)"
     ],
+    "services/svc-protocol/src/card/issuer-adapter.test.ts": [
+      "S-E3 CardIssuer on-chain adapter — no keys > reads no process env at import or in any export, and builds the same calldata whatever the env holds"
+    ],
     "services/svc-protocol/src/chain/artifacts.test.ts": [
       "adds or cancels a withdrawal address only with the address, a deadline, which passkey signed and the signature; it pays nothing out",
-      "is made with the factory’s one signature checker and its one address wait, which nobody can change afterwards"
+      "is made with the factory’s one signature checker and its one address wait, which nobody can change afterwards",
+      "is made with the factory’s one signature checker, its one address wait, its one day’s limit and its one HyperEVM token, which nobody can change afterwards",
+      "moves to its HyperEVM side only with an amount, a deadline, which passkey signed and the signature, and sends from there as from the venue; it takes no payment"
     ],
     "services/svc-protocol/src/chain/dev-chain-isolation.test.ts": [
       "every on-chain suite sends from an account no other suite sends from > gives every suite a distinct sender",
@@ -3664,12 +3301,24 @@
       "amm.buildSwapV2 refuses FORBIDDEN / protocol.token_blocked",
       "amm.paths refuses FORBIDDEN / protocol.token_blocked"
     ],
+    "services/svc-protocol/src/rwa/rwa-mount-vs-tracker.test.ts": [
+      "launch.rwa mount vs tracker (S-G4) > backend done bar met on tip — licence refuse-closed registry contract"
+    ],
+    "services/svc-protocol/src/rwa/rwa-tracker-status-pin.test.ts": [
+      "launch.rwa tracker status pin > registry contract + honesty + forge done bar met; licence content Class X residual"
+    ],
     "services/svc-protocol/src/session/erc20-recipient-scope.test.ts": [
       "every function with an address input in the compiled contracts is classified > leaves none unclassified"
     ],
     "services/svc-protocol/src/sovereignty.test.ts": [
       "§16.10 — the custody boundary, asserted from inside the service > creates no viem wallet client in shipped code — reads only",
       "§16.10 — the custody boundary, asserted from inside the service > declares no signing key in its environment"
+    ],
+    "services/svc-protocol/src/vaults/treasury-yield-mount-vs-tracker.test.ts": [
+      "launch.treasury-yield mount vs tracker (S-L5) > backend done bar met on tip — licence refuse-closed vault contract"
+    ],
+    "services/svc-protocol/src/vaults/treasury-yield-tracker-status-pin.test.ts": [
+      "launch.treasury-yield tracker status pin > vault contract + honesty done bar met; licence content Class X residual"
     ],
     "services/svc-quant/src/index-boot.test.ts": [
       "svc-quant index.ts, booted > the TEST age door (packages/service-kit test-age.ts) > closed by default: even a call signed with the stack secret ages nothing, as the secret is not read",
@@ -4007,9 +3656,6 @@
       "an OCO cancel with no leg resting releases only once committed fills cover the engine's executed quantity for a leg that left by filling",
       "cancelling a partly filled OCO with no leg resting keeps the hold for an in-flight fill that finished the leg, and that fill settles in full"
     ],
-    "services/svc-trade/src/spot/options-mount-vs-tracker.test.ts": [
-      "trade.options mount vs tracker honest gaps (D26-P1-T4) > backend done bar met on tip"
-    ],
     "services/svc-trade/src/spot/options-tracker-status-pin.test.ts": [
       "trade.options tracker status pin > P0-05 + D7 compose gaps closed; paper engine shipped; live settlement residual remains"
     ],
@@ -4086,6 +3732,7 @@
       "#12651: after a restart, a stored signed order with no definite answer still counts against the cap",
       "#12651: after a restart, an order with a definite:false outcome also counts against the cap until settled",
       "#9: confined() is true for an API key ever connected to an agent account of its own person, and stays true after the connection ends",
+      "a revoke the wallet has not signed stays listed after the connection ends, until the venue takes it (#14870)",
       "agentKeyDropped is false if our signer copy stays in memory after revoke, and true only when memory and storage both drop it",
       "an in-flight order racing with revoke cannot sign once our agent key is dropped, even while the venue still trusts it"
     ],
@@ -4288,9 +3935,6 @@
       "starts the futures jobs with exactly what futuresJobsHostDeps answers, as index.ts does",
       "the wire replay: svc-trade answers every trade call as recorded > every request in the matrix gets the recorded status and body, byte for byte"
     ],
-    "services/svc-ws/src/gateway-mount-vs-tracker.test.ts": [
-      "ws.gateway mount vs tracker honest gaps (D26-P4-06) > backend done bar met on tip — empty book honesty + engine unavailable"
-    ],
     "services/svc-ws/src/index-wiring.test.ts": [
       "a URL with userinfo is logged without it",
       "the market-list warning at boot names both upstreams as scheme and host only",
@@ -4348,15 +3992,6 @@
       "--before-push refuses on a red gate with its own message, reports in the list order, and never runs a gate left to CI",
       "--before-push runs every gate but those it leaves to CI, each named with why, and the boundary scan among them"
     ],
-    "tooling/ci/journey-touch.test.mjs": [
-      "#14603: the pick reads the pull request as it is now, never the event count a base change leaves stale",
-      "a named pull request the map narrows runs its named journeys, its changed journey files, what the map selects and its always-run list",
-      "browserKept: a below-browser journey goes with all its files, unless the pull request changes, names or canaries it; no list, no change",
-      "pullPick: the bounded set never asks for a journey file main added after the head (#11139)",
-      "readBelowBrowser: a list off its shape is no list, so nothing is left out; the committed list reads",
-      "replay, 5 named pull requests with the map of their hour (#8802, #8495, #8542, #8153, #8113): the journey each broke runs",
-      "replay, the last 20 merged pull requests (#13815): each runs its old pick less the journeys proven below the browser, and keeps every browser-kept one"
-    ],
     "tooling/ci/journey-verdict.test.mjs": [
       "#10704: a beta rule that throws or gives no list is unread",
       "#10704: a step that visited a hidden path is not on the beta; one on shown rooms only, or with no page, is",
@@ -4368,7 +4003,9 @@
       "a journey file test with no step title that fails is named failed in the verdict, with its error (#14160)"
     ],
     "tooling/ci/journeys-revert.test.mjs": [
-      "7 Dec 2026 replayed: main still red after its revert closed unmerged starts the revert again, bounded (intafaced #14658)"
+      "7 Dec 2026 replayed: main still red after its revert closed unmerged starts the revert again, bounded (intafaced #14658)",
+      "8 Dec 2026 replayed: a step main lists as unbuilt starts no find again, however red (intafaced #14704)",
+      "journeys-revert: a pass ahead of the baseline's stricter test starts no find (intafaced #14703)"
     ],
     "tooling/ci/look-drift.test.mjs": ["judgeFile: rule 6, a room never reads an old token name, and is told the role (issue 13342)"],
     "tooling/ci/look-pictures.test.mjs": [
@@ -4425,8 +4062,419 @@
     "tooling/scripts/seed-options-test-listing.test.mjs": [
       "each contract expires on a month-end expiry the outside options market lists: the last Friday, 08:00 UTC, far enough out"
     ],
+    "tooling/scripts/static-encoding.test.mjs": [
+      "an answer for a browser that has already gone is dropped, and the proxy keeps running (#13192)"
+    ],
     "tooling/scripts/verify-app.test.mjs": [
       "run.json: a whole-journey drive records its run as `journey` does; a drive of steps records none (#8757)"
+    ],
+    "apps/customer/src/features/money/screen/pnl-model.test.ts": [
+      "keeps the row when its market has no bid, or it has no price at all",
+      "right after a buy at the ask, unrealised is the spread and the fee, not the fee alone",
+      "values a coin at its best bid, not the last trade: 1 BTC bought for 200, last 250, bid 240, is +40"
+    ],
+    "apps/customer/src/features/pay/screen/send-model.test.ts": [
+      "names the partner bank that holds a space, and none for the ledger’s (J-pay-01 #3)"
+    ],
+    "apps/customer/src/features/charts/screen/CandleCountdown.render.test.tsx": [
+      "is its own setting: with the price label off it takes the label’s own place, on the last price (#13058)",
+      "is off for a person who never chose"
+    ],
+    "apps/customer/src/features/charts/screen/ChartGrid.groups.render.test.tsx": [
+      "a sync group command > reaches a chart whose price chart was not loaded when it fired, once it mounts"
+    ],
+    "apps/customer/src/features/charts/screen/CompareTools.render.test.tsx": [
+      "never asks the engine for the data class of a venue market, so BTC-PERP is no 404",
+      "owner values on a venue chart (#12139) > never asks the engine for the data class of a venue market, so BTC-PERP is no 404"
+    ],
+    "apps/customer/src/features/charts/screen/alerts/chart-alerts.test.ts": [
+      "sets two alerts at one price side by side, never one over the other",
+      "sits past every label at its height, the position’s entry and its Breakeven key alike",
+      "starts at the line’s inline start when nothing else is at its height"
+    ],
+    "apps/customer/src/features/charts/screen/chart-look.test.ts": [
+      "a line series has only its value: every snap target snaps there",
+      "draws the app’s own up and down by default",
+      "keeps the accessible pair while Accessible colours is on, whatever was picked",
+      "never reads a pair whose up and down are the same: that part keeps its default",
+      "starts as the redesign does: unticking the candle body leaves hollow outlines, not bare wicks (#13058)"
+    ],
+    "apps/customer/src/features/charts/screen/drawings/drawings.render.test.tsx": [
+      "places a point where the chart crosshair reads it when the chart starts on a fractional pixel (#12208)"
+    ],
+    "apps/customer/src/features/charts/screen/studies/studies.render.test.tsx": [
+      "adding, changing or removing a study leaves the same candles in view, with Ichimoku drawing ahead or not (#13506)",
+      "each indicator added takes a colour of its own, and the settings name the colours (#13389)",
+      "the desk's price chart names each indicator with its value, in its line's colour, with no setting turned on (#13389)"
+    ],
+    "apps/customer/src/features/notifications/screen/alerts-actions.test.ts": [
+      "cancel an alert > cancels and says so",
+      "cancel an alert > does not call an already-fired alert cancelled",
+      "read the alerts > always sends a page size and reads the decimal price as text",
+      "read the alerts > sends added conditions only when there are some",
+      "save an alert > accepts the same price spelled differently by the service",
+      "save an alert > sends exactly what was reviewed, price as a string, once",
+      "save an alert > sends the condition, name, message and expiry only when they were reviewed"
+    ],
+    "apps/customer/src/features/notifications/screen/notify-view.test.ts": [
+      "says when a price alert fired in the viewer's own zone, not in UTC (#13366)"
+    ],
+    "apps/customer/src/features/trade/screen/buy/cost.test.ts": [
+      "a fee in a dollar coin is that many dollars",
+      "a fee in the coin is counted at the order's price, rounded up",
+      "is the ask less the bid, and its share of the middle price",
+      "is unknown with either side missing, or an ask below the bid",
+      "is unknown without a price, for another asset, or with no fee",
+      "shows the best bid, the best ask, the spread, and the fee in dollars beside its own unit (#10702)"
+    ],
+    "apps/customer/src/features/trade/screen/buy/receipt.test.ts": [
+      "says what a fee in the coin is worth in dollars, at the fills' average price (#10702)"
+    ],
+    "apps/customer/src/features/trade/screen/chart/PriceChart.palette.render.test.tsx": [
+      "accessible colours turned on redraw the open chart: candles and volume bars, no reload (#12737)",
+      "the trade chart draws the colours of the box it is in (intafaced issue 11370) > accessible colours turned on redraw the open chart: candles and volume bars, no reload (#12737)"
+    ],
+    "apps/customer/src/features/trade/screen/chart/PriceChart.render.test.tsx": [
+      "reads the candle's volume as a number beside its open, high, low and close (#12140)"
+    ],
+    "apps/customer/src/features/trade/screen/chart/chart-data.test.ts": [
+      "keeps a large or long volume short enough for a phone (#12168)",
+      "writes the candle's volume beside its prices, never rounded to zero (#12140)"
+    ],
+    "apps/customer/src/features/trade/screen/convert/OtcConvert.render.test.tsx": [
+      "reads in plain words, names what to do, and shows no service code"
+    ],
+    "apps/customer/src/features/trade/screen/copybots/live.render.test.tsx": ["reads once with the token the session brought"],
+    "apps/customer/src/features/trade/screen/copybots/refusals.test.ts": [
+      "roomRefusal > maps every code the signal calls refuse with (J-copy-bots-otc-22)",
+      "roomRefusal > maps every copy and algo code the service throws",
+      "roomRefusal > maps every grid code the service throws, and the bot verification codes",
+      "screens never print a service sentence > has no .residual, .statusLine or .message rendered from a service reply"
+    ],
+    "apps/customer/src/features/trade/screen/copybots/signals-session.render.test.tsx": [
+      "shows the publish form once the boot refresh brings a session"
+    ],
+    "apps/customer/src/features/trade/screen/desk/fee-token.test.ts": ["skips svc-token calls when /token is hidden on the beta"],
+    "apps/customer/src/features/trade/screen/desk/market.test.ts": [
+      "names none for a market not listed, no address, or two that only case tells apart",
+      "takes the exact symbol, else the one market that reads the same in any case"
+    ],
+    "apps/customer/src/features/trade/screen/desk/money-paths.test.ts": [
+      "no float in the desk > no desk source file converts a money value to a float"
+    ],
+    "apps/customer/src/features/trade/screen/desk/saved-layouts.test.ts": ["a delete keeps the desks’ defaults another device saved"],
+    "apps/customer/src/features/trade/screen/desk/value-ticket.render.test.tsx": [
+      "a refusal of the order itself is not asked again",
+      "choosing USDC puts the cursor in Total, and the field that follows is a figure with no tab stop",
+      "fails the first preview, answers the second by itself, and the Buy key comes on with nothing edited",
+      "says what the order comes to after rounding: 15 at 4.6 in whole coins is 3, which is 13.8"
+    ],
+    "apps/customer/src/features/trade/screen/desk/venue-account.test.tsx": [
+      "2.9979 free on a step of 1: the note names 2 sold and 0.9979 unsold, and Flatten asks for exactly those",
+      "3 free on a step of 1: all of it is sold, and the note says so"
+    ],
+    "apps/customer/src/features/trade/screen/desk/venue-flow.test.ts": [
+      "keeps the tick where it is coarser, with no cap, and while no price is read",
+      "steps a spot price by the venue’s significant figures, not its 8-place tick"
+    ],
+    "apps/customer/src/features/trade/screen/desk/venue-rules.test.tsx": [
+      "admits the same buy once it is worth the minimum at the ask, and a buy resting below the ask at its own price",
+      "allows building a limit intent even when the venue publishes no smallest order value or price band, while a blank owner cap still blocks market orders",
+      "judges a market buy at the best ask, not its worst price",
+      "leaves a sell at its own price, the least it fills at, and a buy at its own price while no ask is read",
+      "refuses a limit buy worth the minimum at its own price but under it at the best ask, and builds no order to fund or sign"
+    ],
+    "apps/customer/src/features/trade/screen/futures/chart-lines.test.ts": [
+      "#13399: an engine exit is drawn only beside the position it closes: none with no position, none beside a reversed one"
+    ],
+    "apps/customer/src/features/trade/screen/futures/exit-signer.render.test.tsx": [
+      "with the wallet on another network, or another address than the owner, signs nothing and sends nothing"
+    ],
+    "apps/customer/src/features/trade/screen/futures/flatten-hold.render.test.tsx": [
+      "#2 #3 cancels the exits attached to an entry by the key our door placed them under, on a venue with no batch cancel (#12195)",
+      "#2 a leg the wallet has not signed yet is not marked sent: it waits for the wallet, then reads sent (#12325)",
+      "#3 a cancel that failed on an order the venue then reads as gone is not left failed beside All clear (#12195)",
+      "All clear says the time it was read in the trader's own zone, not as a UTC code (#13366)",
+      "Flatten (desk A) > after a full hold closes every position whole, reduce-only at the market, under one business key each",
+      "Flatten everything (J-derivatives-33) > #2 a leg the wallet has not signed yet is not marked sent: it waits for the wallet, then reads sent (#12325)",
+      "a market with no position and no order starts no hold",
+      "cancels and closes ETH only, leaves BTC as it is, and reads all clear on ETH while BTC stays open"
+    ],
+    "apps/customer/src/features/trade/screen/futures/margin-short.test.ts": [
+      "a blank or unknown figure is no figure",
+      "a buy on the long, or with nothing held, opens all of it; reduce-only opens nothing",
+      "a flip from a 40 short by a buy of 50 opens a fifth of it",
+      "an order that flips a position is short by the cost of the part past it only",
+      "selling a 0.5 long in full opens nothing, so none of the 3,000 margin of a new 0.5 short is needed",
+      "selling half of it opens nothing either",
+      "selling past it opens only the part past the long: 0.25 of 0.75",
+      "the part is rounded up, never understated"
+    ],
+    "apps/customer/src/features/trade/screen/futures/protect-dialog.render.test.tsx": [
+      "cancels nothing when a last-price stop is moved, since a perpetual publishes no last traded price",
+      "cancels nothing when the mark cannot be read to check the new trigger",
+      "cancels nothing when the new stop is refused before signing, and says the old stop still rests",
+      "cancels nothing when the venue refuses the new stop, and says the old stop still rests",
+      "cancels nothing when the venue reports no mark for the market, and the first stop still rests",
+      "moves a stop larger than what is left after a partial close onto what the position holds now",
+      "refuses a long's stop moved above the mark before anything is cancelled, and the first stop still rests",
+      "refuses a stop moved to the mark itself, as svc-trade does",
+      "says both stops rest when the new one is placed and the old one is not cancelled",
+      "says nothing while a stop is armed, when the venue ended it with a position, or with no fills read",
+      "says the stop was cancelled while the position stayed open",
+      "submits the new stop before it cancels the old one"
+    ],
+    "apps/customer/src/features/trade/screen/futures/risk-strip.render.test.tsx": [
+      "RiskStrip > a position whose opening fills the venue history no longer covers says the opening fees are not known (#12053)",
+      "a position whose opening fills the venue history no longer covers says the opening fees are not known (#12053)",
+      "names its open P&L as after fees, apart from the chart's before-fee one (#12978)",
+      "open P&L is netted at the mark after fees, and says not known when a fee is missing (#12032)"
+    ],
+    "apps/customer/src/features/trade/screen/futures/risk-strip.test.ts": [
+      "draws each of the market's resting limit orders at its price with what is left of it",
+      "names why a figure is not known: a fee unpublished on any position in it, else opening fills out of history (#12053)",
+      "open P&L is the close at the mark after fees in and out, never the venue's before-fee figure (#12032)",
+      "riskOf (J-derivatives-32 #1) > names why a figure is not known: a fee unpublished on any position in it, else opening fills out of history (#12053)",
+      "rounds the loss at the stop up to the cent and writes both places",
+      "shows the exact loss where the cent above it would read more than the risk typed"
+    ],
+    "apps/customer/src/features/trade/screen/futures/ticket-summary.test.ts": [
+      "#14642: no maintenance rate published: the gap is named, never a figure",
+      "J-derivatives-01 #6 (#14642): a cross long still gets a liquidation price, that of its own margin alone",
+      "a buy adds to the long: its whole margin",
+      "a cross position: margin from its leverage; no account-wide liquidation (it rests on the whole account)",
+      "a limit before the book is read: no role, so no fee until review, never a guessed rate",
+      "a limit buy at or through the best ask takes: the taker rate, named as taker",
+      "a limit buy below the best ask rests: the maker rate, named as maker",
+      "a limit price still being typed, or malformed, gives no role and no fee, never a broken ticket",
+      "a limit sell above the best bid rests; at or below it takes",
+      "a limit with no opposite side on the book rests: maker",
+      "a resting limit with no published maker rate: no fee, never the taker rate in its place",
+      "half of it: no margin, its own 1.5 fee",
+      "past it, to a 0.25 short: the margin of that 0.25 only, 1,500, and the whole 4.5 fee",
+      "reduce-only: none",
+      "selling a 0.5 long at 10x in full at 60,000: no margin, only the 3 fee",
+      "ticketSummary > a limit before the book is read: no role, so no fee until review, never a guessed rate",
+      "ticketSummary > a limit buy at or through the best ask takes: the taker rate, named as taker",
+      "ticketSummary > a limit buy below the best ask rests: the maker rate, named as maker",
+      "ticketSummary > a limit sell above the best bid rests; at or below it takes",
+      "ticketSummary > a limit with no opposite side on the book rests: maker",
+      "ticketSummary > a resting limit with no published maker rate: no fee, never the taker rate in its place",
+      "ticketSummary > an isolated 5x long: value, margin, liquidation and one opening fee",
+      "ticketSummary > no position yet: the leverage is not known, so neither margin nor liquidation is shown"
+    ],
+    "apps/customer/src/features/trade/screen/futures/value-size.test.ts": [
+      "judges a typed size at the ask and names the smallest order at the limit price",
+      "refuses a typed value that buys a size worth less than the minimum at the ask, and names the value that buys enough"
+    ],
+    "apps/customer/src/features/trade/screen/futures/venue-calculator-logic.test.ts": [
+      "tiers with a deduction: the price the venue liquidates at, on the position’s value there, isolated or cross"
+    ],
+    "apps/customer/src/features/trade/screen/futures/venue-calculator.render.test.tsx": [
+      "waits for the venue’s rates before Calculate, and a rate read after Calculate is shown, never \"not published\""
+    ],
+    "apps/customer/src/features/trade/screen/futures/venue-protect-logic.test.ts": [
+      "exitsDue > protects nothing new when nothing more filled",
+      "exitsDue > protects only what filled since the last read",
+      "exitsDue > protects the part a resting entry has filled so far, while it keeps resting",
+      "is blank while no position is read",
+      "keeps what the person typed, a blank included, over the position",
+      "starts as the whole position, so an exit order for the whole position needs no size typed"
+    ],
+    "apps/customer/src/features/trade/screen/futures/venue-risk-logic.test.ts": [
+      "offers the settle asset and every held asset, never the market's own margin balance a second time"
+    ],
+    "apps/customer/src/features/trade/screen/markets/markets-table.render.test.tsx": [
+      "names every pair, in Pro, with no link the beta would drop",
+      "the markets table and top cards in the beta's build > names every pair, in Pro, with no link the beta would drop"
+    ],
+    "apps/customer/src/features/trade/screen/markets/select.test.ts": [
+      "no target while the desk is hidden too (the beta leaves it out), so the row draws its name with no link",
+      "the venue's market opens its spot desk in either mode, signed in or out, never the coin page or the Buy card"
+    ],
+    "apps/customer/src/features/trade/screen/options/model.test.ts": [
+      "a buy that costs more than the buying power is short; one that costs exactly it is not",
+      "a buy uses its cost, price × size × contract size, and leaves the rest",
+      "a sell uses none of it: it closes contracts held and brings its price in",
+      "counts whole UTC days: today 0, then 1 and 3, and moves on at midnight UTC",
+      "nothing until size, price and contract size are usable numbers"
+    ],
+    "apps/customer/src/features/trade/screen/perps/desk-alerts.render.test.tsx": [
+      "Escape closes the market search alone, and a press inside it closes neither the dialog nor the panel (#13289)",
+      "Right, Left, Home and End move between Activity and Manage, and only the chosen tab is a Tab stop",
+      "a spot pair typed in the market search is chosen, and the alert is made on that pair; one the venue no longer lists is refused with today’s words (#13289)",
+      "closing the editor with Escape gives the keyboard back to the hub, so the next Escape closes the hub (#12088)",
+      "draws a dropdown indicator at the end of the select, with room kept for it",
+      "groups fired alerts under a heading for each day in the person’s zone, newest day first, each row its market, rule, price and time (#13289)",
+      "naming another listed market shows its mark, puts an untouched target at it, and steps by its tick (#12086)",
+      "on a computer, leaves the select room for the longest trigger, words and indicator whole",
+      "on a phone, stacks each field so the select takes the dialog's whole width",
+      "opened from a chart on another market, the dialog names that chart's market, its mark and its tick (#12312)",
+      "opened from the bell on the chart's last price, the target is that price, not the mark, and nothing is sent until Save (#12903)",
+      "the market is a key that opens the desk’s market search over every market the venue lists, and a press on the mark puts it in the target (#12735, #13289)",
+      "the perp desk alerts panel > groups fired alerts under a heading for each day in the person’s zone, newest day first, each row its market, rule, price and time (#13289)"
+    ],
+    "apps/customer/src/features/trade/screen/perps/desk-asset.render.test.tsx": [
+      "a coin the source doesn't cover says so, and a source not set or not read says that, with no figure filled in",
+      "a coin with no options listed says so; a refused read shows unknown, never zero",
+      "a range or change still being read, or not read, never says the venue publishes none",
+      "counts volume and open interest in the base asset and says so, as the watchlist beside it counts money",
+      "has the redesign's three summary tabs in its order, then the contract and who is trading",
+      "lists each headline under the Summary's volume: its age, its words linking to the article, and its site",
+      "names the step the venue really takes at the price: 1 at 54,731 where its tick is 0.1 and it takes 5 figures",
+      "no headline naming the coin, a site not read, no source set and no feed read each say so, with nothing else filled in",
+      "shows the market cap, circulating, total and max supply, the description, and where and when they were read",
+      "shows the volume in the coin beside the venue volume, read for this coin"
+    ],
+    "apps/customer/src/features/trade/screen/perps/desk-chart-record.test.ts": [
+      "a chart nobody changed shows what the desk shows today: the shared settings",
+      "a write starts from the record as it is now, so another chart’s change made meanwhile stays",
+      "keeps an emptied chart empty instead of falling back to the shared settings",
+      "over the cap, drops the charts no layout uses first, then the oldest, never the one written",
+      "two charts of one market differ, through the account and back"
+    ],
+    "apps/customer/src/features/trade/screen/perps/desk-idle.render.test.tsx": [
+      "draws the ticket and the totals first, and each other panel when it comes near or the page is idle",
+      "the perp desk at rest > opening the desk's alerts redraws the frame, not the ticket"
+    ],
+    "apps/customer/src/features/trade/screen/perps/desk-keys-search.render.test.tsx": [
+      "Ctrl or ⌘ with K puts focus in the same market search, from a field too, as the menu's \"Search markets, Ctrl K\" says (#13365)"
+    ],
+    "apps/customer/src/features/trade/screen/perps/desk-markets.render.test.tsx": [
+      "Favourites opens the person’s first list, its own rows and keys",
+      "Favourites with no list yet is empty and says how to start one; + Add then shows the new list there",
+      "Gainers lists the perpetuals up over 24 hours, Losers those down; the layout keeps the tab, a row still opens",
+      "a kept Gainers tab opens on Gainers after a reload",
+      "a person’s own list picked from the switcher presses Favourites",
+      "a press outside closes the watchlist menu",
+      "from + Add, Escape closes the search and adds nothing",
+      "from + Add, a spot pair is added too, not opened on its desk",
+      "from + Add, pressing a market puts it on the list and closes; the desk keeps its market (#13057)",
+      "holds one key in its field: Close with nothing typed, Clear search once something is, which empties the field",
+      "keeps the sort with the layout, and on that third press keeps it cleared, so a reload keeps the list’s own order",
+      "names the perpetual account it shows, its figures in USDC, never the venue account whole in USDC-PERP (#12978)",
+      "on a phone, where the headers step aside, a Sort group of its own sorts by market, mark, funding or open interest (#12251)",
+      "on the spot desk, All is the spot list and an empty Gainers or Losers names spot pairs, not perpetuals",
+      "privacy mode masks the equity on the chip and in its panel, today’s change and the value readout (#12224)",
+      "signed out, Favourites asks to sign in and lists nothing",
+      "sit under the list’s name, in one named group, All pressed on the venue’s perpetuals",
+      "the head’s key shows a magnifier, and its search still opens a market",
+      "the watchlist > lists the venue’s perpetuals as a grid named Markets, numbered, the picked one marked, each a named contract key",
+      "the watchlist > on a phone, where the headers step aside, a Sort group of its own sorts by market, mark, funding or open interest (#12251)",
+      "today’s % is the change over the venue’s own account value at the point the day is taken from, else none (#12900)",
+      "today’s change is the P&L since 00:00 UTC of the series’ own last day, exact; no point near the start, no figure (#12971)",
+      "today’s change still being read, or not read, never says the venue publishes none (#12978)",
+      "with no 24 h change from the venue, Gainers and Losers say so, never a blank table"
+    ],
+    "apps/customer/src/features/trade/screen/perps/desk-options.render.test.tsx": [
+      "a blank paper starting amount refuses every paper order by name (#13806)",
+      "a contract an outside market quotes shows that market's figures unlabelled, and the chain names the market and the read (#13946)",
+      "a paper buy above its buying power is refused by name, with nothing reviewed or sent (#13806)",
+      "a paper ticket shows its buying power, what the order uses of it and the total, before and in its review (#13806)",
+      "a row whose latest read failed shows its last good quote's own time, and the ticket shows it beside the price it fills at (#14064)",
+      "names each expiry by its date with its days left in brackets, and Today on the day itself",
+      "the perp desk's Options layout > a row whose latest read failed shows its last good quote's own time, and the ticket shows it beside the price it fills at (#14064)",
+      "the ticket's Buy/Sell moves an untouched price to the new side's quote, as the chain's does; a typed price stays (#13060)"
+    ],
+    "apps/customer/src/features/trade/screen/perps/desk-pnl.render.test.tsx": [
+      "the day's P&L is since 00:00 UTC, not the venue's rolling day: 0 yesterday, 50 at the start of today, 60 now is +10 (#12971)"
+    ],
+    "apps/customer/src/features/trade/screen/perps/desk-render/positions-table.render.test.tsx": [
+      "/trade/perps, the positions table > draws every order status as the redesign’s pill, a cancelled one in the down colour",
+      "shows each price at its market’s own digits, the venue’s exact figure on hover"
+    ],
+    "apps/customer/src/features/trade/screen/perps/desk-reset.test.ts": [
+      "Reset desk names every field of the record > the chart: each field is reset or kept, none in neither"
+    ],
+    "apps/customer/src/features/trade/screen/perps/desk-social.render.test.tsx": [
+      "opens on the feed for a person who joined on another device, with everyone’s posts and a box to post in",
+      "posts what was written with its business key, clears the box, and reads the post back into the feed",
+      "says an unread feed and reads it again on Try again"
+    ],
+    "apps/customer/src/features/trade/screen/perps/layouts.test.ts": [
+      "J-desk-walk S03: a part picked in one layout does not follow into the next",
+      "J-desk-walk S03: the Scanner layout opens on its scanner, the Options layout on its chain",
+      "J-desk-walk S90 S91: the Scanner layout opens on the part that holds its scanner",
+      "Reset layout brings back Two charts' second chart in its own group, and the order ticket on the desk's market",
+      "Reset layout puts a preset back after a panel was added, one removed, one moved and a border dragged (#13358)",
+      "Reset layout says why it can do nothing: the layout is as its preset, or it started from scratch",
+      "a Trade kept as it shipped before issue 13097, its ticket below the window, opens in Trade's arrangement now; one arranged since stays",
+      "a layout with no chart keeps its order",
+      "a step before trading: the chart, then the account, then the rest in their order",
+      "a trader: the chart, the positions and orders, the ticket, then the account and the markets",
+      "every preset shows every panel once, and opens on its scanner, else its chart, else its positions, else its first part",
+      "keep a panel's least width in this window's grid columns, and never squeeze one already under it (#14563)",
+      "maps the desk's docked columns onto the 24-column grid without loss: each split's shares are whole grid cells that sum to its part"
+    ],
+    "apps/customer/src/features/trade/screen/perps/markets-logic.test.ts": [
+      "Gainers holds the risers only, biggest rise first; Losers the fallers, biggest fall first; unmoved in neither",
+      "a change the venue publishes none of, or that is not a decimal, is in neither list",
+      "a header the person presses sorts the movers instead",
+      "each tab has its own list, kept with the layout; Favourites opens the person’s first list, or an empty one",
+      "lists the closest match first, with or without a deployer’s prefix, and finds a coin by its plain name",
+      "on the spot desk, All is the spot list and keeps its tab",
+      "prices a spot pair, which has no mark, at its last price, with its 24h move (#13386)"
+    ],
+    "apps/customer/src/features/trade/screen/perps/option-lines.test.ts": [
+      "a held BTC call draws one solid line at its strike, named by its contract and size",
+      "another asset’s, a settled one and one sold to nothing draw no line"
+    ],
+    "apps/customer/src/features/trade/screen/perps/perps-chart.render.test.tsx": [
+      "\"Chart intervals\" holds one pressed interval, inside the chart, and a press asks the venue for that interval",
+      "\"Today\" is the result since 00:00 UTC, not the venue's rolling day: 0 yesterday, 50 at the start of today, 60 now is +10 (#12971)",
+      "Buy and Sell only bring the ticket up, and a book level only puts its price on the tickets: nothing goes to the venue",
+      "Long and Short only set the ticket's side and the ladder's size: nothing goes to the venue",
+      "a picked ask fills a buy and a picked bid a sell at its price and the ladder’s size (J-charts-desk-14 #4)",
+      "closes a keyboard-opened chart menu on Escape while focus is still on its key, and hands focus back to the key (#12200)",
+      "draws once each figure the spot journeys read, inside the market: the venue's last print, best bid and ask and their time",
+      "draws the book row the perp desk speed measure waits for and plants in (#12127)",
+      "draws the chart’s market and the DOM key in the chart, and \"Trade from the chart\" and the DOM under it",
+      "heads the panel with the venue's last price and the change from the chart's first open to its last close, naming when it starts",
+      "keeps the chart source on the venue before chart-markets load, so a listed perp never queries engine owner values (#12599)",
+      "keeps the interval picked for the next visit on this device: a reload opens at 1h, not 15m (#12252, J-charts-desk-01)",
+      "keeps the interval picked for the next visit on this device: a reload opens at 1h, not 5m (#12252, J-charts-desk-01)",
+      "labels the figure as the account's day P&L wherever it shows it, so it is never read as this market's (#13059)",
+      "marks each book row by its side and each trade row by the venue’s trade id, as the spot journeys read them",
+      "names each of its account lines at the plot’s edge while it is priced out of view, so a switch that hides a far order changes what is seen (#14551, #14548)",
+      "names its open P&L as before fees, so it is never read as the risk strip's after-fee one (#12978)",
+      "names the market and the interval it draws in the panel's header, and the header follows a new pick (J-charts-desk-01 #1)",
+      "says Buy and Sell, never Long or Short, and no button’s name reads \"buy btc\": the ticket’s own \"Buy BTC\" stays the one",
+      "says a day P&L the venue did not publish is not published, never zero",
+      "the book column's day P&L and the account panel's Today are one read, so a fill moves both at once (#12871)",
+      "the book's Long limit key fills a buy at the best ask it shows, with the ladder's size; nothing goes to the venue (#13287)",
+      "the ladder's middle shows the venue's last trade, highlighted, between the best ask and the best bid",
+      "the ladder’s Flatten holds the flatten on its market while pressed and lets go when released; off with nothing there (#12900)",
+      "the ladder’s Hide P&L key masks its open and day P&L and shows them again (#12900)",
+      "the perp chart panel > Long and Short only set the ticket's side and the ladder's size: nothing goes to the venue",
+      "the perp chart panel > a picked ask fills a buy and a picked bid a sell at its price and the ladder’s size (J-charts-desk-14 #4)",
+      "the perp chart panel > the size stepper between Long and Short steps by the lot and never below one lot",
+      "the size stepper between Long and Short steps by the lot and never below one lot",
+      "the size stepper’s minus is off at one lot and on above it, as the redesign ladder draws it (#12900)",
+      "two chart panels on one desk each point their book toggle and tabs at their own column, with no id repeated",
+      "where the venue’s smallest order is above one lot, the minus stays on there, so a size under it can be tried and refused on the ticket",
+      "with no position on this market, its ladder shows no open P&L and no day P&L, never the account's day as this market's (#13059)",
+      "with no print yet the ladder shows no last trade, only the spread",
+      "with the book unread the Long limit key is disabled, says why, and fills nothing",
+      "with the positions read unanswered, says the position was not read, never \"No position\" (#12914)",
+      "without `spot`, the futures chart draws as it did: Long and Short, its own row marks, no spot figures or interval keys"
+    ],
+    "apps/customer/src/features/trade/screen/perps/places.test.ts": [
+      "changes only the layout, keeping the market, the place and the hash",
+      "names the layout, and nothing when the address has none"
+    ],
+    "apps/customer/src/features/trade/screen/perps/trading-keys.render.test.tsx": [
+      "Good til cancelled by default on a market that offers Post only: Shift+B and Shift+S keep the ask and the bid",
+      "Post only by default: Shift+B reviews and sends a limit buy at the bid with ALO",
+      "Post only by default: Shift+S reviews and sends a limit sell at the ask with ALO",
+      "Post only with no bid on the book: Shift+B names the missing bid and asks nothing of the venue",
+      "a hidden dialog or a closed <dialog role=\"alertdialog\"> does not block trading keys, while a shown dialog does",
+      "holding F past 0.65 s (including key repeats) runs the flatten hold",
+      "the book's Long limit key fills a long limit at the price it shows with the book's size and opens its review; nothing is sent",
+      "the book's Long limit key follows the time in force chosen on the ticket: Post only at the bid, Good til cancelled at the ask",
+      "the book's Long limit key takes Shift+B's price under Post only: the bid it rests at",
+      "with the book unread the Long limit key is disabled and its title says why; pressing it does nothing",
+      "with the single keys turned off, B, S, Shift+B, Shift+S and F open no review, start no hold and send nothing",
+      "with the single keys turned off, the comma opens no Settings"
     ]
   }
 }
