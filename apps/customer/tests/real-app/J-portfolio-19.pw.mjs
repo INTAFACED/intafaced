@@ -5,7 +5,7 @@ import { test, expect } from './journey.mjs';
 import { api, fromUnits, journeyState, toUnits } from './stack.mjs';
 import { signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
-import { agePast } from './test-age.mjs';
+import { ageRecord } from './test-age.mjs';
 import {
   doorOk,
   openVenuePage,
@@ -186,7 +186,9 @@ test.beforeAll(async ({ browser }) => {
     // Off again: a loosening, so it waits 24 hours, passed on the TEST age door.
     const off = await session.post('/api/trade/trpc/coolDown.off', { owner });
     expect(off.status, JSON.stringify(off.body).slice(0, 300)).toBe(200);
-    await agePast('trade', 'cool-down', owner, off.body.result.data.pending.effectiveAt);
+    // The door ages a record by at most 24 hours; the wait was asked a moment ago, so 24 hours puts it behind now.
+    const left = Date.parse(off.body.result.data.pending.effectiveAt) - Date.now();
+    await ageRecord('trade', 'cool-down', owner, Math.min(86_400_000, left + 1_000));
     const now = await session.get(`/api/trade/trpc/coolDown.get?input=${encodeURIComponent(JSON.stringify({ owner }))}`);
     expect(now.body.result.data, JSON.stringify(now.body).slice(0, 300)).toMatchObject({ active: null, pending: null });
     const lost = await trade('lost', '90.5', { widenTo: WIDENED_STOP });
