@@ -125,6 +125,7 @@
     "src/features/protocol/wallet/SessionKeysPanel.test.tsx",
     "src/features/protocol/wallet/restore.test.tsx",
     "src/features/protocol/wallet/safety-accounts.test.tsx",
+    "src/features/protocol/wallet/use-polled.property.test.ts",
     "src/features/protocol/web3-shell.test.tsx",
     "src/features/public/AuthForm.restoring.test.tsx",
     "src/features/public/AuthForm.test.tsx",
