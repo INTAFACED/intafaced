@@ -66,7 +66,6 @@ Option 5. Rule for every recovery path:
 - Earn `resumePending`: a definite refusal deletes the claim, as `deposit()` does.
 - svc-ledger pool: `idle_in_transaction_session_timeout` 60 000 ms, the same value as `packages/db`.
 - Card settlement and auto-invest: only a definite refusal (`isDefiniteLedgerRefusal`, or a typed bank refusal) becomes `rejected`; an unknown outcome stays `pending` and the same key is re-driven.
-- Runbook: [`docs/runbooks/bank-recovery-ops.md`](../runbooks/bank-recovery-ops.md).
 
 ### Phase 2: fence only price-dependent system posts
 

@@ -163,7 +163,7 @@ The bounded drill does not authorize `pg_restore`, journal replay, volume copyin
 
 **What to do on stale verification.** Follow the same diagnosis as incomplete, restore successful proofs, and verify `lastVerifiedAt`/`lastVerifiedSeq` advance. Staleness alone does not freeze or require a thaw. Any pre-existing operator or mismatch freeze remains subject to the approved recovery procedure (§3).
 
-**What posts do during a proof.** They continue. The proof reads a snapshot, so a break that appeared a moment ago is frozen when the proof **finishes**, not while it reads. That window is the length of one proof (seconds today, minutes as the book grows), against a 60-minute cadence. Accepted, and recorded in [`../adr/2026-10-14-ledger-reconcile-snapshot-no-freeze-on-incomplete.md`](../adr/2026-10-14-ledger-reconcile-snapshot-no-freeze-on-incomplete.md).
+**What posts do during a proof.** They continue. The proof reads a snapshot, so a break that appeared a moment ago is frozen when the proof **finishes**, not while it reads. That window is the length of one proof (seconds today, minutes as the book grows), against a 60-minute cadence. Accepted, and recorded in `../adr/2026-10-14-ledger-reconcile-snapshot-no-freeze-on-incomplete.md`.
 
 ---
 
