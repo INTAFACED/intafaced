@@ -178,14 +178,9 @@ fn bool_at(v: &Json, key: &str) -> Result<bool, String> {
 
 fn int_in(v: &Json, key: &str, lo: i64, hi: i64) -> Result<i64, String> {
     match v {
-        Json::Number(n) if n.fract() == 0.0 && *n >= lo as f64 && *n <= hi as f64 =>
-        {
-            #[allow(
-                clippy::cast_possible_truncation,
-                reason = "checked whole and in range"
-            )]
-            Ok(*n as i64)
-        }
+        Json::Number(n) => service_kit::json::whole(*n)
+            .filter(|w| (lo..=hi).contains(w))
+            .ok_or_else(|| format!("{key}: Invalid")),
         _ => Err(format!("{key}: Invalid")),
     }
 }

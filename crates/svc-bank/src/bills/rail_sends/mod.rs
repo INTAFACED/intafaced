@@ -67,12 +67,8 @@ fn payee_ask(input: &Value) -> PayeeAsk<'_> {
     }
 }
 
-#[allow(
-    clippy::cast_possible_truncation,
-    reason = "a whole number from 1 to 50 the schema checked"
-)]
 fn limit(input: &Value) -> i64 {
-    input.get("limit").as_number().map_or(0, |n| n as i64)
+    input.get("limit").as_whole().unwrap_or(0)
 }
 
 fn book<'a>(d: &'a Deps<'_>) -> Book<'a> {

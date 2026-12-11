@@ -97,9 +97,7 @@ pub fn parse_sim(raw: Option<&str>) -> Option<Catalogue> {
     let guarantee_days = match field(&top, "guaranteeDays")? {
         Json::Null => None,
         Json::Number(n) if n.fract() == 0.0 && (1.0..=400.0).contains(n) => {
-            #[allow(clippy::cast_possible_truncation, reason = "a whole number 1 to 400")]
-            let days = *n as i64;
-            Some(days)
+            Some(service_kit::json::whole(*n)?)
         }
         _ => return None,
     };
