@@ -73,6 +73,7 @@ async function openTradeOrdersFromMenu(page) {
   await panel
     .getByRole('option')
     .filter({ has: page.getByText('Order history', { exact: true }) })
+    .filter({ hasText: 'Trade > Order history' })
     .first()
     .click();
   await expect(page).toHaveURL(/\/trade\/orders(?:\?.*)?$/);

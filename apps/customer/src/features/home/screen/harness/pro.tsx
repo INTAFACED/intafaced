@@ -5,11 +5,9 @@ import '../../../../app/lit-look-styles';
 import './harness-tokens.css';
 import { lazy, StrictMode, Suspense, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { HideBalancesProvider, TooltipProvider } from '@intafaced/ui/lit';
 import { SessionProvider, useSession } from '../../../session';
-import { usePreferences } from '../../../../shared/preferences';
 import { useHarnessSignIn } from '../../../../shared/harness-sign-in';
-import { TopBar } from '../../../../app/TopBar';
+import { Shell } from '../../../../app/Shell';
 import Home from '../index';
 import { loadMarketsScreen } from '../../../trade';
 
@@ -24,24 +22,16 @@ function SignedIn({ children }: { children: ReactNode }) {
 }
 
 function Page() {
-  const { hideBalances } = usePreferences();
   return (
-    <HideBalancesProvider hidden={hideBalances}>
-      <TooltipProvider>
-        <div className="if-app">
-          <TopBar door={screen === 'trade' ? 'Trade' : 'Home'} path={screen === 'trade' ? '/trade' : '/home'} onSignOut={() => undefined} />
-          <main id="main">
-            {screen === 'trade' ? (
-              <Suspense fallback={null}>
-                <Markets path="/trade" search="" params={{}} />
-              </Suspense>
-            ) : (
-              <Home />
-            )}
-          </main>
-        </div>
-      </TooltipProvider>
-    </HideBalancesProvider>
+    <Shell door={screen === 'trade' ? 'Trade' : 'Home'} path={screen === 'trade' ? '/trade' : '/home'}>
+      {screen === 'trade' ? (
+        <Suspense fallback={null}>
+          <Markets path="/trade" search="" params={{}} />
+        </Suspense>
+      ) : (
+        <Home />
+      )}
+    </Shell>
   );
 }
 

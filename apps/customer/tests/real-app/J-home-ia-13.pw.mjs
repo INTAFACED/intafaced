@@ -129,7 +129,7 @@ test(`${J} #1 each parked or blocked room's name in the header search finds it a
       // Customer words, not an internal code.
       expect(row?.waitsFor ?? '', `${href} says what it waits for in words`).toMatch(/^[^_]{12,}$/);
       await expect.poll(blocker, { message: `${href} opens to its blocker` }).toEqual({ id, text: `Waits for: ${row.waitsFor}` });
-    }
+    } else await expect.poll(blocker, { message: `${href} is not blocked` }).toBeNull();
     if (BUSINESS_ONLY.has(href)) continue;
     // By its name in the header search: titles are unique among these rooms, so the option with this exact title is this
     // room's; choosing it opens the room, a blocked one to its blocker.

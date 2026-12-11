@@ -92,7 +92,7 @@ const layoutChoice = async (page) => {
 };
 const open = async (page, query = '') => {
   await page.goto(`/pro.html${query}`);
-  await page.getByTestId('tb').waitFor();
+  await page.locator('[data-system="app"]').waitFor();
 };
 const openPro = async (page) => {
   await pro(page);
@@ -238,7 +238,7 @@ test('ready state at 1440x900: summary, assets, markets, words, numbers', async 
   ))
     expect(value, `money shape: ${value}`).toMatch(moneyShape);
 
-  await page.locator('[data-testid="tb-right"] button').last().focus();
+  await page.locator('.app-topbar-l :is(a, button)').last().focus();
   const ring = await tokenColour(page, '--lit-focus');
   const path = [];
   for (let step = 0; step < 40; step++) {
