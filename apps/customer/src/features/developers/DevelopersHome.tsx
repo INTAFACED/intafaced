@@ -7,6 +7,7 @@ import { developersCopy } from './developers-copy';
 import { createDocsSearch } from './developers-search';
 import { AUDIENCES, SECTIONS, type Section } from './developers-model';
 import { HostsPart } from './HostsRoom';
+import { DataDownloadsPart } from './data-downloads/DataDownloadsRoom';
 import './developers-home.css';
 
 const key = (id: string) => id.replace(/-/g, '_');
@@ -22,10 +23,11 @@ function sectionState(section: Section, t: PortalCopy): string | null {
   return section.waitsFor ? t('waitsFor', { blocker: t(blockerKey(section.id)) }) : t('unpublished');
 }
 
-export type DevelopersPart = 'hosts';
+export type DevelopersPart = 'hosts' | 'downloads';
 
 export function developersPart(search: string): DevelopersPart | undefined {
-  return new URLSearchParams(search).get('at') === 'hosts' ? 'hosts' : undefined;
+  const at = new URLSearchParams(search).get('at');
+  return at === 'hosts' || at === 'downloads' ? at : undefined;
 }
 
 export function DevelopersHome({ at }: { at?: DevelopersPart } = {}) {
@@ -47,6 +49,7 @@ export function DevelopersHome({ at }: { at?: DevelopersPart } = {}) {
         body={
           <>
             {at === 'hosts' ? <HostsPart headingRef={part} /> : null}
+            {at === 'downloads' ? <DataDownloadsPart headingRef={part} /> : null}
             <DocsSearch />
             {at === 'hosts' ? null : (
               <section aria-labelledby="dev-hosts">
@@ -102,13 +105,15 @@ export function DevelopersHome({ at }: { at?: DevelopersPart } = {}) {
                 {t('merchantOpen')} <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
               </a>
             </section>
-            <section aria-labelledby="dev-downloads">
-              <h2 id="dev-downloads">{t('downloadsTitle')}</h2>
-              <p>{t('downloadsBody')}</p>
-              <a className="lt-link lt-link-alone" href="/developers/downloads">
-                {t('downloadsOpen')} <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
-              </a>
-            </section>
+            {at === 'downloads' ? null : (
+              <section aria-labelledby="dev-downloads">
+                <h2 id="dev-downloads">{t('downloadsTitle')}</h2>
+                <p>{t('downloadsBody')}</p>
+                <a className="lt-link lt-link-alone" href="/developers/downloads">
+                  {t('downloadsOpen')} <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
+                </a>
+              </section>
+            )}
           </>
         }
       />

@@ -69,6 +69,7 @@ describe('a deleted address opens its target in place (beta blueprint, issue 150
     ['/help/mule-policy', 'Help centre · INTAFACED'],
     ['/help/official-channels', 'Help centre · INTAFACED'],
     ['/developers/hosts', 'Developers · INTAFACED'],
+    ['/developers/downloads', 'Developers · INTAFACED'],
   ] as const) {
     // Catches: App redirecting a deleted address or drawing its old room instead of its target in place; App's routing is not typed against the room table and no other test renders these addresses.
     it(`${path} draws ${title} and keeps ${path} in the bar`, async () => {
@@ -115,5 +116,14 @@ describe('a deleted address opens its target in place (beta blueprint, issue 150
     await vi.waitFor(() => expect(document.activeElement?.textContent).toBe('Base addresses'), { timeout: 60_000 });
     expect(document.activeElement?.closest('[data-testid="developers-hosts"]')?.closest('[data-testid="developers-home"]')).not.toBeNull();
     expect(location.pathname).toBe('/developers/hosts');
+  }, 90_000);
+  // Catches: the data-downloads address opening Developers without its datasets part, or with focus left at the top, so a trader never sees the files the link was for.
+  it('/developers/downloads opens Developers at Data downloads, focus on its heading', async () => {
+    await open('/developers/downloads');
+    await vi.waitFor(() => expect(document.activeElement?.textContent).toBe('Data downloads'), { timeout: 60_000 });
+    expect(
+      document.activeElement?.closest('[data-testid="data-downloads-room"]')?.closest('[data-testid="developers-home"]'),
+    ).not.toBeNull();
+    expect(location.pathname).toBe('/developers/downloads');
   }, 90_000);
 });
