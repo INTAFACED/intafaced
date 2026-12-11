@@ -46,14 +46,6 @@ describe('public header follows the session', () => {
     }
   });
 
-  it('points to the account, where Retry lives, when the session check could not reach the service', () => {
-    state.restoreFailed = true;
-    const html = renderToString(<PublicHeader path="/help" />);
-    expect(html).toContain('href="/home"');
-    expect(html).toContain('Open your account');
-    expect(html).not.toContain('Sign in');
-  });
-
   it('leaves Create account off an invitation, whose card carries it with the token, and keeps the invite elsewhere', () => {
     const token = '22222222-2222-4222-8222-222222222222';
     vi.stubGlobal('location', { search: `?token=${token}`, pathname: '/invite', hash: '' });

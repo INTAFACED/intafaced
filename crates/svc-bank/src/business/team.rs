@@ -6,7 +6,8 @@ use super::policy::ROLES;
 use crate::db::Store;
 use crate::door::rest::reply;
 use crate::errors::Refusal;
-use crate::spaces::space::{pg, with};
+use crate::global::{Sql, get, is_uuid};
+use crate::spaces::space::with;
 
 pub const MAX: usize = 200;
 
@@ -16,21 +17,12 @@ pub enum TeamError {
     Failed,
 }
 
-fn uuid_text(s: &str) -> bool {
-    let b = s.as_bytes();
-    b.len() == 36
-        && b.iter().enumerate().all(|(i, c)| match i {
-            8 | 13 | 18 | 23 => *c == b'-',
-            _ => c.is_ascii_hexdigit(),
-        })
-}
-
 pub fn read(store: &Store, raw_user: &str, raw_business: &str) -> Result<Json, TeamError> {
     let user = raw_user.to_lowercase();
     let business = raw_business.to_lowercase();
     let rows = with(store, |c| {
         let rows = c
-            .query(
+            .rows(
                 "SELECT a.status, m.user_id, m.role::text, (m.user_id = $1) \
                    FROM bank.business_accounts a \
                    JOIN bank.business_members m ON m.account_id = a.id \
@@ -39,15 +31,14 @@ pub fn read(store: &Store, raw_user: &str, raw_business: &str) -> Result<Json, T
                   ORDER BY m.created_at, m.user_id \
                   LIMIT 201",
                 &[&user, &business],
-            )
-            .map_err(|e| pg(&e))?;
+            )?;
         rows.iter()
             .map(|r| {
                 Ok((
-                    r.try_get::<_, String>(0).map_err(|e| pg(&e))?,
-                    r.try_get::<_, String>(1).map_err(|e| pg(&e))?,
-                    r.try_get::<_, String>(2).map_err(|e| pg(&e))?,
-                    r.try_get::<_, bool>(3).map_err(|e| pg(&e))?,
+                    get::<String>(r, 0)?,
+                    get::<String>(r, 1)?,
+                    get::<String>(r, 2)?,
+                    get::<bool>(r, 3)?,
                 ))
             })
             .collect::<Result<Vec<_>, Refusal>>()
@@ -96,7 +87,7 @@ pub fn checked(answer: &Json) -> Option<Json> {
                 return None;
             };
             let role_ok = |j: Option<&Json>| matches!(j, Some(Json::String(r)) if ROLES.contains(&r.as_str()));
-            if !uuid_text(id) || !role_ok(answer.get("role")) {
+            if !is_uuid(id) || !role_ok(answer.get("role")) {
                 return None;
             }
             let Some(Json::Array(members)) = answer.get("members") else {

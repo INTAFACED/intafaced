@@ -2,7 +2,7 @@
 
 Tiers, caps, layered pricing, reserves and payout maker-checker, behind `PAY_MERCHANT_CONTROLS`. Intake caps count captured volume, not created payments. Approver is `payout.approve` on the merchant team.
 
-- A capture is never refused by a cap, even when the payer's money already moved; it is counted and, over a cap, flagged as `pay.control_audit` kind `payment.captured_over_cap`. Ops should watch that kind.
+- A capture is never refused by a cap, even when the payer's money already moved; it is counted and, over a cap, flagged as `pay.control_audit` kind `payment.captured_over_cap`. Ops should watch that kind. Refusing would strand the payer's money in `authorized`; only create refuses, on used headroom, so payments created before a cap filled can overshoot it.
 - Settlement credits `merchantProceeds(merchantId)`, not `userAvailable`. Personal `withdrawal.create` is held to those caps only while the owner has a pre-cutover settlement of that asset. A global payout halt refuses every personal withdrawal.
 - `PAY_MERCHANT_CONTROLS` has no default. Unset, blank or `off` refuses boot unless `APP_ENV` is exactly `dev` or `test`; `required` is the value for every real deployment.
 

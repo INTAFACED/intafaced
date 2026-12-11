@@ -59,6 +59,8 @@ describe('a deleted address opens its target in place (beta blueprint, issue 150
   for (const [path, title] of [
     ['/platform', 'Home · INTAFACED'],
     ['/uc/trade', 'Display · INTAFACED'],
+    ['/cannot-sign-in', 'Password recovery · INTAFACED'],
+    ['/recover-account', 'Password recovery · INTAFACED'],
   ] as const) {
     // Catches: App redirecting a deleted address or drawing its old room instead of its target in place; App's routing is not typed against the room table and no other test renders these addresses.
     it(`${path} draws ${title} and keeps ${path} in the bar`, async () => {

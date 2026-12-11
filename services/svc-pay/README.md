@@ -2,7 +2,7 @@
 
 The payments core (§6.1): merchants, the payment lifecycle, settlement into the ledger, and the `RailAdapter` interface every external rail sits behind.
 
-No balances, no processor named; a new adapter must pass `runRailAdapterConformance` (`src/rails/conformance.ts`) before merge.
+No balances (the ledger holds them), no choosing between rails, no processor named. Captured money sits in `pay:clearing:<merchantId>`: ours to hold, the merchant's to receive, not yet theirs to spend; a new adapter must pass `runRailAdapterConformance` (`src/rails/conformance.ts`) before merge.
 
 - `payment_events` is the append-only history (trigger); `payments.status` is a projection. There is deliberately no `captured_amount` column. Order events by `seq`, not `ts`.
 - Idempotency keys are business keys, never random: `payment.refund:<paymentId>:<refundId>` needs a caller-supplied `refundId`; `settlement:<merchantId>:<window>:<assetId>` includes the asset or a second asset strands its takings in clearing.
@@ -38,7 +38,7 @@ The owner must still obtain for production money: a production or public-testnet
 
 ### PayFac sub-merchant trees (§6.1)
 
-`merchants.settling_party` accepts `'self'` only (settling out of our account is acquiring, on the owner's list). The acting node comes from the token; delegation flows down and only what you hold. Money and merchant procedures call `assertMerchantAreaAccess`. `PERMISSION_AREAS` in `src/submerchants.ts` is eleven; there is no "14 permission areas" list.
+`merchants.settling_party` accepts `'self'` only (settling out of our account is acquiring, on the owner's list). The acting node comes from the token; delegation flows down and only what you hold. Money and merchant procedures call `assertMerchantAreaAccess`. `PERMISSION_AREAS` in `src/submerchants.ts` is eleven; there is no "14 permission areas" list. The tree decides who may ask, never where money sits.
 
 ### Founder merchant controls and payout recovery
 
@@ -54,7 +54,7 @@ Owns stream `INTAFACED_PAY`; publishes `intafaced.pay.deposit_credit.posted`, re
 
 ## Ledger
 
-The `withdraw*` recipes serve merchant payouts and user withdrawals. `sum(merchantClearing(m))` is what svc-pay owes merchant `m`.
+The `withdraw*` recipes serve merchant payouts and user withdrawals. `sum(merchantClearing(m))` is what svc-pay owes merchant `m`. Custody sweeps (`founderAdmin.custody.sweeps.*`) move coins on chain only; they never post to the ledger or change a customer balance.
 
 ## Service keys
 
