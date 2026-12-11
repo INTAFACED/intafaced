@@ -1589,7 +1589,7 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
   });
 
   // Catches: a unified or portfolio-margin account's perp read listed again as USDC-PERP beside its spot USDC, so Assets
-  // counts the same dollars twice (#14919); the types and schemas take both rows as valid and no other case sets a mode.
+  // counts the same dollars twice; the types and schemas take both rows as valid and no other case sets a mode.
   it('balances (#14919): a unified account holds one USDC balance, never its perp read beside it; standard keeps both', async () => {
     // A unified account's answers as the test network recorded them (fixtures/liquidation-positions.json, TEST): the
     // spot USDC hold is the perp read's margin in use, the same dollars, so the perp read is not a second balance.
