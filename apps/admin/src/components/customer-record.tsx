@@ -25,16 +25,10 @@ export interface CustomerRecordProps {
   readonly reads: readonly ReadSpec[];
   readonly outcomes: Readonly<Record<string, ReadOutcome>>;
   readonly unwired: readonly Unavailable[];
-  /** The signed-in person may not read this tab's area: the tab says so and nothing was read for it. */
   readonly denied?: boolean;
-  /** Developer API tab: the request id the calls are narrowed to, as searched. */
   readonly requestId?: string | undefined;
 }
 
-/**
- * One customer's record: a tab per area, the open tab read when the page opened. Each read answers or refuses on its own; a part
- * no service can read for one account says so with the reason. Nothing here changes the account.
- */
 export function CustomerRecord({ userId, founderId, tab, reads, outcomes, unwired, denied = false, requestId }: CustomerRecordProps) {
   const router = useRouter();
   const [openKey, setOpenKey] = useState<string | null>(null);
@@ -113,7 +107,6 @@ export function CustomerRecord({ userId, founderId, tab, reads, outcomes, unwire
   );
 }
 
-/** The Developer API tab's request id search: a plain GET form, so the search is the page's own address. */
 function RequestIdSearch({ base, requestId }: { base: string; requestId: string | undefined }) {
   return (
     <form
@@ -149,7 +142,6 @@ function RequestIdSearch({ base, requestId }: { base: string; requestId: string 
   );
 }
 
-/** One link per KYC case identity listed for this person, to the case's own page with its documents. */
 function KycCaseLinks({ base, outcome }: { base: string; outcome: ReadOutcome | undefined }) {
   if (outcome?.part.kind !== 'ok' || outcome.part.data.shape !== 'list' || outcome.part.data.rows.length === 0) return null;
   const text = (cells: readonly { key: string; value: unknown }[], key: string) => {

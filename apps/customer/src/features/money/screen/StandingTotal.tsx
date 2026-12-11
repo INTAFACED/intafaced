@@ -9,20 +9,14 @@ import { HeroTotal, Shown, btcParts, usdParts } from './money-parts';
 type T = ReturnType<typeof standingCopy.useCopy>['t'];
 
 const PART_LABEL = { wallet: 'Part wallet', venue: 'Part venue', partner: 'Part partner' } as const satisfies Record<PartId, string>;
-/** A part's name: the source's own name, or for a partner that did not answer, its plain role. */
 function partName(part: ValuedPart, t: T): string {
   return part.id === 'partner' && !part.label ? t('Part partner unnamed') : t(PART_LABEL[part.id], { name: part.label });
 }
 
-/** The kit's words for a figure's state, from this room's copy. */
 function heldLabels(t: T): Partial<Record<HeldState, string>> {
   return { stale: t('Held stale'), unknown: t('Held unknown'), transit: t('Held transit') };
 }
 
-/**
- * The state of one figure: known with its as-of time; stale, still with its time; not known, said in words, never an
- * empty or zero figure. The word is the kit's Tag, so colour is never the only cue.
- */
 function Held({
   state,
   asOf,
@@ -59,23 +53,15 @@ function Held({
 
 const PART_SOURCE = { wallet: 'Source wallet', venue: 'Source venue', partner: 'Source partner' } as const satisfies Record<PartId, string>;
 
-/** "1234567.89" -> "1,234,567.89". */
 function grouped(decimal: string): string {
   const [whole = '0', fraction] = decimal.split('.');
   return `${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${fraction === undefined ? '' : `.${fraction}`}`;
 }
 
-/** A full-precision USD value as a person reads it: dollars to the cent, grouped. */
 export function dollars(valueUsd: string): string {
   return `$${grouped(shownUsd(valueUsd))}`;
 }
 
-/**
- * The total of what a person holds where it sits (`standing.ts`): the figure in the chosen unit, the price source and its
- * time, every part with its source and as-of time and its value, and what is left out and why. Home and Assets draw
- * this one component from the same reads, so both rooms show the same figures. Drawn from the Volt kit; Pro shows the
- * same figure (the kit has one hero size), so `pro` changes nothing here.
- */
 export function StandingTotal({
   standing,
   pricesFailed,
@@ -95,21 +81,11 @@ export function StandingTotal({
   hidden: boolean;
   pro?: boolean;
   testId: string;
-  /**
-   * `full` (Home's): every line on the face. `headline` (Assets, owner's pick A): the figure and one line naming each
-   * part's value; every other line (times, price source, each part's source, what is left out) in a closed fold below,
-   * still in the page with the same marks.
-   */
   face?: 'full' | 'headline';
-  /** `headline` only: what comes first in the fold, before the total's own lines (Assets: what the room shows). */
   foldLead?: ReactNode;
-  /** `headline` only: what follows the total's own lines in the fold (Assets: the valuation note and the movers). */
   foldMore?: ReactNode;
-  /** `headline` only: a line drawn right under the figure, before the parts line (Home: today's change). */
   change?: ReactNode;
-  /** `headline` only: what the line under the figure starts with, before the parts (Assets: today's change). */
   lineStart?: ReactNode;
-  /** `headline` only: what the line under the figure ends with, after the parts (Assets: what is moving, not in the total). */
   lineEnd?: ReactNode;
 }) {
   const { t } = standingCopy.useCopy();
@@ -199,10 +175,6 @@ export function StandingTotal({
 
 const LINE_NAME = { wallet: 'Line wallet', venue: 'Line venue', partner: 'Line partner' } as const satisfies Record<PartId, string>;
 
-/**
- * The headline's one line under the figure: each part by its short name and its value ("Wallet $1,388.40 · Venue
- * $20,098.12"), or in words why it has none (not known, not valued, holds nothing), never a zero.
- */
 function PartsLine({ standing, hidden, t, start, end }: { standing: Standing; hidden: boolean; t: T; start?: ReactNode; end?: ReactNode }) {
   if (standing.parts.length === 0) return null;
   return (
@@ -234,10 +206,6 @@ function PartsLine({ standing, hidden, t, start, end }: { standing: Standing; hi
   );
 }
 
-/**
- * The total's own time: the oldest as-of time among the parts it adds up, stale when that part is stale. A part
- * that couldn't be read is left out of the total and named below (J-home-ia-01 #1), so it is not one of these parts.
- */
 function TotalAsOf({ standing, t, asOfText }: { standing: Standing; t: T; asOfText: (iso: string) => string }) {
   const read = standing.parts.filter((part): part is ValuedPart & { asOf: string } => part.state === 'read' && part.asOf !== null);
   const oldest = read.reduce<string | null>(
@@ -312,8 +280,6 @@ function Part({ part, hidden, t, asOfText }: { part: ValuedPart; hidden: boolean
       data-held={held ?? undefined}
       data-value-usd={part.valueUsd ?? ''}
     >
-      {/* Each row of `.lt-rows` stacks its children, so each line is one element: the name, then who reports it and when,
-          then the figure. A bare separator between them would stand on a line of its own. */}
       <span>
         <span data-testid="standing-part-label">{partName(part, t)}</span>
         {part.test ? (
@@ -327,7 +293,6 @@ function Part({ part, hidden, t, asOfText }: { part: ValuedPart; hidden: boolean
       </span>
       <span className="lt-hint">
         <span data-testid="standing-part-source">{t(PART_SOURCE[part.id])}</span>
-        {/* A TEST part names the TEST adapter its figures come from (J-home-ia-11 #3): the source's own name. */}
         {part.test && part.label ? (
           <>
             {', '}
@@ -351,7 +316,6 @@ function Part({ part, hidden, t, asOfText }: { part: ValuedPart; hidden: boolean
         <span className="lt-hint">{t('Part empty')}</span>
       ) : part.valueUsd === null ? (
         <span>
-          {/* Nothing here has a published price, so each amount is shown as its source reports it. */}
           <Shown
             testId="standing-part-amounts"
             slot="amount"

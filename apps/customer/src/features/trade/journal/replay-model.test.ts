@@ -12,10 +12,6 @@ const bar = (hhmm: string) => ({
   baseVolume: '1',
 });
 
-/*
- * A long opened 10:02:10 @ 100, its stop 95 placed 10:02:20 and moved to 90 at 10:03:30, closed 10:04:40 @ 102. Bars
- * 09:52 to 10:06: the entry bar 10:02 is index 10; the replay starts at index 0.
- */
 const replay: TradeReplay = tradeReplaySchema.parse({
   venue: { id: 'hl-test', name: 'TEST venue', test: true },
   trade: {

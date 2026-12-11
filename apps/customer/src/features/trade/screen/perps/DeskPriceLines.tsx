@@ -1,8 +1,3 @@
-/**
- * Price lines on the desk's chart (J-charts-desk-03 #8): a labelled line at one exact price the person types, checked against the market's tick size, drawn on the chart's own canvas. The lines are the
- * Charts room's own, kept on this device per market under the same key, so a line added in either place shows in both.
- * A refused price names its reason and draws nothing; a removed line leaves the chart at once.
- */
 import { useState, type FormEvent } from 'react';
 import { Button, Field } from '@intafaced/ui/lit';
 import { useSession } from '../../../session';
@@ -22,7 +17,6 @@ import {
 } from '../../../charts';
 import { RdMark } from './redesign/icons';
 
-/** The person's price lines on `symbol`, and the way to change them. */
 export function useDeskPriceLines(symbol: string): { lines: PriceLine[]; change: (next: PriceLine[]) => void } {
   const { userId } = useSession();
   const [store, setStore] = useDeviceSetting<PriceLineStore>(priceLinesKey(userId), {}, isPriceLineStore);
@@ -32,15 +26,12 @@ export function useDeskPriceLines(symbol: string): { lines: PriceLine[]; change:
   };
 }
 
-/** Draws the lines on the chart, the Charts room's way (dashed, quiet, titled with the label), and lists them for a screen reader. */
 export function DeskPriceLinesDrawn({ host, lines }: { host: ChartHost | null; lines: readonly PriceLine[] }) {
   const { t } = chartsCopy.useCopy();
   useChartPriceLines(
     host,
     lines.map((line) => ({ price: chartValue(line.price), token: '--lit-text-2', lineWidth: 1, lineStyle: 2, title: line.label })),
     lines.map((line) => `${line.price}|${line.label}`).join(','),
-    // What the library holds for each line just drawn, read back from the line itself ("<price>|<title>", one per row),
-    // so a check on it is a check on the drawing.
     (drawn) =>
       host?.element.setAttribute(
         'data-drawn-price-lines',
@@ -62,7 +53,6 @@ export function DeskPriceLinesDrawn({ host, lines }: { host: ChartHost | null; l
   );
 }
 
-/** The drawing menu's Price line row: it opens the form that adds a line, then the lines on this market, each removable. */
 export function DeskPriceLineRows({
   lines,
   tickSize,

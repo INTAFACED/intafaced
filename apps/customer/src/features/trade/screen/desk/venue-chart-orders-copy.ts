@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-// Placing and moving venue orders from the venue desk's chart (J-charts-desk-15). English source only; other languages
 // fall back to English. Curly apostrophes on purpose. Money words only, no service codes.
 export const chartOrdersCopy = defineCopy('trade.desk.chart-orders', {
   Buy: 'Buy',

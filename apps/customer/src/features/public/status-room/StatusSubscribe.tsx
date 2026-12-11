@@ -19,11 +19,6 @@ type Policy = ProcedureOutput<typeof NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_POLICY>;
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type Outcome = { kind: 'sent' } | { kind: 'pending' } | { kind: 'failed' } | { kind: 'refused'; refusal: Refusal };
 
-/**
- * The subscribe form on /status (SP-status-04). Email only: text messages and app notifications are named as not
- * connected. The form solves the service's proof-of-work challenge in the browser before it sends; a blank owner
- * safeguard keeps the form closed with the reason.
- */
 export function StatusSubscribe({ components }: { components: StatusPage['components'] }) {
   const { t } = statusSubscribeCopy.useCopy();
   const { api } = useDataEnv();
@@ -58,7 +53,6 @@ export function StatusSubscribe({ components }: { components: StatusPage['compon
     try {
       nonce = await solveStatusChallenge(challenge.data, abort.current.signal);
     } catch {
-      // Left the page (aborted), or this browser cannot hash: either way the form is usable again.
       setBusy(false);
       if (!abort.current.signal.aborted) setOutcome({ kind: 'failed' });
       return;

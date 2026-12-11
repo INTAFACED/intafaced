@@ -60,29 +60,21 @@ const DETAIL_TABS = ['overview', 'answers', 'activity', 'messages'] as const;
 type DetailTab = (typeof DETAIL_TABS)[number];
 const label = (value: string) => value.replace(/_/g, ' ').replace(/^./, (letter) => letter.toUpperCase());
 const plural = (count: number, one: string, many: string) => `${count.toLocaleString('en-GB')} ${count === 1 ? one : many}`;
-/**
- * "2 days overdue" or "Overdue today", or null when the due time has not passed. Days are local calendar days: yesterday evening
- * is "1 day overdue", not "today". The enquiry list, this panel and Follow-ups all use this wording (see lib/crm-due).
- */
 export function overdueLabel(dueAt: string, now = Date.now()): string | null {
   return overdueText(dueAt, now);
 }
-/** The activity log's own contract kinds in words a founder would use. */
 export function activityTitle(
   activity: Pick<CrmActivity, 'kind' | 'note' | 'referenceId'>,
   owners: Array<{ userId: string; displayName: string }>,
 ): { title: string; note: string | null } {
   switch (activity.kind) {
     case 'assigned': {
-      // The service stores the new owner's id in referenceId (svc-ops crm.ts: activity(..., 'assigned', null, ownerUserId)).
       const owner = owners.find((value) => value.userId === activity.referenceId);
       return { title: owner ? `Assigned to ${owner.displayName}` : 'Owner assigned', note: activity.note };
     }
     case 'stage_changed':
-      // Older entries keep the reason only, not the stage before and after, so they cannot tell a stage move from a next-action edit.
       return { title: 'Stage or next action updated', note: activity.note };
     case 'next_action_changed': {
-      // The service stores the new description in note and the new due time in referenceId (svc-ops crm.ts updateNextAction).
       const due = activity.referenceId && !Number.isNaN(Date.parse(activity.referenceId)) ? crmDate(activity.referenceId) : null;
       return { title: 'Next action changed', note: [activity.note, due ? `due ${due}` : null].filter(Boolean).join(' · ') || null };
     }
@@ -103,17 +95,14 @@ export function activityTitle(
       return { title: label(String(activity.kind)), note: activity.note };
   }
 }
-/** "A", "A · latest B", or null when neither is known. */
 export function sourceValue(first: string | null | undefined, latest: string | null | undefined): string | null {
   if (first && latest && first !== latest) return `${first} · latest ${latest}`;
   return first ?? latest ?? null;
 }
-/** "Source: A", "Source: A · latest B", or null when neither is known. */
 export function sourceLine(first: string | null | undefined, latest: string | null | undefined): string | null {
   const value = sourceValue(first, latest);
   return value ? `Source: ${value}` : null;
 }
-/** What the confirmation email to the enquirer is doing, in words a founder would use. */
 export function deliveryText(delivery: { status: string; errorCode: string | null }): string {
   if (delivery.status === 'unconfigured' || /unconfigured/.test(delivery.errorCode ?? '')) return 'Not set up yet';
   switch (delivery.status) {
@@ -146,34 +135,28 @@ function groupedAmount(value: string): string {
   return fraction === undefined ? grouped : `${grouped}.${fraction}`;
 }
 
-/** Enquiry id to the merged-away contact's name, for rows the search reached through a merge. Empty when the page has none. */
 export function aliasNamesOf(page: Pick<CrmOpportunityPage, 'aliasMatches'> | null): Map<string, string> {
   return new Map(page?.aliasMatches?.map((match) => [match.opportunityId, match.name]) ?? []);
 }
-/** "also: <old name>" under a row whose search match came through a merged contact. */
 export function AliasNote({ name }: { name: string | undefined }) {
   return name ? <small className="adm-crm-also">also: {name}</small> : null;
 }
-/** Quick due dates for the next-action editor: days from today, each at 09:00 your local time. */
 export const NEXT_ACTION_CHIPS = [
   { label: 'Tomorrow', days: 1 },
   { label: '+3 days', days: 3 },
   { label: 'Next week', days: 7 },
 ] as const;
-/** The date field's value (local "YYYY-MM-DDTHH:mm") for `days` from today at 09:00. Calendar days, so a clock change never shifts it. */
 export function quickDue(days: number, now = Date.now()): string {
   const day = new Date(now);
   day.setDate(day.getDate() + days);
   day.setHours(9, 0, 0, 0);
   return crmLocalDate(day.toISOString());
 }
-/** A warning (never a block) when the chosen due time has already passed, or null. */
 export function pastDueWarning(due: string, now = Date.now()): string | null {
   const time = due ? new Date(due).getTime() : Number.NaN;
   if (Number.isNaN(time) || time >= now) return null;
   return 'That time has already passed, so this will show as overdue straight away.';
 }
-/** Edit what happens next and when, without touching the stage. No reason is asked for. */
 export function NextActionEditor({
   description,
   due,
@@ -191,14 +174,11 @@ export function NextActionEditor({
   due: string;
   unchanged: boolean;
   busy: boolean;
-  /** The save will be refused (the form is based on an older version), so the button is not the lime action. */
   refused?: boolean;
   onDescription: (value: string) => void;
   onDue: (value: string) => void;
   onSave: () => void;
-  /** Closes the editor and drops what was typed in it. Left out when the editor cannot be closed. */
   onCancel?: () => void | Promise<void>;
-  /** Put the cursor in the first field when the editor appears (the founder just pressed Change). */
   focusOnMount?: boolean;
   now?: number;
 }) {
@@ -275,7 +255,6 @@ function answerText(key: string, value: unknown): string {
   return String(value);
 }
 
-/** session = 401/403 (sign in again); conflict = a real version conflict (409/412); unconfigured = CRM is not set up here; other = anything else. */
 export type CrmErrorKind = CrmRefusalKind;
 class CrmRequestError extends Error {
   constructor(
@@ -303,19 +282,13 @@ const failureOf = (failure: unknown, fallback: string): { message: string; kind:
   kind: failure instanceof CrmRequestError ? failure.kind : 'other',
 });
 
-/** The enquiry shown is kept in the address, so a reload or a sign-in again comes back to the same one. */
 function syncEnquiryUrl(enquiryId: string | null) {
   try {
     if (window.location.pathname === '/crm')
       window.history.replaceState(window.history.state, '', enquiryId ? `/crm?enquiry=${enquiryId}` : '/crm');
   } catch {
-    // The address bar is a convenience only.
   }
 }
-/**
- * Shown next to the save buttons while the form is based on an older version of the enquiry than the one on screen, so a
- * founder cannot miss that another save has happened since. It leaves only when the edits are discarded or a save succeeds.
- */
 export function StaleDraftWarning({
   busy,
   onDiscard,
@@ -324,9 +297,7 @@ export function StaleDraftWarning({
 }: {
   busy: boolean;
   onDiscard: () => void;
-  /** A save was just refused: say so first, so a separate conflict error is not needed. */
   refused?: boolean;
-  /** "alert" for the one copy that is announced; "note" for repeats beside other save buttons. */
   role?: 'alert' | 'note';
 }) {
   return (
@@ -348,10 +319,6 @@ export function StaleDraftWarning({
   );
 }
 
-/**
- * The "discard your unsaved edits?" question, asked in the panel rather than in a browser dialog. Focus moves to Keep editing
- * (the safe choice) when it appears; Escape also keeps the edits.
- */
 export function DiscardBar({ prompt, onKeep, onDiscard }: { prompt: string; onKeep: () => void; onDiscard: () => void }) {
   const keep = useRef<HTMLButtonElement>(null);
   useFocusOnChange(keep, prompt);
@@ -391,7 +358,6 @@ export function CrmWorkspace({ csrf, userId }: { csrf: string; userId: string })
   const [workflowVersion, setWorkflowVersion] = useState(0);
   const [page, setPage] = useState<CrmOpportunityPage | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
-  // The revision the form is based on; every save sends it (see crm-base-revision). Not always the one on screen.
   const [base, setBase] = useState<BaseRevision | null>(null);
   const [detailTab, setDetailTab] = useState<DetailTab>('overview');
   const [visitedDetailTabs, setVisitedDetailTabs] = useState<Set<DetailTab>>(() => new Set(['overview']));
@@ -404,7 +370,6 @@ export function CrmWorkspace({ csrf, userId }: { csrf: string; userId: string })
   const inFlight = useRef(0);
   const lastAutoRefresh = useRef(0);
   const live = useRef({ detailId: '', dirty: false, busy: false, retentionPending: false, view: 'enquiries' });
-  // The record on screen right now. Code that runs after an `await` (a Discard answered later) reads this, never its own render's `detail`.
   const detailRef = useRef<Detail | null>(null);
   const refreshRef = useRef<(auto: boolean) => Promise<void>>(async () => undefined);
   const owners = useFounderOwners();
@@ -418,14 +383,11 @@ export function CrmWorkspace({ csrf, userId }: { csrf: string; userId: string })
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [ownersWaited, setOwnersWaited] = useState(false);
-  // `notice` is for the page (a deleted contact); `detailError` / `detailNotice` belong to the open enquiry and show inside its panel.
   const [notice, setNotice] = useState('');
   const [detailError, setDetailError] = useState('');
   const [detailErrorKind, setDetailErrorKind] = useState<CrmErrorKind>('other');
   const [detailNotice, setDetailNotice] = useState('');
-  // A click that would leave the enquiry was refused (retention review unconfirmed). It is explained, never hidden by other notices.
   const [leaveBlocked, setLeaveBlocked] = useState(false);
-  // The founder pressed "Change" on the next action. The editor also shows by itself while it holds edits.
   const [nextEditorOpenedByFounder, setNextEditorOpenedByFounder] = useState(false);
   const [discardQuestion, setDiscardQuestion] = useState<DiscardQuestion | null>(null);
   const [busy, setBusy] = useState(false);
@@ -438,24 +400,19 @@ export function CrmWorkspace({ csrf, userId }: { csrf: string; userId: string })
   const [reason, setReason] = useState('');
   const [actionDescription, setActionDescription] = useState('');
   const [actionDue, setActionDue] = useState('');
-  // The header's next-action editor has its own fields, so typing there never edits the stage form's follow-up.
   const [editDescription, setEditDescription] = useState('');
   const [editDue, setEditDue] = useState('');
-  // What the four next-action fields were last set from the record, so a same-enquiry refresh can tell untouched fields from typed ones.
   const loadedAction = useRef({ description: '', due: '' });
   const [disposition, setDisposition] = useState('proceeded');
   const [evidence, setEvidence] = useState('');
   const [sort, setSort] = useState<CrmSort>(DEFAULT_CRM_SORT);
-  // The message form keeps its own fields; it reports them here so they can be kept with the other drafts.
   const [messageValues, setMessageValues] = useState({ kind: 'information_request', staffText: '', reason: '' });
   const [stageFormOpen, setStageFormOpen] = useState(false);
-  // Bumped when a discard must empty the message form, which keeps its own fields.
   const [messagesResetVersion, setMessagesResetVersion] = useState(0);
   const pending = useRef(new Map<string, { inputKey: string; requestId: string }>());
   const discardConfirm = useRef<ReturnType<typeof createDiscardConfirm> | null>(null);
   if (!discardConfirm.current) discardConfirm.current = createDiscardConfirm(setDiscardQuestion);
   detailRef.current = detail;
-  // Where focus was when the question appeared, so it can go back there once it is answered.
   const focusBeforeQuestion = useRef<HTMLElement | null>(null);
   const changeNextButton = useRef<HTMLButtonElement>(null);
   const sequence = useRef(0);
@@ -480,7 +437,6 @@ export function CrmWorkspace({ csrf, userId }: { csrf: string; userId: string })
     ...(query.trim() ? { query: query.trim() } : {}),
     ...(cursor ? { cursor } : {}),
   }).toString();
-  // `silent` is for background refreshes: no spinner, and a failure keeps what is on screen instead of raising an alert.
   const load = useCallback(
     async (silent = false) => {
       const current = ++sequence.current;
@@ -508,13 +464,7 @@ export function CrmWorkspace({ csrf, userId }: { csrf: string; userId: string })
     },
     [filters],
   );
-  // The list loads again whenever its filters change; `load` itself keeps only the latest read.
   useResource(() => load(), filters);
-  /**
-   * Only the latest call's result is applied (see createOpenGate). `rebase` forces the form fields to the freshly loaded
-   * record; it is for a founder-confirmed reload, where the unsaved edits were just discarded. `savedWithBase` says the write
-   * that triggered this read was checked against the form's base revision, so it succeeding proves that base was current.
-   */
   async function open(id: string, manageBusy = true, silent = false, rebase = false, reveal = true, savedWithBase = false) {
     const gate = openGate.current;
     if (id !== gate.selected() && typeof window !== 'undefined') listScroll.current = window.scrollY;
@@ -544,8 +494,6 @@ export function CrmWorkspace({ csrf, userId }: { csrf: string; userId: string })
       if (!result) throw new Error('This enquiry could not be found.');
       const decision = gate.settle(call, id, silent, reveal);
       if (!decision.apply) return false;
-      // The founder started typing while this background read was in flight: keep the revision their draft is based on, so
-      // the next save still meets the conflict check instead of silently overwriting the newer record.
       if (silent && live.current.dirty) return false;
       const { changedRecord } = decision;
       setDetail(result);
@@ -556,8 +504,6 @@ export function CrmWorkspace({ csrf, userId }: { csrf: string; userId: string })
         setNextEditorOpenedByFounder(false);
         setMessageDraftDirty(false);
         requestAnimationFrame(() => {
-          // Phone: the list is hidden, so start at the top where "Back" is. Narrow desktop: the detail sits below the list, so let
-          // focus scroll to it. Wide desktop: the detail is sticky beside the list, so never move the page.
           const phone = window.matchMedia('(max-width: 600px)').matches;
           const stacked = window.matchMedia('(max-width: 1000px)').matches;
           if (phone) window.scrollTo(0, 0);
@@ -565,9 +511,7 @@ export function CrmWorkspace({ csrf, userId }: { csrf: string; userId: string })
         });
       }
       const draft = draftOf(result, crmLocalDate);
-      // The revision of edits restored from this tab, if any; they stay based on it even when the record has moved on.
       let restoredRevision: number | null = null;
-      // A refresh of the same record with nothing typed also re-bases the form, so a change made elsewhere does not read as an unsaved edit.
       if (changedRecord || rebase || (silent && !live.current.dirty)) {
         setNewOwner(draft.newOwner);
         setNewStage(draft.newStage);
@@ -581,11 +525,9 @@ export function CrmWorkspace({ csrf, userId }: { csrf: string; userId: string })
         if (changedRecord) {
           setMessageValues({ kind: 'information_request', staffText: '', reason: '' });
           syncEnquiryUrl(result.opportunity.id);
-          // Edits kept in this tab (the session ended, or the page was reloaded) go back over the freshly loaded record.
           const kept = loadDraft(browserDraftStorage(), result.opportunity.id, userId);
           if (kept) {
             restoredRevision = kept.revision;
-            // The contracts package is imported for types only here (its main entry pulls in server code), so the stage list is local.
             const next = applyDraft(emptyDraftValues(draft), kept.fields, (stage) =>
               stagesForAudience(result.opportunity.audience).includes(stage),
             );
@@ -605,7 +547,6 @@ export function CrmWorkspace({ csrf, userId }: { csrf: string; userId: string })
               setMessageDraftDirty(true);
               setVisitedDetailTabs(new Set(['overview', 'messages']));
             }
-            // Open the tab that holds the edits: a note lives under History, a message under Messages.
             if (next.note) {
               setDetailTab('activity');
               setVisitedDetailTabs((visited) => new Set([...visited, 'activity']));
@@ -623,8 +564,6 @@ export function CrmWorkspace({ csrf, userId }: { csrf: string; userId: string })
           }
         }
       } else {
-        // Same enquiry after a write made here or elsewhere: untouched next-action fields follow the record, typed ones stay.
-        // Updater form, so the comparison sees what is in the field now, not what it held when this call started.
         const loaded = loadedAction.current;
         setEditDescription((value) => followRecord(value, loaded.description, draft.actionDescription));
         setEditDue((value) => followRecord(value, loaded.due, draft.actionDue));
@@ -646,14 +585,11 @@ export function CrmWorkspace({ csrf, userId }: { csrf: string; userId: string })
       });
       return true;
     } catch (failure) {
-      // A newer open owns the screen now; this older call's failure must not clear or alert over it.
       if (silent || !gate.isCurrent(call)) return false;
-      // Keep the last loaded record when a confirmed write's refresh fails.
       const keep = !manageBusy && gate.selected() === id;
       if (!keep) gate.clear();
       setDetail((current) => (keep && current?.opportunity.id === id ? current : null));
       const { message, kind } = failureOf(failure, 'Enquiry unavailable.');
-      // A kept enquiry is still on screen, so its error belongs in its panel; otherwise there is no panel to hold it.
       if (keep) {
         raiseDetailError(message, kind);
       } else {
@@ -682,10 +618,6 @@ export function CrmWorkspace({ csrf, userId }: { csrf: string; userId: string })
       retentionDraftDirty
     );
   }
-  /**
-   * An error about the open enquiry. It shows in the enquiry panel, except when the panel is not on screen (a tool view such as
-   * Duplicates) and for a lost session, which is one page-level "Sign in again" alert instead of one in each place.
-   */
   function raiseDetailError(message: string, kind: CrmErrorKind) {
     if (kind === 'session' || live.current.view !== 'enquiries') {
       setDetailError('');
@@ -696,7 +628,6 @@ export function CrmWorkspace({ csrf, userId }: { csrf: string; userId: string })
       setDetailErrorKind(kind);
     }
   }
-  /** Leaving the enquiry was refused because a retention review result is unconfirmed; say so where the founder is looking. */
   function blockLeave() {
     if (live.current.view === 'enquiries') setLeaveBlocked(true);
     else {
@@ -705,14 +636,11 @@ export function CrmWorkspace({ csrf, userId }: { csrf: string; userId: string })
     }
   }
   function resetDraft() {
-    // The latest record, not the one from the render that asked: a save made while the question was open has moved it on.
     const latest = detailRef.current;
     if (!latest) return;
     const form = formAfterDiscard(latest, crmLocalDate);
     clearDraft(browserDraftStorage(), latest.opportunity.id);
-    // A refused save was about the edits that are now gone; leave no conflict error behind (other errors stay).
     if (detailErrorKind === 'conflict') setDetailError('');
-    // The edits are gone, so the form is based on the record on screen again.
     setBase(form.base);
     setMessageValues({ kind: 'information_request', staffText: '', reason: '' });
     setMessagesResetVersion((value) => value + 1);
@@ -728,7 +656,6 @@ export function CrmWorkspace({ csrf, userId }: { csrf: string; userId: string })
     setMessageDraftDirty(false);
     setRetentionDraftDirty(false);
   }
-  /** Asks inside the panel, and resolves true only when the founder chose Discard. */
   function askDiscard(prompt: string): Promise<boolean> {
     const active = typeof document !== 'undefined' ? document.activeElement : null;
     focusBeforeQuestion.current = active instanceof HTMLElement && active !== document.body ? active : null;
@@ -738,7 +665,6 @@ export function CrmWorkspace({ csrf, userId }: { csrf: string; userId: string })
     discardConfirm.current!.answer(discard);
     const back = refocus ? focusBeforeQuestion.current : null;
     focusBeforeQuestion.current = null;
-    // After the bar has left the page. An open that follows a Discard moves focus to the new enquiry itself, a moment later.
     requestAnimationFrame(() => {
       if (back && back.isConnected) back.focus({ preventScroll: true });
     });
@@ -754,7 +680,6 @@ export function CrmWorkspace({ csrf, userId }: { csrf: string; userId: string })
     setPrivacyResetVersion((value) => value + 1);
     return true;
   }
-  /** Nothing about one view's saves or restores should still be on screen when the founder comes back to it. */
   function clearMessages() {
     setNotice('');
     setDetailNotice('');
@@ -771,7 +696,6 @@ export function CrmWorkspace({ csrf, userId }: { csrf: string; userId: string })
     clearMessages();
     setView(next);
   }
-  /** Follow-ups, optionally narrowed to overdue ones (the totals strip's overdue count). */
   async function openTasks(overdue: boolean) {
     if (view !== 'tasks' && !(await canLeaveCurrentDetail('Discard unsaved edits before leaving this CRM view?'))) return;
     clearMessages();
@@ -780,8 +704,6 @@ export function CrmWorkspace({ csrf, userId }: { csrf: string; userId: string })
   }
   async function mutate(action: string, input: Record<string, unknown>) {
     if (!detail) return;
-    // The form stays live behind a discard question. Saving answers it as "Keep editing" (and does not pull focus away from the
-    // button just pressed), so a Discard pressed afterwards cannot reset the form from the record as it was before this save.
     if (keepEditingBeforeSave(discardConfirm.current!)) focusBeforeQuestion.current = null;
     setBusy(true);
     setDetailError('');
@@ -805,14 +727,11 @@ export function CrmWorkspace({ csrf, userId }: { csrf: string; userId: string })
         setEvidence('');
       }
       if (action === 'updateNextAction') {
-        // The editor's own fields now hold the saved (trimmed) values. The stage form's follow-up is left alone: an unsaved
-        // draft there is kept, and an untouched one follows the record when the refresh below re-bases it.
         setEditDescription(String(input.description));
         setEditDue(crmLocalDate(String(input.dueAt)));
         setNextEditorOpenedByFounder(false);
         requestAnimationFrame(() => changeNextButton.current?.focus({ preventScroll: true }));
       }
-      // A note carries no revision (adding one overwrites nothing), so saving one says nothing about the form's base.
       const refreshed = await open(detail.opportunity.id, false, false, false, true, action !== 'addNote');
       await load();
       setWorkflowVersion((value) => value + 1);
@@ -824,11 +743,6 @@ export function CrmWorkspace({ csrf, userId }: { csrf: string; userId: string })
       setBusy(false);
     }
   }
-  /**
-   * Refresh = list + the open enquiry + the totals. A background run (focus, tab visible, every 60 s) never overlaps another load
-   * and never replaces the open enquiry while there are unsaved edits, because saving uses the revision it was opened at.
-   * A manual run with unsaved edits asks first; if the founder declines, only the list and totals reload.
-   */
   async function refresh(auto = false) {
     const state = live.current;
     if (auto) {
@@ -838,17 +752,13 @@ export function CrmWorkspace({ csrf, userId }: { csrf: string; userId: string })
       lastAutoRefresh.current = Date.now();
     }
     const jobs: Array<Promise<unknown>> = [load(auto)];
-    // A manual refresh reloads the view on screen. In a tool view the open enquiry is not on screen, so it is left alone.
     if (state.detailId && !(auto && (state.dirty || state.retentionPending)) && (auto || state.view === 'enquiries')) {
       const reloadDetail = auto || (await canLeaveCurrentDetail('Discard unsaved edits and reload this enquiry?'));
-      // After a confirmed discard the form is re-based onto the newest revision, so the next save carries that revision knowingly.
       if (reloadDetail) jobs.push(open(state.detailId, false, auto, !auto, false));
     }
     await Promise.all(jobs);
     setWorkflowVersion((value) => value + 1);
   }
-  // Keep unsaved edits in this tab while they exist, and drop them as soon as the form matches the record again (after a save
-  // or a discard). Writes wait while a save is in flight, so a half-finished save never leaves its own values behind.
   const draftValues: DraftValues = {
     note,
     reason,
@@ -865,25 +775,19 @@ export function CrmWorkspace({ csrf, userId }: { csrf: string; userId: string })
     messageReason: messageValues.reason,
   };
   const keptFields = detail ? keptDraft(draftValues, draftOf(detail, crmLocalDate)) : null;
-  // The draft keeps the revision it was written against until it is cleared, so a restore can never launder a stale base.
   const keptRevision = detail ? expectedRevisionFor(base, detail.opportunity.id, detail.opportunity.revision) : 0;
   useKeptDraft(detail ? { enquiryId: detail.opportunity.id, userId, revision: keptRevision, fields: keptFields } : null, !detail || busy, {
     record: detail,
     base,
   });
-  // Nothing left to keep (reverted by hand, or the record now matches), so there is nothing stale either.
   if (detail && !busy && !keptFields && keptRevision !== detail.opportunity.revision) {
     setBase({ id: detail.opportunity.id, revision: detail.opportunity.revision });
-    // The refused save was about edits that are gone (Cancel, or reverted by hand): no conflict error may outlive them.
     if (detailErrorKind === 'conflict') setDetailError('');
   }
   const expectedRevision = detail ? expectedRevisionFor(base, detail.opportunity.id, detail.opportunity.revision) : 0;
   const staleDraft = detail ? baseIsStale(base, detail.opportunity.id, detail.opportunity.revision) : false;
-  // One warning per draft is announced: the copy in the notice area is the alert, and the copies beside the save buttons are notes.
   const staleWarningFor = (role: 'alert' | 'note', refused = false) =>
     staleDraft ? <StaleDraftWarning busy={busy} role={role} refused={refused} onDiscard={() => void refresh()} /> : null;
-  // Coming back from sign-in (or a reload) lands on /crm?enquiry=<id>: open that enquiry.
-  // Read once, when the desk first loads.
   useResource(async () => {
     const id = enquiryIdFromSearch(window.location.search);
     if (id) await open(id);
@@ -896,7 +800,6 @@ export function CrmWorkspace({ csrf, userId }: { csrf: string; userId: string })
     view,
   });
   useCommittedRef(refreshRef, refresh);
-  // A background refresh every minute, and whenever the founder comes back to this tab or window.
   const autoRefresh = () => void refreshRef.current(true);
   useInterval(autoRefresh, 60_000);
   useEventListener(typeof window === 'undefined' ? null : window, 'focus', autoRefresh);
@@ -906,7 +809,6 @@ export function CrmWorkspace({ csrf, userId }: { csrf: string; userId: string })
   useTimeout(() => setOwnersWaited(true), 5000);
   const items = page?.items ?? [];
   const contacts = new Map(page?.contacts.map((contact) => [contact.id, contact]) ?? []);
-  // Sorting only re-orders the page already loaded; the server keeps returning newest first.
   const sortedItems = sortEnquiries(items, contacts, sort);
   const mixedCurrencies = hasMixedCurrencies(items);
   const paginated = Boolean(page?.nextCursor) || history.length > 0;
@@ -921,7 +823,6 @@ export function CrmWorkspace({ csrf, userId }: { csrf: string; userId: string })
     </th>
   );
   const submissions = new Map(page?.submissions.map((submission) => [submission.submissionId, submission]) ?? []);
-  // Present only when the search matched a merged-away contact instead of the one shown on the row.
   const aliasNames = aliasNamesOf(page);
   const stages = stagesForAudience(audience);
   const resetPage = () => {
@@ -936,7 +837,6 @@ export function CrmWorkspace({ csrf, userId }: { csrf: string; userId: string })
     overdue: items.filter((item) => item.nextAction && Date.parse(item.nextAction.dueAt) < now).length,
   });
   const ownersMissing = owners.length !== 2;
-  // The organisation record may not exist yet; the form's own organisation and country fields still do.
   const organisationName = detail ? (detail.organisation?.name ?? detail.submission.contact.organisationName ?? null) : null;
   const countries = detail
     ? (detail.submission.contact.country ? [detail.submission.contact.country] : (detail.organisation?.countries ?? [])).map(countryName)
@@ -946,7 +846,6 @@ export function CrmWorkspace({ csrf, userId }: { csrf: string; userId: string })
     : null;
   const activeFilters = [audience, stageFilter, ownerFilter].filter(Boolean).length;
   const heading = viewHeading(view);
-  // A lost session is announced once, at page level; never also as the panel's own error.
   const panelError = detailErrorKind === 'session' && errorKind === 'session' && error ? '' : detailError;
   const noticeKinds = detailNotices({
     error: panelError,
@@ -961,8 +860,6 @@ export function CrmWorkspace({ csrf, userId }: { csrf: string; userId: string })
     nextEditorOpenedByFounder,
     nextEditorDirty(nextAction, { description: editDescription, due: editDue }, crmLocalDate),
   );
-  // The skip link lives in the page layout; it needs to know when the list it points at is not on screen.
-  // One enquiry is open (on a phone it replaces the list): the skip link then points at that enquiry.
   useBodyData({ crmView: view, crmDetail: mobileDetail && view === 'enquiries' ? 'open' : undefined });
   const discardBar = discardQuestion && (
     <DiscardBar prompt={discardQuestion.prompt} onKeep={() => answerDiscard(false)} onDiscard={() => answerDiscard(true)} />
@@ -1421,7 +1318,6 @@ export function CrmWorkspace({ csrf, userId }: { csrf: string; userId: string })
                       <NextActionEditor
                         focusOnMount={nextEditorOpenedByFounder}
                         onCancel={async () => {
-                          // Drops what was typed in the editor and closes it. Typed (or restored) edits are never dropped unasked.
                           if (nextEditorDirty(nextAction, { description: editDescription, due: editDue }, crmLocalDate)) {
                             if (!(await askDiscard('Discard your unsaved next-action edits?'))) return;
                           }
@@ -1506,7 +1402,6 @@ export function CrmWorkspace({ csrf, userId }: { csrf: string; userId: string })
                         tabIndex={detailTab === tab ? 0 : -1}
                         onClick={() => selectTab(tab)}
                         onKeyDown={(event) => {
-                          // Roving tabindex: arrows move between tabs and select, Home/End jump to the ends.
                           const step =
                             event.key === 'ArrowRight'
                               ? 1

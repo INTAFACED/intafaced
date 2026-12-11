@@ -3,12 +3,6 @@ import { Chip } from '@/components/chip';
 import { DESK_SECTION_UNWIRED, resolveCommonSections, type CommonDeskId, type CommonLink } from '@/lib/ops-desk/common-sections';
 import type { DeskSpec, DeskView } from '@/lib/ops-desk/types';
 
-/**
- * The common eight sections at the top of a module desk (OPS-founder-01). Each one says which of the desk's own sections fill
- * it and how many of their reads answered, which other console page fills it, or exactly why nothing can yet. Nothing is
- * hidden and nothing is counted that the desk did not read.
- */
-
 function LinkList({ links }: { links: readonly CommonLink[] }) {
   return (
     <ul className="dk-stack">

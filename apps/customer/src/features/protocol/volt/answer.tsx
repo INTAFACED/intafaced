@@ -8,11 +8,6 @@ import type { protocolCopy } from '../copy';
 import { NO_ANSWER_CODE, useNoAnswerWindow } from '../no-answer';
 import { DataTable, EmptyState, Failure, Loading, Panel } from './parts';
 
-/**
- * How the Web3 rooms show one service answer, their disabled actions with the blocker each waits on, and their fact rows,
- * drawn only from the Volt kit, and shared with ParkedProtocolRoom.
- */
-
 type Translate = ReturnType<typeof protocolCopy.forLocale>['t'];
 type Resource<T> = ReturnType<typeof useResource<T>>;
 
@@ -25,7 +20,6 @@ export function toSource<T>(value: Resource<T>): Source<T> {
       : { status: 'down', reason: resource.failure.reason, message: resource.failure.message, code: resource.failure.code };
 }
 
-/** The service did not reply. Inside the retry window it offers Try again; once the window has closed it says the service is not running here. */
 export function NoAnswerNote({ service, closed, reload, t }: { service: string; closed: boolean; reload: () => void; t: Translate }) {
   return closed ? (
     <div data-testid="failure" className="lt-refusal" role="status">
@@ -43,14 +37,6 @@ export function NoAnswerNote({ service, closed, reload, t }: { service: string; 
   );
 }
 
-/**
- * Render one service answer: spinner while it is in flight (the API client times out at 15s), a typed refuse when it fails.
- * With a `shell`, a failed answer keeps the table's column headers and says why the table is empty.
- * The gateway's "not connected" answer (edge.upstream_unwired) hides Try again, because a second attempt cannot change it.
- * A plain 502 (edge.upstream_unavailable) only says the service did not answer, which may be a crash or a restart, so it
- * is worded that way and keeps Try again; it is never dressed up as "not connected". If the retry window passes with no reply
- * (see NO_ANSWER_ATTEMPTS), the room says the service is not running here and Try again goes.
- */
 export function Answer<T>({
   value,
   source,
@@ -61,7 +47,6 @@ export function Answer<T>({
 }: {
   value: Resource<T>;
   source: string;
-  /** The service behind this answer, named in the "not connected" sentence. Defaults to Protocol. */
   service?: string;
   t: Translate;
   children: (data: T) => ReactNode;
@@ -117,11 +102,8 @@ export function Actions({ actions, snapshot, t }: { actions: readonly ProtocolAc
         {actions.map((action) => {
           const found = blockersFor(action, snapshot);
           const first = found[0] as Blocker;
-          // Two checks can wait on the same source and read the same sentence (venue and finality both need the indexer):
-          // the list says each sentence once.
           const listed = [...new Map(found.map((entry) => [capital(t(entry.key, entry.params)), entry.code] as const)).entries()];
           const reason = t(first.key, first.params);
-          // On its own (button title) the sentence starts a capital; after "Blocked:" it reads on from the colon.
           const standalone = capital(reason);
           const refusal = BLOCKER_REFUSAL[first.code];
           return (
@@ -130,10 +112,8 @@ export function Actions({ actions, snapshot, t }: { actions: readonly ProtocolAc
                 {t(`act_${action}`)}
               </Button>
               {refusal ? (
-                // An outside dependency (the allowlist): the shell's one service-off sentence and code.
                 <ServiceOffNotice code={refusal} action={t(`act_${action}`)} className="lt-hint" role="note" />
               ) : (
-                // Our own gap or a plain state: its reason in the shared empty-state component, never an allowlist code.
                 <div className="lt-hint" role="note">
                   <EmptyState title={t('blockedBy', { reason })} />
                 </div>
@@ -158,7 +138,6 @@ export function Actions({ actions, snapshot, t }: { actions: readonly ProtocolAc
   );
 }
 
-/** Label and value rows, each value in the figures' face. */
 export function Rows({ rows }: { rows: ReadonlyArray<readonly [string, ReactNode]>; t?: Translate }) {
   return (
     <dl className="lt-kv">

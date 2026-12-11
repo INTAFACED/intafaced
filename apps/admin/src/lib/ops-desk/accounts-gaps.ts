@@ -1,10 +1,5 @@
 import type { DeskLink, Unavailable } from './types';
 
-/**
- * What the Accounts desk cannot do yet, and where to go instead. Shown under the lookup so nobody reads an empty page as
- * "there is nothing to find". Restricting an identity already revokes its sessions and credentials at identity, so a
- * separate session-kill control is not missing for that case.
- */
 export const ACCOUNT_GAPS: readonly Unavailable[] = [
   {
     id: 'accounts.list',

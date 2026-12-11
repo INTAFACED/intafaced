@@ -2,7 +2,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { apply, newErrors, parseTsc, planSite } from './garden-double-cast-codemod.mjs';
 
-/** The span oxlint reports for the outer cast: from the start of `from` to the end of the first `to` after it. */
 const span = (src, from, to) => {
   const bytes = Buffer.from(src, 'utf8');
   const start = bytes.indexOf(from);

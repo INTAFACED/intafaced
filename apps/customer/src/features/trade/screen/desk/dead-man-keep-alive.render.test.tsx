@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// The dead-man switch's keep-alive pushes the deadline out on its own rhythm however often the desk re-renders.
-// TEST figures: a 60 s switch, the desk re-rendering every 5 s.
 import { act, useEffect, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -20,7 +18,6 @@ const { api, env } = vi.hoisted(() => {
     cancelAllAfter: vi.fn(async () => ({ ok: true as const, data: armed(60) })),
     armCancelAllAfter: vi.fn(async (timeout: number) => ({ ok: true as const, data: armed(timeout) })),
   };
-  // The data env is memoised on the session, so it is the same object on every render.
   const env = { userId: 'TEST-user', api: {}, poller: { refresh: vi.fn() } };
   return { api, env };
 });
@@ -40,7 +37,6 @@ vi.mock('../../../../shared/preferences', async (original) => {
 const { DeadMan } = await import('./DeadMan');
 const { useRefreshPrivate } = await import('./data');
 
-/** The bottom tabs' wiring: `onChanged` is the private-lists refresh, and the desk re-renders every `everyMs`. */
 function Desk({ everyMs }: { everyMs: number }) {
   const [, setTick] = useState(0);
   useEffect(() => {
@@ -98,8 +94,6 @@ describe('J-dead-man keep-alive', () => {
     expect(keepAlive!.checked).toBe(true);
     expect(api.armCancelAllAfter).not.toHaveBeenCalled();
 
-    // 20 s is a third of 60 s: by 21 s one refresh has gone out, by 61 s three, all for the armed timeout. A second at a
-    // time, so each of the desk's re-renders lands before the clock moves on.
     const seconds = async (n: number) => {
       for (let i = 0; i < n; i += 1) await act(async () => vi.advanceTimersByTimeAsync(1000));
     };
@@ -108,7 +102,6 @@ describe('J-dead-man keep-alive', () => {
     await seconds(40);
     expect(api.armCancelAllAfter).toHaveBeenCalledTimes(3);
     expect(api.armCancelAllAfter.mock.calls.every(([timeout]) => timeout === TIMEOUT)).toBe(true);
-    // Each refresh asks the private lists again.
     expect(env.poller.refresh).toHaveBeenCalledWith('desk-open:TEST-user');
   });
 });

@@ -27,16 +27,6 @@ import {
   postmortemTarget,
 } from '@/lib/notify/incidents-model';
 
-/**
- * INCIDENT DESK (SP-status-02).
- *
- * Declare an incident (from a template, or written here), ask for the approval its publish spends, approve another
- * founder's request, publish, post updates and resolve. svc-notify publishes nothing one person decided alone: identity
- * refuses a founder approving their own request, and svc-notify refuses the approver publishing. A published entry is
- * never edited, and a resolved incident takes no further update. Templates are the founders' own wording; none is seeded.
- * A resolved incident takes one postmortem, published the same four-eyes way.
- */
-
 const STATE: Record<Incident['state'], { label: string; tone: ChipTone }> = {
   draft: { label: 'Draft', tone: 'neutral' },
   open: { label: 'Open', tone: 'danger' },
@@ -148,7 +138,6 @@ function DeclareForm({
   onSubmit,
 }: {
   templates: readonly IncidentTemplate[];
-  /** The newest entry on the desk when the founder wrote this: part of the draft's key (see `draftKey`). */
   basis: string | null;
   components: readonly { id: string; name: string }[];
   busy: boolean;
@@ -255,7 +244,6 @@ function EntryActions({
   me: string;
   busy: boolean;
   onSubmit: Submit;
-  /** The incident is resolved: a draft left under it is never published. */
   final: boolean;
 }) {
   if (entry.status === 'published') return null;
@@ -268,10 +256,6 @@ function EntryActions({
   return <ApprovalActions target={noticeTarget(entry.id)} approval={approval} me={me} busy={busy} onSubmit={onSubmit} />;
 }
 
-/**
- * The incident's postmortem. On an open incident the form is there and svc-notify refuses it until a published update
- * resolves the incident (`status.postmortem_requires_resolved`); a draft is edited by version; a published one is final.
- */
 function PostmortemSection({
   incident,
   postmortem,
@@ -423,7 +407,6 @@ function IncidentCard({
   onSubmit,
 }: {
   incident: Incident;
-  /** Undefined when postmortems could not be read: the section names that instead of offering a form over nothing. */
   postmortem: Postmortem | null | undefined;
   approvals: readonly PublishApproval[];
   names: ReadonlyMap<string, string>;
@@ -569,12 +552,9 @@ export function NotifyIncidentsDesk({ initial }: { initial: IncidentDeskView }) 
   const [busy, setBusy] = useState(false);
   const [reply, setReply] = useState<IncidentDeskReply | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
-  // Approvals this founder approved on this visit: identity lists a decided approval to its requester only.
   const [decided, setDecided] = useState<readonly PublishApproval[]>([]);
-  // Remounts the forms, so they start empty again. Not after a refusal: what the founder wrote stays to be corrected.
   const [generation, setGeneration] = useState(0);
 
-  /** A fresh read; `clear` also empties the forms (after a change landed, or on a read the founder asked for). */
   const reread = useCallback(async (clear: boolean) => {
     const next = await fetchIncidentDesk();
     setLoadFailed(next === null);
@@ -600,7 +580,6 @@ export function NotifyIncidentsDesk({ initial }: { initial: IncidentDeskView }) 
         const approval = result.approval;
         setDecided((list) => [...list.filter((a) => a.approvalId !== approval.approvalId), approval]);
       }
-      // Read again before any control is enabled: a refusal can still have changed state (a spent approval).
       await reread(result.ok);
       setBusy(false);
     },
@@ -611,7 +590,6 @@ export function NotifyIncidentsDesk({ initial }: { initial: IncidentDeskView }) 
   const components = view.components.kind === 'ok' ? view.components.data : [];
   const names = new Map(components.map((c) => [c.id, c.name]));
   const listed = view.approvals.kind === 'ok' ? view.approvals.data : [];
-  // What this founder approved counts only until identity lists something newer for that draft (a new request).
   const approvals = [
     ...listed,
     ...decided.filter(

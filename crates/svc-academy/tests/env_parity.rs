@@ -1,6 +1,3 @@
-//! The Academy's environment against the TypeScript's own answers (`tests/fixtures/env-parity.golden.json`, recorded
-//! by `scripts/record-door.mjs` running `services/svc-academy/src/env.ts` once per case in a fresh process): the same
-//! loaded values, key for key and in the same order, or the same refusal, word for word.
 #![allow(clippy::unwrap_used, clippy::panic, reason = "a test")]
 
 use std::collections::BTreeMap;

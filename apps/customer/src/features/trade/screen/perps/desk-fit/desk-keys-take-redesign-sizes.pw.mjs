@@ -1,8 +1,3 @@
-// The desk's table and watchlist keys at the redesign's sizes and reactions (intafaced issue 13768), measured in a
-// production build on the demo world at the reference's window (perps-fit.playwright.config.mjs): every table's Customise
-// view key in a panel head looks and reacts as the others do, each sortable
-// header's key is its whole header cell, 30px high, the watchlist's title switch is 28px high (its + is in the
-// panel's head: perpetuals-add-key-in-head-before-menu.pw.mjs).
 import { expect, test } from '@playwright/test';
 import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
@@ -10,8 +5,6 @@ useDemoNode();
 
 const SIZE = [1710, 985];
 
-// No desk table on the Trade layout draws its key with its rows: Recent orders, Positions and the watchlist each draw it
-// in their head, where it reacts as the head's ⋮ does, the same in each.
 test('desk at 1710x985: every table key in a panel head looks and reacts the same, at rest, under the pointer and pressed', async ({
   page,
 }) => {

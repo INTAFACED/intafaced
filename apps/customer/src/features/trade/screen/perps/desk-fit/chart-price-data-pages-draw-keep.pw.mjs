@@ -5,20 +5,12 @@ import { mainSeries } from '../testing/chart-drawn.test-util.mjs';
 
 useDemoNode();
 
-// Issue 13831: at a 1440x900 computer the person turns each switch and choice on the chart Price and Data pages: high and
-// low, the main market's price line, label and name, the candle countdown, a compared market's line, label and name, an
-// indicator's last value line and label, the price and log scales, the readout's time and change, and the time scale. The
-// chart draws each change (read back from the chart library's own objects, testing/chart-drawn.test-util.mjs); one reload
-// finds every change kept; each page's Reset turns them back and the chart draws as before. The symbol name, which the desk's chart does not draw, is shown off
-// with why. The Display page: chart-display-page-draws-keeps.pw.mjs.
-
 test('desk at 1440x900: each switch and choice on the chart Price and Data pages changes what the chart draws, is kept across a reload, and turns back', async ({
   page,
 }) => {
   test.setTimeout(180_000);
   await deskAt(page, 1440, 900);
 
-  // ── Price: high and low ──
   const lines = async () => (await main(page)).lines.map((l) => [l.title, l.price]);
   const extremes = async () => {
     const { bars } = await main(page);
@@ -32,7 +24,6 @@ test('desk at 1440x900: each switch and choice on the chart Price and Data pages
   await set(page, 'chart-price', [['highLow-on', true]]);
   await expect.poll(highLow).toEqual(await extremes());
 
-  // ── Price: the main market's price line, price label and name on its label ──
   const marks = async () => {
     const { priceLineVisible, lastValueVisible, title } = (await main(page)).options;
     return { line: priceLineVisible, label: lastValueVisible, name: title };
@@ -47,7 +38,6 @@ test('desk at 1440x900: each switch and choice on the chart Price and Data pages
     ['mainName', true],
   ]);
   expect(await marks()).toEqual({ line: false, label: true, name: 'BTC-PERP' });
-  // Main market off: none of the three is drawn, and its three ticks wait, disabled, for it.
   await settingsAt(page, 'chart-price');
   await page.getByTestId('perps-settings-chart-mainMarkers').click();
   for (const id of ['mainPriceLine', 'mainPriceLabel', 'mainName'])
@@ -57,13 +47,11 @@ test('desk at 1440x900: each switch and choice on the chart Price and Data pages
   await set(page, 'chart-price', [['mainMarkers', true]]);
   expect(await marks()).toEqual({ line: false, label: true, name: 'BTC-PERP' });
 
-  // ── Price: the countdown to the candle's close ──
   const countdown = chart(page).getByRole('timer');
   await expect(countdown).toHaveCount(0);
   await set(page, 'chart-price', [['countdown', true]]);
   await expect(countdown).toBeVisible();
 
-  // ── Price: a compared market's line, label and name, and an indicator's last value line and label ──
   const tool = async (name) => {
     const key = chart(page).getByRole('button', { name, exact: true });
     if ((await key.getAttribute('aria-expanded')) !== 'true') await key.click();
@@ -80,7 +68,6 @@ test('desk at 1440x900: each switch and choice on the chart Price and Data pages
   await page.getByRole('button', { name: 'Add Simple moving average', exact: true }).click();
   await page.keyboard.press('Escape');
   if ((await key.getAttribute('aria-expanded')) === 'true') await key.click();
-  // ETH-PERP's line has a point for each of the chart's bars; the 20-bar moving average starts on the 20th bar.
   const lineOf = async (compared) => {
     const now = await drawn(page);
     const bars = mainSeries(now).bars.length;
@@ -111,7 +98,6 @@ test('desk at 1440x900: each switch and choice on the chart Price and Data pages
   await expect.poll(study).toMatchObject({ line: true, label: false });
   await set(page, 'chart-price', [['studyLastLabel', true]]);
   await expect.poll(study).toMatchObject({ line: true, label: true });
-  // Compared markets and indicators off: neither draws a line or a label; on again, each as set.
   await set(page, 'chart-price', [
     ['compareMarkers', false],
     ['studyMarkers', false],
@@ -125,7 +111,6 @@ test('desk at 1440x900: each switch and choice on the chart Price and Data pages
   await expect.poll(compared).toEqual({ line: true, label: false, name: 'ETH-PERP' });
   await expect.poll(study).toMatchObject({ line: true, label: true });
 
-  // ── Price: the symbol name the desk's chart does not draw: shown off, with why, never pretending ──
   await settingsAt(page, 'chart-price');
   const showName = page.getByTestId('perps-settings-chart-showName');
   await expect(showName).toBeDisabled();
@@ -133,7 +118,6 @@ test('desk at 1440x900: each switch and choice on the chart Price and Data pages
   await expect(showName.locator('.lo-order-sublabel')).not.toBeEmpty();
   await closeSettings(page);
 
-  // ── Price: the price scale and the log scale ──
   const scale = async () => {
     const { visible, mode } = (await drawn(page)).options.rightPriceScale;
     return { visible, log: mode === 1 };
@@ -144,7 +128,6 @@ test('desk at 1440x900: each switch and choice on the chart Price and Data pages
   await set(page, 'chart-price', [['priceScale', false]]);
   expect(await scale()).toEqual({ visible: false, log: true });
 
-  // ── Data: the readout's time and change, and the time scale ──
   const legend = chart(page).getByTestId('pc-legend');
   const TIME = /\d{1,2} [A-Z][a-z]{2}, \d{2}:\d{2}/;
   await expect(legend).toContainText(TIME);
@@ -157,7 +140,6 @@ test('desk at 1440x900: each switch and choice on the chart Price and Data pages
   await set(page, 'chart-data', [['timeScale', false]]);
   expect((await drawn(page)).options.timeScale.visible).toBe(false);
 
-  // ── One reload: every change is kept ──
   await reload(page);
   await kept(page, 'chart-price', [
     ['highLow-on', true],
@@ -190,12 +172,10 @@ test('desk at 1440x900: each switch and choice on the chart Price and Data pages
   await expect(legend).not.toContainText(TIME);
   await expect(legend.locator('.lt-signed')).toHaveCount(0);
   expect((await drawn(page)).options.timeScale.visible).toBe(false);
-  // The countdown sits on the price scale: hidden with it, and drawn, as kept, once the scale shows again.
   await expect(countdown).toHaveCount(0);
   await set(page, 'chart-price', [['priceScale', true]]);
   await expect(countdown).toBeVisible();
 
-  // ── Each page's Reset turns its settings back: the chart draws as it did before any was turned ──
   for (const tab of ['chart-price', 'chart-data']) {
     await settingsAt(page, tab);
     await page.getByTestId(`perps-settings-${tab}-reset`).click();

@@ -1,7 +1,3 @@
-/**
- * The swap form's mode, remembered in this browser only. Simple is the default for a new viewer; Manual shows its notice
- * once. Storage may be absent or blocked: then every visit starts in Simple and the form still works.
- */
 export type SwapMode = 'simple' | 'manual';
 const MODE_KEY = 'if.dex.swap.mode';
 const SEEN_KEY = 'if.dex.swap.manualSeen';
@@ -30,6 +26,5 @@ export function keepMode(mode: SwapMode, manualSeen: boolean): void {
     kept?.setItem(MODE_KEY, mode);
     if (manualSeen) kept?.setItem(SEEN_KEY, '1');
   } catch {
-    /* blocked storage: the choice lasts for this visit only */
   }
 }

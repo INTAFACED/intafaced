@@ -77,7 +77,6 @@ describe('favourites storage', () => {
   });
 });
 
-/** A fake account behind the identity preferences door: one `trade.favorites` record, compare-and-set on its version. */
 function fakeAccount(start: { version: number; value: string[] | null }, refuse: string | null = null) {
   const account = { ...start, writes: 0 };
   const api = {
@@ -105,7 +104,6 @@ describe('favourites kept on the account (intafaced issue 12318)', () => {
     await syncAccount(api, 'u1').chain;
     await toggleOnAccount(api, 'u1', 'BTC-PERP');
     expect(account.value).toEqual(['BTC-PERP']);
-    // Another device: nothing in its browser, nothing read yet.
     resetFavoritesCache();
     localStorage.clear();
     expect(readFavorites('u1')).toEqual([]);
@@ -131,7 +129,6 @@ describe('favourites kept on the account (intafaced issue 12318)', () => {
   it('a write that meets a newer version is applied to it, never over it', async () => {
     const { account, api } = fakeAccount({ version: 1, value: ['BTC-PERP'] });
     await syncAccount(api, 'u4').chain;
-    // Another device stars ETH-PERP after this one read.
     account.version = 2;
     account.value = ['BTC-PERP', 'ETH-PERP'];
     await toggleOnAccount(api, 'u4', 'BTC-USDC');

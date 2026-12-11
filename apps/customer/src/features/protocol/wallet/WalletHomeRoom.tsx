@@ -17,11 +17,6 @@ import { PortfolioPanel } from './PortfolioPanel';
 import { useWalletFrame } from './wallet-frame';
 import { WalletPositions } from './WalletPositions';
 
-/**
- * The wallet's overview (/wallet) on the monitor template, inside the wallet's sections: connect, the connected wallet and
- * its network guard, the portfolio read from the chain, and the smart-account, signing-key and link actions, each disabled
- * with the blocker it waits on.
- */
 export function WalletHomeRoom() {
   const frame = useWalletFrame('overview');
   const { language } = usePreferences();

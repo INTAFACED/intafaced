@@ -8,11 +8,6 @@ import { securityCopy } from './security-copy';
 
 const whenUtc = (instant: string) => `${instant.slice(0, 16).replace('T', ' ')} UTC`;
 
-/**
- * /security: public, signed in or not, on the reading template. Lists the post-quantum protections svc-notify
- * answers, which are only those whose live check passes now; a protection whose check is red, stale or missing is not
- * on the page at all. While the page is off (its public text not yet approved) it says it is not published.
- */
 export function SecurityRoom() {
   const env = useDataEnv();
   const source = useMemo(

@@ -7,7 +7,6 @@ import { evidenceHash } from '@/lib/recon-alerts';
 import { confirmPhrase, describeRequest, readDeskRequest, requestReason, type DeskRequest } from './approval-packet';
 import { payloadHashFor, proposeInputFor } from './approval-hash';
 
-/** Accepting a reconciliation discrepancy (OPS-reconciliation-04, J-ops-console-07 #9). The hash is pinned to svc-ops' own formula. */
 const HASH = 'a'.repeat(64);
 const accept: DeskRequest = {
   kind: 'ops.reconciliation_alert.accept',

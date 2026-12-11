@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { percentOf } from './VenueFuturesDesk';
 import { intervalText } from './venue-funding-logic';
 
-// J-derivatives-01 #4: the strip shows the venue's funding rate as a percent, digit for digit, sign kept.
 describe('percentOf', () => {
   it('moves the decimal point two places and keeps every digit', () => {
     expect(percentOf('0.0000125')).toBe('0.00125');

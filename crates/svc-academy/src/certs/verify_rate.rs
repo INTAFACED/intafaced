@@ -1,13 +1,8 @@
-//! The per-address window of `certVerify` (`certs/verify-rate.ts`). The limit and the window are the owner's
-//! (`ACADEMY_CERT_VERIFY_RATE_MAX`, `ACADEMY_CERT_VERIFY_RATE_WINDOW_SECONDS`); either blank and the call refuses
-//! `academy.verify_rate_unset` without asking this limiter. No default count, no default window.
-
 use std::collections::HashMap;
 use std::sync::Mutex;
 
 use service_kit::json::Json;
 
-/// `VerifyRate`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Rate {
     pub max: i64,
@@ -15,7 +10,6 @@ pub struct Rate {
 }
 
 impl Rate {
-    /// Both owner values, or none (`index.ts`).
     pub fn from_settings(settings: &Json) -> Option<Rate> {
         let int = |k: &str| match settings.get(k) {
             Some(Json::Number(n)) =>
@@ -35,13 +29,11 @@ impl Rate {
     }
 }
 
-/// `VerifyRateLimiter`: one process's hits by address, in epoch milliseconds.
 pub struct Limiter {
     hits: Mutex<HashMap<String, Vec<i64>>>,
     now: fn() -> i64,
 }
 
-/// Whether the call is let through.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Take {
     Ok,
@@ -66,7 +58,6 @@ impl Limiter {
         }
     }
 
-    /// `take(address, rate)`: `Ok` records the call; `Limited` adds no hit past the cap.
     pub fn take(&self, address: &str, rate: Rate) -> Take {
         let window_ms = rate.window_seconds.saturating_mul(1000);
         let at = (self.now)();

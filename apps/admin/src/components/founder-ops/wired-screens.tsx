@@ -35,12 +35,6 @@ import { DISPUTE_STATUSES, PAYOUT_STATUSES } from '@/lib/founder-ops/reads';
 import { ReadFailure } from './control-screens';
 import { ListFilters, Pager, RowsTable } from './section-panels';
 
-/**
- * The five founder-wide pages that #4870 now feeds: live counters (F02), risk (F03), recent merchants (F05), disputes (F32) and
- * payouts (F37). Every number is what the service returned; the only arithmetic is integer addition of counts and exact
- * per-asset addition of decimal strings, both labelled "on this page" where they cover one page.
- */
-
 const when = (iso: string | null): ReactNode =>
   iso === null ? <span className="mp-muted">—</span> : <time dateTime={iso}>{formatUtc(iso)}</time>;
 const merchantLink = (merchantId: string): ReactNode => (
@@ -548,10 +542,6 @@ export function DisputesView({ data, path, query }: { data: OpsData; path: strin
   );
 }
 
-/**
- * F37 payouts and F35 settlements read the same list: each row is one settlement window and the payout made for it. The
- * settlements page names the money columns (gross, fees, net) and leads with failed windows through its status filter.
- */
 export function PayoutsView({
   data,
   path,

@@ -21,7 +21,6 @@ function sectionState(section: Section, t: PortalCopy): string | null {
   return section.waitsFor ? t('waitsFor', { blocker: t(blockerKey(section.id)) }) : t('unpublished');
 }
 
-/** /developers on the reading template: the portal home, its search, the base addresses and every section by audience. Public. */
 export function DevelopersHome() {
   const { t } = developersCopy.useCopy();
   return (
@@ -105,7 +104,6 @@ export function DevelopersHome() {
   );
 }
 
-/** Searches the portal's own page titles and the routes the reference lists; nothing leaves the browser. */
 function DocsSearch() {
   const { t, requestedLocale } = developersCopy.useCopy();
   const [draft, setDraft] = useState('');

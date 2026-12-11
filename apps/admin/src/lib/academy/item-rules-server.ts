@@ -20,11 +20,6 @@ import {
   ACADEMY_ADMIN_GRANT_COURSE_EXTENSION,
 } from '@intafaced/contracts/academy-admin-records';
 
-/**
- * A course's prerequisites and learners' own due dates as the signed-in founder (AC-release-access-02). svc-academy
- * records the founder from their own token with the reason on every change, and refuses a cycle by name. No money moves.
- */
-
 const ACADEMY: PartLabels = {
   service: 'svc-academy',
   forbiddenMessage:
@@ -60,7 +55,6 @@ function reply(result: FounderCallResult<AcademyCourseItemRules | null>, what: s
   }
 }
 
-/** What the founder sent, checked as svc-academy checks it, so a form mistake is named before anything is sent. */
 const OPS = {
   setPrerequisites: {
     schema: academySetCourseItemPrerequisitesInputSchema,

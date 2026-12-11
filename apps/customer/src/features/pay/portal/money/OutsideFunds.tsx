@@ -7,12 +7,6 @@ import { MoneyFailure } from './kit-parts';
 
 type Row = Funds['rows'][number];
 
-/**
- * `/pay/money`: the money customers paid that is outside INTAFACED's book (launch money model, J-merchant-04): in the
- * business's own wallet, as the chain reports it, or with the payment partner, as the partner reports it. Clearing and
- * available are their figures with the time of the newest report, never a ledger balance. A business with none sees one
- * sentence, never a row of zeros.
- */
 export function OutsideFunds({ funds, retry, test }: { funds: Resource<Funds>; retry: () => void; test: boolean }) {
   const where = (r: Row) => c.t(r.holder === 'own_wallet' ? 'whereOwnWallet' : 'wherePartner');
   const source = (r: Row) => c.t(r.source === 'chain' ? 'sourceChain' : 'sourcePartner');

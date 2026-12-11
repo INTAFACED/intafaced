@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// The perp desk's market scanner, driven as a person does: no scan until a start is picked in one press, a filter added, the screen saved with its
-// market kind and order, and reopened as it was. Every row is worked from the one bulk read and the desk's listing.
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -11,7 +9,6 @@ import { DeskScanner, type ScanKept } from './DeskScanner';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const state = vi.hoisted(() => ({ screens: [] as unknown[] }));
-// One session, as the app keeps it: its client is the same object on every render.
 const { session } = vi.hoisted(() => ({ session: { api: {}, userId: 'user-1' } }));
 vi.mock('../../../session/session', () => ({ useSession: () => session }));
 vi.mock('../../../watchlists', async (original) => ({
@@ -64,7 +61,6 @@ const perp = (base: string, rate?: string) =>
     tickSize: '0.1',
     lotSize: '0.01',
     mark: { known: true, value: '100' },
-    // Eight-hour funding: the scanner compares hourly rates.
     funding: rate ? { known: true, value: { rate, intervalSeconds: 28800, nextFundingAt: '2026-12-03T16:00:00Z' } } : { known: false },
   }) as VenueMarket;
 const PERPS = [perp('NEW'), perp('BTC', '0.0001'), perp('ETH', '0.0004'), perp('SOL', '-0.0002')];
@@ -149,9 +145,6 @@ it('adds a filter and saves the screen; it reopens on the same markets, filter a
   expect(button('Top funding')?.getAttribute('aria-pressed')).toBe('true');
 });
 
-// ---- The scan kept in the panel's own layout settings: the frame unmounts a panel on a layout switch and a reload.
-
-/** The panel's layout settings, as the frame holds them: kept across a remount. */
 let settings: Record<string, unknown>;
 function Kept({ id }: { id: string }) {
   const [held, setHeld] = useState(() => settings[id]);
@@ -180,7 +173,6 @@ it('a scan, its filter and its order come back as they were when the panel is dr
   expect(rows()).toEqual(['ETH', 'BTC']);
   expect(button('Top funding')?.getAttribute('aria-pressed')).toBe('true');
   expect(host.querySelector('[data-testid="perps-scan-applied"]')?.textContent).toContain('2000000');
-  // Cleared and unsorted is kept as well.
   await press('Clear filters');
   await press('Top funding');
   remount();

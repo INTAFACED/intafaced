@@ -4,24 +4,12 @@ import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.m
 
 useDemoNode();
 
-// The desk's trading keys pressed as a person presses them, in a real browser, where component tests with simulated
-// events cannot see them fail: B and S open a market order's review, Shift+B and Shift+S
-// a limit order's at the ask and the bid, Shift+Q puts the cursor in the size field, and F held for the Flatten hold's
-// 0.65 s sends the flatten once, for the desk's market alone. None of the review keys sends an order; F let go early sends nothing; typed in a field
-// or with a dialog open, the keys do nothing. Controls are found by their names: the desk's layout still moves.
-
-/** The market the desk opens on, with no panel pointed at: the one every key acts on here. */
 const MARKET = 'BTC-PERP';
-/** The TEST size typed before each review key, in the ticket's own field. */
 const SIZE = '0.01';
-/** The demo world's best bid and ask on the desk's market, which the limit keys price at. */
 const BEST = demoAnswer(`http://demo/api/v1/venue/best-prices?symbol=${MARKET}`, 'GET', null, { signedIn: true, now: DEMO_NOW }).json.value;
-/** The demo world's position on the desk's market, which the flatten closes. */
 const HELD = demoAnswer('http://demo/api/v1/venue/positions?owner=0x', 'GET', null, { signedIn: true, now: DEMO_NOW }).json.value.find(
   (p) => p.symbol === MARKET,
 );
-/** Longer than the Flatten hold (0.65 s, VenueFlatten.tsx), and the early let-go well short of it. */
-/** The demo world's positions on other markets, which F leaves alone. */
 const OTHERS_HELD = demoAnswer('http://demo/api/v1/venue/positions?owner=0x', 'GET', null, {
   signedIn: true,
   now: DEMO_NOW,
@@ -43,18 +31,12 @@ async function open(page, more = async () => {}) {
   return { asked, ticket, size, flatten };
 }
 
-/**
- * The page's timers from here on run only as the test moves its clock: the Flatten hold is a 0.65 s timer in the page, so
- * each hold below runs out, or not, at the exact time named.
- */
 async function stopTime(page) {
   await page.clock.install({ time: DEMO_NOW });
   await page.clock.pauseAt(DEMO_NOW + 1_000);
 }
-/** The page's clock moved on by `ms`, firing every timer due in that time. */
 const holdFor = (page, ms) => page.clock.runFor(ms);
 
-/** Focus back on the page itself, out of every field and control, as a click on empty space leaves it. */
 const leaveFields = (page) => page.evaluate(() => /** @type {HTMLElement} */ (document.activeElement)?.blur());
 
 test('desk at 1440x900: B, S, Shift+B and Shift+S open the review of a market or limit order at the right price, and send nothing', async ({
@@ -172,7 +154,6 @@ test('desk at 1440x900: F held for the whole hold sends the flatten once, for th
   await holdFor(page, FULL_HOLD_MS);
   await page.keyboard.up('f');
   await expect(page.getByTestId('venue-flatten-verdict'), 'the flatten runs and settles').toBeVisible();
-  // Nothing more is sent after it settles: one hold, one flatten.
   await holdFor(page, FULL_HOLD_MS);
 
   const prepared = asked.sent.filter((s) => s.path.endsWith('/prepare')).map((s) => s.body.intent);

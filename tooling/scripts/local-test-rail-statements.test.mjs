@@ -42,14 +42,12 @@ test('a rail statement is that rail alone, from its own records, signed for its 
     asOf: '2026-10-29T12:00:00.000Z',
     balances: [{ assetId: 'USDT', amount: '-275' }],
   });
-  // A movement after asOf is not yet on the statement.
   assert.deepEqual(answerStatement(state, 'GET', '/statement?rail=crypto-native&asOf=2026-10-29T10:30:00.000Z')[1].balances, [
     { assetId: 'USDT', amount: '-300' },
   ]);
   assert.deepEqual(answerStatement(state, 'GET', '/statement?rail=payout-sim&asOf=2026-10-29T12:00:00.000Z')[1].balances, [
     { assetId: 'USDT', amount: '20' },
   ]);
-  // A rail with no records yet says it holds nothing.
   assert.deepEqual(answerStatement(fresh(), 'GET', '/statement?rail=payout-sim&asOf=2026-10-29T12:00:00.000Z')[1].balances, []);
 });
 
@@ -66,7 +64,6 @@ test('the TEST mint and unknown rails have no statement; a bad query or unreadab
   const [status, body] = answerStatement(state, 'GET', '/statement?rail=crypto-native&asOf=2099-01-01T00:00:00Z');
   assert.equal(status, 503);
   assert.match(body.error, /crypto-native/);
-  // The bad line is on crypto-native only: payout-sim's own statement still answers.
   assert.equal(answerStatement(state, 'GET', '/statement?rail=payout-sim&asOf=2099-01-01T00:00:00Z')[0], 200);
 });
 

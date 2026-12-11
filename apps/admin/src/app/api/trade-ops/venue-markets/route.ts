@@ -9,17 +9,6 @@ import {
   writeVenueChange,
 } from '@/lib/trade-ops/venue-markets-calls';
 
-/**
- * The venue markets desk (J-cex-spot-16), through svc-trade `admin.venueMarkets.*` and identity's two-person approvals.
- *
- *   POST { action: 'read' }                                         every venue market, ours beside the venue's own
- *   POST { action: 'propose', change, symbol, <fields>, reason }    file the request at the version the desk reads now
- *   POST { action: 'apply',   change, symbol, <fields>, reason, approvalId }   write it, once a second founder APPROVED it
- *
- * `change` is listing (opensAt), routing (routing: show | close_only | stop), limits (maxOrderQty, maxOrderNotional) or
- * delisting (delistsAt). A blank or malformed value, or a limit above the venue's own, refuses with svc-trade's own code
- * before anything is filed; svc-trade checks it all again. Nothing here moves money or touches an open order.
- */
 export const dynamic = 'force-dynamic';
 
 const TOKEN = /^[A-Za-z0-9_.:-]{1,128}$/;

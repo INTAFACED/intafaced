@@ -1,13 +1,8 @@
-/**
- * The wallet side of the Web3 rooms, as plain EIP-1193 / EIP-6963 calls. No wallet brand is named in our copy: a wallet
- * shows the name and icon it announces itself. Nothing here holds a key; every signature is the wallet's own.
- */
 import { ADDRESS, firstAddress, parseChainId, toHexChainId, type Eip1193Provider } from '../../../shared/eip1193';
 
 export { ADDRESS, firstAddress, parseChainId, toHexChainId, type Eip1193Provider };
 export { type DiscoveredWallet, type WalletInfo } from '../../../shared/eip1193';
 
-/** The chain the Web3 rooms work on until the owner says otherwise: Base Sepolia, which is not INTACHAIN. */
 export const APP_CHAIN_ID = 84532;
 export function shortAddress(address: string): string {
   return `${address.slice(0, 6)}…${address.slice(-4)}`;
@@ -18,14 +13,9 @@ export function chainGuard(observed: number | null, configured: number = APP_CHA
   return observed === configured ? { ok: true } : { ok: false, code: 'chain_mismatch', configured, observed };
 }
 
-/** What a signature request returns. A rejection is a normal answer, not an error. */
 export type SignResult =
   | { status: 'signed'; signature: string }
   | { status: 'sent'; hash: string }
-  /**
-   * Not signed: the plain-words sheet cancelled, or the wallet said no. `detail` is the wallet's own words when the wallet
-   * said no: its no may be a check that did not pass (an embedded wallet's passkey), not the person's (intafaced#14801).
-   */
   | { status: 'rejected'; detail?: string }
   | {
       status: 'failed';
@@ -34,7 +24,6 @@ export type SignResult =
     };
 
 export type SignRequest =
-  /** `purpose`: what the signature is for, in the room's own words, above the exact data. */
   | { kind: 'typedData'; typedData: TypedDataDocument; purpose?: string }
   | { kind: 'message'; message: string }
   | {
@@ -42,18 +31,9 @@ export type SignRequest =
       to: string;
       value?: string;
       data?: string;
-      /**
-       * The network fee the person chose, as hex wei per gas (EIP-1559): both or neither. Absent, the wallet sets the fee
-       * itself. Shown on the sheet and sent in the same object.
-       */
       maxFeePerGas?: string;
       maxPriorityFeePerGas?: string;
-      /**
-       * Hex. Only for a replacement (speed up or cancel, RC-dex-protocol-01): the pending transaction's own nonce, so the
-       * network keeps one of the two. Absent, the wallet picks the next nonce itself.
-       */
       nonce?: string;
-      /** Hex. Only for a replacement: the pending transaction's own gas limit, so the wallet does not under-estimate it. */
       gas?: string;
     };
 
@@ -69,7 +49,7 @@ export function isRejection(error: unknown): boolean {
   return typeof error === 'object' && error !== null && REJECTED_CODES.has((error as { code?: number | string }).code as number);
 }
 
-/** EIP-1474's "limit exceeded": the wallet's provider is over its own signing limit, not the person's doing. */
+/** External: EIP-1474's "limit exceeded": the wallet's provider is over its own signing limit, not the person's doing. */
 const LIMIT_EXCEEDED = -32005;
 function isLimitExceeded(error: unknown): boolean {
   return typeof error === 'object' && error !== null && (error as { code?: unknown }).code === LIMIT_EXCEEDED;
@@ -77,7 +57,6 @@ function isLimitExceeded(error: unknown): boolean {
 
 export const SIGN_TIMEOUT_MS = 120_000;
 
-/** Runs one signature through the wallet. The caller has already shown the plain-words sheet. */
 export async function runSignRequest(
   provider: Eip1193Provider,
   account: string,
@@ -96,7 +75,6 @@ export async function runSignRequest(
     try {
       const refused = refuseReason(request);
       if (refused) return { status: 'failed', reason: 'invalid_request', message: `${refused} Nothing was signed or sent.` };
-      // The wallet may have changed chain or account while the sheet was open: ask it again, right before the request.
       const wrongChain: SignResult = {
         status: 'failed',
         reason: 'chain_mismatch',
@@ -160,7 +138,6 @@ function utf8Hex(text: string): string {
   return `0x${Array.from(new TextEncoder().encode(text), (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
 }
 
-/** The plain-words facts for the sheet that comes before every wallet prompt. Every fact is read from the payload itself. */
 export interface SheetFact {
   label:
     | 'contract'
@@ -187,10 +164,6 @@ const TOKEN_KEYS = ['token', 'tokenIn', 'tokenOut'];
 
 type Leaf = { name: string; value: string };
 
-/**
- * Walks `message` exactly as `types[typeName]` declares it (nested structs and arrays included) and returns every leaf
- * with its field name. A field the types do not declare is never read, and `undeclared` lists the names so they can be refused.
- */
 function walkTyped(typedData: TypedDataDocument): { leaves: Leaf[]; undeclared: string[] } {
   const leaves: Leaf[] = [];
   const undeclared: string[] = [];
@@ -215,7 +188,6 @@ function walkTyped(typedData: TypedDataDocument): { leaves: Leaf[]; undeclared: 
   return { leaves, undeclared };
 }
 
-/** Why a request is refused before any sheet or wallet prompt, or null. Typed data must name its chain and declare every field it carries. */
 export function refuseReason(request: SignRequest): string | null {
   if (request.kind === 'transaction') {
     if (!ADDRESS.test(request.to)) return 'The recipient is not a valid address.';
@@ -234,7 +206,6 @@ export function refuseReason(request: SignRequest): string | null {
     const { domain, types, primaryType } = request.typedData;
     if (domain.chainId === undefined) return 'The signature does not name a chain.';
     if (!Object.hasOwn(types, primaryType) || !Array.isArray(types[primaryType])) return 'The signature does not declare its own fields.';
-    // The wallet hashes the domain from the fields EIP712Domain declares, so only declared domain fields are signed.
     const declared =
       Object.hasOwn(types, 'EIP712Domain') && Array.isArray(types.EIP712Domain) ? types.EIP712Domain.map((field) => field.name) : null;
     if (!declared || !declared.includes('chainId')) return 'The signature does not declare its chain in its domain.';
@@ -265,10 +236,9 @@ export function describeRequest(request: SignRequest): SheetFact[] {
   const { domain, primaryType } = request.typedData;
   const facts: SheetFact[] = [{ label: 'action', value: primaryType }];
   facts.push({ label: 'domain', value: JSON.stringify(domain) });
-  // Every occurrence is listed, in the order the types declare them: a batch shows every token and amount.
   const { leaves } = walkTyped(request.typedData);
   if (domain.verifyingContract) facts.push({ label: 'contract', value: domain.verifyingContract });
-  // An EIP-2612 permit is signed in the token's own domain, so its verifying contract is also the token being allowed.
+  // External: An EIP-2612 permit is signed in the token's own domain, so its verifying contract is also the token being allowed.
   if (domain.verifyingContract && primaryType === 'Permit' && !leaves.some((leaf) => TOKEN_KEYS.includes(leaf.name)))
     facts.push({ label: 'token', value: domain.verifyingContract });
   const labelOf = (name: string): SheetFact['label'] | undefined =>
@@ -288,7 +258,6 @@ export function describeRequest(request: SignRequest): SheetFact[] {
   return facts;
 }
 
-/** The one object both the sheet and the wallet call use, so what is shown is what is sent. */
 function transactionParams(request: Extract<SignRequest, { kind: 'transaction' }>, account: string, chainId: number) {
   return {
     from: account,
@@ -296,17 +265,14 @@ function transactionParams(request: Extract<SignRequest, { kind: 'transaction' }
     chainId: toHexChainId(chainId),
     value: request.value ?? '0x0',
     data: request.data ?? '0x',
-    // The person's chosen network fee, when there is one; otherwise the wallet sets it.
     ...(request.maxFeePerGas !== undefined && request.maxPriorityFeePerGas !== undefined
       ? { maxFeePerGas: request.maxFeePerGas, maxPriorityFeePerGas: request.maxPriorityFeePerGas }
       : {}),
-    // A replacement names the nonce it replaces; any other send leaves it to the wallet.
     ...(request.nonce !== undefined ? { nonce: request.nonce } : {}),
     ...(request.gas !== undefined ? { gas: request.gas } : {}),
   };
 }
 
-/** The exact payload the wallet will be asked to sign or send, rendered from the same object that is sent. */
 export function payloadText(request: SignRequest, account: string, chainId: number): string {
   if (request.kind === 'typedData') return JSON.stringify(request.typedData, null, 2);
   if (request.kind === 'message') return request.message;

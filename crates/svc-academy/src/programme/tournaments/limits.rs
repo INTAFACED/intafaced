@@ -1,9 +1,5 @@
-//! The SQL list limits the tournament reads take (`sql-list-limit.ts`): an owner-published page size, never an
-//! invented 50 or the whole table. Blank, non-finite or below 1 refuses; 200 is the cap, not a default.
-
 use crate::errors::AcademyError;
 
-/// `assertSqlListLimit(limit, code, label)`: `limit` is the JS value when it is a number, `None` for any other value.
 fn sql_list_limit(limit: Option<f64>, code: &str, label: &str) -> Result<i64, AcademyError> {
     let refuse = || {
         AcademyError::new(
@@ -25,12 +21,10 @@ fn sql_list_limit(limit: Option<f64>, code: &str, label: &str) -> Result<i64, Ac
     Ok(n.min(200.0) as i64)
 }
 
-/// `assertSeasonsSqlListLimit`.
 pub fn seasons_list_limit(limit: Option<f64>) -> Result<i64, AcademyError> {
     sql_list_limit(limit, "academy.seasons_list_limit_unset", "Seasons")
 }
 
-/// `assertSeasonStandingsSqlLimit`.
 pub fn season_standings_limit(limit: Option<f64>) -> Result<i64, AcademyError> {
     sql_list_limit(limit, "academy.standings_limit_unset", "Season standings")
 }
@@ -38,8 +32,6 @@ pub fn season_standings_limit(limit: Option<f64>) -> Result<i64, AcademyError> {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, reason = "tests")]
 mod tests {
-    //! `season-standings-sql-limit-unset.test.ts` and the seasons rows of `list-remaining-sql-lists-limit-unset.test.ts`
-    //! (`'nope'` and `null` are not numbers, so they reach the assert as `None`).
     use super::*;
 
     const UNSET: [Option<f64>; 7] = [

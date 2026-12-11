@@ -21,18 +21,6 @@ import {
   termsPayloadHash,
 } from '@/lib/trade-ops/maker-programme-view';
 
-/**
- * Maker programme room (J-cex-spot-20 #8, RC-cex-spot-06), through svc-trade `admin.makerProgramme.*` and identity's
- * approvals.
- *
- *   POST { action: 'propose-terms', draft }               file the two-person request for the next terms version
- *   POST { action: 'apply-terms', draft, approvalId }     write it, once APPROVED
- *   POST { action: 'propose-member', draft }              file a member's admission or change
- *   POST { action: 'apply-member', draft, approvalId }    write it, once APPROVED
- *
- * The version a request is bound to is read here from svc-trade, never taken from the page. A blank refuses by name with
- * svc-trade's own code before anything is filed; svc-trade checks again when it writes. No money moves here.
- */
 export const dynamic = 'force-dynamic';
 
 const TOKEN = /^[A-Za-z0-9_.:-]{1,128}$/;
@@ -96,7 +84,6 @@ async function handler(ctx: TradeCtx, body: Record<string, unknown>): Promise<Ou
   }
   const approvalId = typeof body.approvalId === 'string' ? body.approvalId.trim() : '';
   if (!TOKEN.test(approvalId)) return bad('trade_ops.approval_id_invalid', 'Enter the id of an APPROVED request.');
-  // Checked at the version the approval was bound to, so a retry after a lost reply reaches svc-trade's request record.
   const value = req.data.value;
   const approval = await approvedFor(ctx, approvalId, {
     actionType,

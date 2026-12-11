@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-/** English source only. The market scanner's own words; its filters, orders and saved screens keep the screener's. */
 export const scannerCopy = defineCopy('trade.perps.scanner', {
   'Scan for': 'Scan for',
   'Top gainers': 'Biggest gainers',

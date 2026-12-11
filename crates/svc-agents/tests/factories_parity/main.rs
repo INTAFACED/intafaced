@@ -1,9 +1,3 @@
-//! The factories slice held to the TypeScript's answers: every case of `tests/fixtures/factories/<factory>.golden.json`
-//! (written by `scripts/record-factories.mjs` from the TypeScript router) sent through the Rust door as the person it
-//! names, under the tier laws it names, at the recording's fixed clock, with the port double it names; the answer's data,
-//! or its error's code and message, must be the recorded one.
-//!
-//! The metered runs past their free refusals open a session, and are `tests/factories_pg.rs`'.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -37,13 +31,10 @@ use svc_agents::runtime::eligibility::parse_tier_laws;
 const SECRET: &str = "placeholder-agents-record-factories-edge-secret";
 const USER: &str = "11111111-1111-4111-8111-111111111111";
 
-/// 2026-11-19T00:00:00Z, the recording's fixed clock.
 fn now() -> Instant {
     Instant(1_795_046_400_000)
 }
 
-/// A fetch that answers every request with one recorded reply (`{ status, body }`, or `{ throws: true }`), and keeps
-/// the requests it was sent.
 pub struct FakeFetch {
     pub reply: Json,
     pub sent: Mutex<Vec<HttpRequest>>,
@@ -140,7 +131,6 @@ fn encode_uri_component(s: &str) -> String {
         .collect()
 }
 
-/// The call through the door, read back as the caller sees it: `{ data }` or `{ error: { code, message } }`.
 fn send(door: &AgentsDoor, path: &str, input: Option<&Json>, scopes: &[Json], tier: &str) -> Json {
     let call = door::call(path).unwrap_or_else(|| panic!("no call {path}"));
     let mut h = headers(scopes, tier);

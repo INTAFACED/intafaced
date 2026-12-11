@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// Flatten on the spot desk: the venue sells only whole steps, so 2.9979 PURR on a step of 1 PURR is a sell of 2
-// and 0.9979 left. The review names the 0.9979 that stays unsold before the trader confirms, and every unit is accounted
-// for: what is sold and what is left add up to the free balance exactly. Markets come from the venue's recorded answers.
 import { act, createRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -16,7 +13,6 @@ import { recordedVenueAccount, type RecordedVenueAccount } from '../../../../sha
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const { preview, venue } = vi.hoisted(() => {
-  // TEST: the venue takes every order asked of it; its fees read as not known, and it carries no builder fee.
   const preview = vi.fn(async (_owner: string, intent: { symbol: string; amount: string }) => ({
     ok: true,
     data: {
@@ -95,7 +91,6 @@ const ACCOUNT: VenueAccount = {
 };
 
 let recorded: RecordedVenueAccount;
-/** The recorded PURR spot pair as the venue lists it: a step of 1 PURR. */
 let market: VenueMarket;
 beforeAll(async () => {
   recorded = await recordedVenueAccount('J-cex-spot-01-hl-venue');
@@ -159,7 +154,6 @@ describe('Flatten sells whole steps and names what stays unsold', () => {
     const split = flattenSplit(FREE, market.lotSize);
     expect(split).toEqual({ sell: '2', left: '0.9979' });
     expect(parseAmount(split!.sell) + parseAmount(split!.left)).toBe(parseAmount(FREE));
-    // A whole number of steps leaves nothing; under one step, there is nothing to flatten.
     expect(flattenSplit('3', market.lotSize)).toEqual({ sell: '3', left: '0' });
     expect(flattenSplit('0.9979', market.lotSize)).toBeNull();
   });
@@ -186,7 +180,6 @@ describe('Flatten sells whole steps and names what stays unsold', () => {
     await ticket({ side: 'sell', type: 'market' });
     await act(async () => handle.current!.flatten('2', '4', '0.9979'));
     await vi.waitFor(() => expect(unsold()).not.toBeNull());
-    // TEST: from now on the venue answers with a different lock, so at Confirm the review is shown again, nothing sent.
     preview.mockImplementation(async (_owner: string, intent: { symbol: string; amount: string }) => ({
       ok: true,
       data: {

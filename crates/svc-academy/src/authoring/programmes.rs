@@ -1,8 +1,3 @@
-//! Learning programmes (`curriculum/programme-records.ts` `ProgrammeRecords`) and how a learner stands on one
-//! (`academy-service.ts` `programme`, `programmes`, `learnerCourses`, `programmeStanding`, `issueProgrammeCert`). A
-//! programme's certificate is written once, keyed `cert:<user>:<cert>`, when every course of a non-empty programme is
-//! complete; a revoked certificate stays revoked. No XP and no money move here.
-
 use postgres::GenericClient;
 
 use crate::db::Store;
@@ -14,11 +9,9 @@ use super::{refuse, text};
 use crate::curriculum::spine;
 use crate::errors::Refusal;
 
-/// `ACADEMY_PROGRAMME_RESERVED_SLUGS`.
 const RESERVED: [&str; 1] = ["invitations"];
 const CERT_PREFIX: &str = "programme:";
 
-/// `AcademyProgrammeRecord`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Record {
     pub slug: String,
@@ -45,17 +38,14 @@ impl Record {
     }
 }
 
-/// Which programmes a read keeps.
 #[derive(Default)]
 pub struct Where<'a> {
     pub slug: Option<&'a str>,
-    /// Only the programmes holding this course (`holding(course)`).
     pub course: Option<&'a str>,
     pub limit: Option<i64>,
     pub mine: Option<(Vec<String>, Vec<String>)>,
 }
 
-/// `ProgrammeRecords.select`.
 pub fn select<C: GenericClient>(c: &mut C, w: &Where<'_>) -> Result<Vec<Record>, Refusal> {
     let mut params: Vec<Box<dyn postgres::types::ToSql + Sync>> = Vec::new();
     let mut clauses = Vec::new();
@@ -117,12 +107,10 @@ pub fn select<C: GenericClient>(c: &mut C, w: &Where<'_>) -> Result<Vec<Record>,
     .collect()
 }
 
-/// A curriculum path with published items.
 fn is_published(course: &str) -> bool {
     !spine::list(Some(course), None).is_empty()
 }
 
-/// `assertProgrammeSave`.
 pub fn assert_save(slug: &str, courses: &[&str], max: Option<i64>) -> Result<(), Refusal> {
     if RESERVED.contains(&slug) {
         return refuse(
@@ -156,7 +144,6 @@ pub fn assert_save(slug: &str, courses: &[&str], max: Option<i64>) -> Result<(),
     Ok(())
 }
 
-/// `ProgrammeRecords.save`: the checks, then one serializable transaction under the programme's advisory lock.
 pub fn save(
     pool: &Store,
     input: &Value,
@@ -271,7 +258,6 @@ pub fn save(
     Ok(record.json())
 }
 
-/// `adminProgrammes(limit)`.
 pub fn admin_list(pool: &Store, limit: i64) -> Result<Json, Refusal> {
     let rows = sql::client(pool, |c| {
         select(
@@ -285,7 +271,6 @@ pub fn admin_list(pool: &Store, limit: i64) -> Result<Json, Refusal> {
     Ok(Json::Array(rows.iter().map(Record::json).collect()))
 }
 
-/// A programme certificate the learner holds.
 #[derive(Debug, Clone)]
 struct Grant {
     public_id: String,
@@ -293,7 +278,6 @@ struct Grant {
     status: &'static str,
 }
 
-/// `LearnerCourses`.
 struct Learner {
     completed: Vec<String>,
     enrolled: Vec<String>,
@@ -305,7 +289,6 @@ fn status_of(s: &str) -> &'static str {
     if s == "revoked" { "revoked" } else { "valid" }
 }
 
-/// `learnerCourses(userId)`: completions, published enrolments, then programme certificates.
 fn learner<C: GenericClient>(c: &mut C, user_id: &str) -> Result<Learner, Refusal> {
     let completed: Vec<String> = query(
         c,
@@ -368,10 +351,6 @@ fn learner<C: GenericClient>(c: &mut C, user_id: &str) -> Result<Learner, Refusa
     })
 }
 
-/// `issueProgrammeCert`: the grant once, then the row as stored.
-/// `ON CONFLICT` names no key: the row has three unique keys, `(user_id, cert_id)`, `idempotency_key`
-/// (`cert:<user>:<cert>`, the same row) and `public_id` (128 random bits), and a target absorbs a clash only on the
-/// key it names, so two grants racing for the same row raised 23505 on `cert_grants_idempotency_uq` (#8907).
 fn issue<C: GenericClient>(
     c: &mut C,
     user_id: &str,
@@ -412,7 +391,6 @@ fn issue<C: GenericClient>(
     })
 }
 
-/// `programmeStanding`.
 fn standing<C: GenericClient>(
     c: &mut C,
     user_id: &str,
@@ -491,7 +469,6 @@ fn standing<C: GenericClient>(
     ]))
 }
 
-/// `programme({ userId, slug })`.
 pub fn programme(pool: &Store, user_id: &str, slug: &str, now: i64) -> Result<Json, Refusal> {
     sql::client(pool, |c| {
         let Some(record) = select(
@@ -513,7 +490,6 @@ pub fn programme(pool: &Store, user_id: &str, slug: &str, now: i64) -> Result<Js
     })
 }
 
-/// `programmes({ userId, limit, mine })`.
 pub fn programmes(
     pool: &Store,
     user_id: &str,
@@ -544,9 +520,6 @@ pub fn programmes(
     })
 }
 
-/// `settleProgrammesHolding(userId, itemSlug, now)`: after a completion, issues the certificate of every programme
-/// holding the item's course that the learner has now finished. The completion is already recorded and stays so; a
-/// failure here is logged, and the learner's next programme read issues what this could not.
 pub fn settle_programmes_holding(pool: &Store, user_id: &str, item_slug: &str, now: i64) {
     let Some(course) = spine::get(item_slug).map(|i| i.path.clone()) else {
         return;
@@ -560,7 +533,6 @@ pub fn settle_programmes_holding(pool: &Store, user_id: &str, item_slug: &str, n
         .iter()
         .map(|r| get(r, "item_slug"))
         .collect::<Result<_, _>>()?;
-        // A programme can only be finished by the completion that finished its course.
         let items = spine::list(Some(&course), None);
         if items.is_empty() || !items.iter().all(|i| completed.contains(&i.slug)) {
             return Ok(());
@@ -590,17 +562,14 @@ pub fn settle_programmes_holding(pool: &Store, user_id: &str, item_slug: &str, n
     }
 }
 
-/// `PROGRAMME_SLUGS` (`curriculum/programmes.ts`): the four Blueprint paths a programme definition names.
 pub const PROGRAMME_SLUGS: [&str; 4] = ["foundations", "markets", "builder", "sovereign"];
 
-/// `ProgrammeDefinition`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Definition {
     pub slug: &'static str,
     pub prerequisites: Vec<String>,
 }
 
-/// `PROGRAMME_CATALOG`: none of the owner's prerequisites is authored, so every path ships an empty list.
 pub fn catalog() -> Vec<Definition> {
     PROGRAMME_SLUGS
         .iter()
@@ -611,7 +580,6 @@ pub fn catalog() -> Vec<Definition> {
         .collect()
 }
 
-/// `assertProgrammeCatalog`: the `ProgrammeCatalogError` message, when the list is not a catalog.
 pub fn assert_catalog(defs: &[Definition]) -> Result<(), String> {
     let mut slugs: Vec<&str> = defs.iter().map(|d| d.slug).collect();
     slugs.sort_unstable();

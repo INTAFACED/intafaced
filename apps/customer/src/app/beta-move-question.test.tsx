@@ -10,7 +10,6 @@ vi.mock('../shared/preferences', async (original) => {
 
 import { ANSWER_PATH, BetaMoveQuestion } from './BetaMoveQuestion';
 
-/** The beta front's answer path as a double: one kept answer, read back by GET, replaced by POST. */
 let kept: Record<string, unknown> = { answer: null };
 let refuse = false;
 const sent: unknown[] = [];
@@ -74,7 +73,6 @@ describe('the beta closing question', () => {
     expect(host.querySelector('[data-testid="beta-move-done"]')!.getAttribute('data-answer')).toBe('not-yet');
     expect(text()).toContain('Thank you. Your answer is kept: Not yet.');
 
-    // A new visit reads the kept answer back instead of asking again; the tester may change it.
     act(() => root.unmount());
     root = createRoot(host);
     await mount();

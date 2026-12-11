@@ -1,14 +1,3 @@
-//! J-academy-14 across slices, through the door (`learners/learner-desk.db.test.ts`): the staff desk's assertions the
-//! community slice could only check against seeded rows, now run through each slice's own calls.
-//!
-//! - Access records: `admin.grantAccess` and `admin.reinstateAccess` (learner slice) against the item read that refuses
-//!   an ended record (`curriculumItem`, curriculum slice) and the desk's page (`admin.learner`, community slice).
-//! - The completion history: `markCurriculumComplete` and `undoCurriculumComplete`, then `admin.markCompleteFor` (learner
-//!   slice), read through `admin.learnerProgress` and the page's audit.
-//! - A voided attempt: `admin.setQuiz` and one attempt (`assessment.start`, `answer`, `finish`), then `admin.voidQuizAttempt` (assessment slice), read
-//!   through `admin.learnerProgress`.
-//!
-//! The learner enrols with `enrolCourse` (learner slice). Figures are TEST values, not owner settings.
 #![allow(
     clippy::unwrap_used,
     clippy::indexing_slicing,
@@ -46,7 +35,6 @@ impl Run {
         );
     }
 
-    /// `admin.learnerProgress(USER)`'s first course's items.
     fn items(&self) -> Vec<Json> {
         let p = self.staff_read("admin.learnerProgress", &who(USER));
         arr(&arr(&p, "courses")[0], "items").to_vec()
@@ -60,7 +48,6 @@ impl Run {
         self.staff_read("admin.learner", &who(USER))
     }
 
-    /// The page's access records of `PATH`.
     fn access(&self) -> Vec<Json> {
         arr(&self.page(), "access")
             .iter()
@@ -82,7 +69,6 @@ impl Run {
         self.attempt("admin.grantAccess", &input)
     }
 
-    /// A staff change: its answer, or its refusal code.
     fn attempt(&self, path: &str, input: &Json) -> Result<Json, String> {
         let answer =
             community_support::mutate(&self.door, STAFF, &join_support::ADMIN, path, input);
@@ -93,7 +79,6 @@ impl Run {
         }
     }
 
-    /// A learner change: its answer, or its refusal code.
     fn learner_attempt(&self, path: &str, input: &Json) -> Result<Json, String> {
         let answer =
             community_support::mutate(&self.door, USER, &join_support::LEARNER, path, input);
@@ -104,7 +89,6 @@ impl Run {
         }
     }
 
-    /// The learner opens the course's first item (`curriculumItem`), or its refusal code.
     fn open(&self) -> Result<Json, String> {
         let slug = s(&self.item(0), "slug");
         let answer = community_support::query(
@@ -128,13 +112,11 @@ fn an_ended_record_refuses_the_courses_items_writes_its_expiry_once_and_is_reins
     let Some(run) = setup() else { return };
     run.enrol();
     run.grant("TEST", Some(T0 + 1000)).unwrap();
-    // A repeat of the first grant is the same record.
     run.grant("TEST again", None).unwrap();
     run.open().unwrap();
     advance(5000);
     assert_eq!(run.open().unwrap_err(), "academy.grant_expired");
     assert_eq!(run.open().unwrap_err(), "academy.grant_expired");
-    // Complete (learner slice) and a quiz attempt's Start (assessment slice) refuse the ended record too.
     let first = s(&run.item(0), "slug");
     assert_eq!(
         run.learner_attempt(
@@ -149,7 +131,6 @@ fn an_ended_record_refuses_the_courses_items_writes_its_expiry_once_and_is_reins
             .unwrap_err(),
         "academy.grant_expired"
     );
-    // Granting again on an ended record refuses: it is reinstated on its own row instead.
     assert_eq!(
         run.grant("TEST", None).unwrap_err(),
         "academy.grant_expired"
@@ -162,7 +143,6 @@ fn an_ended_record_refuses_the_courses_items_writes_its_expiry_once_and_is_reins
     assert_eq!(kinds(events, "kind"), ["granted", "expired"]);
     assert_eq!(get(&events[1], "actorId"), &Json::Null);
 
-    // A reinstatement names the event it becomes; a stale number refuses and changes nothing; blank reasons refuse.
     let grant_id = s(&ended[0], "id");
     advance(1000);
     let reinstate = |user: &str, reason: &str, n: i64| {
@@ -190,7 +170,6 @@ fn an_ended_record_refuses_the_courses_items_writes_its_expiry_once_and_is_reins
         "academy.grant_not_found"
     );
     reinstate(USER, "TEST back", 3).unwrap();
-    // A replay of the same reinstatement answers and writes nothing; one more on the live record refuses.
     reinstate(USER, "TEST back", 3).unwrap();
     assert_eq!(
         reinstate(USER, "TEST", 4).unwrap_err(),
@@ -219,7 +198,6 @@ fn a_staff_grant_without_a_reason_or_with_an_end_already_passed_refuses_and_writ
         run.grant("TEST", Some(now - 1000)).unwrap_err(),
         "academy.window_invalid"
     );
-    // The free enrolment is still the learner's access.
     let list = run.access();
     assert_eq!(list.len(), 1);
     assert_eq!(get(&list[0], "id"), &Json::Null);
@@ -268,7 +246,6 @@ fn shows_an_undone_items_tombstone_and_marks_an_item_complete_only_with_a_reason
     assert_eq!(mark("  ", &key).unwrap_err(), "academy.reason_required");
     assert_eq!(s(&run.item(1), "status"), "not_started");
     advance(60_000);
-    // The completion and its desk event in one transaction, twice under one key: one event.
     assert_eq!(
         s(&mark("TEST offline", &key).unwrap(), "done"),
         "marked complete for the learner"
@@ -310,7 +287,6 @@ fn a_voided_attempt_stops_counting_against_the_limit() {
         ]),
     );
     advance(10_000);
-    // The quiz is taken with Start, one answer, then Finish.
     let started = run.learner(
         "assessment.start",
         &Json::obj([("slug", Json::str(slug.clone()))]),
@@ -360,7 +336,6 @@ fn a_voided_attempt_stops_counting_against_the_limit() {
         ),
         "at",
     );
-    // A repeat on a voided attempt answers as the first void did.
     advance(1000);
     void(USER, "TEST again").unwrap();
     let quiz = get(&run.item(1), "quiz").clone();
@@ -398,7 +373,6 @@ fn a_note_is_kept_for_staff_and_never_returned_on_the_learners_own_reads() {
     assert_eq!(notes.len(), 1);
     assert_eq!(s(&notes[0], "body"), body);
     assert_eq!(s(&notes[0], "authorId"), STAFF);
-    // The learner's own reads (learner slice's three, the certificate slice's enrolments) never carry it.
     let reads = [
         "myLearning",
         "myAccessGrants",

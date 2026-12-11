@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-// The venue spot desk's conditional orders (J-cex-spot-08). English source only.
 export const spotConditionalCopy = defineCopy('trade.spot.venue.conditional', {
   Title: 'Conditional orders',
   Note: 'Stops, OCO, brackets and linked closes on your own venue account. Your funds stay there; nothing is held by us.',

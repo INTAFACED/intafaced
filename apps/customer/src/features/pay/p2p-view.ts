@@ -4,8 +4,6 @@ import { useSession } from '../session';
 import { useLifetime } from '../../shared/lifetime';
 import { useEventListener } from '../../shared/outside';
 
-/** A private P2P view retires in the observed event, before React may batch
- * departure and return. Retiring this view never removes an original journal. */
 export function useP2PView() {
   const { api, userId, session } = useSession();
   const token = session?.accessToken ?? null;
@@ -31,11 +29,7 @@ export function useP2PView() {
     try {
       if (event.storageArea !== localStorage) return;
     } catch {
-      // If original storage itself became unreadable, retire the review.
-      // The journal still refuses admission; no notification clears it.
     }
-    // Another tab's original may retire this review; it never becomes an
-    // acknowledgement, nor can its notification erase that original.
     version.current = { ...version.current, epoch: version.current.epoch + 1 };
     flushSync(invalidate);
   };

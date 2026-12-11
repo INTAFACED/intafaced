@@ -1255,4 +1255,30 @@ describe('one order filled in pieces in one millisecond', () => {
     const unnamed = shuffled.map(({ positionBefore: _p, ...f }) => f);
     expect(roundTrips(unnamed, flat).length).toBeGreaterThan(0);
   });
+
+  /*
+   * As fast-check found it: BTC 0 → 3, then three pieces in one millisecond (3 → 2, 2 → 0, 0 → -1), then a
+   * flip to +4. The 2 → 0 piece never reaches the journal. Only the long trade it falls in is lost; the short 0 → -1,
+   * closed by the flip, is a row whichever order the two pieces left arrive in.
+   */
+  // Catches: one millisecond's pieces left unchained when one of them is missing, so the position resets mid-group and a trade the missing fill is no part of drops from the journal; types and the in-order tests miss it, since only the arrival order exposes it.
+  it('a piece missing from inside one millisecond drops only the trade it falls in', () => {
+    const btc = (fillId: string, side: 'buy' | 'sell', amount: string, when: string) =>
+      fill({ fillId, symbol: 'BTC-PERP', side, price: a('90000'), amount: a(amount), filledAt: t(when) });
+    const run = sequence(
+      btc('b1', 'buy', '3', '23:00:00'),
+      btc('b2', 'sell', '1', '23:00:05'),
+      btc('b3', 'sell', '2', '23:00:05'),
+      btc('b4', 'sell', '1', '23:00:05'),
+      btc('b5', 'buy', '5', '23:00:09'),
+    );
+    const left = run.filter((f) => f.fillId !== 'b3');
+    const swapped = [left[0]!, left[2]!, left[1]!, left[3]!];
+    for (const fills of [left, swapped]) {
+      const trips = roundTrips(fills, new Map([['BTC-PERP', a('0')]]));
+      expect(trips.map((r) => [r.side, r.tradeId, r.parts.map((p) => `${p.fillId}:${p.amount}`)])).toEqual([
+        ['short', 'b4', [`b4:${a('1')}`, `b5:${a('1')}`]],
+      ]);
+    }
+  });
 });

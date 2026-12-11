@@ -21,15 +21,6 @@ import { formatWhen } from '@/lib/as-of';
 import { shortId } from '@/lib/desk/desk-model';
 import { Failed } from './support-action-parts';
 
-/**
- * VERIFY THE CUSTOMER — the balance disclosure gate on the ticket (RC-support-public-01, J-support-public-20 #2).
- *
- * The person who wrote in may not be the account holder, so the desk reads no balance, fills or withdrawal destination
- * until two checks match on this request: the email on the customer's account, and the id of one of their own orders,
- * withdrawals or deposits. Each is answered by the service that owns the fact, never ticked by the agent; the typed value
- * is never shown back or kept. Every control is here with its named blocker; every answer is svc-support's, as it came.
- */
-
 export interface VerificationGateViewProps {
   readonly view: SupportVerificationView | null;
   readonly loading: boolean;
@@ -49,7 +40,6 @@ export function VerificationGateView(p: VerificationGateViewProps) {
   const current = part?.kind === 'ok' ? part.data : null;
   const emailOk = isCheckValue('email', p.email);
   const idOk = isCheckValue(p.recordKind, p.recordValue);
-  // The owner value for attempts is blank, or used up: no check can be taken, and the card says so.
   const checkBlocker = !current
     ? 'The checks could not be read.'
     : current.attemptsAllowed === null

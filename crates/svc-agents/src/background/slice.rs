@@ -1,7 +1,3 @@
-//! The background slice's six calls, answered as `runs/background-routes.ts` answers them. The door has already checked
-//! the caller, the scope, the region, the person-only rules and the input; each handler runs in the TypeScript's order,
-//! inside the main router's `guard`, with a run's state conflicts answered by `typed`.
-
 use service_kit::json::Json;
 use service_kit::schema::Value;
 use service_kit::trpc::TrpcError;
@@ -19,7 +15,6 @@ fn text<'a>(v: &'a Value, key: &str) -> &'a str {
     v.get(key).as_str().unwrap_or("")
 }
 
-/// Answers one call of the slice.
 pub fn handle(
     ctx: &Ctx<'_>,
     store: &Store,
@@ -62,7 +57,6 @@ fn answer(
     let freeze = || self_freeze::gate(user, rt.self_freeze.as_deref()).map_err(RunError::Trpc);
     match ctx.call.path {
         "run.background.start" => {
-            // Blank owner values refuse by name; nothing invents how many steps a run may take or how long one is.
             let (Some(max_steps), Some(_)) = (settings.max_steps, settings.step_ms) else {
                 return Err(unset());
             };
@@ -85,7 +79,6 @@ fn answer(
                     "agents.refused.session_closed",
                 )));
             }
-            // No agent runs for the person while their own freeze is on, or cannot be read (J-wallet-13).
             freeze()?;
             let task = text(input, "task");
             resolve_route(&gateway.gateway.routing_table(ctx.now), task).map_err(|e| {
@@ -111,7 +104,6 @@ fn answer(
         "run.background.get" => found(background::get(store.pool()?, run_id, user)?),
         "run.background.pause" => found(background::pause(store.pool()?, run_id, user)?),
         "run.background.resume" => {
-            // A run the freeze paused stays paused until the person resumes it after the lift (J-wallet-13).
             freeze()?;
             found(background::resume(store.pool()?, run_id, user)?)
         }

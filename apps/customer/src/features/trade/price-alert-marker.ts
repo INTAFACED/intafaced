@@ -1,9 +1,5 @@
 import { z } from 'zod';
 
-/**
- * The one price-alert action this browser sent and has not yet seen confirmed, kept in local storage so a reload reads
- * it back rather than sending it again. Not a service answer: only this browser writes it.
- */
 const markerSchema = z.object({
   requestId: z.string().guid(),
   action: z.enum(['create', 'cancel', 'check']),

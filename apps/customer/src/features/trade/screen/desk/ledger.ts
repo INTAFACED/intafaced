@@ -1,12 +1,6 @@
 import { formatAmount, parseAmount } from '../../../../shared/money';
 import type { LedgerEntry } from '../../trade-api';
 
-/**
- * The ledger tab's arithmetic. A line is one balance change on the person's free balance in one asset; "in" adds to it,
- * "out" takes from it. With every line read (no next page), the lines of one asset add up to that asset's available
- * balance, which is how the tab proves it shows every change.
- */
-
 export type LedgerKindKey =
   | 'Ledger kind fill'
   | 'Ledger kind fee'
@@ -18,11 +12,9 @@ export type LedgerKindKey =
   | 'Ledger kind reward'
   | 'Ledger kind other';
 
-/** The words for a ledger line's kind; anything else reads "Other" rather than a service code. */
 const KINDS: Record<string, LedgerKindKey> = {
   'trade.fill': 'Ledger kind fill',
   'trade.fill.mm_maker': 'Ledger kind fill',
-  // A maker's sale to the token buyback (ledger-client recipes/buyback.ts `buybackTakerFill`).
   'trade.fill.buyback': 'Ledger kind fill',
   'trade.fee': 'Ledger kind fee',
   'order.hold': 'Ledger kind hold',
@@ -38,7 +30,6 @@ export function ledgerKindKey(e: Pick<LedgerEntry, 'type'>): LedgerKindKey {
   return 'Ledger kind other';
 }
 
-/** Each asset's sum of the lines read, as a decimal string; a signed sum (out more than in reads negative). */
 export function sumByAsset(entries: readonly LedgerEntry[]): Map<string, string> {
   const sums = new Map<string, bigint>();
   for (const e of entries) {
@@ -48,12 +39,10 @@ export function sumByAsset(entries: readonly LedgerEntry[]): Map<string, string>
   return new Map([...sums].sort(([a], [b]) => a.localeCompare(b)).map(([asset, sum]) => [asset, formatAmount(sum)]));
 }
 
-/** Whether a sum of lines is the balance: compared as amounts, so "1.50" and "1.5" agree. */
 export function sameAmount(a: string, b: string): boolean {
   return parseAmount(a) === parseAmount(b);
 }
 
-/** "2026-10-01" (a UTC day) to its first instant; null when it is not a real day. */
 export function dayStart(day: string): Date | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
   const at = new Date(`${day}T00:00:00.000Z`);
@@ -63,21 +52,12 @@ export function dayStart(day: string): Date | null {
 export type StatementRange = { from: string; to: string; requestKey: string; endsToday: boolean };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** The service lists a range only once it has been over this long (svc-trade STATEMENT_SETTLE_MS). */
 const SETTLE_MS = 60_000;
 
-/** Where a statement that includes today ends: the last whole minute that has been over for the settling time. */
 export function todayEnd(asOf: Date): Date {
   return new Date(Math.floor((asOf.getTime() - SETTLE_MS) / 60_000) * 60_000);
 }
 
-/**
- * The range a statement covers for the days picked, both included, in UTC: from the first day's start to the start of
- * the day after the last. When the last day is today, the range ends at `todayEnd(asOf)` instead (from the moment the
- * person opened the statement, so asking twice from the same dialog is the same range), because the service lists only
- * time that has been over for a minute.
- * The request key is the range itself, so the same range is the same job.
- */
 export function statementRange(
   fromDay: string,
   toDay: string,
@@ -106,7 +86,6 @@ export function statementRange(
   };
 }
 
-/** The SHA-256 of a text, as lowercase hex, to check a downloaded file is the one the job fingerprinted. */
 export async function sha256Hex(text: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');

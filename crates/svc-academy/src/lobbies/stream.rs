@@ -1,7 +1,3 @@
-//! The stream provider (`stream/provider.ts`, §8.3): LiveKit's RoomService over Twirp and its HS256 join tokens, the
-//! choice between it and the refusing `NullStream` (`streamProviderFromEnv`), and the provider's honesty cards. A
-//! constructed LiveKit is never reported usable: `/ready` does not probe RoomService.
-
 use std::sync::Arc;
 
 use base64::Engine as _;
@@ -15,7 +11,6 @@ use sha2::Sha256;
 use crate::errors::{AcademyError, Refusal};
 use crate::ports::{NullStream, Stream, StreamCredential};
 
-/// `randomUUID()`: a version-4 UUID from the system's randomness, or why there is none.
 pub fn random_uuid() -> Result<String, Refusal> {
     let mut b = [0u8; 16];
     getrandom::fill(&mut b).map_err(|e| Refusal::Internal {
@@ -47,28 +42,22 @@ pub fn random_uuid() -> Result<String, Refusal> {
     ))
 }
 
-/// `LiveKitProviderOptions`.
 #[derive(Clone)]
 pub struct LiveKitOptions {
     pub url: String,
     pub api_key: String,
     pub api_secret: String,
-    /// `tokenTtlSeconds ?? 3600`.
     pub token_ttl_seconds: i64,
 }
 
-/// `LiveKitStreamProvider`.
 pub struct LiveKit {
     options: LiveKitOptions,
     base_url: String,
     fetch: Arc<dyn Fetch>,
-    /// `Date.now()`.
     clock: fn() -> Instant,
-    /// `randomUUID()` for each token's `jti`.
     jti: fn() -> Result<String, Refusal>,
 }
 
-/// `jwt(apiKey, secret, subject, grant, ttl)`: `{alg, typ}`, then `{iss, sub, iat, nbf, exp, jti, video}`, HS256.
 pub fn jwt(
     api_key: &str,
     secret: &str,
@@ -105,7 +94,6 @@ pub fn jwt(
 
 impl LiveKit {
     pub fn new(options: LiveKitOptions, fetch: Arc<dyn Fetch>) -> LiveKit {
-        // `url.replace(/^ws/, 'http').replace(/\/$/, '')`.
         let mut base = match options.url.strip_prefix("ws") {
             Some(rest) => format!("http{rest}"),
             None => options.url.clone(),
@@ -122,7 +110,6 @@ impl LiveKit {
         }
     }
 
-    /// Pins the clock and the token ids (tests).
     pub fn with_sources(
         mut self,
         clock: fn() -> Instant,
@@ -193,7 +180,6 @@ impl Stream for LiveKit {
         let result =
             self.room_service("CreateRoom", &Json::obj([("name", Json::str(session_id))]))?;
         match &result {
-            // `result.name` on `null` throws.
             Json::Null => Err(Refusal::Internal {
                 message: "Cannot read properties of null (reading 'name')".to_owned(),
                 code: None,
@@ -248,7 +234,6 @@ impl Stream for LiveKit {
     }
 }
 
-/// `streamProviderFromEnv`: LiveKit only when it is chosen and its URL and keys are all set; otherwise `NullStream`.
 pub fn stream_from_env(
     provider: Option<&str>,
     url: Option<&str>,
@@ -272,9 +257,6 @@ pub fn stream_from_env(
     }
 }
 
-// ── The honesty cards (`streamProviderBoardCard` and its lines) ────────────────────────────────────────────────────
-
-/// `streamProviderBoardCard`: id, usable, constructed, probed, null.
 pub fn board_card(p: &dyn Stream) -> (String, bool, bool, bool, bool) {
     (
         p.id().to_owned(),
@@ -289,7 +271,6 @@ fn bit(b: bool) -> &'static str {
     if b { "1" } else { "0" }
 }
 
-/// `streamProviderStatusLine`.
 pub fn status_line(p: &dyn Stream) -> String {
     let (id, u, c, pr, n) = board_card(p);
     format!(
@@ -301,7 +282,6 @@ pub fn status_line(p: &dyn Stream) -> String {
     )
 }
 
-/// `parseStreamProviderStatusLine`.
 pub fn parse_status_line(line: &str) -> Option<(String, bool, bool, bool, bool)> {
     let parts: Vec<&str> = service_kit::schema::js_trim(line).split(' ').collect();
     let [id, u, c, p, n] = parts.as_slice() else {
@@ -322,8 +302,6 @@ pub fn parse_status_line(line: &str) -> Option<(String, bool, bool, bool, bool)>
     ))
 }
 
-/// `streamProviderStatusLineConsistent`: a null provider is never constructed, usable or probed; unprobed is never
-/// usable.
 pub fn status_line_consistent(line: &str) -> bool {
     let Some((_, usable, constructed, probed, null)) = parse_status_line(line) else {
         return false;
@@ -331,7 +309,6 @@ pub fn status_line_consistent(line: &str) -> bool {
     !(null && (constructed || usable || probed)) && !(!probed && usable)
 }
 
-/// `streamProviderExportHeader`, `streamProviderExportLine`.
 pub fn export_header() -> &'static str {
     "id,usable,constructed,probed,isNull"
 }

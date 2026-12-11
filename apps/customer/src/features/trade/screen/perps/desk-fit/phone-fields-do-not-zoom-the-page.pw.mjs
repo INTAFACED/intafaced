@@ -5,11 +5,9 @@ import { connectDemoWallet, LOADING } from '../../../../../../tests/demo-world/p
 useDemoNode();
 test.use({ hasTouch: true, isMobile: true });
 
-// Issue 13374: Safari on an iPhone zooms the page into a pressed field whose text is under 16px, and stays zoomed. Chromium
-// doesn't, so the check is each field's text size, on a screen a finger uses.
+// External: Issue 13374: Safari on an iPhone zooms the page into a pressed field whose text is under 16px, and stays zoomed. Chromium
 const FIELDS = ':is(.pd, .xd) :is(input:not([type="checkbox"], [type="radio"]), select, textarea, .lt-select-button)';
 
-/** The names of the fields drawn now, and those whose text is under 16px. */
 const fieldsShown = (page) =>
   page.evaluate((selector) => {
     const shown = [...document.querySelectorAll(selector)].filter((el) => el.getClientRects().length > 0);
@@ -44,7 +42,6 @@ test('spot desk at 390x844, by touch: every field a trader types or picks in has
   await page.goto('/trade/spot/PURR-USDC');
   await connectDemoWallet(page, { signedIn: true });
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
-  // On a phone the spot desk shows one part at a time, as the futures desk does: each part's fields, each at 16px or more.
   for (const [part, expected] of [
     ['Chart', ['Search markets']],
     ['Order', ['Price', 'Amount', 'Total']],
@@ -53,7 +50,6 @@ test('spot desk at 390x844, by touch: every field a trader types or picks in has
     await expect.poll(async () => (await fieldsShown(page)).names, part).toEqual(expect.arrayContaining(expected));
     expect((await fieldsShown(page)).small, part).toEqual([]);
   }
-  // Every other phone part too (Markets, Positions, …): whatever fields it draws are 16px or more.
   const parts = await page.getByTestId('perps-phone-tabs').getByRole('button').allTextContents();
   expect(parts.length, 'the phone parts').toBeGreaterThan(2);
   for (const part of parts.map((name) => name.trim()).filter((name) => !['Chart', 'Order'].includes(name))) {

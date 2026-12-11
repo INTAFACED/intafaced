@@ -8,9 +8,6 @@ import { BlockerWords, QuoteView, RequestRows } from './CashOut';
 import { type CashOutQuote, type CashOutRequest } from './contracts';
 import { BANK_CASH_OUT_QUOTE, BANK_CASH_OUT_REQUESTS } from '@intafaced/contracts/bank-cash-out-procedures';
 
-/** BK-ord-01 screen half (J-bank-03 #1-#3): the cash-out quote with what stands in the way, and the kept requests. */
-
-// TEST fixture: a well-known example IBAN, masked as the bank masks it; not a customer's account.
 const quote = (patch: Partial<CashOutQuote> = {}): CashOutQuote => ({
   assetId: 'USDT',
   amount: '20',
@@ -38,7 +35,6 @@ const quote = (patch: Partial<CashOutQuote> = {}): CashOutQuote => ({
   ...patch,
 });
 
-// A request as the bank lists it: refused unless patched.
 const request = (patch: Partial<CashOutRequest> = {}): CashOutRequest => ({
   requestId: '6a1f0c2e-3b4d-4e5f-8a9b-1c2d3e4f5a6b',
   assetId: 'USDT',
@@ -74,7 +70,6 @@ describe('cash out to a linked bank account', () => {
     expect(html).toContain(
       'This account is unverified. Only a banking partner can verify it, and rail.bank is switched off in this build.',
     );
-    // A Bank refusal no step names ends in plain words: its code is kept on data-code, not printed.
     expect(html).toContain('data-code="bank.linked_account_unverified"');
     expect(html).not.toContain('Reference: bank.');
     expect(html).not.toContain('WEST');
@@ -89,7 +84,6 @@ describe('cash out to a linked bank account', () => {
     expect(words('bank.something_new')).toContain(
       'This cash-out cannot go ahead. <small class="lt-muted" data-code="bank.something_new"></small>',
     );
-    // A rail notice keeps its code in the page.
     expect(words('rail.bank')).toContain('Reference: rail.bank');
   });
 
@@ -196,7 +190,6 @@ describe('cash out to a linked bank account', () => {
       />,
     );
     expect(failed).toContain('20 USDT is back in your balance at TEST partner bank, once.');
-    // The partner never took it: nothing is said to come back, because nothing left.
     const never = renderToStaticMarkup(
       <RequestRows
         rows={[
@@ -257,8 +250,6 @@ describe('cash out to a linked bank account', () => {
     expect(BANK_CASH_OUT_QUOTE.output.parse(quote())).toMatchObject({ fee: null, receiveAmount: null });
     expect(BANK_CASH_OUT_QUOTE.output.safeParse({ ...quote(), fee: 1.5 }).success).toBe(false);
     expect(BANK_CASH_OUT_REQUESTS.output.safeParse([{ ...request(), status: 'held' }]).success).toBe(false);
-    // The requests list is read by its record, which is the bank's own strict answer: it always carries the payout
-    // fields (null when there is none), so an answer without them is refused, never read as blank.
     const { fee: _fee, payoutRef: _ref, ...older } = request();
     expect(BANK_CASH_OUT_REQUESTS.output.safeParse([older]).success).toBe(false);
     expect(BANK_CASH_OUT_REQUESTS.output.parse([{ ...request(), fee: null, payoutRef: null }])[0]).toMatchObject({

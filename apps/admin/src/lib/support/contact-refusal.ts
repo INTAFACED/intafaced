@@ -37,13 +37,11 @@ const approvalCodeOf = (message: string, code: string | null): string | null => 
   return null;
 };
 
-/** A refusal on the contact settings: its own codes first, then the support desk's (not a lead, not staff), then the general answers. */
 export function explainContactFailure(result: FounderCallFailure<unknown>): RefusalView {
   if (result.kind === 'refused') {
     const named = supportCodeOf(result.refusal.message, result.refusal.code) ?? approvalCodeOf(result.refusal.message, result.refusal.code);
     const known = named ? BY_CODE[named] : undefined;
     if (known) return { ...known, code: named, changed: 'no' };
-    // The input check names the code inside a JSON list of issues, so look for it anywhere in the message.
     if (result.refusal.status === 400 && result.refusal.message.includes('support.contact_setting_invalid')) {
       return { ...BY_CODE['support.contact_setting_invalid']!, code: 'support.contact_setting_invalid', changed: 'no' };
     }

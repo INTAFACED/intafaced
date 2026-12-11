@@ -1,11 +1,3 @@
-//! The XP a certificate is worth and its publish (`certs/xp-policy.ts`, `xp-emit.ts`, `xp-publish.ts`).
-//!
-//! A priced certificate's grant publishes `intafaced.identity.xp.earned` (`xpEarned`, version 1) once per business key,
-//! `academy.cert:cert:<user>:<cert>`; a revocation publishes the same amount negative under
-//! `academy.cert:reverse:cert:<user>:<cert>`. Identity drops a repeat key, so publishing again is the recovery path when
-//! the bus was down. svc-identity is the only rank writer and owns the stream; the Academy only publishes. XP is an
-//! integer, never money: no ledger, no amount. A failed publish is reported, never thrown: the grant is the durable fact.
-
 use service_kit::json::Json;
 use service_kit::time::Instant;
 
@@ -14,19 +6,13 @@ use super::progress::{Grant, idempotency_key};
 use crate::errors::Refusal;
 use crate::ports::Bus;
 
-/// `CERT_XP_V0`: only certificates in the catalogue carry XP.
 pub const POLICIES: [(&str, &str); 1] = [("foundations-v1", "100")];
-/// `CERT_XP_SOURCE_MODULE`.
 pub const SOURCE_MODULE: &str = "academy";
-/// `CERT_XP_ACTION`.
 pub const ACTION: &str = "cert.granted";
-/// `CERT_XP_REVERSE_ACTION`.
 pub const REVERSE_ACTION: &str = "cert.revoked";
-/// `xpEarned`'s subject and version in the event catalogue.
 pub const SUBJECT: &str = "intafaced.identity.xp.earned";
 pub const VERSION: i64 = 1;
 
-/// `xpPolicyFor`: the decimal XP string a certificate is worth.
 pub fn policy_for(cert_id: &str) -> Option<&'static str> {
     POLICIES
         .iter()
@@ -38,7 +24,6 @@ fn digits(s: &str) -> bool {
     !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())
 }
 
-/// `XpEarnedIntent`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EarnedIntent {
     pub user_id: String,
@@ -47,7 +32,6 @@ pub struct EarnedIntent {
     pub idempotency_key: String,
 }
 
-/// `xpIntentFromGrant`: none for an unpriced certificate or a zero or malformed amount.
 pub fn intent_from_grant(grant: &Grant) -> Result<Option<EarnedIntent>, Refusal> {
     honesty::assert_grant_path_honest(&grant.json())?;
     let Some(xp) = policy_for(&grant.cert_id) else {
@@ -67,25 +51,21 @@ pub fn intent_from_grant(grant: &Grant) -> Result<Option<EarnedIntent>, Refusal>
     }))
 }
 
-/// `mayPublishXp`.
 pub fn may_publish(intent: Option<&EarnedIntent>) -> bool {
     intent.is_some_and(|i| {
         digits(&i.xp_delta) && i.xp_delta != "0" && i.idempotency_key.starts_with("academy.cert:")
     })
 }
 
-/// `certXpDeltaToInt`: a positive safe integer, or none rather than a rounded guess.
 pub fn delta_to_int(xp_delta: &str) -> Option<i64> {
     let raw = service_kit::schema::js_trim(xp_delta);
     if !digits(raw) {
         return None;
     }
-    // `Number(raw)` is a safe integer only below 2^53.
     let n: i64 = raw.parse().ok()?;
     (n > 0 && n < (1i64 << 53)).then_some(n)
 }
 
-/// `CertXpSkipReason`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Skip {
     NoPolicy,
@@ -107,7 +87,6 @@ impl Skip {
     }
 }
 
-/// `CertXpEmitResult`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Emit {
     Emitted {
@@ -118,7 +97,6 @@ pub enum Emit {
 }
 
 impl Emit {
-    /// The `certXpOut` union as the router answers it.
     pub fn json(&self) -> Json {
         match self {
             Emit::Emitted {
@@ -136,13 +114,11 @@ impl Emit {
         }
     }
 
-    /// `isUnpricedCertXp`.
     pub fn is_unpriced(&self) -> bool {
         *self == Emit::Skipped(Skip::NoPolicy)
     }
 }
 
-/// `CertXpIntent`: the event payload and its business key.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Intent {
     pub idempotency_key: String,
@@ -153,7 +129,6 @@ pub struct Intent {
 }
 
 impl Intent {
-    /// `CertXpEventPayload`, in `xpEarned`'s schema order.
     pub fn payload(&self) -> Json {
         Json::obj([
             ("userId", Json::str(self.user_id.clone())),
@@ -168,7 +143,6 @@ impl Intent {
     }
 }
 
-/// `certXpIntentFor(grant, direction)`: pure; the publishable intent or why it is not one.
 pub fn intent_for(grant: &Grant, reverse: bool) -> Result<Result<Intent, Skip>, Refusal> {
     let Some(intent) = intent_from_grant(grant)? else {
         return Ok(Err(Skip::NoPolicy));
@@ -194,16 +168,13 @@ pub fn intent_for(grant: &Grant, reverse: bool) -> Result<Result<Intent, Skip>, 
     }))
 }
 
-/// `CertXpPublisher`: publishes one event and may not subscribe to anything.
 pub trait Publisher: Send + Sync {
-    /// Reported on `/ready` and `certXpPlane`. `none` means awards are not leaving this process.
     fn id(&self) -> &str;
     fn usable(&self) -> bool;
     fn publish(&self, grant: &Grant) -> Result<Emit, Refusal>;
     fn reverse(&self, grant: &Grant) -> Result<Emit, Refusal>;
 }
 
-/// `z.string().guid()`.
 fn is_guid(s: &str) -> bool {
     let b = s.as_bytes();
     b.len() == 36
@@ -216,7 +187,6 @@ fn is_guid(s: &str) -> bool {
         })
 }
 
-/// `crypto.randomUUID()`: a version-4 UUID from the platform CSPRNG.
 pub fn random_uuid() -> Result<String, String> {
     let mut b = [0u8; 16];
     getrandom::fill(&mut b).map_err(|e| e.to_string())?;
@@ -233,8 +203,6 @@ pub fn random_uuid() -> Result<String, String> {
     ))
 }
 
-/// `buildEnvelope('xpEarned', payload, producer, { idempotencyKey })`: the payload checked against `xpEarned`'s schema,
-/// then `{ id, subject, version, occurredAt, producer, idempotencyKey, payload }`.
 pub fn envelope(intent: &Intent, producer: &str, occurred_at: Instant) -> Result<Json, String> {
     if !is_guid(&intent.user_id) {
         return Err(format!(
@@ -252,12 +220,9 @@ pub fn envelope(intent: &Intent, producer: &str, occurred_at: Instant) -> Result
     ]))
 }
 
-/// The publisher over the service's bus: `BusCertXpPublisher` when the bus is usable, else `NullCertXpPublisher`.
 pub struct BusPublisher<'a> {
     pub bus: &'a dyn Bus,
-    /// `SERVICE_NAME`: the envelope's producer.
     pub producer: String,
-    /// The wall clock: the envelope's `occurredAt`.
     pub clock: fn() -> Instant,
 }
 
@@ -275,7 +240,6 @@ impl BusPublisher<'_> {
             .and_then(|()| envelope(&intent, &self.producer, (self.clock)()))
             .and_then(|env| self.bus.publish(SUBJECT, &intent.idempotency_key, &env));
         if let Err(err) = sent {
-            // `onError`: `cert XP publish failed`.
             eprintln!(
                 "{}",
                 Json::obj([
@@ -313,7 +277,6 @@ impl Publisher for BusPublisher<'_> {
     }
 }
 
-/// `certXpPlaneStatus(publisher)`.
 pub fn plane_status(publisher: &dyn Publisher) -> Json {
     let mut policies: Vec<(&str, i64)> = POLICIES
         .iter()
@@ -340,7 +303,6 @@ pub fn plane_status(publisher: &dyn Publisher) -> Json {
     ])
 }
 
-/// `xpPolicyCatalogConsistent`: every priced certificate is in the catalogue.
 pub fn policy_catalog_consistent(catalog: &[super::catalog::CertDefinition]) -> bool {
     POLICIES
         .iter()

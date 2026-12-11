@@ -1,7 +1,3 @@
-//! The team slice on a real Postgres, the crate's store, runs and spend gate: `services/svc-agents/src/team/store.test.ts`
-//! and `team/runs.test.ts`, case for case, and the team router's refusals through the door. svc-bank's team read is a
-//! fake that answers as the team stands now, so a member removed from it is gone at the next read. Without
-//! `TEST_DATABASE_URL_AGENTS` or `TEST_DATABASE_URL` it skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -54,7 +50,6 @@ struct TeamState {
     down: bool,
 }
 
-/// svc-bank's answer, as the team stands now.
 #[derive(Clone)]
 struct FakeTeam(Arc<Mutex<TeamState>>);
 
@@ -74,7 +69,6 @@ impl TeamMembership for FakeTeam {
     fn read(&self, user_id: &str, business_id: &str) -> Result<Membership, TeamError> {
         let s = self.0.lock().unwrap();
         if s.down {
-            // `connect ECONNREFUSED` from the port: `readTeam` makes it unavailable.
             return Err(team_error(
                 "agents.membership_unavailable",
                 "Business team could not be read",
@@ -112,7 +106,6 @@ impl TeamMembership for FakeTeam {
     }
 }
 
-/// identity's read of the owner's own freeze: open until a test freezes it.
 #[derive(Clone, Default)]
 struct FakeFreeze(Arc<Mutex<bool>>);
 
@@ -153,7 +146,6 @@ impl World {
             runtime,
             db,
         };
-        // The three probe sessions `runs.test.ts` links to the business.
         w.exec(&format!(
             "INSERT INTO agents.agent_sessions (id, user_id, agent_id, guardrail, guardrail_version)
              VALUES ('{ANA_SESSION}', '{ANA}', 'probe', '{{\"limits\":{{}}}}', 1),
@@ -259,7 +251,6 @@ impl World {
         self.store().view(user, BUSINESS).unwrap()
     }
 
-    /// `spend.reserve({ ..., agentCap: '100', teamRun })`.
     fn reserve(
         &self,
         user: &str,
@@ -279,7 +270,6 @@ impl World {
         parse_amount(&total).unwrap()
     }
 
-    /// `OwnAgentStore.create(ANA, 'service-starter', ...)`: the service-starter template's draft.
     fn ana_agent(&self) -> String {
         self.rows(&format!(
             "INSERT INTO agents.own_agents (owner_id, template, tools, create_key)
@@ -383,8 +373,6 @@ fn s(v: Option<&Json>) -> Json {
 fn j(text: &str) -> Json {
     json::parse(text).unwrap()
 }
-
-// ---- store.test.ts: roles
 
 #[test]
 fn roles_lists_each_member_with_every_role_granted_and_refuses_a_grant_to_a_non_member() {
@@ -519,8 +507,6 @@ fn roles_refuse_a_person_not_on_the_business_they_name_or_a_business_they_are_no
     );
 }
 
-// ---- store.test.ts: pool
-
 #[test]
 fn pool_refuses_a_blank_allocation_by_member_and_saves_nothing_then_shows_the_limit_once_every_allocation_is_set()
  {
@@ -630,8 +616,6 @@ fn pool_keys_change_n_as_agents_pool_business_n_and_replays_it_once() {
     assert_eq!(key, format!("agents:pool:{BUSINESS}:1"));
 }
 
-// ---- store.test.ts: projects
-
 #[test]
 fn projects_limit_the_members_named_and_not_the_others_and_a_blank_limit_refuses() {
     let w = world_or_skip!();
@@ -661,8 +645,6 @@ fn projects_limit_the_members_named_and_not_the_others_and_a_blank_limit_refuses
         "agents.role_not_member"
     );
 }
-
-// ---- store.test.ts: a removed member
 
 #[test]
 fn a_removed_member_drops_from_every_view_with_their_grants_allocation_and_project_limit_and_their_next_request_fails()
@@ -707,8 +689,6 @@ fn a_closed_business_and_an_unreadable_team_refuse_never_an_empty_one() {
     );
 }
 
-// ---- store.test.ts: team router, through the door
-
 fn door(w: &World, team: Team) -> AgentsDoor {
     let env: BTreeMap<String, String> = [
         ("APP_ENV", "test"),
@@ -738,7 +718,6 @@ fn door(w: &World, team: Team) -> AgentsDoor {
     .unwrap()
 }
 
-/// `callerFor(userId, { kid })`: scopes `agents:read` and `identity:write`, signed for DE.
 fn caller(user: &str, kid: Option<&str>) -> Vec<(String, String)> {
     let mut fields = vec![
         ("sub".to_owned(), Json::str(user)),
@@ -890,21 +869,16 @@ fn the_team_router_answers_the_callers_business_and_carries_each_refusals_code()
     );
 }
 
-// ---- runs.test.ts: a team hold
-
 #[test]
 fn a_team_hold_refuses_a_run_on_a_team_session_from_any_route_but_the_team_run_route() {
     let w = world_or_skip!();
     w.pool_set("3", &[(ANA, "2"), (BEN, "1")], 1).unwrap();
-    // Another route reaches the spend gate without the team route's flag: a hand-made `team:` key does not stand in for
-    // the membership and role read.
     for key in ["team:forged", "plain-key"] {
         assert_eq!(
             hold_code(w.reserve(ANA, ANA_SESSION, key, "0.5", false)).0,
             "agents.session_not_found"
         );
     }
-    // The flag alone does not either: the team route's key carries its prefix.
     assert_eq!(
         hold_code(w.reserve(ANA, ANA_SESSION, "plain", "0.5", true)).0,
         "agents.session_not_found"
@@ -1021,8 +995,6 @@ fn a_team_hold_never_lets_runs_at_once_pass_the_pool_limit_invariant() {
     assert!(w.held() <= parse_amount("2").unwrap());
 }
 
-// ---- runs.test.ts: held actions
-
 fn role(w: &World, member: &str, role: &str) {
     w.grant(member, role, true, false, 1).unwrap();
 }
@@ -1123,8 +1095,6 @@ fn held_actions_need_the_creator_role_to_propose_the_approver_role_to_approve_an
     );
 }
 
-// ---- runs.test.ts: a removed member
-
 #[test]
 fn a_removed_member_is_refused_at_their_next_run_before_anything_is_held() {
     let w = world_or_skip!();
@@ -1139,8 +1109,6 @@ fn a_removed_member_is_refused_at_their_next_run_before_anything_is_held() {
     );
     assert_eq!(w.held(), Amount::ZERO);
 }
-
-// ---- runs.test.ts: usage
 
 fn window(w: &World, session: &str, window: &str, sealed: bool, charged: &str, tokens: (i64, i64)) {
     w.exec(&format!(
@@ -1199,8 +1167,6 @@ fn usage_needs_the_spend_reader_role_unless_the_asker_is_a_business_admin() {
     );
 }
 
-// ---- team.runs.open and team.runs.close (routes.ts, runs.ts): no session until the agent's caps are set
-
 #[test]
 fn a_run_session_opens_only_with_the_runner_role_and_the_agents_caps_set_and_closes_once() {
     let w = world_or_skip!();
@@ -1249,7 +1215,6 @@ fn a_run_session_opens_only_with_the_runner_role_and_the_agents_caps_set_and_clo
         ),
         (format!("own.{agent}"), ANA.to_owned(), agent.clone())
     );
-    // Only the member's own team session closes.
     assert_eq!(
         code(runs.close(BEN, &session)),
         "agents.team_session_not_found"
@@ -1264,8 +1229,6 @@ fn a_run_session_opens_only_with_the_runner_role_and_the_agents_caps_set_and_clo
     assert_eq!(status, "closed");
 }
 
-/// #10105: a team hold counts against the business's balance with every other hold on that business, and never
-/// against the member's personal balance.
 #[test]
 fn team_and_personal_funds_exposure_do_not_bleed_across_payers() {
     use svc_agents::metering::ports::{Collected, HeldBy, PaymentUnavailable, UsagePayment};
@@ -1338,8 +1301,6 @@ fn team_and_personal_funds_exposure_do_not_bleed_across_payers() {
         "business hold must not block member's personal balance, got {personal_res:?}"
     );
 }
-
-// ---- #10104: team runs ask the agent's switches and the owner's own freeze, as `own.session.open` does
 
 fn capped(w: &World, agent: &str) {
     w.exec(&format!(

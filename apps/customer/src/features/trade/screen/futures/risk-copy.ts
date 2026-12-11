@@ -2,7 +2,6 @@ import { defineCopy } from '../../../../shared/i18n';
 
 // English source only. Curly apostrophes on purpose. Money words: no service names, no internal terms.
 const messages = {
-  // Margin tiers
   'Tiers heading': 'Margin tiers',
   'Tiers table': 'Maintenance margin tiers',
   'Thing tiers': 'the margin tiers',
@@ -20,7 +19,6 @@ const messages = {
   'Tiers leverage unset': 'The contract’s leverage cap is not set, so no leverage is offered on any tier.',
   'Tiers basis': 'Bids for a long, asks for a short. The depth moves, so the sizes do too.',
 
-  // Calculator
   'Calc heading': 'Margin and P&L calculator',
   'Calc intro': 'Works out the figures for the numbers you type. Nothing is placed, held or saved.',
   'Calc side': 'Direction',
@@ -47,7 +45,6 @@ const messages = {
   'Calc formulas': 'How these are worked out',
   'Calc formulas list': 'Formulas',
   'Calc basis': 'Prices are the ones you typed. The tier and maintenance rate use today’s book depth.',
-  // Collateral
   'Collateral heading': 'Collateral',
   'Collateral table': 'What counts as futures margin',
   'Thing collateral': 'your collateral',

@@ -24,22 +24,14 @@ import { tokenHoldingsCopy } from '../token-holdings-copy';
 import { preservePaperHref } from '../trade-context';
 import { EmptyNote, KitRead, ScrollTable, Section } from '../volt-parts';
 
-/** A tier arrives as a short code ("m3"); people read "3 months". An unknown tier is shown as sent. */
 const tierLabel = (tier: string): string => (tier === 'flex' || tier === 'm3' || tier === 'm12' ? copyText(`token.tier.${tier}`) : tier);
 
-/** Each section's own address; /token itself is staking. */
 const SECTION_PATHS: Readonly<Record<Exclude<TokenTab, 'Staking'>, string>> = {
   Governance: '/token/governance',
   Economy: '/token/economy',
   Burn: '/token/burn',
 };
 
-/**
- * /token on the kit: my token access, my stakes, my holdings with the unlock calendar and export, and the stake ticket,
- * laid out in full and switched off with its reason. The same reads and words as the staking tab of the old room
- * (`../Token.tsx`), which the section addresses still draw; each other section's button opens its own address, keeping
- * the simulated view when this one is simulated.
- */
 export function TokenRoom({ paper }: { paper: boolean }) {
   const { hideBalances } = usePreferences();
   const [status, setStatus] = useState('all'),
@@ -151,7 +143,6 @@ export function TokenRoom({ paper }: { paper: boolean }) {
   );
 }
 
-/** Holdings summary, unlock calendar, stake ticket and export. */
 function Holdings() {
   const { hideBalances } = usePreferences();
   const { Copy, t } = tokenHoldingsCopy.useCopy();
@@ -242,7 +233,6 @@ function Holdings() {
       <p className="lt-hint">
         {t('ticketLock')}: {STAKE_LOCK_DAYS[term] ? t('lockDays', { days: STAKE_LOCK_DAYS[term] }) : t('noLock')}
       </p>
-      {/* A control that cannot run: shown disabled, with the reason next to it. */}
       <div>
         <Button tone="primary" disabled aria-disabled="true">
           {t('ticketReview')}

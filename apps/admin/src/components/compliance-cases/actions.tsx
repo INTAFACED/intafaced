@@ -21,7 +21,6 @@ async function post(body: Record<string, unknown>): Promise<ApiAnswer> {
     });
     return (await res.json()) as ApiAnswer;
   } catch {
-    // The request may or may not have arrived: the caller re-reads the stored state instead of repeating the action.
     return { ok: false, unknown: true, message: 'The answer was lost. Reload to see what was stored; nothing is repeated automatically.' };
   }
 }
@@ -62,7 +61,6 @@ export function FavouriteButton({ inboxId, favourite }: { inboxId: string; favou
   );
 }
 
-/** Define a queue. The name and version are the business key: sending the same pair again returns the stored queue. */
 export function DefineQueue() {
   const router = useRouter();
   const [name, setName] = useState('');

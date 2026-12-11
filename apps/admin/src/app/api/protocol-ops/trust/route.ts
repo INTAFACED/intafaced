@@ -26,14 +26,6 @@ import { AdminSessionError, adminSessionErrorResponse } from '@/lib/founder-sess
 import { founderRecordCall, type FounderCallResult } from '@/lib/desk/founder-call';
 import { trustRefusalWords } from '@/lib/protocol-trust/model';
 
-/**
- * The Protocol trust desk (J-dex-protocol-30) as the signed-in founder: GET reads svc-protocol's compliance queue, its
- * token list, its audit rows, the human token tiers and the permissioned pool checklists; POST asks for or approves a
- * label, a tier or a name tag, removes a tier, adds a token to the blocklist, and opens or approves a checklist
- * (`compliance.*`). The second person must be a
- * different person, which svc-protocol enforces. A reply that never arrived is reported as
- * unknown, never as failed, and is never sent again on its own.
- */
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;
@@ -89,7 +81,6 @@ export async function GET(request: Request) {
   );
 }
 
-/** svc-protocol's own words for a checklist refusal, which name the blank items; the desk's words for the rest. */
 function refusalWords(code: string | null, message: string): string {
   const prefix = 'protocol.onboarding.incomplete: ';
   if (code === 'protocol.onboarding.incomplete' && message.startsWith(prefix)) return message.slice(prefix.length);
@@ -130,7 +121,6 @@ export async function POST(request: Request) {
   };
   const addr = (v: unknown): string | null | undefined =>
     v === null || v === undefined || v === '' ? null : typeof v === 'string' && ADDRESS.test(v.trim()) ? v.trim() : undefined;
-  /** One write by its record, sent only when the record's own input check accepts it; null when nothing was sent. */
   const write = <R extends WriteRecord>(record: R, input: ProcedureInput<R>): Promise<FounderCallResult<unknown>> | null =>
     record.input.safeParse(input).success ? founderRecordCall(session, record, input) : null;
   let sent: Promise<FounderCallResult<unknown>> | null;

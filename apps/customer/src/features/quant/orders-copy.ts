@@ -1,7 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// A paper run's orders (J-algo-dev-05 #1 #2 #5 #6): each order's events in order, a reversal's legs and the TEST
-// price path resting limits met. Figures, symbols and reasons enter through parameters.
 const en = {
   eventsTitle: 'Order events',
   eventsNone: 'This run placed no orders.',

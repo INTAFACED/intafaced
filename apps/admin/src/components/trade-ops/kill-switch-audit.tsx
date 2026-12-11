@@ -3,7 +3,6 @@
 import { Badge, EmptyState, Table, type TableColumn } from '@intafaced/ui';
 import type { AuditEntry } from '@/lib/control-plane-contract';
 
-/** The kill-switch audit tail for the trade module, newest first, in plain words. */
 export function KillSwitchAudit({ entries }: { entries: readonly AuditEntry[] }) {
   const columns: TableColumn<AuditEntry>[] = [
     { id: 'at', header: 'At (UTC)', value: (e) => e.at.replace('T', ' ').slice(0, 19), width: 160 },

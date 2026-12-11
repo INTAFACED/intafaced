@@ -1,8 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// /developers/idempotency (J-developer-05; DV-auth-03): how an order sent over the API with an Idempotency-Key is placed
-// on the venue at most once, what an answer that is not final means, and how to page the list of orders. The codes and
-// paths are svc-trade's (src/venue/user-venue-rest.ts).
 export const idempotencyCopy = defineCopy('developers-idempotency', {
   lead: 'Send an Idempotency-Key header with an order, and the venue places it at most once, however many times you retry.',
   rulesTitle: 'One order per key',

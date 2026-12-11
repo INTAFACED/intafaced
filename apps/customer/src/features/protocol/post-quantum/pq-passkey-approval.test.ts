@@ -10,8 +10,6 @@ import {
   type PqPasskeyApproval,
 } from './pq-passkey-approval';
 
-// J-wallet-27 #8: the room asks the signing page to approve removing one passkey by address only; the page signs the
-// bytes it works out itself from what it shows, the account's own encoding.
 const VISIT = 'ef'.repeat(16);
 const MAIN = `0x${'a1'.repeat(32)}`;
 const BACKUP = `0x${'b2'.repeat(32)}`;

@@ -8,7 +8,6 @@ import { NOTE_MAX, noteProblem, type NoteProblem } from './note-model';
 import { useSession } from '../../session';
 import { BANK_ACTIVITY_NOTE_SET } from '@intafaced/contracts/bank-activity-procedures';
 
-/** The two lines of words a customer can keep on an activity line: a private note, and a description for their reports. */
 const FIELDS = {
   note: {
     wire: 'text',
@@ -37,11 +36,6 @@ const PROBLEM_KEY = {
   unchanged: 'Note unchanged',
 } as const satisfies Record<NoteProblem, string>;
 
-/**
- * One line of the customer's own words on an activity line: private, one line, up to 500 characters. One command id per
- * save attempt, reused when the same text is sent again after a failure, so a retry can never write twice; a changed
- * text starts a new attempt. Each field is saved on its own and leaves the other as it was.
- */
 function WordsField({ item, field, initial }: { item: ActivityItem; field: keyof typeof FIELDS; initial: string | undefined }) {
   const { t } = moneyCopy.useCopy();
   const { api } = useSession();
@@ -116,7 +110,6 @@ function WordsField({ item, field, initial }: { item: ActivityItem; field: keyof
   );
 }
 
-/** The private note and the description for reports on one activity line. */
 export function ActivityNote({ item }: { item: ActivityItem }) {
   return (
     <>

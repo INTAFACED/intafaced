@@ -1,12 +1,3 @@
-//! The `metering` slice against a real Postgres (`TEST_DATABASE_URL_AGENTS` or `TEST_DATABASE_URL`, a server whose admin
-//! database name ends in `_test`), each test in its own throwaway database migrated by the crate's own runner. Without a
-//! URL it skips; with `REQUIRE_POSTGRES=1` it fails.
-//!
-//! The TypeScript database tests of the slice, ported case for case onto the Rust code (each test names its source):
-//! `metering/partner-payment.money.test.ts`, `metering/sealed-usage-race.test.ts`, the metering cases of
-//! `runtime.test.ts`, the cap cases of `spend/store.test.ts`, and the dashboard and usage cases of
-//! `review/review.db.test.ts`. Usage is recorded through `meter::record`, the function the runtime's completion calls;
-//! the ledger, the partner's door and the bus are fakes that book each recipe once per key, as the real ones do.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -40,8 +31,6 @@ use svc_agents::metering::ports::{
 };
 use svc_agents::metering::pricing::{self, ModelPrice, UsageGroup, charge_key_for};
 use svc_agents::metering::{settle, spend};
-
-// ── The database ────────────────────────────────────────────────────────────
 
 fn admin_url() -> Option<String> {
     let pick = |k: &str| {
@@ -144,28 +133,19 @@ macro_rules! db_or_skip {
     };
 }
 
-// ── The fakes ───────────────────────────────────────────────────────────────
-
-/// svc-ledger's `postRecipe` as far as these tests read it: each recipe booked once under its key (a repeat answers the
-/// first transaction), the four places a window's money touches, and the custodial balance a fee charge needs.
 #[derive(Default)]
 struct Book {
     by_key: BTreeMap<String, String>,
     journal: Vec<Recipe>,
-    /// `houseFees('agents', asset)`: a fee or an earned charge.
     house: Amount,
-    /// `chargeReceivable('agents', debtor, asset)`: earned is owed (negative), collected pays it back.
     receivable: BTreeMap<String, Amount>,
-    /// `partnerReserve(partner, asset)`.
     reserve: BTreeMap<String, Amount>,
-    /// `userAvailable(user, asset)`.
     available: BTreeMap<String, Amount>,
 }
 
 #[derive(Default, Clone)]
 struct FakeLedger(Arc<Mutex<Book>>, Gate);
 
-/// Holds each post until `n` callers have reached it (or a few seconds pass), so two settles both pass their reads.
 #[derive(Default, Clone)]
 struct Gate(Arc<(Mutex<(usize, usize)>, std::sync::Condvar)>);
 
@@ -293,7 +273,6 @@ impl Ledger for FakeLedger {
     }
 }
 
-/// `partnerDoor`: svc-bank's door over the TEST partner, one payment per key, with switches for its refusals.
 struct DoorState {
     balance: Amount,
     held_by: HeldBy,
@@ -384,7 +363,6 @@ impl Bus for FakeBus {
     }
 }
 
-/// `charge_tx_id`, `paid_by`, `payment_ref`, `payment_label`, `owed_by_business`.
 type WindowRow = (
     Option<String>,
     Option<String>,
@@ -392,8 +370,6 @@ type WindowRow = (
     Option<String>,
     Option<String>,
 );
-
-// ── The world a test runs in ────────────────────────────────────────────────
 
 const USER: &str = "33333333-3333-4333-8333-333333333333";
 const OTHER: &str = "35353535-3535-4535-8535-353535353535";
@@ -406,7 +382,6 @@ fn amt(s: &str) -> Amount {
     parse_amount(s).unwrap()
 }
 
-/// The route the TypeScript tests price at: 3 in, 15 out, per million tokens.
 fn price() -> ModelPrice {
     ModelPrice {
         input_per_million: amt("3"),
@@ -450,7 +425,6 @@ impl World {
         self.store.pool().unwrap()
     }
 
-    /// A session of `user`'s, as `openSession` leaves its row.
     fn open(&self, user: &str) -> String {
         self.db
             .client()
@@ -463,7 +437,6 @@ impl World {
             .get(0)
     }
 
-    /// One completion's usage, recorded as the runtime records it: in a transaction, at `at`.
     fn record(
         &self,
         session: &str,
@@ -499,7 +472,6 @@ impl World {
         .map_err(|f| f.0)
     }
 
-    /// A session of `user`'s with one run: its window.
     fn ran(&self, user: &str) -> (String, String) {
         let session = self.open(user);
         let window = self.record(&session, "r-1", 1200, 300, now()).unwrap();
@@ -532,7 +504,6 @@ impl World {
     }
 }
 
-/// `meter::record`'s refusal carried through the retrying transaction.
 struct Fail(MeterError);
 
 impl From<svc_agents::db::StoreError> for Fail {
@@ -589,8 +560,6 @@ macro_rules! world_or_skip {
     };
 }
 
-// ── partner-payment.money.test.ts ───────────────────────────────────────────
-
 #[test]
 fn a_partner_window_earns_once_is_paid_once_and_collected_once_however_many_times_it_is_settled() {
     let w = world_or_skip!(partner_world("10"));
@@ -625,7 +594,6 @@ fn a_partner_window_earns_once_is_paid_once_and_collected_once_however_many_time
             Some("TEST partner bank")
         )
     );
-    // The receipt keys are the recipes' own: one earn for the window, one collect on the partner's payment id.
     assert!(
         w.ledger
             .tx_of(&format!("charge:earned:agents:{session}.{window}"))
@@ -674,7 +642,6 @@ fn too_little_at_the_partner_refuses_by_name_and_moves_nothing() {
 
 #[test]
 fn an_owed_window_is_listed_as_unpaid_until_a_settle_collects_it() {
-    // The runtime's `retryUnpaidWindows` and `closeSettled` read these two; their own cases come with `runtime`.
     let w = world_or_skip!(partner_world("10"));
     let (session, window) = w.ran(USER);
     w.door.with(|s| s.refuse = Some("insufficient_funds"));
@@ -715,8 +682,6 @@ fn a_lost_partner_answer_is_asked_again_under_the_same_key_one_payment_one_colle
 fn a_crash_after_the_collect_and_before_the_record_resumes_to_the_same_posts_nothing_twice() {
     let w = world_or_skip!(partner_world("10"));
     let (session, window) = w.ran(USER);
-    // Fault the write that records `charge_tx_id` after earn + partner collect + ledger collect, simulating a real
-    // crash between collect and record without mutating an already-recorded charge receipt.
     w.db.client()
         .batch_execute(
             "CREATE FUNCTION agents.test_fault_record_charge() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -874,8 +839,6 @@ fn on_the_custodial_layer_a_team_run_is_the_members_fee_charge_and_owed_by_no_bu
     assert_eq!(w.window_row(&session).4, None);
 }
 
-// ── runtime.test.ts, metering ───────────────────────────────────────────────
-
 #[test]
 fn a_window_is_charged_exactly_its_priced_cost_under_its_business_key() {
     let w = world_or_skip!(custodial_world());
@@ -893,7 +856,6 @@ fn a_window_is_charged_exactly_its_priced_cost_under_its_business_key() {
     assert_eq!(s.charge_key, format!("agent.usage:{session}:{window}"));
     assert_eq!(w.ledger.house(), expected);
     assert_eq!(w.ledger.available(USER), amt("1000") - expected);
-    // The ledger's own key namespaces it under the module; its transaction is the one the window records.
     assert_eq!(
         w.ledger.tx_of(&format!("fee:agents:{}", s.charge_key)),
         s.charge_tx_id
@@ -941,7 +903,6 @@ fn a_retried_completion_is_counted_once() {
         1
     );
     assert!(meter::has_request(w.pool(), &session, "retry-me").unwrap());
-    // The claim on a request id is the unique insert: a second claim loses, a released one can be claimed again.
     assert!(meter::claim_request(w.pool(), &session, "c-1").unwrap());
     assert!(!meter::claim_request(w.pool(), &session, "c-1").unwrap());
     meter::release_claim(w.pool(), &session, "c-1").unwrap();
@@ -959,7 +920,6 @@ fn a_window_is_settled_exactly_once_however_many_times_settlement_runs() {
     assert_eq!(second.amount, first.amount);
     assert_eq!(w.ledger.house(), first.amount);
     assert_eq!(w.ledger.reasons(), ["agents.usage.metered"]);
-    // One settlement, one log row and one event.
     assert_eq!(
         w.count(
             "SELECT count(*) FROM agents.agent_actions WHERE session_id = $1::text::uuid AND kind = 'usage_settlement'",
@@ -1121,7 +1081,6 @@ fn a_settlement_appends_one_chained_log_row_and_publishes_the_settled_window() {
         Some(&Json::str(format_amount(s.amount)))
     );
     assert_eq!(params.get("asset"), Some(&Json::str(ASSET)));
-    // The hash is the chain's: recomputed from the stored row it matches.
     let occurred = service_kit::time::js_date(&row.get::<_, String>(10)).unwrap();
     let (user, agent): (String, String) = (row.get(0), row.get(1));
     let recomputed = audit::hash_action(
@@ -1264,8 +1223,6 @@ fn the_usage_page_reads_open_unpaid_and_settled_windows_and_sums_sealed_days() {
     );
 }
 
-// ── sealed-usage-race.test.ts ───────────────────────────────────────────────
-
 #[test]
 fn usage_still_waiting_when_the_window_seals_is_refused_as_sealed() {
     let w = world_or_skip!(custodial_world());
@@ -1281,7 +1238,6 @@ fn usage_still_waiting_when_the_window_seals_is_refused_as_sealed() {
     .unwrap();
     std::thread::scope(|scope| {
         let late = scope.spawn(|| w.record(&session, "req-overlaps-seal", 1000, 500, at));
-        // The usage insert waits on the window row's lock.
         let mut probe = w.db.client();
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         loop {
@@ -1322,8 +1278,6 @@ fn usage_still_waiting_when_the_window_seals_is_refused_as_sealed() {
         0
     );
 }
-
-// ── spend/store.test.ts, the caps ───────────────────────────────────────────
 
 fn caps(call: &str, session: &str, period_cap: &str, key: &str) -> spend::SetInput {
     let some = |s: &str| Some(s.to_owned());
@@ -1417,8 +1371,6 @@ fn two_identical_concurrent_sets_leave_one_row() {
         .get(0);
     assert_eq!(n, 1);
 }
-
-// ── Through the door ────────────────────────────────────────────────────────
 
 struct Caller<'a> {
     user: &'a str,
@@ -1736,7 +1688,6 @@ fn usage_settle_is_svc_agents_own_sweep_and_charges_once() {
         ("windowId", Json::str(window.clone())),
     ]);
     let body = input.compact();
-    // svc-trade's own signature is refused, and nothing is charged.
     let trade = mutate(
         &door,
         "usage.settle",
@@ -1780,7 +1731,6 @@ fn usage_settle_is_svc_agents_own_sweep_and_charges_once() {
         all.compact(),
         format!(r#"{{"assetId":"{ASSET}","settlements":[]}}"#)
     );
-    // A window that is not there is the domain's refusal, by its code.
     let missing = Json::obj([
         ("sessionId", Json::str(session)),
         ("windowId", Json::str("2020-01-01#0000")),
@@ -1800,13 +1750,10 @@ fn usage_settle_is_svc_agents_own_sweep_and_charges_once() {
     );
 }
 
-// ── review.db.test.ts, the dashboard and the usage summary ──────────────────
-
 fn today() -> String {
     now().iso()[0..10].to_owned()
 }
 
-/// A session with one executed action and `refusals` refused ones, its window sealed and settled.
 fn reviewed_session(w: &World, user: &str, refusals: usize) -> String {
     let (session, window) = w.ran(user);
     let mut c = w.db.client();
@@ -2014,7 +1961,6 @@ fn usage_by_agent_user_and_task_each_add_up_to_the_sealed_windows() {
 
 #[test]
 fn every_seeded_set_is_distinct() {
-    // A guard on the fixtures above: two runs of one person land in one window, each in its own session.
     let w = world_or_skip!(custodial_world());
     let a = w.ran(USER);
     let b = w.ran(USER);
@@ -2024,10 +1970,6 @@ fn every_seeded_set_is_distinct() {
     assert_eq!(set.len(), 2);
 }
 
-/// intafaced#10084, the hunt's own test: the meter records the charge, then the bus refuses `agentUsageSettled`; a
-/// retry of the same window took the already-settled branch and never published it, so the billed settlement's event
-/// was lost. The event is now written with the charge's record (`meter::record_charge`) and owed in the outbox until
-/// the bus takes it, so the settle no longer fails on the bus (its first answer is not asserted) and the retry sends it.
 #[test]
 fn retry_publishes_a_settlement_lost_before_bus_acceptance() {
     struct FailOnce(AtomicUsize, FakeBus);
@@ -2064,7 +2006,6 @@ fn retry_publishes_a_settlement_lost_before_bus_acceptance() {
 
     assert_eq!(w.ledger.reasons(), ["agents.usage.metered"]);
     assert_eq!(w.bus.0.lock().unwrap().len(), 1);
-    // A third settle finds it sent and sends nothing more.
     w.settle(&session, &window).unwrap();
     assert_eq!(w.bus.0.lock().unwrap().len(), 1);
     let (subject, key, _) = w.bus.0.lock().unwrap()[0].clone();
@@ -2072,7 +2013,6 @@ fn retry_publishes_a_settlement_lost_before_bus_acceptance() {
     assert_eq!(key, charge_key_for(&session, &window));
 }
 
-/// #10105: a team window the business owes is the business's debt, never the member's own unpaid window.
 #[test]
 fn a_business_owed_team_window_is_not_the_members_personal_unpaid_window() {
     let w = world_or_skip!(partner_world("10"));
@@ -2101,7 +2041,6 @@ fn a_business_owed_team_window_is_not_the_members_personal_unpaid_window() {
     );
 }
 
-/// #10106: an own agent's session is `own.<agent id>`, so `usage.summary` names it by that id's agent.
 #[test]
 fn usage_summary_names_the_persons_own_agent() {
     let w = world_or_skip!(custodial_world());
@@ -2154,9 +2093,6 @@ fn usage_summary_names_the_persons_own_agent() {
     assert_eq!(by_agent[0].get("name"), Some(&Json::str("TEST helper")));
 }
 
-/// intafaced#10080, the hunt's own test: a window sealed in USDT and owed after the partner refused, retried after the
-/// fee asset changed, earned in USDT and collected in the new asset. The seal froze the asset with the amount
-/// (`migrations/0002_catalogue_charged_asset.sql`), so the retry earns, collects and announces in the sealed one.
 #[test]
 fn retry_collects_the_asset_the_window_was_sealed_in() {
     let mut w = world_or_skip!(partner_world("10"));
@@ -2197,8 +2133,6 @@ fn retry_collects_the_asset_the_window_was_sealed_in() {
     assert_eq!(announced, ASSET);
 }
 
-/// Issue #4550: an ambiguous concurrent retry that arrives after another settle already recorded the immutable
-/// receipt in `usage_windows` returns `settled: false` with the original stored `charge_tx_id`.
 #[test]
 fn ambiguous_concurrent_retry_retains_the_original_immutable_receipt() {
     let mut w = world_or_skip!(custodial_world());
@@ -2214,8 +2148,6 @@ fn ambiguous_concurrent_retry_retains_the_original_immutable_receipt() {
     }
     impl Ledger for RacingLedger {
         fn post_recipe(&self, _recipe: &Recipe) -> Result<String, LedgerError> {
-            // Simulate a peer worker winning the race and recording the original immutable receipt before we
-            // reach `record_charge`.
             let mut c = Client::connect(&self.pool_url, NoTls).unwrap();
             c.execute(
                 "UPDATE agents.usage_windows SET charge_tx_id = 'tx-original', paid_by = 'ledger'

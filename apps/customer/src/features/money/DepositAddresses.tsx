@@ -10,7 +10,6 @@ import { dateTimeFormatter } from '@intafaced/i18n/display';
 const DAY_MS = 86_400_000;
 const LABEL_MAX = 40;
 
-/** The bank's refusals of a new address, in the person's words. Anything else is the generic failure. */
 const CREATE_REFUSALS: Partial<Record<string, 'capUnset' | 'expiryUnset' | 'labelInvalid' | 'numbersUsed'>> = {
   'bank.deposit_address_cap_unset': 'capUnset',
   'bank.deposit_address_expiry_unset': 'expiryUnset',
@@ -25,10 +24,6 @@ type Actions = {
   rename: (addressIndex: number, label: string | null) => Promise<{ ok: true; data: DepositAddressItem } | { ok: false; code?: string }>;
 };
 
-/**
- * The person's addresses for one asset on one network (W-deposit-02): the first and every extra one, each with its name and
- * expiry, and a form to make another. Shown once the first address is on screen.
- */
 export function DepositAddresses({ asset, network }: { asset: string; network: DepositNetworkView }) {
   const { api, userId } = useSession();
   const reads = createDepositReads(api);
@@ -216,7 +211,6 @@ function AddressRow({
         <Button
           variant="ghost"
           onClick={() => {
-            // Each rename starts from the saved name, never from an abandoned draft.
             setDraft(row.label ?? '');
             setFailed(false);
             setEditing(true);

@@ -3,14 +3,10 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// The spot desk reads the venue's public fee page once, under one poll, and hands the rates to its header and to both
-// side tickets (buy, sell), which state them as each read alone would.
-
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const AS_OF = '2026-11-30T10:00:00.000Z';
 const unknown = { known: false } as const;
-// TEST: a tiered venue's first spot tier, as its public fee page lists it for a market with no rate of its own.
 let publishedMaker: { known: true; value: string } | typeof unknown = { known: true, value: '4' };
 let publishedTaker: { known: true; value: string } | typeof unknown = { known: true, value: '7' };
 const refused = () => Promise.resolve({ ok: false, reason: 'refused', code: 'test.not_answered', message: 'TEST: not answered here' });
@@ -38,7 +34,6 @@ const publicFees = vi.fn(() =>
     },
   }),
 );
-// Every other venue read is refused: the desk shows what it has, and none of it is under test.
 const venue = new Proxy({} as Record<string, unknown>, {
   get: (_, name) => (name === 'publicFees' ? publicFees : typeof name === 'string' && name !== 'then' ? refused : undefined),
 });
@@ -59,15 +54,12 @@ vi.mock('../../../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
-// One session and one data env for the whole render, as the app's providers give them.
 const SESSION = { userId: 'u-fees', api: { rest: refused, call: refused } };
 vi.mock('../../../session/session', () => ({ useSession: () => SESSION }));
 const ENV = { poller: { recordExternalRequest: () => undefined } };
 vi.mock('../../../../data/hooks', () => ({ useDataEnv: () => ENV }));
-// The desk's chart orders read the chart's own owner values, not the fee page.
 vi.mock('./VenueChartOrders', () => ({ VenueChartOrders: () => null }));
 
-// The account's desk settings (`trade.desk.settings`), with the spot time in force each test keeps.
 let spotTif: 'GTC' | 'IOC' | 'ALO' | undefined;
 vi.mock('../perps/desk-settings', () => ({
   useDeskSettings: () => ({ record: { status: 'ready', value: { orders: { spot: { timeInForce: spotTif } } } } }),

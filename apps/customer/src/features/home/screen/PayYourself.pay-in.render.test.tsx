@@ -1,8 +1,4 @@
 // @vitest-environment happy-dom
-/**
- * Issue 14802: Home's "Add to … from your wallet" block names the network and token, offers Copy for the pay-in
- * address, states the minimum, the time to credit and what a wrong chain does, and keeps the address on one line.
- */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

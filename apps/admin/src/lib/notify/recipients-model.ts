@@ -1,16 +1,6 @@
 import type { Part } from '@/lib/part';
 import { isRecord } from '@intafaced/contracts/guards';
 
-/**
- * Recipient health: strict reader for svc-notify's `notify.operatorRecipients` (admin:read) and the request the release
- * action sends (`notify.operatorReleaseRecipient`, admin:write).
- *
- * What a row is: one (person, out-of-app channel) address. `active` is confirmed and sendable, `unconfirmed` never
- * passed verification, `quarantined` had enough terminal failures in a row that svc-notify stopped sending to it. The
- * address is already masked by the service; this console never sees or shows a full one. A blank threshold means
- * svc-notify never quarantines, and the desk says that instead of showing a number.
- */
-
 export const RECIPIENT_STATES = ['quarantined', 'unconfirmed', 'active'] as const;
 export type RecipientState = (typeof RECIPIENT_STATES)[number];
 export const RECIPIENTS_PAGE = 200;
@@ -34,7 +24,6 @@ export interface RecipientRow {
 export interface RecipientsRead {
   readonly state: RecipientState;
   readonly limit: number;
-  /** Failures in a row that quarantine an address; null when the owner has not set it (svc-notify never quarantines). */
   readonly threshold: number | null;
   readonly thresholdCode: string | null;
   readonly items: readonly RecipientRow[];
@@ -59,7 +48,6 @@ export function readRecipients(raw: unknown, state: RecipientState, limit: numbe
     const { userId, channel, address, consecutiveFailures, lastFailureAt, lastFailureCode, quarantinedAt, quarantineReason } = item;
     if (typeof userId !== 'string' || userId === '' || typeof address !== 'string') return null;
     if (typeof channel !== 'string' || !(OUT_OF_APP_CHANNELS as readonly string[]).includes(channel)) return null;
-    // A row is shown under the tab that was asked for; a row that says otherwise means the shapes disagree.
     if (item.state !== state) return null;
     if (typeof consecutiveFailures !== 'number' || !Number.isInteger(consecutiveFailures) || consecutiveFailures < 0) return null;
     if (!(lastFailureAt === null || isIso(lastFailureAt)) || !(quarantinedAt === null || isIso(quarantinedAt))) return null;
@@ -79,15 +67,10 @@ export function readRecipients(raw: unknown, state: RecipientState, limit: numbe
   return { state, limit, threshold, thresholdCode, items };
 }
 
-/** The reader svc-notify's release answer must match; anything else is an unknown outcome, not a success. */
 export function readReleased(raw: unknown): { readonly replayed: boolean } | null {
   return isRecord(raw) && raw.released === true && typeof raw.replayed === 'boolean' ? { replayed: raw.replayed } : null;
 }
 
-/**
- * The business key of one release: the same quarantine of the same address always has the same key, so a retry after an
- * unknown outcome replays instead of lifting twice.
- */
 export function releaseKey(row: Pick<RecipientRow, 'userId' | 'channel' | 'quarantinedAt'>): string {
   return `notify-release:${row.userId}:${row.channel}:${row.quarantinedAt ?? 'none'}`;
 }

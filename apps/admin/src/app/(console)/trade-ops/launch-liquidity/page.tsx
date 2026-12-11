@@ -4,11 +4,6 @@ import { ReadProblem } from '@/components/trade-ops/blocker-panel';
 import { LaunchLiquidityRoom } from '@/components/trade-ops/launch-liquidity-room';
 import { readMarketPlans, readMembers } from '@/lib/trade-ops/maker-programme-calls';
 
-/**
- * Launch liquidity (J-cex-spot-20 #8, RC-cex-spot-09): one record per spot market, its latest launch-liquidity plan
- * (makers from the maker programme, capital per maker, spread, depth, uptime, inventory band and exit criteria) or "No
- * plan recorded". A plan version is a two-person write. Capital figures are plan records, not balances.
- */
 export const dynamic = 'force-dynamic';
 
 export default async function LaunchLiquidityPage() {

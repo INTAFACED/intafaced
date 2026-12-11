@@ -1,9 +1,6 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-// English source only (UI-SPEC §4.4). Customer words: each refusal says the real reason in one sentence.
-// Service codes never appear here; they reach the screen only as the small support line of a refusal.
 const messages = {
-  // Page
   Options: 'Options',
   'Options description':
     'View option contracts, model a strategy, and place practice orders. Live option orders are unavailable until settlement rules are published.',
@@ -27,7 +24,6 @@ const messages = {
   'Sign in reason': 'Your orders belong to your account, so they only show once you are signed in.',
   'Sign in': 'Sign in',
 
-  // Words used in several places
   Buy: 'Buy',
   Sell: 'Sell',
   Call: 'Call',
@@ -65,7 +61,6 @@ const messages = {
   'Expiry today': '{date} (Today)',
   'Price {value}': 'Price {value}',
 
-  // Chain
   'Option contracts': 'Option contracts',
   'All underlyings': 'All underlyings',
   'All expiries': 'All expiries',
@@ -87,7 +82,6 @@ const messages = {
   'Could not load contracts': 'We could not load the contracts',
   'Try again reason': 'The list did not load. Try again in a moment.',
 
-  // Strategy
   'Strategy intro': 'Build a position from your own numbers. The result at expiry is arithmetic on the prices you type, not a quote.',
   Presets: 'Presets',
   Preset: 'Preset',
@@ -151,7 +145,6 @@ const messages = {
   Theta: 'Theta',
   Value: 'Value',
 
-  // Ticket
   'Order ticket': 'Order ticket',
   'Pick a contract': 'Pick a contract in the chain to start an order.',
   'No contracts listed': 'No option contracts are listed right now.',
@@ -201,7 +194,6 @@ const messages = {
   Close: 'Close',
   'Numbers changed': 'The numbers changed since your review. Nothing was sent. Check the new cost and place it again.',
 
-  // Orders
   'Open orders': 'Open orders',
   'Order history': 'Order history',
   'No open option orders': 'No open option orders.',
@@ -240,12 +232,10 @@ const messages = {
   'Check no market': 'Pick a contract so the order can be looked up.',
   'Check in another room': 'This request belongs to another trading room. Check it there.',
 
-  // Positions
   'Positions not published': 'Option positions are not published',
   'Positions blocker':
     'There is no way to read your open option positions. None are shown, because building them from your fills would invent a position.',
 
-  // Settlement
   'Settlement and exercise': 'Settlement and exercise',
   'Settlement asset': 'Settlement asset',
   'Settlement price source': 'Settlement price source',
@@ -265,7 +255,6 @@ const messages = {
   'Exercise history not published': 'Exercise history is not published',
   'Exercise history blocker': 'There is no way to read past exercises, assignments and expiries, so none are listed.',
 
-  // Rules
   'How options work here': 'How options work here',
   'Rule call put': 'A call gives the buyer the right to buy the underlying at the strike on expiry. A put gives the right to sell it.',
   'Rule european': 'Options here are European: they are exercised at expiry only, never before.',

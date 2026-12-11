@@ -9,11 +9,8 @@ import { Section, Waiting } from '../../more';
 import { openIncidents, type CancelEverythingVerdict } from './risk-model';
 import { riskCopy } from './risk-copy';
 
-// The parts the Risk room draws the same on the venue and on our own book.
-
 export type T = ReturnType<typeof riskCopy.useCopy>['t'];
 
-/** The words of a refused cancel: who said no, and that nothing was cancelled. */
 function refusedText(t: T, verdict: Extract<CancelEverythingVerdict, { kind: 'refused' }>): string {
   switch (verdict.reason) {
     case 'wallet_rejected':
@@ -29,10 +26,6 @@ function refusedText(t: T, verdict: Extract<CancelEverythingVerdict, { kind: 're
   }
 }
 
-/**
- * Asked first, then one request; the answer in words. `hidden` steps the sheet aside, its state kept, while a wallet asks
- * (the wallet's own "Check before you sign" sheet renders in the page).
- */
 export function CancelEverything({
   count,
   onSend,
@@ -51,7 +44,6 @@ export function CancelEverything({
   const busyRef = useRef(false);
   const [verdict, setVerdict] = useState<CancelEverythingVerdict | null>(null);
   async function confirm() {
-    // One request per confirm, and never a second while the first has no answer.
     if (busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
@@ -107,7 +99,6 @@ export function CancelEverything({
   );
 }
 
-/** Alerts, Approvals and Platform incidents: the same on the venue and on our own book. */
 export function OtherSections({ t }: { t: T }) {
   return (
     <>

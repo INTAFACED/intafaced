@@ -16,17 +16,9 @@ const tagOf: Record<KycCaseState, 'pending' | 'done' | 'failed'> = {
   submitted: 'pending',
   approved: 'done',
   rejected: 'failed',
-  // A lapsed approval no longer counts, so it reads as ended, never as work in progress.
   expired: 'failed',
 };
 
-/**
- * I-kyc-compliance-01 (J-identity-08 #6): the person's verification cases on /verification, newest first. Each case
- * shows its state and each step it went through; a reject shows the owner's reason and what to do about it, and the
- * reviewer's note only when the reviewer marked it for the customer. "Send a new request" on the newest rejected case
- * fills the request form with that level; it grants nothing. `recordsKey` is the page's own status read, so a new or
- * decided request reads the cases again.
- */
 export function VerificationCases({
   recordsKey,
   offered,
@@ -69,7 +61,6 @@ export function VerificationCases({
           <Copy k="intro" />
         </Empty>
       );
-    // Only the newest case can be followed by a new request; an older rejected case already was, or a newer one is open.
     const newest = cases[0]!;
     return (
       <>

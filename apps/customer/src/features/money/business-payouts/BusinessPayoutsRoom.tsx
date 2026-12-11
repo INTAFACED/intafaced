@@ -51,17 +51,6 @@ import {
 } from '@intafaced/contracts/bank-business-payouts-procedures';
 import { callAs, type AppProcedure } from '../../../shared/api';
 
-/**
- * A business pays its team and contractors in bulk (J-bank-21; BK-bpay-01, BK-bpay-02, RC-bank-05), on the flow template.
- *
- * `/bank/business/payouts`: in Business mode, the business picked in the account menu. A bulk payment file is imported
- * with its validation report (nothing is held), funded and confirmed as one instruction to the partner bank; contractors
- * and their invoices are paid as a batch through the partner's payout rail; recurring crypto payroll is signed by the
- * business's own wallet, with payslips. `/bank/business/contractor-join?token=`: a contractor adds themselves.
- *
- * The business's money is the partner bank's, and crypto payroll is the business's own wallet's: INTAFACED holds no vault
- * and posts nothing to its own books. Every check is the bank's; this page shows what it reports and its refusals by name.
- */
 const copy = defineCopy('money.business-payouts', {
   title: 'Bulk payments',
   description: 'Pay your team and contractors in bulk',
@@ -220,7 +209,6 @@ function signedOutState(t: T, path: string): RoomState {
   };
 }
 
-/** One read of the bank; while a reload of the same read is on its way the last answer stays on screen. */
 function useBank<S>(
   procedure: AppProcedure,
   input: unknown,
@@ -245,7 +233,6 @@ function useBank<S>(
   return read;
 }
 
-/** A change through the bank: the refusal it gives is kept to show, and every read reloads after it. */
 function useChange(after: () => void) {
   const { api } = useSession();
   const [busy, setBusy] = useState(false);
@@ -277,7 +264,6 @@ function useChange(after: () => void) {
   return { busy, failed, notice, run };
 }
 
-/** The browser wallet's `personal_sign`, when one is present. */
 async function browserSign(message: string, address: string): Promise<string | null> {
   const eth = (globalThis as { ethereum?: { request: (a: { method: string; params: unknown[] }) => Promise<unknown> } }).ethereum;
   if (!eth) return null;
@@ -287,7 +273,6 @@ async function browserSign(message: string, address: string): Promise<string | n
 
 const ready = <S,>(r: Resource<S>): S | null => (r.status === 'ready' ? r.data : null);
 
-/** `/bank/business/payouts`. */
 export function BusinessPayoutsRoom() {
   const { t } = copy.useCopy();
   const { userId, profiles } = useSession();
@@ -365,8 +350,6 @@ function Parts({
   });
   const runId = useHeldId();
   const [file, setFile] = useState<File | null>(null);
-  // The run this page just imported, from the bank's own answer. Until the list's reload names it, the list still holds
-  // the run before it, whose Confirm would confirm that older run; so the page shows the imported one meanwhile.
   const [imported, setImported] = useState<BusinessBulkRun | null>(null);
   const listed = ready(runs.resource);
   const latest = imported ? (listed?.find((r) => r.id === imported.id) ?? imported) : (listed?.[0] ?? null);
@@ -948,7 +931,6 @@ function PayrollRunView({ r, change, t }: { r: BusinessPayrollRun; change: Chang
   );
 }
 
-/** `/bank/business/contractor-join?token=`. */
 export function ContractorJoinRoom({ search }: { search: string }) {
   const { t } = copy.useCopy();
   const { userId } = useSession();
@@ -962,7 +944,6 @@ export function ContractorJoinRoom({ search }: { search: string }) {
   let state: RoomState = { kind: 'ready' };
   if (!userId) state = signedOutState(t, path);
   else if (!token)
-    // Nothing is wrong here: the page waits for its link, so it is the room's first state, not a refusal.
     state = {
       kind: 'empty',
       title: t('joinNoTokenTitle'),

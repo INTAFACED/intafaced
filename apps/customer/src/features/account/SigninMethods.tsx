@@ -21,7 +21,6 @@ import { leaveTo } from '../../app/location';
 import { useMounted } from '../../shared/outside';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
-/** One change on its way: sent once without a confirmation, so a refusal costs none, then again with one. */
 type Change = {
   change: 'link' | 'unlink';
   method: MethodName;
@@ -31,19 +30,12 @@ type Change = {
 };
 type Off = { code: 'vendor.sms' | 'idp.social'; action: string };
 
-/**
- * Ways to sign in, in Security (I-account-lifecycle-07): the password, a code by email, passkeys, wallets, a phone
- * number and social accounts. A wallet is linked by its own signature over a message the service wrote. Texted codes
- * and social sign-in need outside providers that are switched off, and the card says so with the code. The last way
- * in cannot be removed. Every change confirms with a 6-digit code or a passkey, asked only once nothing else refuses it.
- */
 export function SigninMethods({ revision = 0, onChanged }: { revision?: number; onChanged?: () => void } = {}) {
   const { t, languageFor } = copy.useCopy();
   const offWords = serviceOffCopy.useCopy().t;
   const { api, userId } = useSession();
   const { timeZone } = usePreferences();
   const [editing, setEditing] = useState<'password' | 'phone' | null>(null);
-  /** The number a link code was just texted to, while its code is awaited. */
   const [texted, setTexted] = useState<string | null>(null);
   const [waiting, setWaiting] = useState<Change | null>(null);
   const [busy, setBusy] = useState(false);
@@ -121,7 +113,6 @@ export function SigninMethods({ revision = 0, onChanged }: { revision?: number; 
     }
   }
 
-  /** Text a link code to `phone`: nothing is linked, and no confirmation is asked, until the code comes back. */
   async function textCode(phone: string) {
     if (busy) return;
     clear();

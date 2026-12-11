@@ -11,13 +11,6 @@ import { ticketPreviewCopy } from './ticket-preview-copy';
 import { WalletStep } from './NextStep';
 import type { TicketHandle } from './VenueTicket';
 
-/**
- * The order form with no wallet connected: Long or Short, size and leverage, and what the order would come to at the
- * venue's best price and its own fee rates. Nothing here can be sent: its one action connects a wallet (or makes one),
- * after which the desk's own ticket takes its place. A figure the venue does not publish says so; none is guessed.
- * The book's keys fill it as they fill the ticket (`handle`): a side and size, and a price picked on the book as a limit
- * there, or the reason the venue takes none.
- */
 export function TicketPreview({
   status,
   market,

@@ -3,8 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Each room's file: how many requests for it fail before one succeeds, and how many were made. The screens' own
-// loaders (screens.ts) ask for these modules, so the test goes through the same lazy loading the app ships.
 const files = vi.hoisted(() => ({
   markets: { failures: 0, requests: 0 },
   charts: { failures: 0, requests: 0 },

@@ -57,7 +57,6 @@ describe('checkOrder', () => {
   });
 
   it('refuses an order below the minimum value, by exact arithmetic', () => {
-    // 0.0001 BTC at 49,999.99 is 4.999999 USDT: one hair under the 5 minimum.
     expect(checkOrder({ side: 'buy', type: 'limit', price: '49999.99', amount: '0.0001' }, market, ref)).toEqual({
       ok: false,
       problem: { kind: 'valueMin', min: '5' },
@@ -79,7 +78,6 @@ describe('checkOrder', () => {
       amount: '0.0001',
       price: null,
     });
-    // 0.00001 BTC at 65,083.66 is 0.65 USDT, under the minimum.
     expect(checkOrder({ side: 'buy', type: 'market', price: '', amount: '0.00001' }, market, ref)).toEqual({
       ok: false,
       problem: { kind: 'valueMin', min: '5' },
@@ -114,17 +112,14 @@ describe('maxAmount and portionOf', () => {
   });
 
   it('limit buy: the balance over the price, rounded down so the hold never exceeds it (no fee factor)', () => {
-    // 1000 / 65000 = 0.0153846..., down to the 0.00001 lot
     expect(maxAmount({ side: 'buy', type: 'limit', price: '65000', available: '1000', market })).toBe('0.01538');
     expect(maxAmount({ side: 'buy', type: 'limit', price: '', available: '100', market })).toBeNull();
   });
 
   it('market buy: sized from the price protection, so the hold is never more than the balance', () => {
-    // The live case: 9,937.39 available and protection 65,409.08 gave 0.15238 BTC by best ask, a 9,967 hold.
     const max = maxAmount({ side: 'buy', type: 'market', price: '', available: '9937.39399533', market, protectionPrice: '65409.08' })!;
     expect(max).toBe('0.15192');
     expect(scaled(max)! * scaled('65409.08')! <= scaled('9937.39399533')! * 10n ** 18n).toBe(true);
-    // No protection price: unknown, never a guess from the best ask.
     expect(maxAmount({ side: 'buy', type: 'market', price: '', available: '100', market, protectionPrice: null })).toBeNull();
   });
 
@@ -271,7 +266,6 @@ describe('exit orders (OCO and bracket)', () => {
       price: '58000',
       exit: { takeProfit: '58000', stopLoss: '60000', stopLossLimit: '60100' },
     });
-    // equal trigger and limit is allowed
     expect(checkOrder({ ...buyOco, stopLimit: '60000' }, market, ref)).toMatchObject({ ok: true });
     expect(checkOrder({ ...buyOco, stopLimit: '' }, market, ref)).toEqual({ ok: false, problem: { kind: 'stopLimitEmpty' } });
     expect(checkOrder({ ...buyOco, stopLimit: '60100.005' }, market, ref)).toEqual({
@@ -327,7 +321,6 @@ describe('OTO (a buy with one close attached)', () => {
   });
 });
 
-// J-cex-spot-14 #7: a higher-risk zone market takes limit orders only, under its owner cap, and none while it is unset.
 describe('checkOrder in the higher-risk zone', () => {
   const zoned = { ...market, minCost: '1', zone: 'higher_risk' as const, zoneOrderCap: '100' };
   it('refuses a market order with the zone reason and takes a limit under the cap', () => {

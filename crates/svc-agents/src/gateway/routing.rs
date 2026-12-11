@@ -1,15 +1,8 @@
-//! Per-task model routing (`services/svc-agents/src/gateway/routing.ts`): which provider and model alias serve each task,
-//! its output ceiling and the rate it is billed at. The table is data: parsed once from `AGENTS_ROUTING_TABLE` (or the
-//! default table with every rate blank), with the founders' confirmed changes laid over it (`changes`).
-//!
-//! Rates are `Amount`s (18 places), never a float. A model is an alias the provider resolves; no vendor is named here.
-
 use service_kit::json::{self, Json};
 use service_kit::money::{Amount, parse_amount};
 
 use crate::errors::AgentError;
 
-/// What a route needs its provider to do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Capability {
     Complete,
@@ -36,34 +29,28 @@ impl Capability {
     }
 }
 
-/// A route's rate per million tokens, in the fee asset.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Price {
     pub input_per_million: Amount,
     pub output_per_million: Amount,
 }
 
-/// One task's route (`RouteDef`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Route {
     pub task: String,
     pub provider_id: String,
     pub model: String,
     pub max_output_tokens: i64,
-    /// `None`: no rate is published, and the route refuses its metered runs (`agents.price_unset`).
     pub price: Option<Price>,
     pub capability: Capability,
 }
 
-/// The routing table.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RoutingTable {
     pub routes: Vec<Route>,
-    /// The task served when a requested task has no route; opted into, never assumed.
     pub fallback_task: Option<String>,
 }
 
-/// Which engine a route runs on: decided by the adapter registered for it, never by a name or a flag.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Engine {
     Sandbox,
@@ -83,8 +70,6 @@ impl Engine {
 
 const PRICE_PLACES: &str = "a price is an unsigned decimal string with at most 18 decimal places";
 
-/// zod's `.min(min).max(max)` on a string: it measures UTF-16 code units, and code points where the units alone would
-/// refuse (`min_length` inside `[min, 2 * min)`, `max_length` past `max`), as the kit's zod engine does.
 fn zod_length_ok(s: &str, min: usize, max: usize) -> bool {
     let (units, points) = (s.encode_utf16().count(), s.chars().count());
     let for_min = if units >= min && units < min * 2 {
@@ -104,7 +89,6 @@ fn string_field(o: &Json, key: &str, at: &str, min: usize, max: usize) -> Result
     }
 }
 
-/// `^\d+(\.\d{1,18})?$`, then `parseAmount`.
 fn price_string(o: &Json, key: &str, at: &str) -> Result<Amount, String> {
     let Some(Json::String(s)) = o.get(key) else {
         return Err(format!("{at}.{key}: expected string"));
@@ -173,13 +157,11 @@ fn route_of(r: &Json, at: &str) -> Result<Route, String> {
     })
 }
 
-/// `parseRoutingTable(JSON.parse(text))`: the configured table, or why it is refused (the boot stops on it).
 pub fn parse_routing_table(text: &str) -> Result<RoutingTable, String> {
     let doc = json::parse(text).map_err(|e| format!("AGENTS_ROUTING_TABLE: {}", e.message))?;
     parse_routing_json(&doc).map_err(|e| format!("AGENTS_ROUTING_TABLE: {e}"))
 }
 
-/// `parseRoutingTable(input)` on a parsed value.
 pub fn parse_routing_json(doc: &Json) -> Result<RoutingTable, String> {
     if !matches!(doc, Json::Object(_)) {
         return Err("expected object".to_owned());
@@ -222,9 +204,7 @@ pub fn parse_routing_json(doc: &Json) -> Result<RoutingTable, String> {
     })
 }
 
-/// `DEFAULT_ROUTING_TABLE`: the tasks the fleet names, their ceilings, and placeholder rates for tests.
 pub fn default_table() -> RoutingTable {
-    // (task, model, ceiling, input rate, output rate, capability)
     const ROWS: [(&str, &str, i64, &str, &str, Capability); 9] = [
         (
             "navigator.plan",
@@ -312,7 +292,6 @@ pub fn default_table() -> RoutingTable {
     }
 }
 
-/// `unpricedTable`: the same routes with every rate blank. A deployment that published no table prices nothing.
 pub fn unpriced(table: &RoutingTable) -> RoutingTable {
     RoutingTable {
         routes: table
@@ -327,7 +306,6 @@ pub fn unpriced(table: &RoutingTable) -> RoutingTable {
     }
 }
 
-/// `resolveRoute`: the task's own route, else the fallback's, else `agents.route_not_found`.
 pub fn resolve_route<'a>(table: &'a RoutingTable, task: &str) -> Result<&'a Route, AgentError> {
     if let Some(r) = table.routes.iter().find(|r| r.task == task) {
         return Ok(r);
@@ -344,7 +322,6 @@ pub fn resolve_route<'a>(table: &'a RoutingTable, task: &str) -> Result<&'a Rout
     ))
 }
 
-/// `routeIsMetered`: billed unless metering is known to be off, the rate is blank, or both rates are zero.
 pub fn route_is_metered(metering_enabled: Option<bool>, price: Option<&Price>) -> bool {
     metering_enabled != Some(false)
         && price.is_some_and(|p| {
@@ -352,8 +329,6 @@ pub fn route_is_metered(metering_enabled: Option<bool>, price: Option<&Price>) -
         })
 }
 
-/// `engineForTasks`: one engine for an agent when every allowed task resolves to the same one, else unknown; metered
-/// when metering is not known to be off and a task would be billed or has no route.
 pub fn engine_for_tasks(
     tasks: &[String],
     resolve: impl Fn(&str) -> Option<(Engine, bool)>,

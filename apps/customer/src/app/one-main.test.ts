@@ -3,9 +3,6 @@ import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-// The customer shells own the one `<main>` landmark of a page. A room inside them that draws a second one breaks the
-// landmark for screen readers and makes `locator('main')` match two elements, which failed J-home-ia-02 #1 on
-// /trade/bots whenever the room had drawn before the check ran (#8228).
 const src = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SHELLS = new Set(['app/Shell.tsx', 'app/Web3Shell.tsx', 'features/public/PublicRoutes.tsx']);
 const UI_PAGE = /import\s*\{([^}]*)\}\s*from\s*['"]@intafaced\/ui['"]/g;
@@ -18,7 +15,6 @@ function sources(dir: string): string[] {
   });
 }
 
-/** The local names a file gives `@intafaced/ui`'s `Page`, which renders `<main>` unless told `landmark={false}`. */
 function pageNames(text: string): string[] {
   return [...text.matchAll(UI_PAGE)].flatMap(([, names]) =>
     names!
@@ -29,7 +25,6 @@ function pageNames(text: string): string[] {
   );
 }
 
-/** Opening tags of a component, props in braces kept whole so an arrow's `>` does not end the tag. */
 function openingTags(text: string, name: string): string[] {
   return [...text.matchAll(new RegExp(`<${name}\\b(?:[^>{]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*>`, 'g'))].map(([tag]) => tag);
 }

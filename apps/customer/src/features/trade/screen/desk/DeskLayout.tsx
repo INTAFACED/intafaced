@@ -46,26 +46,15 @@ import { TextField } from '@intafaced/ui/lit/templates';
 
 const DRAG_TYPE = 'text/x-intafaced-desk-widget';
 const KEY_PREFIX = 'intafaced.desk.layout.v1';
-/** A drag or a run of key presses is written to the layout in use once it settles, not on every step. */
 const AUTOSAVE_SETTLE_MS = 500;
 const NAME_MAX = 40;
 
-/** What the Layouts menu says about the layout in use: being saved, saved, or a write the account refused. */
 export type LayoutNote = null | { kind: 'saving' | 'saved'; name: string } | { kind: 'refused'; code: string };
 
 const activeOf = (value: DeskLayoutsValue): SavedDeskLayout | undefined => value.layouts.find((layout) => layout.id === value.active);
 
-/**
- * The desk layout of this person on this device. A stored value that is not a layout the desk can draw is replaced by
- * the Classic preset, and `recovered` says so once (C-workspace-01 recovery state).
- *
- * The account keeps named layouts too (C-workspace-02): when one is in use, the desk opens with it on every device (the
- * account's copy wins over this device's), and each change the person makes is saved into it.
- */
 export function useDeskLayout(userId: string | null) {
   const key = `${KEY_PREFIX}:${userId ?? 'signed-out'}`;
-  // Whether this person's stored layout on this device was one the desk could not draw. Read again when the person
-  // changes, and cleared once they choose or arrange a layout.
   const unreadable = useMemo(() => {
     try {
       const raw = localStorage.getItem(key);
@@ -79,7 +68,6 @@ export function useDeskLayout(userId: string | null) {
   const [layout, setLayout] = useDeviceSetting<DeskLayout>(key, DEFAULT_LAYOUT, isDeskLayout);
   const latest = useRef(layout);
   latest.current = layout;
-  // Set by the person's own changes only, so a layout applied from the account is never written back.
   const [edited, setEdited] = useState(false);
   const change = useCallback(
     (next: (current: DeskLayout) => DeskLayout) => {
@@ -105,7 +93,6 @@ export function useDeskLayout(userId: string | null) {
   const { layouts: saved, change: changeSaved } = useSavedLayouts();
   const [note, setNote] = useState<LayoutNote>(null);
 
-  // The layout in use on the account wins when the desk opens: once per person per page.
   const appliedFor = useRef<string | null>(null);
   useWhenSet(saved.status === 'ready' ? userId : null, (person) => {
     if (saved.status !== 'ready' || appliedFor.current === person) return;
@@ -114,9 +101,7 @@ export function useDeskLayout(userId: string | null) {
     if (active && isDeskLayout(active.desk)) apply(active.desk);
   });
 
-  // Autosave: the person's change goes into the layout in use once it settles.
   const activeName = saved.status === 'ready' ? (activeOf(saved.value)?.name ?? null) : null;
-  // Each new layout drops a save still waiting; the person's own change waits again from now.
   const [autosaveOf, setAutosaveOf] = useState(layout);
   const [waitingSave, setWaitingSave] = useState<{ name: string } | null>(null);
   if (autosaveOf !== layout) {
@@ -176,7 +161,6 @@ export function useDeskLayout(userId: string | null) {
 
 export type DeskLayoutState = ReturnType<typeof useDeskLayout>;
 
-/** Hand the person a file: a link inside the menu, so the click never counts as a click outside it. */
 function download(near: HTMLElement, file: { name: string; text: string }) {
   const url = URL.createObjectURL(new Blob([file.text], { type: 'application/json' }));
   const link = document.createElement('a');
@@ -191,10 +175,6 @@ function download(near: HTMLElement, file: { name: string; text: string }) {
 
 type SaveForm = { name: string; replacing: boolean; problem: string | null };
 
-/**
- * The Layouts button in the ticker strip: the preset, arrange mode and reset, and the layouts the account keeps (save,
- * open, copy, export, delete and restore).
- */
 export function DeskLayoutMenu({
   desk,
   symbol,
@@ -231,7 +211,6 @@ export function DeskLayoutMenu({
     if (name === '') return setForm({ ...form, problem: l('Name needed') });
     if (name.length > NAME_MAX) return setForm({ ...form, problem: l('Name too long') });
     if (!replace && saved.status === 'ready' && findByName(saved.value, name)) return setForm({ ...form, replacing: true, problem: null });
-    // The menu closes at once, as a save is asked for; a refused save opens it again with the reason and the name kept.
     const asked = { ...form, replacing: false };
     setForm(null);
     setOpen(false);
@@ -271,7 +250,6 @@ export function DeskLayoutMenu({
       }}
     >
       <PopoverTrigger className="lt-button lt-button-secondary">{t('Layouts')}</PopoverTrigger>
-      {/* A portal above the page, so the ticker strip never clips it. */}
       <PopoverContent align="end" size="wide" aria-label={t('Desk layout')} className="lt-stack">
         <fieldset className="lt-stack-tight lt-tight">
           <legend>{t('Desk preset')}</legend>
@@ -490,7 +468,6 @@ export function DeskLayoutMenu({
   );
 }
 
-/** Drag-and-drop on a widget: a widget dropped on another swaps with it. Only while arranging. */
 export function dropTarget(desk: DeskLayoutState, id: WidgetId) {
   if (!desk.arranging) return {};
   return {
@@ -506,7 +483,6 @@ export function dropTarget(desk: DeskLayoutState, id: WidgetId) {
   };
 }
 
-/** The move handle and, for widgets with a width, the resize edge. Drawn only while arranging. */
 export function ArrangeChrome({ desk, id, name }: { desk: DeskLayoutState; id: WidgetId; name: string }) {
   const { t } = deskCopy.useCopy();
   const drag = useRef<{ x: number; applied: number; perRem: number; sign: number } | null>(null);
@@ -514,7 +490,6 @@ export function ArrangeChrome({ desk, id, name }: { desk: DeskLayoutState; id: W
   const order = desk.layout.order;
   const at = order.indexOf(id);
   const width = id === 'chart' ? undefined : desk.layout.widths[id];
-  // Arrow keys and drags follow the page's writing direction: in a right-to-left page "towards the end" is leftwards.
   const forward = (element: Element) => (getComputedStyle(element).direction === 'rtl' ? -1 : 1);
   const keyStep = (event: KeyboardEvent) =>
     (event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0) * forward(event.currentTarget);
@@ -526,7 +501,6 @@ export function ArrangeChrome({ desk, id, name }: { desk: DeskLayoutState; id: W
     desk.swap(id, neighbour);
   };
   const onEdgeDown = (event: PointerEvent<HTMLDivElement>) => {
-    // Pixels per rem from the widget's own drawn width, so a person's own font size scales the drag.
     const drawn = event.currentTarget.parentElement?.getBoundingClientRect().width ?? 0;
     if (!width || drawn <= 0) return;
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -534,7 +508,6 @@ export function ArrangeChrome({ desk, id, name }: { desk: DeskLayoutState; id: W
   };
   const onEdgeMove = (event: PointerEvent<HTMLDivElement>) => {
     if (!drag.current || id === 'chart') return;
-    // Whole quarter-rems only, so the stored width matches what was drawn.
     const total = Math.round((((event.clientX - drag.current.x) * drag.current.sign) / drag.current.perRem) * 4) / 4;
     const delta = total - drag.current.applied;
     if (delta === 0) return;
@@ -546,7 +519,6 @@ export function ArrangeChrome({ desk, id, name }: { desk: DeskLayoutState; id: W
   };
   return (
     <>
-      {/* A div, not a <button>: some browsers never start a drag from a button element. */}
       <div
         role="button"
         tabIndex={0}
@@ -585,7 +557,6 @@ export function ArrangeChrome({ desk, id, name }: { desk: DeskLayoutState; id: W
   );
 }
 
-/** The bar shown while arranging, with the way out. */
 export function ArrangeBar({ desk }: { desk: DeskLayoutState }) {
   const { t } = deskCopy.useCopy();
   if (!desk.arranging) return null;

@@ -1,4 +1,3 @@
-/** Obtain the current session nonce without exposing credentials to browser code. */
 export async function founderMutationHeaders(): Promise<Record<string, string>> {
   const response = await fetch('/api/session', { cache: 'no-store', credentials: 'same-origin' });
   if (!response.ok) throw new Error('Your founder session is unavailable. Sign in again.');

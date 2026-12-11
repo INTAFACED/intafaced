@@ -40,28 +40,18 @@ import { sourceCsv, sourceCsvCount } from './activity-csv';
 
 type T = ReturnType<typeof sourcesCopy.useCopy>['t'];
 
-/** A figure exactly as its source reports it, to every place it has: a source's fee of 0.000000175 is never shown rounded. */
 const exact = (value: string) => fmtAmount(value, { places: 18 });
 
-/** A line's amount with its asset; base units a token did not scale are said as base units, never as the amount. */
 export const lineAmount = (line: SourceLine, t: T, sign = '') =>
   line.baseUnits
     ? t('{amount} base units of {asset}', { amount: `${sign}${exact(line.amount)}`, asset: line.asset })
     : `${sign}${exact(line.amount)} ${line.asset}`;
 
-/** The kit's colour for an amount, by the way the money went. */
 const AMOUNT_TONE = { in: 'lt-up', out: 'lt-down' } as const;
 
-/** How often the wallet and the venue are read again while the list is open. */
 const READ_EVERY_MS = 3_000;
-/** Every fill the venue keeps for the account: the venue's own list, from its first. */
 const ALL_FILLS_SINCE = new Date(0).toISOString();
 
-/**
- * /money/activity's All tab on the launch model (svc-trade's user-venue door on; J-portfolio-03 #1): the movements of the
- * person's money as each place holding it reports them, in one list, every line named with its source. Our own ledger is
- * not read for this list, as Assets reads none (WhereItSits).
- */
 export function SourceActivity({
   status,
   filters,
@@ -75,11 +65,8 @@ export function SourceActivity({
   filters: ActivityFilters;
   asset: string | null;
   hidden: boolean;
-  /** One source's lines only (J-portfolio-01 #6: the records behind one figure), or every source's. */
   source?: SourceKind | null;
-  /** Group fills by order and include resting (Set aside) and cancelled orders (J-portfolio-03 #3). */
   includeOrders?: boolean;
-  /** Only the newest this many lines, with no lede, notes or filters (Assets' recent activity, owner's pick A). */
   recent?: number;
 }) {
   const chainId = status.chainId ?? APP_CHAIN_ID;
@@ -107,7 +94,6 @@ type Part =
   | { state: 'off' }
   | { state: 'read'; lines: SourceLine[]; note: string };
 
-/** The way forward from an empty list (J-portfolio-03 #8): buy crypto, as the ledger's list offers, else receive. */
 function emptyAction(t: T) {
   const buy = buyHref(null, null, false, currentPreferences().layoutMode === 'pro' ? 'pro' : 'simple');
   if (buy) return { label: t('Buy crypto'), href: buy };
@@ -140,7 +126,6 @@ function Sources({
 }) {
   const { t } = sourcesCopy.useCopy();
   const { timeZone } = usePreferences();
-  // The note says "reports them at {time}": the read's plain time, never a second "As of".
   const readTime = useEventTime();
   const owner = useTradingAddress();
   const transport = useApi();
@@ -168,9 +153,7 @@ function Sources({
         includeOrders ? readAllVenueOrders(venue, owner, signal) : Promise.resolve({ ok: true as const, data: [] }),
       ]);
       if (!fills.ok) return fills;
-      // A venue that publishes no deposit list still has its fills: the list says the deposits aren't offered.
       if (!deposits.ok && !/not_offered/.test(`${deposits.code ?? ''} ${deposits.message}`)) return deposits;
-      // A deployment with no venue Convert wired has no conversions: its fills are trades. Any other failure is a failure.
       if (!conversions.ok && !/venue_convert_unwired/.test(`${conversions.code ?? ''} ${conversions.message}`)) return conversions;
       if (!orders.ok) return orders;
       return {
@@ -189,9 +172,6 @@ function Sources({
     `activity:venue:${owner ?? 'none'}:${includeOrders ? 'orders' : 'records'}`,
     READ_EVERY_MS,
   );
-  // An account at the partner (its main account or a named one) and a UTC calendar year are the bank's to answer for the
-  // partner's lines, to the millisecond of the year's UTC edges (J-portfolio-03 #2); the wallet's and the venue's lines
-  // are kept by the same UTC year here (keepLine).
   const bank = useActivity({
     accountId: partnerAccount(filters.accountId),
     year: /^\d{4}$/.test(filters.year) ? Number(filters.year) : undefined,
@@ -241,7 +221,6 @@ function Sources({
   const shown = all.filter((line) => keepLine(line, filters, timeZone, asset, titleOf(line, t)));
   const narrowed = asset !== null || hasFilters({ ...filters, sort: 'desc' });
   const anyReading = asked.some((part) => part.state === 'reading');
-  // J-portfolio-03 #8: a source that refused or failed is never read as "nothing has moved".
   const refusal = asked.find((part): part is Extract<Part, { state: 'refused' }> => part.state === 'refused') ?? null;
   const anyUnread = asked.some((part) => part.state === 'unread');
   const retry = () => {
@@ -253,7 +232,6 @@ function Sources({
   if (recent !== undefined) {
     const newest = shown.slice(0, recent);
     if (newest.length === 0) return <p className="lt-hint">{anyReading ? t('Venue reading') : t('Nothing yet body')}</p>;
-    // Assets' activity (the owner's Money target, 25 Nov): one row each, what and when, the amount and its state as a pill.
     return (
       <div data-testid="assets-recent-list">
         <ActivityList label={t('Activity')}>
@@ -307,7 +285,6 @@ function Sources({
           )
         }
       />
-      {/* J-portfolio-03 #7 on the launch model: the list's types grouped by tax effect, by the bank's map, as the ledger list does. */}
       {!source ? <TaxEffects /> : null}
       {shown.length === 0 && !anyReading && refusal ? (
         <RefusedBlock code={refusal.code} />
@@ -373,7 +350,6 @@ function Sources({
   );
 }
 
-/** A source's refusal in plain words, with its reference and the way through (J-portfolio-03 #8). */
 function RefusedBlock({ code }: { code: string }) {
   const words = refusalCopy(code);
   return (
@@ -528,7 +504,6 @@ const STATE_TONE = {
   pending: 'warn',
 } as const satisfies Record<SourceLine['state'], 'up' | 'warn' | 'down' | 'neutral'>;
 
-/** A line's state in words, as the full list's status column says it. */
 function stateWord(line: SourceLine, t: T): string {
   switch (line.state) {
     case 'completed':
@@ -550,7 +525,6 @@ function stateWord(line: SourceLine, t: T): string {
   }
 }
 
-/** One line of Assets' activity: the kit's activity row, its state as a pill under the amount; the full row is on /money/activity. */
 function RecentRow({
   line,
   t,
@@ -599,7 +573,6 @@ function LineRow({
   test,
 }: {
   line: SourceLine;
-  /** The venue trade lines of the same order as this one (this one included), for its opened group. */
   group: readonly SourceLine[];
   t: T;
   hidden: boolean;
@@ -642,7 +615,6 @@ function LineRow({
                   </Button>
                 </span>
               ) : line.entry ? (
-                // J-portfolio-03 #6 on the launch model: a partner line opens the bank's line behind it, where its note is kept.
                 <a data-testid="money-act__title" className="lt-link lt-strong" href={detailHref(line.entry)}>
                   {titleOf(line, t)}
                 </a>
@@ -665,7 +637,6 @@ function LineRow({
                   </>
                 ) : null}
               </span>
-              {/* The source's own reference (J-cex-spot-07 #6): a transaction hash, a fill id, an order id, a deposit or a partner move id. */}
               <span data-testid="money-act__ref" className="lt-hint lt-wrap">
                 {t('Source reference {ref}', { ref: line.ref })}
               </span>
@@ -734,12 +705,6 @@ function partWord(part: FillPartKind, fromHold: boolean, t: T): string {
 }
 const OPEN = new Set(['open', 'partially_filled']);
 
-/**
- * An opened venue fill (J-portfolio-03 #4 on the launch model): its order's parts as one group under the venue's own
- * references (fillParts): each fill's legs and fee, and what the venue held for an order it kept on its book and released
- * when it was cancelled. The order is read from the venue by its client id while the group is open, so a cancel shows.
- * From a purchase, a link to the coin bought.
- */
 function FillParts({ id, line, group, t, hidden }: { id: string; line: SourceLine; group: readonly SourceLine[]; t: T; hidden: boolean }) {
   const venue = useVenueApi();
   const owner = useTradingAddress();

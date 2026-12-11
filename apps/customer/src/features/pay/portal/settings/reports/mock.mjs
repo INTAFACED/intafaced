@@ -1,9 +1,7 @@
-// TEST DATA ONLY. Nothing here is a real report or figure.
 import { NOT_MINE, DAY, USER_ID, iso, ok, page, refuse } from '../../mock/shared.mjs';
 
 const KINDS = ['payments', 'settlements', 'payouts', 'refunds', 'ledger_statement', 'disputes', 'fees'];
 
-/** Report files. Answers the seven kinds, columns, generated-at and expire. */
 export function createReportsMock(ctx) {
   const { scenario, now, state } = ctx;
   const quiet = scenario === 'quiet' || scenario === 'new';

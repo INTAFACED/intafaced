@@ -1,14 +1,10 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
-// The incidents room's refusal lines join "Could not read … from svc-ops:" with svc-ops' own sentence, which already ends
-// in a full stop ('svc-ops did not answer.'). The joined line must end in one full stop, never two.
-
 const unknown = { kind: 'unknown' as const, message: 'svc-ops did not answer.', code: null };
 
 vi.mock('@/lib/founder-page', () => ({ requireFounderPage: async () => ({ accountId: 'TEST-founder' }) }));
 vi.mock('@/lib/module-page-guard', () => ({ requireModulePage: () => undefined }));
-// The declare form needs Next's router, which is not mounted here; it plays no part in the refusal lines.
 vi.mock('@/components/incident-form', () => ({ IncidentForm: () => null }));
 vi.mock('@/lib/incidents/server', () => ({
   loadIncidents: async () => ({ list: unknown, metrics: unknown }),

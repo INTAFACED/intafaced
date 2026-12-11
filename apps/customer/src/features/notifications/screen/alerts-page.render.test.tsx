@@ -1,13 +1,11 @@
 import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Server rendering has no browser store to subscribe to, so the preferences hook answers with the stored defaults.
 vi.mock('../../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
 
-// Each test chooses what the two reads answered.
 const reads = vi.hoisted(() => ({
   alerts: { status: 'loading' } as unknown,
   markets: { status: 'loading' } as unknown,
@@ -57,7 +55,6 @@ const markets = {
   tradable: [{ id: 'm1', symbol: 'BTC/USDT', label: 'BTC/USDT', quote: 'USDT', tickSize: '0.01' }],
 };
 const buttons = (page: string) => page.match(/<button\b[^>]*>/g) ?? [];
-// The kit puts "data-disabled:" in every button's class list, so look for the attribute itself.
 const switchedOff = (tag: string) => /\sdisabled(=|\s|>)/.test(tag);
 
 beforeEach(() => {
@@ -93,7 +90,6 @@ describe('price alerts page', () => {
     expect(page).toContain('Active');
     expect(page).toContain('Triggered');
     expect(page).toContain('Cancelled');
-    // Only the active one can be cancelled.
     expect(page.match(/Cancel the alert on BTC\/USDT/g)).toHaveLength(1);
   });
 
@@ -123,7 +119,6 @@ describe('price alerts page', () => {
     expect(page).toContain('Price checks are not connected on this platform.');
     expect(page).toContain('No alerts yet');
     expect(page).toContain('data-testid="alerts-form"');
-    // With markets and alerts loaded the form is usable.
     expect(
       buttons(page)
         .filter((tag) => tag.includes('type="submit"'))
@@ -180,7 +175,6 @@ describe('price alerts page', () => {
     const page = render();
     expect(page.match(/data-testid="alert-row"/g)).toHaveLength(2);
     expect(page).toContain('Stopped');
-    // A stopped alert can be resumed or cancelled, as an active one can be paused or cancelled.
     expect(page.match(/Cancel the alert on BTC\/USDT/g)).toHaveLength(2);
     expect(page).toContain('Resume the alert on BTC/USDT');
   });

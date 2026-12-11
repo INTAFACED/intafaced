@@ -14,16 +14,12 @@ import { RepresentationPanel } from './RepresentationPanel';
 import { shortContract, tokenLabel } from './transfer';
 import { useWallet, waitMined } from './WalletProvider';
 
-/** A revoke in flight: built, then sent (`hash`), then mined at `minedAt` and waiting for the service's read to reach it. */
 type Pending = { key: string; hash: string | null; minedAt?: bigint };
 const rowKey = (row: Pick<ProtocolAllowanceRow, 'token' | 'spender'>) => `${row.token.toLowerCase()}:${row.spender.toLowerCase()}`;
-/** How long a sent revoke is followed before the page says it was not mined in time. */
 const REVOKE_FOLLOW_MS = 120_000;
-/** How often, and how many times, the list is read again until the service's node has the revoke's block. */
 const CATCH_UP_EVERY_MS = 1_000;
 const CATCH_UP_READS = 30;
 
-/** What a row shows as its spender: a pool the factory lists by its pair, anything else by its address. */
 function spenderText(row: ProtocolAllowanceRow, tokens: readonly ProtocolSwapToken[], poolLabel: (pair: string) => string) {
   if (!row.pool) return row.spender;
   const symbol = (address: string) =>
@@ -31,17 +27,11 @@ function spenderText(row: ProtocolAllowanceRow, tokens: readonly ProtocolSwapTok
   return `${poolLabel(`${symbol(row.pool.token0)}/${symbol(row.pool.token1)}`)} · ${shortContract(row.spender)}`;
 }
 
-/**
- * Approvals (D-swap-09): every live allowance the connected wallet has given for the tokens the network's pools trade, read
- * from the chain at one block, with Revoke per row. Revoke builds `approve(spender, 0)`, shows it on the plain-words sheet
- * and the person's wallet sends it; the row goes once the chain reads zero. No row is invented and none is kept locally.
- */
 export function ApprovalsPanel() {
   const { language } = usePreferences();
   const { t } = walletCopy.forLocale(language);
   const wallet = useWallet();
   const ready = wallet.status === 'connected' && wallet.address !== null && wallet.guard?.ok === true;
-  // A wallet on another network is named as that, not told to connect.
   const blocker =
     wallet.status === 'connected' && wallet.address !== null && wallet.guard && !wallet.guard.ok
       ? t('approvalsWrongNetwork')
@@ -80,7 +70,6 @@ function Allowances({ owner, headers }: { owner: string; headers: string[] }) {
   const revoke = async (row: ProtocolAllowanceRow, token: ProtocolSwapToken | undefined) => {
     setProblem(null);
     setPending({ key: rowKey(row), hash: null });
-    // Revoking is a signing action: the representation gate comes first and never fails open.
     const gate = await api.representationStatus(owner);
     if (!gate.ok) {
       setPending(null);
@@ -126,9 +115,6 @@ function Allowances({ owner, headers }: { owner: string; headers: string[] }) {
     setPending({ key: rowKey(row), hash: result.hashes[result.hashes.length - 1]! });
   };
 
-  // A sent revoke is followed until it is mined; then the list is read again from the chain, and the row goes when it
-  // reads zero. The service's node can be a block behind the wallet's, so the list is read again until its block reaches
-  // the revoke's. A revert says so and leaves the row.
   const following = pending?.hash && pending.minedAt === undefined ? pending.hash : null;
   const mined = useResource(
     async (signal) =>

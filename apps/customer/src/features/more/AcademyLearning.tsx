@@ -12,10 +12,6 @@ import { lessonHref, useLearningState } from './academy-learning-state';
 import { KitDetails } from './volt-action';
 import { KitLimit, KitRead, Section } from './volt-parts';
 
-/**
- * The hub's Learning tab drawn with the kit (intafaced issue 9566): the original completion left behind, the catalogue,
- * the learning path and the library. A lesson opens in the reader (academy-reader/); the reads are academy-learning-state.ts.
- */
 export function AcademyLearning({
   initialPath,
   certId,

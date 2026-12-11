@@ -12,8 +12,6 @@ import {
   marginAssetChoices,
 } from './venue-risk-logic';
 
-// J-derivatives-02 #3 #7: buying power and the room under the open-interest cap, only from the venue's own figures.
-
 const market = (over: Partial<VenueMarket>) => ({ symbol: 'XRSK-PERP', ...over }) as VenueMarket;
 
 describe('venue risk figures', () => {
@@ -35,7 +33,6 @@ describe('venue risk figures', () => {
       ),
     ).toEqual({ known: true, value: '1196' });
     expect(buyingPower([{ asset: 'USDT', haircut: { known: false } }], free)).toEqual({ known: false, asset: 'USDT' });
-    // A taken asset the person holds none of needs no haircut.
     expect(buyingPower([{ asset: 'DAI', haircut: { known: false } }], free)).toEqual({ known: true, value: '0' });
   });
 
@@ -47,11 +44,9 @@ describe('venue risk figures', () => {
   });
 
   it("offers the settle asset and every held asset, never the market's own margin balance a second time", () => {
-    // Hyperliquid: the perp account's USDC is listed as USDC-PERP and margins the order when USDC is chosen.
     const hl = { quoteAsset: 'USDC', marginBalance: 'USDC-PERP' };
     expect(marginAssetChoices(hl, ['USDC', 'USDC-PERP', 'PURR'])).toEqual(['USDC', 'PURR']);
     expect(marginAssetChoices(hl, ['USDC-PERP'])).toEqual(['USDC']);
-    // A venue whose margin balance is the settle asset itself, or a spot market with none, keeps every held asset.
     expect(marginAssetChoices({ quoteAsset: 'USDC', marginBalance: 'USDC' }, ['BTC', 'USDC'])).toEqual(['USDC', 'BTC']);
     expect(marginAssetChoices({ quoteAsset: 'USDC', marginBalance: null }, ['USDC-PERP'])).toEqual(['USDC', 'USDC-PERP']);
   });
@@ -72,7 +67,6 @@ describe('venue risk figures', () => {
     expect(clampToBand('100', band, '0.01')).toEqual({ outside: false, adjusted: '100' });
     expect(clampToBand('80', band, '0.01')).toEqual({ outside: true, side: 'low', adjusted: '95' });
     expect(clampToBand('120', band, '0.01')).toEqual({ outside: true, side: 'high', adjusted: '105' });
-    // Non-tick edges round inward so the clamped order always sits inside the band.
     expect(clampToBand('80', { bandLow: '95.004', bandHigh: '104.996' }, '0.01')).toEqual({
       outside: true,
       side: 'low',
@@ -88,13 +82,11 @@ describe('venue risk figures', () => {
   it('plans lot-aligned split orders summing exactly to size when above maxOrderNotional or maxOrderQty', () => {
     const m = { baseAsset: 'XRSK', quoteAsset: 'USDC', lotSize: '0.1', maxOrderQty: '1000', maxOrderNotional: '2000' };
     expect(planSplitOrders('15', '100', m)).toBeNull();
-    // 30 XRSK at 95 = 2,850 USDC > 2,000 cap -> 2 orders of 15 XRSK (each 1,425 <= 2,000).
     expect(planSplitOrders('30', '95', m)).toEqual({
       splitable: true,
       parts: ['15', '15'],
       capLabel: '2000 USDC',
     });
-    // Odd lot count splits evenly with remainder distributed by lot.
     expect(planSplitOrders('30.1', '95', m)).toEqual({
       splitable: true,
       parts: ['15.1', '15'],
@@ -113,7 +105,6 @@ describe('venue risk figures', () => {
       },
     });
     const pos = [{ symbol: 'XRSK-PERP', side: 'long', size: '30', entryPrice: '100' }] as VenuePosition[];
-    // Tier 1 open (30 @ 100 = 3,000) -> no confirm.
     expect(projectedVenueTier(m, [], 'buy', '30', '100', false)).toEqual({
       current: null,
       projected: 1,
@@ -121,7 +112,6 @@ describe('venue risk figures', () => {
       maintenanceRate: '0.025',
       confirmRequired: false,
     });
-    // Adding 30 to existing 30 -> 6,000 -> crosses Tier 1 to Tier 2 -> confirmRequired: true.
     expect(projectedVenueTier(m, pos, 'buy', '30', '100', false)).toEqual({
       current: 1,
       projected: 2,
@@ -129,7 +119,6 @@ describe('venue risk figures', () => {
       maintenanceRate: '0.05',
       confirmRequired: true,
     });
-    // Reduce-only close -> never requires confirm.
     expect(projectedVenueTier(m, pos, 'sell', '30', '100', true)?.confirmRequired).toBe(false);
   });
 });

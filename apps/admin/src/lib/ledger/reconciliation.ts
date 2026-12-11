@@ -1,12 +1,3 @@
-/**
- * Reconciliation controls on the console (J-ops-console-07 steps 1-4, OPS-reconciliation-01). Plain data, parsers and form
- * builders, safe in server and browser code.
- *
- * svc-ledger owns the controls. The console lists them as the signed-in founder and sends define, update and run on the
- * treasury transport, through svc-edge. Every body is checked against the same contract svc-edge and svc-ledger use, so a
- * body this console sends is never one they refuse for its shape. A blank value stays blank: nothing here fills in a
- * tolerance, a schedule, a severity or a margin.
- */
 import {
   RECONCILIATION_LIFECYCLE,
   RECONCILIATION_LIFECYCLE_MOVES,
@@ -38,7 +29,6 @@ export const ACCOUNT_KINDS = ['available', 'hold', 'escrow', 'stake', 'collatera
 export const CADENCES = ['hourly', 'daily', 'weekly', 'monthly'] as const;
 export type Cadence = (typeof CADENCES)[number];
 
-/** svc-ledger's list answer, or null when it is not exactly that shape. */
 export function parseControlList(raw: unknown): ReconciliationControlView[] | null {
   const parsed = reconciliationControlListSchema.safeParse(raw);
   return parsed.success ? parsed.data.controls : null;
@@ -54,14 +44,12 @@ export function parseControlRun(raw: unknown): ReconciliationControlRunView | nu
   return parsed.success ? parsed.data : null;
 }
 
-/** svc-ledger's answer for one control's evaluations, or null when it is not exactly that shape or names another control. */
 export function parseControlRunList(raw: unknown, controlId: string): ReconciliationControlRunList | null {
   const parsed = reconciliationControlRunListSchema.safeParse(raw);
   if (!parsed.success || parsed.data.controlId !== controlId) return null;
   return parsed.data.runs.every((run) => run.controlId === controlId) ? parsed.data : null;
 }
 
-/** What a founder types into the define and update form. Every field is text, so a blank is visibly blank. */
 export interface ControlForm {
   readonly template: ControlTemplate;
   readonly explanation: string;
@@ -80,7 +68,6 @@ export interface ControlForm {
   readonly ownerType: (typeof OWNER_TYPES)[number] | '';
   readonly ownerIdPrefix: string;
   readonly rail: string;
-  /** The venue and the partner whose reports a control compares our own records with (`accountSet.reports`). */
   readonly reportVenue: string;
   readonly reportPartner: string;
   readonly accountKind: (typeof ACCOUNT_KINDS)[number] | '';
@@ -128,7 +115,6 @@ const byAssetText = (record: Readonly<Record<string, string>>): string =>
     .map(([asset, amount]) => `${asset}=${amount}`)
     .join(', ');
 
-/** The form for changing a control, filled with what svc-ledger holds now. Unset values stay blank. */
 export function formFromControl(view: ReconciliationControlView): ControlForm {
   const schedule = view.schedule.status === 'set' ? view.schedule.value : null;
   const accountSet = view.accountSet;
@@ -163,7 +149,6 @@ export function formFromControl(view: ReconciliationControlView): ControlForm {
 
 export type Built<T> = { readonly ok: true; readonly body: T } | { readonly ok: false; readonly why: string };
 
-/** `USDT=0.5, BTC=0` as a record. Blank is null (not set); a malformed pair is an error naming it. */
 function parseByAsset(text: string, what: string): { value: Record<string, string> | null } | { why: string } {
   const pairs = text
     .split(/[,\n]/)
@@ -226,7 +211,6 @@ function accountSetOf(form: ControlForm): DefineReconciliationControlInput['acco
   };
 }
 
-/** The fields define and update share, with only what the founder filled in. */
 function policyOf(form: ControlForm): { value: Omit<DefineReconciliationControlInput, 'template' | 'reason'> } | { why: string } {
   const schedule = scheduleOf(form);
   if ('why' in schedule) return schedule;
@@ -265,7 +249,6 @@ function policyOf(form: ControlForm): { value: Omit<DefineReconciliationControlI
   };
 }
 
-/** The contract's first complaint, in words. Its own refusal code stays visible beside them. */
 function contractWhy(error: {
   readonly issues: ReadonlyArray<{ readonly path: ReadonlyArray<PropertyKey>; readonly message: string }>;
 }): string {
@@ -289,11 +272,6 @@ export function buildDefineBody(form: ControlForm): Built<DefineReconciliationCo
   return parsed.success ? { ok: true, body: parsed.data } : { ok: false, why: contractWhy(parsed.error) };
 }
 
-/**
- * svc-ledger's update keeps every value the body leaves out, so a blanked field would be reported saved and stay as it was.
- * Explanation and labels can be emptied (an empty text and an empty list are values); a set schedule, severity, tolerance,
- * margin or threshold cannot be taken back to blank, and the form says so instead of sending.
- */
 function cleared(control: ReconciliationControlView, form: ControlForm): string | null {
   const blanked = [
     control.schedule.status === 'set' && form.cadence === '' && 'schedule',
@@ -322,10 +300,6 @@ export function buildUpdateBody(control: ReconciliationControlView, form: Contro
   return parsed.success ? { ok: true, body: parsed.data } : { ok: false, why: contractWhy(parsed.error) };
 }
 
-/**
- * The instant a run reads at: `now` when the field is blank, else the typed UTC date and time as svc-ledger writes it
- * (`toISOString`), because that exact text is what both founders sign. Null when it is not a date and time.
- */
 export function runInstant(typed: string): string | null {
   const text = typed.trim();
   if (text === '') return 'now';
@@ -333,22 +307,16 @@ export function runInstant(typed: string): string | null {
   if (!match) return null;
   const full = text.length === 16 ? `${text}:00` : text;
   const date = new Date(`${full}.000Z`);
-  // `Date` rolls an impossible day over (30 February becomes 2 March); only a time that reads back as typed is signed.
   if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 19) !== full) return null;
   return date.toISOString();
 }
 
-/**
- * The margin a run is signed with, as svc-ledger will choose it: `unset` for a run now; for a past instant the typed margin,
- * else the control's own. Null when neither is set: svc-ledger refuses that with `ops.control_margin_unset`, so it is not proposed.
- */
 export function runMargin(asOf: string, typed: string, control: ReconciliationControlView): string | null {
   if (asOf === 'now') return 'unset';
   const chosen = typed.trim() !== '' ? typed.trim() : control.margin.status === 'set' ? control.margin.value : '';
   return isMargin(chosen) ? chosen : null;
 }
 
-/** A margin as the contract writes it: seconds, a decimal with no sign and no exponent. */
 export function isMargin(text: string): boolean {
   return reconciliationDecimalSchema.safeParse(text).success;
 }
@@ -391,7 +359,6 @@ export function describeThreshold(view: ReconciliationControlView): string | nul
   return `${view.threshold.bound === 'min' ? 'At least' : 'At most'} ${byAssetText(view.threshold.byAsset)}`;
 }
 
-/** What a refused control step means, in words. The code is shown beside it. */
 export function controlRefusal(code: string | null, status: number): string {
   switch (code) {
     case 'ops.control_policy_unset':
@@ -435,10 +402,8 @@ export function controlRefusal(code: string | null, status: number): string {
   }
 }
 
-/** How many reconciling items a run's line names; the run itself keeps every one. */
 const RUN_ITEMS_SHOWN = 200;
 
-/** A run as one line for the desk's reply: what it found and the as-of of each source. Decimal strings stay strings. */
 export function describeRun(run: ReconciliationControlRunView): string {
   const outside = run.sources.outside.asOf === 'unset' ? 'unset' : run.sources.outside.asOf;
   const parity = run.sources.parity.asOf === 'unset' ? 'unset' : run.sources.parity.asOf;
@@ -479,10 +444,6 @@ export function describeRun(run: ReconciliationControlRunView): string {
   ].join(' ');
 }
 
-/**
- * One asset's evidence (OPS-reconciliation-02): what was observed, what was expected, the difference and the tolerance; on a
- * rail with named open items, also their sum and the residual left, which alone decides the verdict.
- */
 function describeEvidence(asset: ReconciliationControlRunView['assets'][number]): string {
   const items =
     asset.reconcilingItems === undefined ? '' : `, reconciling items ${asset.reconcilingItems}, residual ${asset.residual ?? 'unset'}`;
@@ -491,10 +452,8 @@ function describeEvidence(asset: ReconciliationControlRunView['assets'][number])
   return `${asset.assetId}: observed ${asset.observed}, expected ${asset.expected}, difference ${asset.difference}, tolerance ${asset.tolerance}${items}.${missing}`;
 }
 
-/** What each move is called on screen. Where it may go from, and to, is the contract's one table. */
 export const LIFECYCLE_LABELS: Record<ReconciliationLifecycle, string> = { pause: 'Pause', resume: 'Resume', retire: 'Retire' };
 
-/** The lifecycle moves svc-ledger accepts from a control's state, in the order the console shows them. */
 export function lifecycleMoves(control: ReconciliationControlView): ReconciliationLifecycle[] {
   if (control.builtin) return [];
   return RECONCILIATION_LIFECYCLE.filter((move) => RECONCILIATION_LIFECYCLE_MOVES[move].from.includes(control.state));

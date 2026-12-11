@@ -27,7 +27,6 @@ const WORDED = [
 ] as const;
 type Worded = (typeof WORDED)[number];
 const worded = (code: string | undefined): code is Worded => (WORDED as readonly string[]).includes(code ?? '');
-/** Refusals that only Support can answer: the page points there. */
 const TO_SUPPORT = new Set<string>([
   'identity.mfa_reset_unconfigured',
   'identity.mfa_reset_no_proved_address',
@@ -36,11 +35,6 @@ const TO_SUPPORT = new Set<string>([
   'vendor.email',
 ]);
 
-/**
- * "I lost my authenticator" on /login (I-signin-sessions-12, J-identity-05 #2): the locked-out reset. The password or a passkey
- * again, then the mailed code, then the waiting time with who was told. A blank waiting setting refuses and points to Support.
- * Nothing typed here is kept in state after it is sent, in storage or in logs.
- */
 export function MfaReset({ identifier, onBack }: { identifier: string; onBack: () => void }) {
   const { t, languageFor } = mfaResetCopy.useCopy();
   const { api } = useSession();

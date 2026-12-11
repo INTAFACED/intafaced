@@ -3,10 +3,6 @@ import { openDesk, publishLiveFigures, showPart, useDemoNode } from '../testing/
 
 useDemoNode();
 
-// The option chain's underlying price as the reference draws it (issue 13829, the desk-parity reading's `$###.## /
-// $##.##`): a round key 32 tall, 13/700 with 12 at each end and no motion, in a row that sticks to the chain's edge while
-// the strikes around it are scrolled away. Pressed, it brings those strikes back into the chain's middle. On a phone it
-// stays whole inside the chain.
 for (const { width, height } of [
   { width: 1710, height: 985 },
   { width: 390, height: 844 },
@@ -49,9 +45,6 @@ for (const { width, height } of [
     expect(look.start).toBeGreaterThanOrEqual(panel.x - 0.5);
     expect(look.end).toBeLessThanOrEqual(panel.x + panel.width + 0.5);
 
-    // A computer's chain scrolls inside its panel (a phone's grows with its strikes and the page scrolls). Scrolled to
-    // either end, the row stays in view at the chain's edge; pressed, the strikes either side of the price meet in the
-    // chain's middle. The demo world lists few strikes, so the chain is cut short here to make it scroll.
     if (width < 1024) return;
     const table = chain.locator('.chain-table');
     await table.evaluate((el) => {
@@ -84,7 +77,6 @@ for (const { width, height } of [
       expect(now.row[1], end).toBeLessThanOrEqual(now.bottom + 0.5);
       await key.click();
       const after = await where();
-      // As near the middle as the chain scrolls: a price near its first or last strike leaves the chain at that end.
       const centred = Math.abs(after.line - after.middle) <= 2;
       const atEnd = after.at <= 1 || after.at >= after.max - 1;
       expect(centred || atEnd, JSON.stringify({ end, now, after })).toBe(true);

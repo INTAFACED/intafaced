@@ -27,7 +27,6 @@ test('a named member takes the class type; a TradeService patch is left', () => 
       '',
     ].join('\n');
     writeFileSync(file, source);
-    // Only the members the rule named are rewritten: `n` is not a target here.
     writeFileSync(
       join(dir, 'targets.json'),
       JSON.stringify({

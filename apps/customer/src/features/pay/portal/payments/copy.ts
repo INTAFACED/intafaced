@@ -5,10 +5,6 @@ import { w3cCopy as sharedW3cCopy } from '../w3c-copy';
 import { extensionCopy as sharedExtensionCopy } from '../extension-copy';
 import { layoutCopy as sharedLayoutCopy } from '../home-layout/copy';
 
-/**
- * Words only the payments pages use. Add new payments wording here, never in the shared copy files. A key lives in this
- * file or in a shared one, never both. Plain English: what happened, why, what to do next.
- */
 const en = {
   pageDashboard: 'Business overview',
   purposeDashboard: 'Your payments, fees and balances at a glance, with the time each number was last updated.',
@@ -180,14 +176,12 @@ const en = {
   payerReference: 'Payer reference',
   stillRefundable: 'Still refundable',
 
-  // payments list
   kpiSuccess: 'Success rate',
   kpiSuccessNote: '{failed} failed out of {total} finished payments',
   kpiSuccessNone: 'No finished payments in this period',
   kpiFailed: 'Failed',
   kpiDisputed: 'Disputed',
 
-  // payment detail
   timelineEmpty: 'No history has been recorded for this payment yet.',
   step_created: 'Payment created',
   step_held_name: 'Bank transfer held for a name check',
@@ -683,7 +677,6 @@ const en = {
   createLink: 'Create payment link',
   payOut: 'Pay out',
   noPayments: 'Your first payment starts here',
-  /** The Payments room's own empty state (J-merchant-05 #1): the room names what is missing, then how the first payment appears. */
   pay_emptyTitle: 'No payments yet',
   pay_emptyBody: 'Your first payment starts here. Create a payment link. Payments will appear here once a customer pays.',
   noPaymentsBody: 'Create a payment link. Payments will appear here once a customer pays.',
@@ -738,10 +731,8 @@ const en = {
 } as const;
 
 export const paymentsCopy = defineCopy('pay.portal.payments', en);
-/** The wording as written, for the copy lint. */
 export const paymentsMessages: Record<string, string> = en;
 
-/** The four catalogs the pages already read, each merged with this package's words. */
 export const portalCopy = mergeCopy(sharedPortalCopy, paymentsCopy, en);
 export const w3cCopy = mergeCopy(sharedW3cCopy, paymentsCopy, en);
 export const extensionCopy = mergeCopy(sharedExtensionCopy, paymentsCopy, en);

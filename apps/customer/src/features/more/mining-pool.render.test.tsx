@@ -64,7 +64,6 @@ describe('connect your miner', () => {
     const out = html(<PoolConnectView read={{ resource: { status: 'ready', data }, reload: noop }} />);
     expect(out).toContain('data-testid="mining-pool-address" lang="und" dir="ltr">pool.intafaced.com:3999<');
     expect(out).toContain('data-testid="mining-account-id" lang="und" dir="ltr" title="8a96885b-cd8f-4a1e-9b1c-0123456789ab">8A96885B<');
-    // No rig typed yet: the worker name is not made up from the bare pattern, and its copy button is off.
     expect(out).toContain('data-testid="mining-worker-name" lang="und" dir="ltr">Type your rig name');
     expect(out).not.toContain('{worker}');
     expect(out).toMatch(/aria-label="Copy worker name" disabled/);

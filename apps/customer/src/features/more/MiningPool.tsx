@@ -20,31 +20,21 @@ import type { Resource } from '../../shared/resource';
 import type { MiningHealth } from './mining-journey';
 import { CONNECTION_UNSET, OVERVIEW_UNSET, PROBE_REFUSALS, SECTIONS } from './mining-pool-codes';
 
-/** `overview`: the owner's published pool sections. A blank section is null; a wholly blank overview refuses. */
 export type PoolOverview = ProcedureOutput<typeof MINING_OVERVIEW>;
-/** `connection`: the published host and port, and the signed account's own id. A blank host or port refuses. */
 export type PoolConnection = ProcedureOutput<typeof MINING_CONNECTION>;
-/** `minerSecret.status`: when the account's miner secret was issued, or null. Never the secret. */
 export type MinerSecretStatus = ProcedureOutput<typeof MINING_MINER_SECRET_STATUS>;
-/** `minerSecret.issue`: a new secret, shown this once; the pool keeps only its hash. */
 export type IssuedMinerSecret = ProcedureOutput<typeof MINING_MINER_SECRET_ISSUE>;
-/** `probe`: one TCP connect from the pool's network to its own published address. Stores nothing. */
 export type PoolProbe = ProcedureOutput<typeof MINING_PROBE>;
 
 type Read<T> = { resource: Resource<T>; reload: () => void };
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
-/**
- * The pool worker name for a rig: the published pattern with `{worker}` filled in. Without a pattern there is none, and a
- * pattern that needs a rig name has none until one is typed (a placeholder is never handed to a miner).
- */
 export function workerNameFor(pattern: string | null, rig: string): string | null {
   if (pattern === null) return null;
   if (!pattern.includes('{worker}')) return pattern;
   return rig ? pattern.split('{worker}').join(rig) : null;
 }
 
-/** Overview tab: what the pool is, how to connect, and whether its address answers. */
 export function MiningPool({ probe }: { probe: Probe }) {
   const { overview, connection, secret, issue } = useMiningPool();
   return (
@@ -61,7 +51,6 @@ export function MiningPool({ probe }: { probe: Probe }) {
   );
 }
 
-/** The overview tab's reads: the published overview, the connection, the miner secret's status, and issuing a new one. */
 export function useMiningPool() {
   const api = useApi();
   const overview = useResource((signal) => api.call(MINING_OVERVIEW, undefined, { signal }), 'mining-overview');
@@ -75,7 +64,6 @@ export function PoolOverviewView({ read }: { read: Read<PoolOverview> }) {
   const { t } = miningPoolCopy.useCopy();
   const { resource } = read;
   if (resource.status === 'loading') return <Loading />;
-  // A wholly unpublished overview is each section "Not set": no coin, hardware or split is filled in for the owner.
   const unset = resource.status === 'failed' && resource.failure.code === OVERVIEW_UNSET;
   if (resource.status === 'failed' && !unset) return <Failure result={resource.failure} retry={read.reload} />;
   const data = resource.status === 'ready' ? resource.data : null;
@@ -159,10 +147,6 @@ export function PoolConnectView({ read }: { read: Read<PoolConnection> }) {
   );
 }
 
-/**
- * The account's miner secret, which the rig sends as its password. A new one is shown once, here, with its copy button;
- * after that the room only says when it was issued. Issuing again replaces it, and the old one stops working.
- */
 export function MinerSecretView({
   read,
   issue,
@@ -170,7 +154,6 @@ export function MinerSecretView({
 }: {
   read: Read<MinerSecretStatus>;
   issue: () => Promise<ApiResult<IssuedMinerSecret>>;
-  /** The secret just issued (tests). */
   initial?: IssuedMinerSecret | null;
 }) {
   const { t } = miningPoolCopy.useCopy();
@@ -184,8 +167,6 @@ export function MinerSecretView({
     setFailure(null);
     const result = await issue();
     setBusy(false);
-    // No re-read after an issue: the answer carries its own issue time, and a re-read that failed would hide the secret
-    // the person sees only this once.
     if (result.ok) setShown(result.data);
     else setFailure(result);
   }
@@ -220,7 +201,6 @@ export function MinerSecretView({
   );
 }
 
-/** Copying one value to the clipboard: done or failed for two seconds, then idle again. Nothing to copy does nothing. */
 export function useCopyValue(value: string | null) {
   const [state, setState] = useState<'idle' | 'done' | 'failed'>('idle');
   const [copies, setCopies] = useState(0);
@@ -250,10 +230,7 @@ function CopyLine({
   label: string;
   copyLabel: string;
   value: string | null;
-  /** What the line reads when the value itself is no text for a person (a long id, a test machine's address); the copy
-   *  button still copies `value`. */
   shown?: string;
-  /** What shows in place of a missing value; "Not set" unless said. */
   empty?: string;
 }) {
   const { t } = miningPoolCopy.useCopy();
@@ -276,7 +253,6 @@ function CopyLine({
   );
 }
 
-/** `last`: the latest answered test, kept on screen while a later press is running or refused. */
 export type ProbeState =
   | { status: 'idle' }
   | { status: 'busy'; last: PoolProbe | null }
@@ -285,10 +261,6 @@ export type ProbeState =
 
 export type Probe = { state: ProbeState; press: () => void };
 
-/**
- * The reachability test, held by the mining room so the Overview and Status tabs share one result: a press counts against
- * the account's limit, so switching tabs mid-test must not drop its answer.
- */
 export function usePoolProbe(): Probe {
   const api = useApi();
   const [state, setState] = useState<ProbeState>({ status: 'idle' });
@@ -331,7 +303,6 @@ export function PoolProbeView({ state, onPress }: { state: ProbeState; onPress: 
   );
 }
 
-/** Status tab: whether the pool process answers now, then the same reachability test as the overview. */
 export function MiningPoolStatus({ health, probe }: { health: Read<MiningHealth>; probe: Probe }) {
   const { t } = miningPoolCopy.useCopy();
   const state = health.resource.status === 'ready' ? 'answering' : health.resource.status === 'failed' ? 'silent' : 'unchecked';

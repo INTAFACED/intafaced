@@ -1,9 +1,3 @@
-/**
- * Order flow on the desk (J-charts-desk-14, C-trade-dom-01): the DOM ladder, time and sales filters and the depth curve.
- * Pure arithmetic over the book and tape the desk already reads. Prices and amounts stay decimal strings on the way in
- * and out; sums are scaled bigint (order-math `scaled`), so no float ever touches a price or an amount. The depth
- * curve's drawing coordinates are the only numbers, and they are pixels, never money.
- */
 import type { OrderBook } from '@intafaced/exchange-contract/schemas';
 import { groupLevels, type RawLevel } from './book-math';
 import { formatAmount } from '../../../../shared/money';
@@ -11,13 +5,8 @@ import { scaled } from './order-math';
 import type { QueuePosition } from '../../trade-api';
 import type { DeskMarket } from './market';
 
-/** What the DOM needs of a market: today's desk market, or a venue market read as one (venue-flow.ts). */
 export type FlowMarket = Pick<DeskMarket, 'symbol' | 'base' | 'quote' | 'tickSize' | 'lotSize' | 'open'>;
 
-/**
- * One print on the tape, as time and sales reads it: today's public trades, or a venue's prints. A venue may not publish
- * which side took (`null`).
- */
 export interface TapePrint {
   id: string;
   timestamp: number;
@@ -28,19 +17,15 @@ export interface TapePrint {
 
 const unscale = (units: bigint): string => formatAmount(units);
 
-/** The ladder's columns: single shows one working-orders column, double one for my bids and one for my asks. */
 export type LadderColumns = 'single' | 'double';
-/** Price steps the ladder offers, in ticks of the market. The smallest is one tick: a step below the tick is refused. */
 export const LADDER_STEPS = [1, 2, 5, 10, 25, 100] as const;
 export type LadderStep = (typeof LADDER_STEPS)[number];
 export type TapeUnits = 'base' | 'quote';
 
-/** What the DOM keeps per device: open or not, and its ladder and tape settings. The symbol is never kept: it is the chart's. */
 export interface DomSetting {
   open: boolean;
   columns: LadderColumns;
   stepTicks: LadderStep;
-  /** The tape's minimum amount, as typed (a decimal string, or '' for none), in `units`. */
   minAmount: string;
   units: TapeUnits;
   accumulate: boolean;
@@ -62,7 +47,6 @@ export function isDomSetting(value: unknown): value is DomSetting {
   );
 }
 
-/** The price step of `ticks` ticks, as a decimal string; null when the tick or the count is not a usable step. */
 export function stepOf(tickSize: string, ticks: number): string | null {
   const tick = scaled(tickSize);
   if (tick === null || tick <= 0n || !Number.isInteger(ticks) || ticks < 1) return null;
@@ -71,11 +55,8 @@ export function stepOf(tickSize: string, ticks: number): string | null {
 
 interface LadderRow {
   price: string;
-  /** Resting size on the bid at this bucket, '' when none. */
   bid: string;
-  /** Resting size on the ask at this bucket, '' when none. */
   ask: string;
-  /** My own working size at this bucket (buy and sell), '' when none. */
   myBid: string;
   myAsk: string;
   best: 'bid' | 'ask' | null;
@@ -83,10 +64,8 @@ interface LadderRow {
 
 export interface Ladder {
   rows: LadderRow[];
-  /** Highest price first. */
   bestBid: string | null;
   bestAsk: string | null;
-  /** Total size on each side over every level of the book (grouping never changes it). */
   bidTotal: string;
   askTotal: string;
 }
@@ -97,18 +76,12 @@ export interface WorkingOrder {
   remaining: string;
 }
 
-/** A price's ladder bucket at the step: a bid rounds down and an ask up, so a bucket never shows a better price. */
 function bucketUnits(price: bigint, side: 'bid' | 'ask', stepUnits: bigint): bigint {
   if (stepUnits <= 0n) return price;
   const floor = (price / stepUnits) * stepUnits;
   return side === 'bid' || floor === price ? floor : floor + stepUnits;
 }
 
-/**
- * My working orders shown on one ladder row (J-charts-desk-14 #7, one-click cancel): the orders whose price falls in that
- * row's bucket at the step, buys and sells alike, with something left to fill. Exactly the orders the row's "mine" sizes
- * add up.
- */
 export function myOrdersAt<T extends WorkingOrder>(mine: readonly T[], rowPrice: string, step: string): T[] {
   const row = scaled(rowPrice);
   const stepUnits = scaled(step) ?? 0n;
@@ -120,10 +93,6 @@ export function myOrdersAt<T extends WorkingOrder>(mine: readonly T[], rowPrice:
   });
 }
 
-/**
- * The ladder: every bucket of the book at the step, one row a price, highest first, with my working orders beside the
- * book's sizes. Bids round down and asks round up, so a bucket never shows a better price than its orders have.
- */
 export function buildLadder(
   book: Pick<OrderBook, 'bids' | 'asks'>,
   step: string,
@@ -176,31 +145,20 @@ interface TapeRow {
   timestamp: number;
   side: 'buy' | 'sell' | null;
   price: string;
-  /** Base amount. */
   amount: string;
-  /** Quote value (price times amount). */
   value: string;
-  /** How many prints this row stands for (more than one when accumulated at its price). */
   prints: number;
-  /** Bar width in permille of the largest row shown, in the chosen units. */
   bar: string;
 }
 
 export interface TapeView {
   rows: TapeRow[];
-  /** Prints hidden because they are below the minimum. */
   hidden: number;
-  /** Every print read. */
   total: number;
 }
 
 const mulUnits = (a: bigint, b: bigint) => (a * b) / 10n ** 18n;
 
-/**
- * Time and sales: newest first; prints below the minimum (in base or quote units) are hidden and counted; with
- * `accumulate`, consecutive prints at the same price and side add up into one row. A minimum that is not a decimal hides
- * nothing (the field says why).
- */
 export function tapeView(
   trades: readonly TapePrint[],
   options: { minAmount: string; units: TapeUnits; accumulate: boolean; limit?: number },
@@ -244,9 +202,7 @@ export function tapeView(
 
 interface DepthPoint {
   price: string;
-  /** Cumulative size from the best price out to this level, in base units. */
   cumulative: string;
-  /** The same in quote units. */
   cumulativeValue: string;
 }
 
@@ -257,7 +213,6 @@ export interface DepthCurve {
   askTotal: string;
 }
 
-/** The depth curve: cumulative size outward from the best bid and the best ask, one point per level of the book. */
 export function depthCurve(book: Pick<OrderBook, 'bids' | 'asks'>): DepthCurve {
   const side = (levels: readonly RawLevel[]) => {
     let running = 0n;
@@ -278,7 +233,6 @@ export function depthCurve(book: Pick<OrderBook, 'bids' | 'asks'>): DepthCurve {
   return { bids: bids.points, asks: asks.points, bidTotal: bids.total, askTotal: asks.total };
 }
 
-/** The spread between the best ask and the best bid, as a decimal string; null without both, or on a crossed book. */
 export function spreadOf(bestBid: string | null, bestAsk: string | null): string | null {
   const bid = bestBid === null ? null : scaled(bestBid);
   const ask = bestAsk === null ? null : scaled(bestAsk);
@@ -286,10 +240,6 @@ export function spreadOf(bestBid: string | null, bestAsk: string | null): string
   return unscale(ask - bid);
 }
 
-/**
- * What the DOM says about one resting order's place in the queue. The chance is shown only when the service sent both
- * the estimate and its basis (the owner's window is set); otherwise the readout is "not set" and holds no percent.
- */
 export type QueueReadout = {
   readonly ahead:
     | { readonly kind: 'first' }

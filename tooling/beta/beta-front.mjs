@@ -535,9 +535,10 @@ p{color:#a2a2ac;margin:0}.dot{display:inline-block;width:.5rem;height:.5rem;bord
  */
 export const WATCH_SCRIPT =
   `(()=>{let seen;const look=async()=>{try{const s=await(await fetch('${STATE_PATH}',{cache:'no-store'})).json();if(s.hold){clearInterval(t);location.reload();return}if(seen===undefined)seen=s.changed??null;else if((s.changed??null)!==seen){clearInterval(t);location.reload()}}catch{}};const t=setInterval(look,15000);look()})();\n` +
-  // Each uncaught error and rejected promise of the app's own code (not an extension's), at most 5 a page (#12399).
+  // Each uncaught error and rejected promise of the app's own code (not an extension's), at most 5 a page (#12399); the
+  // browser's ResizeObserver loop notice is no error of that code (its notifications go out the next frame), so it is none (#14917).
   `(()=>{if(typeof addEventListener!=='function')return;let sent=0;const report=(kind,message)=>{if(sent>=5)return;sent++;try{navigator.sendBeacon('${BEACON_PATH}',JSON.stringify({kind,message:String(message).slice(0,${WORDS_MAX}),where:location.pathname}))}catch{}};` +
-  `addEventListener('error',(e)=>{const f=String(e.filename||'');if(f&&!f.startsWith(location.origin+'/'))return;report('error',e.message+(f?' ('+f.split('/').pop()+':'+e.lineno+':'+e.colno+')':''))});` +
+  `addEventListener('error',(e)=>{const f=String(e.filename||'');if(f&&!f.startsWith(location.origin+'/'))return;if(/^ResizeObserver loop /.test(String(e.message)))return;report('error',e.message+(f?' ('+f.split('/').pop()+':'+e.lineno+':'+e.colno+')':''))});` +
   `addEventListener('unhandledrejection',(e)=>{const r=e.reason;report('rejection',r&&r.message!==undefined?(r.name||'Error')+': '+r.message:String(r))})})();\n` +
   // #14902: a viewer who typed the email Access verified gets its mailed code filled and sent, at most once a code, so
   // the one code they handle is Access's own. The front answers only for exactly that email (OWN_CODE_PATH).

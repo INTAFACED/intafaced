@@ -1,8 +1,4 @@
 // @vitest-environment happy-dom
-// J-derivatives-34 #1, J-derivatives-32 #1: on a venue that charges by the account's tier, the markets listing names no
-// account, so its perpetuals carry no rate. The desk takes the person's own rates (the venue's fee-tier answer for their
-// address), so Size from my risk gives a size and a stop or target is priced after fees. The listing and the account's
-// rates are the venue's recorded answers on its TEST network, played through the real adapter, never written by hand.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { act } from 'react';
@@ -25,7 +21,6 @@ import { DeskViewProvider } from './desk-view';
 const { ASOF, OWNER, venue } = vi.hoisted(() => ({
   ASOF: '2026-12-03T00:00:00Z',
   OWNER: '0x1111111111111111111111111111111111111111',
-  /** The venue's recorded answers: set in `beforeAll`. */
   venue: { markets: [] as VenueMarket[], own: null as VenueFeeRates | null },
 }));
 
@@ -74,7 +69,6 @@ vi.mock('./VenueFunding', () => ({ VenueFunding: () => null }));
 vi.mock('./VenueRisk', () => ({ VenueCollateral: () => null, VenueTiers: () => null }));
 vi.mock('./VenueRoutes', () => ({ RoutedReview: () => null, VenueRoutes: () => null }));
 
-/** A TEST builder fee: the owner's figure reaches the desk on `/venue/status`, never from here. */
 const STATUS: VenueUp = {
   enabled: true,
   available: true,
@@ -90,7 +84,6 @@ let root: Root | null = null;
 
 beforeAll(async () => {
   venue.markets = (await recordedVenueAccount('J-derivatives-03-hl-venue')).markets;
-  // The same recording's `userFees` answer for the trader's own address, as the door's fee-tier read gives it.
   const path = join(process.cwd(), '..', '..', 'packages', 'venue-hyperliquid', 'recordings', 'frozen-2026-12-04-J-derivatives-03.json');
   const recording = parseRecording(JSON.parse(readFileSync(path, 'utf8')));
   const reads = new HyperliquidWalletReads({ fetch: replayRecording(recording, { trader: OWNER }), warn: () => undefined });

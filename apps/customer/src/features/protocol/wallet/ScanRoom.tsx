@@ -3,7 +3,6 @@ import { FlowTemplate } from '@intafaced/ui/lit/templates';
 import { ScanPanel } from './ScanPanel';
 import { useWalletFrame } from './wallet-frame';
 
-/** Scan (/wallet/scan) on the flow template, inside the wallet's sections. */
 export function ScanRoom() {
   const frame = useWalletFrame('scan');
   return (

@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-// The calculator shows a worked-out liquidation price at the market's own digits, and the return on margin at two decimals.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -47,13 +46,11 @@ describe('Calculator', () => {
   };
 
   it("shows the liquidation price at the market's digits", async () => {
-    // 3899.5 at 17x is a long fraction: 3670.117647058823529411.
     const value = await calculate({ Size: '0.1', 'Entry price': '3899.5', Leverage: '17' });
     expect(value('Liquidation price')).toBe('3,670.12 USDC');
   });
 
   it('shows the return on margin at two decimals', async () => {
-    // 40 on a margin of 156: 25.641025641025641025%.
     const value = await calculate({ Size: '0.1', 'Entry price': '1560', 'Exit price': '1600', Leverage: '10' });
     expect(value('Return on margin')).toBe('25.64%');
   });
@@ -78,7 +75,6 @@ describe('Calculator', () => {
     const fees = [...host.querySelectorAll('[data-slot="key-value-row"]')]
       .find((r) => r.querySelector('dt')?.textContent === 'Estimated fees (open and close)')
       ?.querySelector('dd')?.textContent;
-    // (1000 + 1100) * 10 / 10000 = 2.1
     expect(fees).toBe('2.1 USDC');
   });
 });

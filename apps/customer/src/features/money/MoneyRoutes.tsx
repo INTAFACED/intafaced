@@ -49,8 +49,6 @@ function MoneyRooms({ path }: { path: string }) {
   const rendered = useRef(rendering);
   rendered.current = rendering;
   const sameContext = () => mounted.current && version.current === context && location.href === context.href && api.canWrite();
-  // canWrite here is the API's synchronous client/session identity lease,
-  // not a service write permission. Owned reads still use their read contract.
   const sameReadContext = () => mounted.current && version.current === context && location.href === context.href && api.canWrite();
   const pending = pendingOutcomes(userId);
   const [action, setAction] = useState<OpenedAction | null>(null);
@@ -63,11 +61,8 @@ function MoneyRooms({ path }: { path: string }) {
   const departed = () => {
     const previous = version.current;
     if (previous.href === location.href) return;
-    // Observe every full-URL departure before React can batch A→B→A.
     version.current = { ...previous, href: location.href, epoch: previous.epoch + 1 };
     original.current = null;
-    // Unmount private fields and handlers in this event, before retained
-    // native controls can be invoked. Dispatched journal bytes stay intact.
     flushSync(() => {
       setAction(null);
       invalidateNavigation((value) => value + 1);
@@ -85,7 +80,6 @@ function MoneyRooms({ path }: { path: string }) {
       userId
         ? restorePendingOutcomes(userId).then(
             () => ({ ok: true, data: null }),
-            // Unreadable or conflicting originals remain a conservative guard.
             () => ({ ok: true, data: null }),
           )
         : held(),
@@ -115,7 +109,6 @@ function MoneyRooms({ path }: { path: string }) {
   if (pathname === '/uc/recharge') content = <Deposit />;
   else if (pathname === '/uc/assets') content = <SupportedAssets />;
   else if (pathname === '/uc/withdraw/address') content = <WithdrawalAddresses key={`addresses:${turn}:${context.epoch}`} open={open} />;
-  // Read once: the page takes the link's token out of the address bar.
   else if (pathname === '/approveAddress') content = <ApproveAddress search={new URL(context.href).search} />;
   else if (pathname === '/uc/withdraw/allowlist')
     content = (

@@ -3,8 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// A move between spot and perps the venue accepted: once the venue accepts, the form shows spot and perps before and after, and no longer offers to sign it.
-
 const OWNER = '0x1111111111111111111111111111111111111111';
 const usdc = (total: string) => [{ asset: 'USDC', free: total, locked: '0', total }];
 let figures = { spot: '20', perps: '10' };

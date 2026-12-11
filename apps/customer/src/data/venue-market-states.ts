@@ -14,15 +14,8 @@ import type { ListingState, Loadable, MarketRow, TickerRow } from './types';
 
 export type { VenueMarketState, VenueMarketStates, VenueTickersRead };
 
-/**
- * The venue's own market states (J-cex-spot-14 #1 #2 #5 #6 #7): svc-trade's public `GET /api/v1/venue/market-states`,
- * each market we show with the venue's trading state, session, opening window, zone, our listing and upcoming
- * maintenance beside them. Where the deployment's venue door is off the read refuses `trade.user_venue_off`, and the
- * screens keep reading what they read today.
- */
 export const VENUE_DOOR_OFF = 'trade.user_venue_off';
 
-/** Re-read every 30 seconds, as /status re-reads its other parts. */
 const INTERVAL_MS = 30_000;
 
 export function useVenueMarketStates(): Loadable<VenueMarketStates> {
@@ -35,12 +28,6 @@ export function useVenueMarketStates(): Loadable<VenueMarketStates> {
   );
 }
 
-/**
- * The venue's own prices on each spot market it lists (J-cex-spot-14 #8): svc-trade's public `GET /api/v1/venue/tickers`,
- * the last print and best bid and ask from the venue's own tape and book, and the 24h range and volume as the venue
- * publishes them (null where it publishes none). Re-read on the same
- * 30 seconds as the market states.
- */
 export function useVenueTickers(): Loadable<VenueTickersRead> {
   const env = useDataEnv();
   return useSource(
@@ -51,11 +38,6 @@ export function useVenueTickers(): Loadable<VenueTickersRead> {
   );
 }
 
-/**
- * A venue ticker as a markets-list price row: what the venue publishes, and null (never zero) for what it does not. A
- * perpetual has no last print here: its price is the venue's mark, and its 24h move is from the venue's own price 24
- * hours ago.
- */
 export function venueTickerRow(t: VenueTickerRow): TickerRow {
   return {
     symbol: t.symbol,
@@ -74,17 +56,10 @@ export function venueTickerRow(t: VenueTickerRow): TickerRow {
   };
 }
 
-/** True when the read says the venue door is off here: the own-engine reads stand. */
 export const venueDoorOff = (load: Loadable<unknown>): boolean => load.status === 'refused' && load.code === VENUE_DOOR_OFF;
 
-/** A trading mode /status has words for: the one that decides what a new order on this market meets now. */
 export type VenueModeKey = 'OPEN' | 'PRELAUNCH' | 'LIMIT_ONLY' | 'HALTED' | 'CANCEL_ONLY' | 'REDUCE_ONLY' | 'DELISTING';
 
-/**
- * A market's trading mode now, from the venue's own state and our listing, the stricter first: our stop, delisting or
- * opening time refuses a new order whatever the venue says; then the venue's own state or closed session; then our
- * close-only routing. `null` when the venue reports no state for it: never assumed open.
- */
 export function venueModeOf(m: VenueMarketState): VenueModeKey | null {
   if (m.listing.delisted || m.status === 'delisted') return 'DELISTING';
   if (m.listing.routing === 'stop') return 'HALTED';
@@ -98,7 +73,6 @@ export function venueModeOf(m: VenueMarketState): VenueModeKey | null {
   return 'OPEN';
 }
 
-/** The listing state the markets list names on a row: open, upcoming, delisting (dated), delisted, or paused (halted). */
 export function venueListingOf(m: VenueMarketState): ListingState {
   if (!m.listing.open) return 'upcoming';
   if (m.listing.delisted || m.status === 'delisted') return 'delisted';
@@ -106,10 +80,6 @@ export function venueListingOf(m: VenueMarketState): ListingState {
   return venueModeOf(m) === 'OPEN' ? 'open' : 'halted';
 }
 
-/**
- * A venue spot market as a row of the markets list: tradeable only when it is open, with no delisting set, in mode OPEN,
- * and not a tokenized equity (no equity licence is named, J-cex-spot-14 #10).
- */
 export function venueMarketRow(m: VenueMarketState): MarketRow {
   const listing = venueListingOf(m);
   return {
@@ -128,7 +98,6 @@ export function venueMarketRow(m: VenueMarketState): MarketRow {
   };
 }
 
-/** Session and maintenance status per venue market for MarketsList (J-cex-spot-14 #5 #6). */
 export function venueListingStatuses(states: VenueMarketStates): Readonly<
   Record<
     string,

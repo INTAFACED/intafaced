@@ -137,15 +137,12 @@ export function CardActions({
   open,
 }: {
   card: CardRecord;
-  /** What the card service says its programme is. Only a card that belongs to that programme can be frozen or closed. */
   programme: { id: string; simulated: boolean } | null | undefined;
   disabled?: boolean;
   open: (spec: ActionSpec) => void;
 }) {
   const current = useBankView();
   const { Copy, t } = cardCopy.useCopy();
-  // A card from another issuer (or a live card under the simulation label) is never changed from here: the programme
-  // would only update this record while the real issuer keeps approving payments.
   const changeable = !!programme && programme.id !== 'none' && card.issuer === programme.id && card.simulated === programme.simulated;
   const protect = (spec: ActionSpec) => {
     if (!disabled && changeable && card.status !== 'closed' && current() && !document.querySelector('[role="dialog"], dialog[open]'))
@@ -157,7 +154,6 @@ export function CardActions({
         <Copy k={card.status === 'closed' ? 'closedNote' : 'noProgrammeNote'} />
       </p>
     );
-  // The review shows the card by its last four digits, never its reference.
   const cardFact: [string, string] = [copyText('rooms.card'), maskedPan(card.panTail)];
   const verifyOutcome: ActionSpec['verifyOutcome'] = (data, input) =>
     !!data &&
@@ -212,10 +208,6 @@ export function CardActions({
   );
 }
 
-/**
- * A payment taken by the pay-from order (J-bank-29 #3 to #7): the order the partner walked and, once it held, the asset it
- * held from, the amount, the rate and the rate's time, then what it settled and returned, each as the partner reported it.
- */
 function PaidFrom({ row }: { row: CardDecision }) {
   const feed = cardFeedCopy.useCopy();
   const p = row.payFrom;
@@ -271,7 +263,6 @@ function PaidFrom({ row }: { row: CardDecision }) {
 function Decision({ row, asset: cardAsset, settles }: { row: CardDecision; asset: string; settles: string }) {
   const { Copy } = cardCopy.useCopy();
   const feed = cardFeedCopy.useCopy();
-  // A pay-from payment's amount is in the asset the partner held from, or, before it held, the merchant's own asset.
   const asset = row.payFrom ? (row.payFrom.assetId ?? row.conversion?.settlementAssetId ?? settles) : cardAsset;
   return (
     <article>
@@ -288,7 +279,6 @@ function Decision({ row, asset: cardAsset, settles }: { row: CardDecision; asset
           </dd>
         </dl>
       </header>
-      {/* J-bank-29 #5 reads the declined amount by this test id. */}
       <dl data-testid="card-decision-amount">
         <dt className="lt-sr">
           <Copy k="quantity" />
@@ -536,7 +526,6 @@ function CardRead({
 }
 
 const SELECTED_KEY = 'intafaced.customer.bank.card-selected.v1:';
-/** The card the customer was looking at, kept for this tab so a confirmed change does not close its card. */
 function readSelected(userId: string | null): string | null {
   try {
     const id = userId ? sessionStorage.getItem(SELECTED_KEY + userId) : null;
@@ -551,7 +540,6 @@ function keepSelected(userId: string | null, id: string | null) {
     if (id) sessionStorage.setItem(SELECTED_KEY + userId, id);
     else sessionStorage.removeItem(SELECTED_KEY + userId);
   } catch {
-    // The card simply is not remembered.
   }
 }
 
