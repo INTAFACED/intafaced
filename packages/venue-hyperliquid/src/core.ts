@@ -43,6 +43,7 @@ const LIGHT_READS = new Set(['l2Book', 'allMids', 'clearinghouseState', 'orderSt
 const SLOW_READS = new Set(['meta', 'spotMeta', 'perpDexs']);
 const HISTORY_READS = new Set(['historicalOrders', 'portfolio', 'predictedFundings']);
 export const HOUR_MS = 3_600_000;
+export const NO_ACCOUNT = '0x0000000000000000000000000000000000000000';
 const RARE_READS = new Set(['userFees', 'maxBuilderFee', 'extraAgents', 'activeAssetData', 'userAbstraction']);
 const RARE_CHANGED_BY: Readonly<Record<string, readonly string[]>> = {
   approveAgent: ['extraAgents'],
@@ -151,6 +152,7 @@ export interface HyperliquidTestnetOptions {
         readonly reconnectMs?: number;
       };
   readonly onWeightMinute?: (spent: VenueWeightMinute) => void;
+  readonly onStreamed?: (body: Record<string, Json>, text: string) => void;
   readonly budget?: VenueWeightBudget;
   readonly keepMs?: Readonly<Record<string, number>>;
   readonly lane?: () => VenueLane;
@@ -272,6 +274,8 @@ export abstract class HyperliquidCore {
   private readonly reading = new Map<string, { read: Promise<string>; user: string | null; type: string }>();
   private readonly readsEpoch = new Map<string, { orders: number; rare: Map<string, number> }>();
   private readonly onWeightMinute: ((spent: VenueWeightMinute) => void) | null;
+  private readonly onStreamed: ((body: Record<string, Json>, text: string) => void) | null;
+  private readonly streamKeptMs = new Map<string, number>();
   private weightMinute: {
     startMs: number;
     byType: Map<string, { requests: number; weight: number; users: Set<string> }>;
@@ -354,6 +358,7 @@ export abstract class HyperliquidCore {
           })
         : null;
     this.onWeightMinute = options.onWeightMinute ?? null;
+    this.onStreamed = options.onStreamed ?? null;
     this.perpDexs = [...new Set(options.perpDexs ?? [])];
     this.warn = options.warn ?? ((message) => process.stderr.write(`${message}\n`));
     for (const dex of this.perpDexs) {
@@ -366,7 +371,7 @@ export abstract class HyperliquidCore {
     if (this.ownRead()) return parseJson(await this.readOnce(body, true));
     const streamed = this.marketStream?.answer(body);
     if (streamed !== undefined) {
-      this.streamed(String(body.type));
+      this.streamed(body, streamed);
       return parseJson(streamed);
     }
     const key = JSON.stringify(body);
@@ -388,7 +393,7 @@ export abstract class HyperliquidCore {
       const onceLive = () => {
         const text = this.marketStream?.answer(body);
         if (text === undefined) return send();
-        this.streamed(type);
+        this.streamed(body, text);
         return text;
       };
       const read: Promise<string> = (live === null ? send() : live.then(onceLive))
@@ -488,9 +493,17 @@ export abstract class HyperliquidCore {
     return { ok: true, sequence, changed: true };
   }
 
-  private streamed(type: string): void {
+  private streamed(body: Record<string, Json>, text: string): void {
+    const type = String(body.type);
     const current = this.minuteNow();
     if (current !== null) current.streamed.set(type, (current.streamed.get(type) ?? 0) + 1);
+    if (this.onStreamed === null) return;
+    const key = JSON.stringify(body);
+    const now = this.clock().getTime();
+    const last = this.streamKeptMs.get(key);
+    if (last !== undefined && now - last < (this.keepMs[type] ?? freshFor(type))) return;
+    this.streamKeptMs.set(key, now);
+    this.onStreamed(body, text);
   }
 
   private minuteNow() {
@@ -525,7 +538,7 @@ export abstract class HyperliquidCore {
     let counted: Awaited<ReturnType<WeightBudget['admit']>> | null = null;
     if (this.weightBudget !== null) {
       const lane = this.laneOf();
-      counted = await this.weightBudget.admit(lane, user, baseWeight(type));
+      counted = await this.weightBudget.admit(lane, user?.toLowerCase() === NO_ACCOUNT ? null : user, baseWeight(type));
       if (!counted.ok) {
         const { reason, retryInMs } = counted.refusal;
         const words =
