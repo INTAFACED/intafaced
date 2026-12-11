@@ -63,9 +63,9 @@ function state() {
 }
 
 /** svc-trade's own record of the limit: the terms in force, a change waiting, and today's loss with its times. */
-async function limitView() {
+async function limitView(session = null) {
   const s = state();
-  const me = await api(s.account);
+  const me = session ?? (await api(s.account));
   const res = await me.get(`/api/trade/trpc/dailyLoss.get?input=${encodeURIComponent(JSON.stringify({ owner: s.owner }))}`);
   expect(res.status, JSON.stringify(res.body).slice(0, 300)).toBe(200);
   return res.body.result.data;
@@ -1022,8 +1022,8 @@ const usdcIn = (rows) => rows?.find((b) => b.asset === 'USDC') ?? { free: '0', l
 const totpLib = () => import(path.join(ROOT, 'services/svc-identity/dist/auth/totp.js'));
 
 /** The limit as svc-trade counts it and as Risk rules shows it: the figures #10 holds unchanged. */
-async function limitStatus(page) {
-  const view = await limitView();
+async function limitStatus(page, session) {
+  const view = await limitView(session);
   const section = rules(page);
   const today = section.getByTestId('daily-loss-today');
   await expect(today).toHaveAttribute('data-loss', view.today.loss, { timeout: 20_000 });
@@ -1075,7 +1075,10 @@ test(`${J} #10 moves TEST USDC between spot and perps, and withdraws some, while
 
   // The limit as the earlier steps left it: set, with today's loss counted from the venue's closed trades.
   await openRules(page);
-  const before = await limitStatus(page);
+  // One session, signed in before #10 adds a second factor (a later sign-in would ask for a code), reads svc-trade and
+  // the ledger throughout.
+  const session = await api(s.account);
+  const before = await limitStatus(page, session);
   expect(before.view.active, 'a daily loss limit is set').not.toBeNull();
   expect(toUnits(before.view.today.loss)).toBe(await venueLoss(owner, before.view.today.since));
 
@@ -1084,7 +1087,6 @@ test(`${J} #10 moves TEST USDC between spot and perps, and withdraws some, while
   // changes the mode only with no order open, so the orders #2 to #9 left resting are cancelled first, each signed by
   // the person's own wallet key through our door, one per signed batch; a cancel opens nothing and is no closed trade.
   const key = privateKeyToAccount(s.walletKey);
-  const session = await api(s.account);
   // The TEST venue takes a cancel by the order's venue client id only in a batch, off unless its TEST switch sets one.
   expect((await testVenue('/test/switches', { cancelsPerAction: 2 })).status).toBe(200);
   try {
@@ -1164,9 +1166,9 @@ test(`${J} #10 moves TEST USDC between spot and perps, and withdraws some, while
 
   // Today's counted loss and the limit's status, in svc-trade's record and on Risk rules: as they were.
   await goWithWallet(page, RULES);
-  const after = await limitStatus(page);
+  const after = await limitStatus(page, session);
   expect(after).toEqual(before);
   expect(toUnits(after.view.today.loss)).toBe(await venueLoss(owner, after.view.today.since));
   await stepPicture();
-  await ledgerUntouched(s);
+  expect(await session.balances()).toEqual(s.ledger);
 });
