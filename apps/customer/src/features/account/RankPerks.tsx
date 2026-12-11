@@ -52,7 +52,6 @@ export function RankPerks() {
   const observed = useRef(location);
   const current = useRef({ api, owner, session });
   current.current = { api, owner, session };
-  // Observed departures invalidate even an A→B→A sequence batched into one render.
   function observe() {
     const href = currentReturnLocation();
     if (href !== observed.current.href) {
@@ -133,7 +132,6 @@ export function RankPerks() {
         {failed(rank.resource, 'rank', rank.reload)}
         {value && (
           <>
-            {/* J-academy-05 finds the rank and the perks by these test ids. */}
             <p data-testid="rank-perks__number">
               <Copy k="rankValue" params={{ count: value.rank }} />
             </p>

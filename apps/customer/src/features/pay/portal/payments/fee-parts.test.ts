@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { checkedParts, feeSummary } from './payment-model';
 
-// TEST DATA only. J-merchant-05 #5: a stored fee shows its parts only when they add up to it.
 const snap = {
   fee: '1.5',
   assetCode: 'USDT',

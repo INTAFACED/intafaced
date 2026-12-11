@@ -14,15 +14,9 @@ import { catalogCopy as c } from './copy';
 import { blankPrice, draftOf, priceBody, priceProblem, type PriceDraft } from './model';
 import { useMayAddProducts } from './access';
 
-/** A service's answer: done in the kit's hint, refused in its refusal look. */
 const DONE_LOOK = 'lt-hint';
 const REFUSED_LOOK = 'lt-refusal';
 
-/**
- * A product's prices (J-merchant-03 steps 3 and 4, M-catalogue-02, M-adv-payments-core-20): the list with its default,
- * Add price, Set as default, Replace price, and a check of an amount a customer would enter on a customer-chosen price.
- * Writing needs the role and a verified business, as adding a product does; everyone on the team reads.
- */
 export function ProductPrices({ portal, product }: { portal: PortalApi; product: MerchantProduct }) {
   const { t } = c.useCopy();
   const may = useMayAddProducts();
@@ -157,7 +151,6 @@ export function ProductPrices({ portal, product }: { portal: PortalApi; product:
   );
 }
 
-/** A price as one line: the fixed amount, or the range a customer chooses in. */
 function PriceText({ price }: { price: MerchantPrice }) {
   const { t } = c.useCopy();
   if (price.kind === 'fixed' && price.amount) return <MoneyText value={price.amount} asset={price.assetId} />;
@@ -173,7 +166,6 @@ function PriceText({ price }: { price: MerchantPrice }) {
 
 const moneyWords = (value: string, asset: string) => `${formatMoney(value, asset, { exact: true })} ${asset}`;
 
-/** A price in words, for a heading or a picker: "5.00 USDC" or the customer-chosen range. */
 export function priceWords(price: MerchantPrice): string {
   if (price.kind === 'fixed' && price.amount) return moneyWords(price.amount, price.assetId);
   return c.t('priceChosenRange', {
@@ -182,11 +174,6 @@ export function priceWords(price: MerchantPrice): string {
   });
 }
 
-/**
- * Add a price, or replace one (`replacing`): the same details, starting from the old price's, saved as a new price that
- * archives the old one in one step. Before a replacement is saved, the form says what uses the old price, and that it
- * stays on it.
- */
 function PriceForm({
   portal,
   productId,
@@ -207,7 +194,6 @@ function PriceForm({
   const [shown, setShown] = useState(false);
   const set = <K extends keyof PriceDraft>(key: K, value: PriceDraft[K]) => setDraft((d) => ({ ...d, [key]: value }));
   const body = priceBody(draft, productId);
-  // One request id per body, as for a product: a retry after a lost answer is the same price, any change a new one.
   const request = useBodyRequestId(replacing ? `catalog:price-replace:${replacing.id}` : `catalog:price-new:${productId}`, body);
   const problem = priceProblem(draft);
   const usage = useResource(
@@ -326,7 +312,6 @@ function PriceForm({
       <div className="lt-actions">
         <Button
           tone="primary"
-          // A replacement is saved only once it has said what uses the old price.
           disabled={busy || (replacing !== undefined && usage.resource.status !== 'ready')}
           onClick={() => void save()}
         >
@@ -340,7 +325,6 @@ function PriceForm({
   );
 }
 
-/** What a customer-chosen price takes: an amount checked against the business's minimum and maximum by the service. */
 function AmountCheck({ portal, prices }: { portal: PortalApi; prices: readonly MerchantPrice[] }) {
   const { t } = c.useCopy();
   const [priceId, setPriceId] = useState(prices[0]!.id);
@@ -411,13 +395,8 @@ function AmountCheck({ portal, prices }: { portal: PortalApi; prices: readonly M
   );
 }
 
-/**
- * Check a sale: what one active price charges in one open store and channel, or the service's refusal where the product
- * is not sold. Shown under the prices, so a price just added is offered at once; nothing when the business has no store.
- */
 function SaleCheck({ portal, productId, prices }: { portal: PortalApi; productId: string; prices: readonly MerchantPrice[] }) {
   const { t } = c.useCopy();
-  // Every store at once (availability is not paged), so no open store is left out of the choice.
   const open = useResource((signal) => portal.availability(productId, signal), `portal:catalog:sale-check:${productId}`);
   const [priceId, setPriceId] = useState('');
   const [storeId, setStoreId] = useState('');

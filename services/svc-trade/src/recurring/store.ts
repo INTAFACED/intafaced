@@ -2,18 +2,6 @@ import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client
 import type { Sql } from 'postgres';
 import { z } from 'zod';
 
-/**
- * The recurring buy's own rows (recurring-buys.ts; drizzle/20261121080000_recurring_buys.sql). Nothing here is a balance:
- * the person's coins and every fill are the venue's record, read from it. A rule says what to buy, how often and for how
- * much on which venue account; a slot row is written before its orders are signed; an order row names one venue order by
- * its business key and keeps what was last read of it from the venue.
- */
-
-/**
- * signing: saved, waiting for the person's wallet to sign the recurring-buy agent permission; nothing bought.
- * active: buys at each slot. suspended_insufficient_funds: a slot found too little free quote; funds arriving resume it.
- * completed: the max investment was reached. terminated: the person ended it; what it bought is converted once.
- */
 export type RecurringStatus = 'signing' | 'active' | 'suspended_insufficient_funds' | 'completed' | 'terminated';
 export type RecurringFrequency = 'hourly' | 'daily' | 'weekly';
 export type SlotOutcome = 'pending' | 'bought' | 'skipped_insufficient_funds' | 'skipped_not_permitted';
@@ -22,7 +10,6 @@ export type OrderStatus = 'open' | 'filled' | 'partial' | 'cancelled' | 'refused
 export interface BasketRow {
   readonly symbol: string;
   readonly baseAsset: string;
-  /** Percent of each slot's amount, two decimals at most; the rows total exactly 100. */
   readonly weightPct: Amount;
   readonly lowestPrice: Amount | null;
   readonly highestPrice: Amount | null;
@@ -34,7 +21,6 @@ export interface RecurringRule {
   readonly clientRequestId: string;
   readonly requestHash: string;
   readonly venueId: string;
-  /** The person's own venue account (their wallet): the only account the rule's orders are placed on. */
   readonly owner: string;
   readonly agentAddress: string;
   readonly region: string;
@@ -53,14 +39,12 @@ export interface RecurringRule {
 export interface RecurringSlot {
   readonly ruleId: string;
   readonly slot: number;
-  /** The amount this slot spends, fixed when it was written: a later change of the rule's amount never touches it. */
   readonly amount: Amount;
   readonly outcome: SlotOutcome;
   readonly at: Date;
 }
 
 export interface RecurringOrder {
-  /** `recurring:<ruleId>:<slot>:<symbol>` or `recurring:<ruleId>:convert:<symbol>`: the door's business key. */
   readonly orderKey: string;
   readonly ruleId: string;
   readonly slot: number | null;
@@ -69,9 +53,7 @@ export interface RecurringOrder {
   readonly price: Amount;
   readonly qty: Amount;
   readonly status: OrderStatus;
-  /** What the venue reports filled, in the base. */
   readonly filled: Amount;
-  /** The quote of the fills (price × amount), before fees. */
   readonly quote: Amount;
   readonly venueFee: Amount;
   readonly builderFee: Amount;
@@ -80,10 +62,8 @@ export interface RecurringOrder {
   readonly closedAt: Date | null;
 }
 
-/** A top-up: what the rule may invest in all raised by `amount`, from `maxBefore` to `maxAfter`, once per key. */
 export interface RecurringTopUp {
   readonly ruleId: string;
-  /** The caller's own key for this top-up: the same key again answers this row and raises nothing more. */
   readonly clientId: string;
   readonly amount: Amount;
   readonly maxBefore: Amount;
@@ -99,7 +79,6 @@ export interface RuleMove {
   readonly from: readonly RecurringStatus[];
 }
 
-/** The next slot time moved from `from` (null: unset) to `to`, only while it is still `from`. */
 export interface NextRunMove {
   readonly ruleId: string;
   readonly from: Date | null;
@@ -111,32 +90,18 @@ export interface RecurringStore {
   insertOnce(rule: RecurringRule): Promise<{ rule: RecurringRule; created: boolean }>;
   find(ruleId: string): Promise<RecurringRule | null>;
   listForUser(userId: string): Promise<readonly RecurringRule[]>;
-  /** Active and suspended rules: the ones the tick may have something to do for. */
   live(): Promise<readonly RecurringRule[]>;
-  /** Moves the status only from one of `from`; false when the rule was in another. */
   setStatus(move: RuleMove): Promise<boolean>;
-  /** Moves the next slot time only while it is still `from` (null: unset), so one slot is scheduled once. */
   setNextRun(move: NextRunMove): Promise<boolean>;
   setTerms(ruleId: string, terms: { amount: Amount; maxInvestment: Amount | null }, at: Date): Promise<void>;
   slots(ruleId: string): Promise<readonly RecurringSlot[]>;
-  /** Writes the slot unless (rule, slot) exists; answers the stored one. */
   insertSlot(slot: RecurringSlot): Promise<RecurringSlot>;
-  /**
-   * Writes a due slot and moves the next slot time on, both or neither: a failed write leaves the slot due for the next
-   * pass. Null, writing nothing, when the next slot time is no longer `move.from` (another pass took this slot).
-   */
   scheduleSlot(move: NextRunMove, slot: RecurringSlot): Promise<RecurringSlot | null>;
   setSlotOutcome(ruleId: string, slot: number, outcome: SlotOutcome): Promise<void>;
   orders(ruleId: string): Promise<readonly RecurringOrder[]>;
-  /** Writes the order row unless its key exists; answers the stored one. */
   insertOrder(order: RecurringOrder): Promise<RecurringOrder>;
   updateOrder(order: RecurringOrder): Promise<void>;
-  /** The top-up stored under (rule, key), or null. */
   findTopUp(ruleId: string, clientId: string): Promise<RecurringTopUp | null>;
-  /**
-   * Writes the top-up and raises the rule's max investment from `maxBefore` to `maxAfter`, both or neither. Answers the
-   * stored row and whether this call wrote it; null, writing nothing, when the max investment is no longer `maxBefore`.
-   */
   topUp(topUp: RecurringTopUp): Promise<{ topUp: RecurringTopUp; created: boolean } | null>;
 }
 
@@ -178,7 +143,6 @@ export class InMemoryRecurringStore implements RecurringStore {
     const rule = this.rules.get(ruleId);
     if (rule) this.rules.set(ruleId, { ...rule, ...terms, updatedAt: at });
   }
-  /** TEST: the next slot made due `ms` earlier, as the age door does on the table. */
   age(ruleId: string, ms: number) {
     const rule = this.rules.get(ruleId);
     if (rule?.nextRunAt) this.rules.set(ruleId, { ...rule, nextRunAt: new Date(rule.nextRunAt.getTime() - ms) });
@@ -254,7 +218,6 @@ const RuleRow = z.object({
   agent_address: z.string(),
   region: z.string(),
   quote_asset: z.string(),
-  // jsonb comes back parsed, or as its text when the driver is not told it is json.
   basket: z.union([BASKET, z.string().transform((text) => BASKET.parse(JSON.parse(text)))]),
   amount: z.string(),
   frequency: z.enum(['hourly', 'daily', 'weekly']),
@@ -370,7 +333,6 @@ const topUpOf = (r: z.infer<typeof TopUpRow>): RecurringTopUp => ({
 });
 const TOPUP_COLUMNS = `rule_id, client_id, amount::text AS amount, max_before::text AS max_before, max_after::text AS max_after, at`;
 
-/** `trade.recurring_buy_rules`, `trade.recurring_buy_slots`, `trade.recurring_buy_orders` and `trade.recurring_buy_topups`. */
 export class SqlRecurringStore implements RecurringStore {
   constructor(private readonly sql: Sql) {}
 
@@ -382,7 +344,6 @@ export class SqlRecurringStore implements RecurringStore {
       lowestPrice: maybeText(b.lowestPrice),
       highestPrice: maybeText(b.highestPrice),
     }));
-    // rule_id is derived from (user_id, client_request_id), so both keys name the same row: no target.
     const inserted = await this.sql`
       INSERT INTO trade.recurring_buy_rules (rule_id, user_id, client_request_id, request_hash, venue_id, owner, agent_address,
         region, quote_asset, basket, amount, frequency, max_investment, status, status_reason, next_run_at, created_at, updated_at)
@@ -548,10 +509,8 @@ export class SqlRecurringStore implements RecurringStore {
   }
 }
 
-/** Thrown inside the top-up's transaction to roll it back when the max investment moved under it. */
 class TopUpRaced extends Error {}
 
-/** The TEST age door's subject: the rule's next slot made due `ms` earlier, as if that time had gone by. */
 export function ageRecurringBuy(sql: Sql) {
   return async (id: string, ms: number) => {
     const [row] = z

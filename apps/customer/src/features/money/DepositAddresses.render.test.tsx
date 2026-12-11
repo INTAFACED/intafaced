@@ -45,7 +45,6 @@ async function type(input: HTMLInputElement, value: string) {
   });
 }
 
-// TEST rows and a TEST clock, not published settings.
 const NOW = Date.parse('2026-10-24T12:00:00.000Z');
 const network: DepositNetworkView = {
   id: 'ethereum',

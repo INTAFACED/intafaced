@@ -1,7 +1,3 @@
-/**
- * The notifications feature's entry: another feature imports it only from here
- * (`garden/no-cross-feature-import`); a piece it needs that is not listed is exported here first.
- */
 export {
   ALERT_CONDITIONS,
   type AlertCondition,

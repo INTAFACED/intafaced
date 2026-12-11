@@ -3,7 +3,6 @@ import { PresentedCopy } from './common';
 import { t as moreText, Text } from './copy';
 import { useAcademyActionState } from './academy-action-state';
 
-/** One compatible action interface supplies every Academy writer, drawn with the old parts; the logic is in academy-action-state.ts. */
 export function useAcademyAction() {
   const { controls, view } = useAcademyActionState();
   const { language, running, failure, presentation, ownedFailure, shown, snapshot, copy, redraw, cleanup, reviewing, dismiss, send } = view;

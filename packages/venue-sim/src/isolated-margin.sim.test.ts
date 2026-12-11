@@ -12,13 +12,6 @@ import {
 import { TestVenueSimulator, type SimMarketConfig } from './simulator.js';
 import type { TestVenueTypedData } from './signing.js';
 
-/**
- * J-derivatives-06 #1 #2 #3 at the venue: the account's margin summary as the TEST venue reports it, and one signed
- * margin change on an isolated position: an addition moves free into the position's margin once, and a removal is
- * allowed down to the venue's limit (its entry value at its leverage) and refused in words past it, before anything is
- * signed and again at submit. Every figure is TEST.
- */
-
 const a = parseAmount;
 
 function testWallet(name: string) {
@@ -92,7 +85,6 @@ async function world(funds = '1000') {
   });
   accepted(await run(maker, makerAccount, leverage(100_000)));
   accepted(await run(maker, makerAccount, order('sell', 'order:jd06-maker:1', 'GTC')));
-  // The person's long: 0.01 BTC at 60000, margin 60 at 10x.
   accepted(await run(person, main, leverage(100_000)));
   accepted(await run(person, main, order('buy', 'order:jd06-person:1', 'IOC')));
   const margin = (direction: 'add' | 'remove', amount: string, key: string): VenueIntent => ({
@@ -116,7 +108,6 @@ describe('TEST venue simulator: J-derivatives-06 isolated margin', () => {
     const w = await world();
     const s = (await w.sim.accountSummary(w.main)).value;
     const b = await w.usdc();
-    // 1000 in, 60 margin at 10x, the taker fee paid; the mark still at entry, so no unrealised result.
     expect(s).toMatchObject({ asset: 'USDC', free: b.free, usedMargin: a('60'), maintenanceMargin: a('3') });
     expect(s.equity).toBe(add(b.free, b.locked));
     expect(s.marginRatio).toEqual({ known: true, value: div(a('3'), s.equity, 'ceil') });
@@ -131,7 +122,6 @@ describe('TEST venue simulator: J-derivatives-06 isolated margin', () => {
     const prepared = await w.sim.prepare(w.main, w.person.signer, w.margin('add', '5.123456', 'a1'));
     const signature = await w.person.sign(prepared);
     accepted(await w.sim.submit(prepared, signature));
-    // The same signed change sent again is the same answer, and moves nothing more.
     accepted(await w.sim.submit(prepared, signature));
     const after = await w.usdc();
     expect(after.free).toBe(sub(before.free, a('5.123456')));
@@ -149,7 +139,6 @@ describe('TEST venue simulator: J-derivatives-06 isolated margin', () => {
     );
     accepted(await w.run(w.person, w.main, w.margin('remove', '4', 'r1')));
     expect((await w.sim.isolatedMargin(w.main, 'BTC-PERP')).value).toMatchObject({ margin: a('66'), removable: a('6') });
-    // At submit too: a removal prepared while it fitted, sent after the room left is gone, is refused.
     const late = await w.sim.prepare(w.main, w.person.signer, w.margin('remove', '6', 'r2'));
     accepted(await w.run(w.person, w.main, w.margin('remove', '1', 'r3')));
     const before = await w.usdc();

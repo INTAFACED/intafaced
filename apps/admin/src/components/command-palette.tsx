@@ -7,11 +7,6 @@ import { COPY_LINK_ID, paletteEntries, searchPalette, type PaletteEntry } from '
 import type { ModuleId } from '@/lib/modules';
 import './command-palette.css';
 
-/**
- * Ctrl or Cmd K anywhere in the console, or the Search button in the top bar. Type to filter pages and actions, arrows to
- * move, Enter to open, Escape to close. `modules` is the server's list of enabled console modules, so nothing the person
- * cannot open is listed.
- */
 export function CommandPalette({ modules }: { modules: readonly ModuleId[] }) {
   const router = useRouter();
   const entries = useMemo(() => paletteEntries(modules), [modules]);
@@ -36,7 +31,6 @@ export function CommandPalette({ modules }: { modules: readonly ModuleId[] }) {
   }
   useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (event) => {
     if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'k') {
-      // A native modal dialog owns the screen (and the top layer); the palette would open beneath it, unreachable.
       if (document.querySelector('dialog[open]')) return;
       event.preventDefault();
       if (!isOpen.current) opener.current = document.activeElement as HTMLElement | null;
@@ -85,7 +79,6 @@ export function CommandPalette({ modules }: { modules: readonly ModuleId[] }) {
             data-testid="command-palette"
             onMouseDown={(event) => event.stopPropagation()}
             onKeyDown={(event) => {
-              // Wherever focus is inside the panel, Escape closes it, and Tab stays on the search field (the one control here).
               if (event.key === 'Escape') {
                 event.preventDefault();
                 show(false);

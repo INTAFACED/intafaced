@@ -1,22 +1,13 @@
-/**
- * Exchange parts for a trading desk: the order-book ladder and the trades tape. They draw only what they are given
- * (decimal strings, as the wire carries them) and read only `--lit-*` roles. Figures are tabular. They compute no money:
- * each level's depth bar is a ratio the caller worked out from the amounts.
- */
 import * as React from 'react';
 import { clsx } from 'clsx';
 
-/** One price level; `depth` is the running total to this level over the deeper side's whole, "0" to "1". */
 export type BookLevel = { readonly price: string; readonly amount: string; readonly depth?: string };
 export type BookSide = 'bid' | 'ask';
 type Marks = Record<`data-${string}`, string | undefined>;
 
 export type BookLadderProps = {
-  /** Asks, best (lowest) first; drawn highest at the top, so the best ask sits just above the spread. */
   asks: readonly BookLevel[];
-  /** Bids, best (highest) first. */
   bids: readonly BookLevel[];
-  /** A price or a size as the person reads it: fixed to the market's tick or lot, never rounded here. */
   formatPrice: (value: string) => string;
   formatAmount: (value: string) => string;
   labels: {
@@ -26,17 +17,12 @@ export type BookLadderProps = {
     spread: string;
     last?: string;
     pick?: (price: string) => string;
-    /** The last price's key, when `onPickLast` makes it one. */
     pickLast?: (price: string) => string;
   };
-  /** The market's last trade price, drawn highlighted in the ladder's middle above the spread; none drawn when absent. */
   last?: string;
   lastMarks?: Marks;
-  /** The spread row's figure (absolute and in basis points); the ladder never computes money itself. */
   spread?: React.ReactNode;
-  /** A click on a level hands its price to the ticket. */
   onPick?: (price: string, side: BookSide) => void;
-  /** A click on the last price hands it to the ticket, which keeps its side; absent, the last price is only shown. */
   onPickLast?: (price: string) => void;
   rowMarks?: (level: BookLevel, side: BookSide) => Marks;
   priceMarks?: Marks;
@@ -44,7 +30,6 @@ export type BookLadderProps = {
   className?: string;
 };
 
-/** The order book split around the mid: asks above, the last trade and the spread, bids below, each level with its depth bar. */
 export function BookLadder({
   asks,
   bids,
@@ -148,7 +133,6 @@ export type TradeTapeProps = {
   className?: string;
 };
 
-/** The market's prints, newest first: price in the taker's colour, size, and the time. */
 export function TradeTape({
   prints,
   formatPrice,

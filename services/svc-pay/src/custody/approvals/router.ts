@@ -36,11 +36,6 @@ async function wrap<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-/**
- * `founderAdmin.custody.tasks.*`, `.config.*`, `.approvers.*` and `.approvalSettings.*` (W-custody-ops-06). Built from the
- * custody router's own founder procedure, so every call is founder-only and the actor is the signed-in founder. Approving
- * needs the payload hash the approver read and an active registered approver; the initiator never decides their own task.
- */
 export function createCustodyApprovalRouters(
   founder: ReturnType<typeof founderProcedure>,
   service: CustodyApprovalService,

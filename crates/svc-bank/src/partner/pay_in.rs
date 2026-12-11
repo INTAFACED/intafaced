@@ -1,11 +1,3 @@
-//! The TEST partner's USDC pay-in (`pay-yourself/test-pay-in.ts`, J-bank-31): each person gets a TEST address on a
-//! loopback TEST chain, and the partner watches its token's transfers to those addresses. A transfer it has seen is
-//! credited once, under `bank.pay-in:usdc:<chain>:<tx>:<log>`, after `CONFIRMATIONS` blocks, as one pay-in on the
-//! partner's book (`State::receive`); with the person's `payIn: 'held'` it waits. Nothing is posted to our ledger.
-//!
-//! On only with the TEST partner and all three of `BANK_TEST_PAY_IN_RPC_URL`, `_CHAIN_ID` and `_TOKEN`; the binary
-//! polls it once a second, one pass at a time (`main.rs`).
-
 use std::collections::HashMap;
 use std::sync::Mutex;
 
@@ -17,14 +9,11 @@ use sha2::{Digest, Sha256};
 
 use super::{AccountRef, Move, TestPartner};
 
-/// How many blocks a pay-in waits before it is credited (`TEST_PAY_IN_CONFIRMATIONS`). TEST value.
 pub const CONFIRMATIONS: u64 = 12;
-/// The asset a pay-in credits (`PAY_IN_ASSET`).
 pub const ASSET: &str = "USDC";
 const TRANSFER_TOPIC: &str = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 const MAX_CREDITS: usize = 100_000;
 
-/// One pay-in the partner has seen.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Kept {
     pub key: String,
@@ -41,7 +30,6 @@ pub struct Kept {
 
 #[derive(Debug, Default)]
 struct Watch {
-    /// address → person.
     owners: HashMap<String, String>,
     kept: Vec<Kept>,
     at: HashMap<String, usize>,
@@ -52,8 +40,6 @@ struct Watch {
     last_poll_error: Option<String>,
 }
 
-/// Atomic, read-only snapshot of both sides for partner pay-in reconciliation.
-/// Acquires `PayInRail`'s lock before `TestPartner`'s lock, matching [`PayInRail::poll`].
 pub struct ReconSnapshot {
     pub last_poll_ok_at: Option<Instant>,
     pub last_poll_error: Option<String>,
@@ -64,7 +50,6 @@ pub struct ReconSnapshot {
     pub partner_down: bool,
 }
 
-/// The rail (`PayInRail`).
 pub struct PayInRail {
     pub rpc_url: String,
     pub chain_id: u64,
@@ -74,7 +59,6 @@ pub struct PayInRail {
     watch: Mutex<Watch>,
 }
 
-/// `testPayInAddress`: the last 20 bytes of `sha256("INTAFACED TEST partner pay-in:<user>")`.
 pub fn address(user_id: &str) -> String {
     let hex: String = Sha256::digest(format!("INTAFACED TEST partner pay-in:{user_id}").as_bytes())
         .iter()
@@ -97,7 +81,6 @@ pub fn units_to_amount(units: u128, decimals: u32) -> Result<Amount, String> {
     })
 }
 
-/// `BigInt(<hex or decimal>)`.
 fn big(text: &str) -> Result<u128, String> {
     match text.strip_prefix("0x").or_else(|| text.strip_prefix("0X")) {
         Some("") => Ok(0),
@@ -113,7 +96,6 @@ fn str_of<'a>(v: &'a Json, key: &str) -> Result<&'a str, String> {
     }
 }
 
-/// `testPayInRailFor`: none unless the TEST partner and all three settings are given.
 pub fn for_stack(
     partner: bool,
     rpc_url: Option<&str>,
@@ -200,14 +182,12 @@ impl PayInRail {
         Ok(answer.get("result").cloned().unwrap_or(Json::Null))
     }
 
-    /// `route`: the person's TEST pay-in address, watched from now on.
     pub fn route(&self, user_id: &str) -> String {
         let a = address(user_id);
         self.watch().owners.insert(a.clone(), user_id.to_owned());
         a
     }
 
-    /// The person's pay-ins, newest first, and the chain's head.
     pub fn credits(&self, user_id: &str) -> (Vec<Kept>, u64) {
         let w = self.watch();
         (
@@ -221,9 +201,6 @@ impl PayInRail {
         )
     }
 
-    /// Atomic, read-only snapshot of confirmed chain pay-ins and partner book pay-in moves for `[from, to)`.
-    /// Uses the same lock order as [`Self::poll`] (`watch` then `partner`) so reconciliation and polling cannot deadlock.
-    /// Period membership on the chain side uses the stable observation timestamp (`seen_at`), never the later credit time.
     pub fn recon_snapshot(
         &self,
         partner: &TestPartner,
@@ -279,7 +256,6 @@ impl PayInRail {
         }
     }
 
-    /// One pass: read the head, take every new transfer to a watched address, and credit each that is due.
     pub fn poll(&self, partner: &TestPartner, now: impl Fn() -> Instant) -> Result<(), String> {
         match self.poll_inner(partner, now) {
             Ok(()) => Ok(()),
@@ -389,7 +365,6 @@ impl PayInRail {
             }
             w.from = Some(head.saturating_add(1));
         }
-        // A refusal of one credit (the partner down, an account closing) leaves it pending for the next pass.
         let mut w = self.watch();
         w.last_poll_ok_at = Some(now());
         w.last_poll_error = None;

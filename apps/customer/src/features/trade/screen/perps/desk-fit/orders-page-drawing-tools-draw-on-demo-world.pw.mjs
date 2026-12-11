@@ -4,10 +4,6 @@ import { closeSettings, settingsAt } from '../testing/chart-settings.test-util.m
 
 useDemoNode();
 
-// Issue 13828: on the demo world as it is (no test answers of its own, as the daily desk-parity reading opens it), desk
-// settings' Orders page and the chart's drawing tools draw their content, never their read-failed state: the demo world
-// answered the desk's settings record with another record's answer, so both showed "Try again". At the redesign's window
-// and at a phone.
 for (const [width, height] of [
   [1710, 985],
   [390, 844],
@@ -25,7 +21,6 @@ for (const [width, height] of [
     await expect(settings.getByRole('button', { name: 'Close settings', exact: true })).toBeVisible();
     await expect(settings.getByRole('alert')).toHaveCount(0);
     await expect(tryAgain).toHaveCount(0);
-    // Each list shows one chevron, as the redesign's (S06): the kit's own mark is not drawn beside the desk's.
     const list = settings.locator('.lo-select-wrap').first();
     await expect(list.locator('.lt-select-mark')).toBeHidden();
     expect(await list.evaluate((n) => getComputedStyle(n, '::after').content)).not.toBe('none');

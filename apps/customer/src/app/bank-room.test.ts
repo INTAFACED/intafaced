@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isBankRoom } from './LegacyRoom';
 
-// Every personal banking route the look gate opens.
 const BANK_ROUTES = [
   '/bank',
   '/bank/account',

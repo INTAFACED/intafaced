@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// The routed review (several venues, J-derivatives-28) holds an opening order as the single and split reviews do: past an
-// advisory daily loss limit Confirm waits for "open it anyway", and it names the order's side, a limit's price and the
-// stop and target typed, which Confirm then attaches to the order.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -17,7 +14,6 @@ const { ASOF, mockState, preview, bestPrices, routePreview, run, createProtectio
   mockState: { markets: [], best: { bid: '89990', ask: '90000' }, unpolled: [] } as {
     markets: VenueMarket[];
     best: { bid: string | null; ask: string | null };
-    /** Contracts whose best-price poll has not answered yet: only the fresh read at review knows their price. */
     unpolled: string[];
   },
   preview: vi.fn(),
@@ -25,19 +21,15 @@ const { ASOF, mockState, preview, bestPrices, routePreview, run, createProtectio
   routePreview: vi.fn(),
   run: vi.fn(),
   createProtection: vi.fn(),
-  /** The person's daily loss limit as the desk reads it; null: never set. */
   loss: { view: null as unknown },
 }));
 
-// ETH-PERP's book sits far from BTC-PERP's, so a worst price carried over from the other contract shows.
 const bestOf = (symbol: string) => (symbol === 'ETH-PERP' ? { bid: '2999', ask: '3000' } : mockState.best);
 
-// The daily loss limit's read (J-derivatives-35), as the test sets it.
 vi.mock('../../risk/daily-loss-source', async (original) => ({
   ...(await original<typeof import('../../risk/daily-loss-source')>()),
   useDailyLoss: () => (loss.view === null ? { status: 'empty' } : { status: 'ready', data: loss.view }),
 }));
-// The module's own useFreshAsOf and useFreshStep stay: the desk's panels read their clocks through them.
 vi.mock('../../venue/shared-read', async (original) => ({
   ...(await original<typeof import('../../venue/shared-read')>()),
   useVenueRead: (_fn: unknown, key: string) => {
@@ -91,7 +83,6 @@ vi.mock('../../../../shared/resource', () => ({ useResource: () => ({ resource: 
 vi.mock('./VenueAccount', () => ({ VenueAccount: () => null }));
 vi.mock('./VenueFunding', () => ({ VenueFunding: () => null }));
 vi.mock('./VenueRisk', () => ({ VenueCollateral: () => null, VenueTiers: () => null }));
-// The routed review is the real one; the venues strip and the leverage routes are not what this file checks.
 vi.mock('./VenueRoutes', async (original) => ({
   ...(await original<typeof import('./VenueRoutes')>()),
   VenueRoutes: () => null,
@@ -155,7 +146,6 @@ const PREVIEW = {
   },
 };
 
-/** The router's answer: the order goes to `venueId`, the only venue that lists it. */
 function route(venueId: string, displayName: string) {
   return {
     symbol: 'BTC-PERP',
@@ -192,7 +182,6 @@ let root: Root | null = null;
 beforeEach(() => {
   host = document.createElement('div');
   document.body.append(host);
-  // The cap of 0.005 BTC an order splits a 0.01 order in two; the venue judges triggers on its mark.
   mockState.markets = [{ ...BTC, triggerSources: ['mark'] }];
   mockState.best = { bid: '89990', ask: '90000' };
   mockState.unpolled = [];
@@ -242,14 +231,12 @@ async function press(b: HTMLButtonElement) {
   });
 }
 
-/** Limit, 58000, 0.01 under a mark of 90000: one order on BTC-PERP, or two on a market capped at 0.005 an order. */
 async function limitLong(size = '0.01') {
   await chooseType('Limit');
   type(ticketField('Price'), '58000');
   type(ticketField('Size (BTC)'), size);
 }
 
-/** An advisory limit of 100 USDC, already reached today. */
 const REACHED = {
   venue: { id: 'hyperliquid', name: 'TEST Venue', test: true },
   owner: '0x1111111111111111111111111111111111111111',
@@ -305,7 +292,6 @@ describe('the routed review waits for the daily loss limit like the single and s
   });
 
   it("the desk's own tier estimate holds an order routed to the primary venue, never one routed to another", async () => {
-    // TEST tiers on the primary venue's BTC-PERP: 0.01 at 58000 is 580 notional, past tier 1's 500.
     const tiers = [
       { fromNotional: '0', maxLeverageBps: 100000, maintenanceRate: '0.01' },
       { fromNotional: '500', maxLeverageBps: 50000, maintenanceRate: '0.02' },
@@ -368,7 +354,6 @@ describe('the routed review names the whole order it sends, and Confirm attaches
     type(ticketField('Stop loss (optional)'), '56000');
     type(ticketField('Take profit (optional)'), '95000');
     await press(button(ticket(), 'Review long'));
-    // Typed on the ticket after the review opened: not what the review named, so not what is attached.
     type(ticketField('Stop loss (optional)'), '50000');
     await press(button(routedReview()!, 'Open long'));
     await act(async () => {});

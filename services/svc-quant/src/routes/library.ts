@@ -17,7 +17,6 @@ import {
 } from '@intafaced/contracts/quant-library-procedures';
 import { quantRefusal, toTrpc, type QuantCore } from './core.js';
 
-/** `quant.library.*`, mounted from its records (`@intafaced/contracts/quant-library-procedures`). */
 export function libraryRoutes(core: QuantCore) {
   const { accountOf, library } = core;
   return router({

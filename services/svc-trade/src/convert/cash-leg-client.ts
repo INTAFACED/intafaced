@@ -9,17 +9,6 @@ import { trpcRecordReply, trpcRecordRequest } from '@intafaced/contracts/procedu
 import { parseAmount, type Amount } from '@intafaced/ledger-client/money';
 import { z } from 'zod';
 
-/**
- * svc-trade's reach to the partner's cash leg (J-cex-spot-11 #11): svc-bank's `convertCash.*` records, asked AS THE PERSON,
- * with the edge-signed principal of their own Convert request passed on byte for byte, so svc-bank's own scope and
- * verification gates decide and it answers only that person's cash. svc-trade keeps no copy of the person's cash or of the
- * leg: each read is the partner's, through svc-bank.
- *
- *   · `offers` answers what the partner converts now; no answer is "not offered here", never a guess.
- *   · `carry` answers the leg, or a refusal with svc-bank's code. No answer (a timeout, a 5xx, a reply out of shape) is
- *     `unknown`: the leg may have been made, and asking again under the same key makes it once.
- */
-
 export interface CashLegOffer {
   readonly cash: string;
   readonly coin: string;
@@ -45,7 +34,6 @@ export interface CashLegPort {
 
 const FETCH_MS = 8_000;
 
-/** No bank wired: nothing is offered. */
 export const NO_CASH_LEG: CashLegPort = {
   offers: async () => ({ offers: [], reason: 'no partner offers a cash leg here' }),
   carry: async () => ({ state: 'refused', code: 'bank.cash_leg_not_offered', message: 'no partner offers a cash leg here' }),
@@ -62,7 +50,6 @@ async function send(url: string, init: RequestInit): Promise<{ status: number; b
   }
 }
 
-/** The tRPC error body svc-bank sends: its message, and its own code in `data.cause.code` (a BankError) or `data.intafacedCode`. */
 const trpcErrorBody = z.object({
   error: z.object({
     message: z.string().optional(),
@@ -70,7 +57,6 @@ const trpcErrorBody = z.object({
   }),
 });
 
-/** svc-bank's own refusal code from a tRPC error body, or null when it names none. */
 function refusalOf(body: unknown): { code: string; message: string } | null {
   const parsed = trpcErrorBody.safeParse(body);
   if (!parsed.success) return null;
@@ -112,7 +98,6 @@ export function createCashLegClient(bankUrl: string): CashLegPort {
         return leg ? { state: 'carried', leg } : { state: 'unknown' };
       }
       const refusal = answer.status < 500 || answer.status === 503 ? refusalOf(answer.body) : null;
-      // A 503 sending leg is not a refusal: the cash is taken and the coin is paid on the next ask.
       if (!refusal || refusal.code === 'bank.cash_leg_sending') return { state: 'unknown' };
       return { state: 'refused', ...refusal };
     },

@@ -13,7 +13,6 @@ import { DEFAULT_LOCALE, createTranslator, type ParamValue, type Translator } fr
 
 const cache = new Map<string, Translator>();
 
-/** Bound translator for a locale. Prod missing-key policy: render the key. */
 export function payerTranslator(locale: string = DEFAULT_LOCALE): Translator {
   const existing = cache.get(locale);
   if (existing) return existing;
@@ -22,14 +21,10 @@ export function payerTranslator(locale: string = DEFAULT_LOCALE): Translator {
   return created;
 }
 
-/**
- * Resolve a catalog key for a payer. Unknown keys return the dotted name.
- */
 export function resolvePayerCopy(key: string, params: Readonly<Record<string, ParamValue>> = {}, locale: string = DEFAULT_LOCALE): string {
   return payerTranslator(locale).tUnsafe(key, params);
 }
 
-/** Catalog keys this surface already has on tip — not a second catalog. */
 export const PAYER_COPY_KEYS = {
   continue: 'common.action.continue',
   amount: 'common.label.amount',

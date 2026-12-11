@@ -11,7 +11,6 @@ export function hasRetainedSliceIntent(evidence: EmsOrderEvidence): boolean {
   }
 }
 
-/** Terminal evidence for the new slice contract; older command fingerprints are unchanged. */
 export function hasTerminalSliceEvidence(evidence: EmsOrderEvidence): boolean {
   return (
     hasRetainedSliceIntent(evidence) &&
@@ -22,7 +21,6 @@ export function hasTerminalSliceEvidence(evidence: EmsOrderEvidence): boolean {
   );
 }
 
-/** Bind new slice observations to their retained terms. Older fingerprint contracts are unchanged. */
 export function matchesRetainedSliceIntent(evidence: EmsOrderEvidence, order: VenueOrder): boolean {
   let terms: unknown;
   try {

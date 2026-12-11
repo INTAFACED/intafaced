@@ -1,59 +1,4 @@
 #!/usr/bin/env node
-/**
- * COMPOSE SECRET PARITY — every secret a service refuses to boot without is
- * actually supplied to that service's container.
- *
- * WHY THIS EXISTS, and it is a short story with two identical halves.
- *
- * `svc-ledger` merges `authEnvSchema`, so `JWT_ACCESS_SECRET` is required with
- * no default. Its block in `docker-compose.apps.yml` never set it. The service
- * crash-looped on `JWT_ACCESS_SECRET: Required` (#431).
- *
- * The interesting part is not the missing line. It is WHY nobody noticed for so
- * long: **a running container keeps the environment it started with.** The
- * fleet was healthy, `docker ps` was green, and the defect was latent until an
- * unrelated `up` recreated the container. A secret that is missing but not yet
- * fatal is invisible until the next deploy — which is to say, it surfaces at the
- * worst possible moment, during a change, while somebody is looking at something
- * else.
- *
- * That is not a bug you fix once. It is a bug you make impossible. Writing this
- * check found the second one immediately: `svc-academy` merges
- * `internalServiceEnvSchema` and its compose block supplied only the edge
- * secret. Same defect, same latency, not yet triggered.
- *
- * It then found it a THIRD time. That gap was fixed by #442, and reverted 26
- * minutes later by an unrelated merge; this gate caught the revert on a rebase
- * a day afterwards, when nothing else had. See FIXED_IN_OPEN_PR below — that
- * sequence is the argument for this file existing.
- *
- * It matters most during a ROTATION. Rotating a shared secret means editing
- * every consumer; getting three of four is the same failure with a worse blast
- * radius, and the fourth service will not tell you until it restarts. See
- * docs/SECRET-ROTATION-READINESS.md for the blast-radius map this
- * check mechanises.
- *
- * WHAT IT DOES NOT DO, stated so the green line is not read as more than it is:
- *
- *   · It never reads a secret's VALUE, and never asserts one is set — `${VAR:?…}`
- *     already makes compose refuse to start for that. It asserts only that the
- *     WIRING exists: schema requires it, compose passes it.
- *   · It covers SECRET-SHAPED names only (see `SECRET_VAR`). A required
- *     `DATABASE_URL` absent from compose crash-loops identically and is invisible
- *     here. The name of this file is `compose-SECRET-parity` for that reason.
- *   · Both sides are read with regexes, not with a TS parser and a YAML parser.
- *     The requirement side fails toward MISSING a requirement (a false negative);
- *     the compose side fails toward seeing FEWER supplied variables (a false
- *     alarm). Neither direction can invent a green tick out of a real gap, and
- *     the zero-comparison guard at the bottom refuses the degenerate case where
- *     a parse stops matching entirely.
- *   · `env_file:` is not read. Nothing in this compose file uses it today; a
- *     service that started to would show up as a false alarm, not a false pass.
- *
- * Exit 0 = every required secret is wired. Exit 1 = a service would crash-loop
- * on its next container recreate, is in no compose block at all, or a parse
- * stopped matching and nothing was actually compared.
- */
 import { readFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
@@ -61,84 +6,18 @@ import { join } from 'node:path';
 const ROOT = process.cwd();
 const COMPOSE = 'docker-compose.apps.yml';
 
-/**
- * Secret-shaped env var names. Deliberately the same shape the scan uses — and
- * on 2026-08-07 that meant deliberately the same blind spot.
- *
- * `KEY` was only recognised behind a qualifier (`PRIVATE_KEY`, `API_KEY`), so
- * `PAY_CRYPTO_HOT_WALLET_KEY` — which signs every payout — was not secret-shaped
- * to this check either, and its compose/env parity went unverified. `MNEMONIC`
- * and `SEED` were absent for the same reason. A trailing deployment qualifier
- * also hid the word: `STRIPE_SECRET_KEY_LIVE`.
- *
- * Widening here is safe in a way it is not in `secret-scan`: this check compares
- * a compose block against a required zod field, so a false positive is "you
- * declared a var and did not wire it", not "you committed a secret". The one
- * exception is the business-key family, which is why `IDEMPOTENCY_KEY` and its
- * relatives are excluded — those genuinely are not secrets and would be noise.
- */
 const SECRET_VAR =
   /(?:^|_)(?:SECRET|PASSWORD|TOKEN|CREDENTIAL|MNEMONIC|SEED|SEED_PHRASE|KEY|PRIVATE_KEY|API_KEY|ACCESS_KEY)S?(?:_(?:LIVE|TEST|PROD|PRODUCTION|STAGING|DEV|SANDBOX|V\d+|\d+))*$/;
 
-/** Names that end in KEY and are identities, not credentials. Mirrors NOT_ACTUALLY_SECRET in secret-scan.mjs. */
 const BUSINESS_KEY =
   /(?:^|_)(?:IDEMPOTENCY|BUSINESS|DEDUPE|CACHE|ROUTING|PARTITION|SORT|PRIMARY|FOREIGN|UNIQUE|INDEX|OBJECT|STORAGE|BUCKET|RECORD|MAP|LOOKUP|PUBLIC)_KEYS?$/;
 
 const isSecretVar = (key) => SECRET_VAR.test(key) && !BUSINESS_KEY.test(key);
 
-/**
- * `KEY: z.…` field declarations. ONE definition, because there were two copies
- * of this regex and fixing only one left the other reporting the same false
- * alarm — which is what a duplicated rule buys you.
- *
- * The chain runs to END OF LINE, not to the first comma. `[^,\n]*` looks right
- * and is not: a comma inside the chain's own arguments ends the capture early.
- * Real example, and it produced a false ALARM the moment `KEY` became a
- * secret-shaped name here:
- *
- *     PAY_CRYPTO_HOT_WALLET_KEY: z
- *       .string()
- *       .regex(/^0x[0-9a-fA-F]{64}$/, 'must be 0x + 64 hex chars')
- *       .optional(),
- *
- * `joinChains` folds that onto one line, then the capture stopped at the comma
- * inside `.regex(…)`, so `.optional()` was never in the captured chain and a
- * clearly optional secret was reported as a required one compose failed to
- * supply. That inverts this file's stated contract: the requirement side is
- * supposed to fail toward MISSING a requirement, never toward inventing one.
- *
- * `joinChains` has already put each declaration on its own line, so the line IS
- * the chain. Over-capturing could only swallow a following field and read its
- * `.optional()`, which errs back toward the documented direction.
- */
 const ZOD_FIELD = /([A-Z][A-Z0-9_]*)\s*:\s*(z\.[^\n]*)/;
 
-/**
- * A zod field that is REQUIRED — no `.optional()` and no `.default(…)`. Those
- * two are the whole distinction this check turns on: an optional secret that is
- * absent degrades a feature, a required one stops the process.
- */
 const isRequired = (chain) => !/\.optional\s*\(/.test(chain) && !/\.default\s*\(/.test(chain);
 
-/**
- * Pull `KEY: z.string()…` declarations out of a chunk of TypeScript, keeping
- * only the secret-shaped, required ones.
- *
- * A regex rather than a TS parse, and the trade is stated: the failure mode is a
- * MISSED requirement, never a false alarm.
- *
- * `joinChains` exists because the first draft DID miss one. Prettier wraps long
- * zod chains onto their own lines:
- *
- *     PAY_CRYPTO_HOT_WALLET_KEY: z
- *       .string()
- *       .regex(…)
- *       .optional(),
- *
- * and a line-bounded regex sees `z` and stops, so the `.optional()` — or worse,
- * its absence — is invisible. Re-joining continuation lines first costs one
- * replace and removes the whole class.
- */
 const joinChains = (source) => source.replace(/\n\s*\./g, '.');
 
 function requiredSecretsIn(source) {
@@ -154,15 +33,11 @@ function requiredSecretsIn(source) {
   return found;
 }
 
-// ── 1 · what each shared slice in packages/config requires ───────────────────
-// Derived, not hardcoded: a new secret added to an existing slice is picked up
-// without anyone remembering to update this file.
 const configSrc = readFileSync(join(ROOT, 'packages/config/src/env.ts'), 'utf8');
 const slices = new Map();
 for (const m of configSrc.matchAll(/export const (\w+EnvSchema)\s*=\s*z\.object\(\{([\s\S]*?)\n\}\)/g)) {
   slices.set(m[1], requiredSecretsIn(m[2]));
 }
-// `serviceEnvSchema` is a composition of other slices; expand it the same way.
 const composed = /export const serviceEnvSchema\s*=([\s\S]*?);/.exec(configSrc);
 if (composed) {
   const union = new Set();
@@ -170,7 +45,6 @@ if (composed) {
   slices.set('serviceEnvSchema', union);
 }
 
-// ── 2 · what each service requires ───────────────────────────────────────────
 const serviceEnvFiles = execFileSync('git', ['ls-files', 'services/*/src/env.ts'], {
   cwd: ROOT,
   encoding: 'utf8',
@@ -185,12 +59,8 @@ for (const rel of serviceEnvFiles) {
   const src = joinChains(readFileSync(join(ROOT, rel), 'utf8'));
   const need = new Set();
 
-  // Slices this service merges, including ones passed to a bare compose call.
   for (const m of src.matchAll(/(\w+EnvSchema)/g)) for (const v of slices.get(m[1]) ?? []) need.add(v);
 
-  // Inline declarations in the service's own z.object — these can also RELAX a
-  // slice (svc-ws redeclares JWT_ACCESS_SECRET as `.optional()`), so a
-  // non-required inline declaration removes the requirement.
   const inlineRe = new RegExp(ZOD_FIELD.source, 'g');
   let m;
   while ((m = inlineRe.exec(src)) !== null) {
@@ -202,7 +72,6 @@ for (const rel of serviceEnvFiles) {
   required.set(name, need);
 }
 
-// ── 3 · what compose supplies ────────────────────────────────────────────────
 const composePath = join(ROOT, COMPOSE);
 if (!existsSync(composePath)) {
   console.error(`✖ compose-secret-parity — ${COMPOSE} not found`);
@@ -210,7 +79,6 @@ if (!existsSync(composePath)) {
 }
 const composeLines = readFileSync(composePath, 'utf8').split(/\r?\n/);
 
-/** Top-level `x-…: &anchor` blocks and the variable names they carry. */
 const anchorVars = new Map();
 {
   let anchor = null;
@@ -221,14 +89,13 @@ const anchorVars = new Map();
       anchorVars.set(anchor, new Set());
       continue;
     }
-    if (/^\S/.test(line)) anchor = null; // left the block
+    if (/^\S/.test(line)) anchor = null;
     if (!anchor) continue;
     const kv = /^\s{2}([A-Za-z_][A-Za-z0-9_]*)\s*:/.exec(line);
     if (kv) anchorVars.get(anchor).add(kv[1]);
   }
 }
 
-/** Per compose service: the vars inside its `environment:` block only. */
 const supplied = new Map();
 {
   let svc = null;
@@ -245,7 +112,6 @@ const supplied = new Map();
     if (/^ {4}\S/.test(line)) inEnv = /^ {4}environment:/.test(line);
     if (!inEnv) continue;
 
-    // `<<: [*a, *b]` or `<<: *a` — only counted inside environment:
     const merge = /^\s*<<:\s*(?:\[([^\]]+)\]|\*([\w-]+))/.exec(line);
     if (merge) {
       const names = merge[1] ? merge[1].split(',') : [merge[2]];
@@ -257,49 +123,10 @@ const supplied = new Map();
   }
 }
 
-/**
- * ── FIXED IN AN OPEN PR ─────────────────────────────────────────────────────
- *
- * A gap whose fix is already committed on another branch. Reported loudly, does
- * not fail the build, and — like `KNOWN_DISCLOSED` in `secret-scan.mjs` — an
- * entry that no longer describes a real gap is itself a FAILURE. That is what
- * retires it: the day the referenced PR merges, this build goes red until
- * someone deletes the entry.
- *
- * This exists so a new gate can land without either duplicating another agent's
- * work or blocking on it. Writing this check found svc-academy independently;
- * `gh pr list` then found #442, which had already fixed it, verified better than
- * I could here — by running the shipped image with the secret withheld and
- * probing `createRoom` through svc-edge for a 403-on-perk rather than a
- * fail-closed 401. Making the same one-line edit on this branch would have
- * produced a merge conflict on a file that PR already touches, and claim-check
- * warns about exactly that.
- */
-// Empty, and the story of how it emptied is the best evidence this gate is
-// worth having.
-//
-// The one entry it ever held was svc-academy missing INTERNAL_SERVICE_SECRET,
-// deferred to PR #442. #442 merged at 16:39 on 2026-08-03 and added the
-// `*internal-secret` merge. The entry went stale, this gate FAILED on it, and
-// the entry was deleted — the anti-rot rule working exactly as designed.
-//
-// Then, on the rebase, it failed AGAIN — and this time not on a stale excuse
-// but on a live gap. #447 ("the console had two freeze paths") had branched
-// before #442 landed, and its merge at 17:05 silently reverted that line: 26
-// minutes of fix, undone by a PR about the admin console that never mentioned
-// academy. Nothing caught it, because the failure mode is a container that is
-// never created — no crash loop, no logs, nothing to notice. The line is
-// restored in the same commit as this comment.
-//
-// That is the difference between a gate that proves and a gate that asserts. A
-// human had already verified #442 by running the image; the fix still went away
-// silently 26 minutes later. Only something that re-derives both sides on every
-// run could have said so.
 const FIXED_IN_OPEN_PR = [];
 const excusedKey = (svc, missing) => `${svc}:${[...missing].sort().join(',')}`;
 const EXCUSED = new Map(FIXED_IN_OPEN_PR.map((e) => [excusedKey(e.svc, e.missing), e]));
 
-// ── 4 · compare ──────────────────────────────────────────────────────────────
 const gaps = [];
 const excused = [];
 const notDeployed = [];
@@ -338,24 +165,6 @@ if (staleExcuses.length > 0) {
   process.exit(1);
 }
 
-/**
- * ── THE OTHER HALF OF THE SAME SILENCE ──────────────────────────────────────
- *
- * A service whose env.ts demands secrets and which has NO block in compose at
- * all is not "wired differently" — it is not deployed, and #442 is what that
- * looks like: `EnvError` at import, no container, therefore no restart loop and
- * no logs for anyone to read.
- *
- * This started life as a count on the green line. That was an assertion, not a
- * check: it made the condition visible to whoever happened to read the summary
- * and blocked nothing. Measured on the commit this became a failure, the count
- * is zero — all 17 services carrying required secrets have a compose block — so
- * hardening it costs nothing today and refuses the eighteenth that does not.
- *
- * If a service is deliberately not in this file (run only in CI, or deployed by
- * something else), the honest fix is to say so where someone will read it, not
- * to let the fleet definition and the service list disagree in silence.
- */
 if (notDeployed.length > 0) {
   console.error(`\n✖ COMPOSE SECRET PARITY FAILED — ${notDeployed.length} service(s) require secrets and are in no ${COMPOSE} block\n`);
   for (const { svc, need } of notDeployed) {
@@ -387,14 +196,6 @@ if (gaps.length > 0) {
 
 const checked = [...required.values()].reduce((n, s) => n + s.size, 0);
 
-/**
- * A scan that walked nothing is a failure, not a pass — the house rule, and the
- * one this file would otherwise be most vulnerable to. Both halves are parsed
- * with regexes: if the per-service `env.ts` files stop matching, or the compose
- * file is reformatted past the indentation these patterns expect, the outcome
- * is zero requirements compared against zero suppliers and a green tick over
- * nothing. Refuse it here instead.
- */
 if (required.size === 0 || supplied.size === 0 || checked === 0) {
   console.error('\n✖ COMPOSE SECRET PARITY FAILED — NOTHING WAS COMPARED.');
   console.error(`  ${required.size} service env schema(s), ${checked} required secret binding(s), ${supplied.size} compose service(s).`);

@@ -39,13 +39,12 @@ describe('bus lifecycle reconnect', () => {
     });
 
     lifecycle.start();
-    // Drain the async loop: fail, sleep, fail, sleep, success.
     await flushUntil(() => lifecycle.tradesBus());
 
     expect(calls).toBe(3);
     expect(lifecycle.tradesBus()).toBe(true);
     expect(lifecycle.privateBus()).toBe(false);
-    expect(sleeps).toEqual([10, 20]); // exponential
+    expect(sleeps).toEqual([10, 20]);
     expect(log.warn).toHaveBeenCalled();
     expect(log.info).toHaveBeenCalled();
 
@@ -56,7 +55,6 @@ describe('bus lifecycle reconnect', () => {
 
   it('does not retry forever after stop mid-backoff', async () => {
     let calls = 0;
-    // Box so TypeScript sees nested assignment (plain let T|null narrows to never at call site).
     const sleepGate: { release: (() => void) | null } = { release: null };
     const lifecycle = createBusLifecycle({
       log,
@@ -79,7 +77,6 @@ describe('bus lifecycle reconnect', () => {
     sleepGate.release?.();
     await stopPromise;
 
-    // No further attempts after stop.
     await new Promise((r) => setImmediate(r));
     expect(calls).toBe(1);
     expect(lifecycle.tradesBus()).toBe(false);
@@ -98,7 +95,6 @@ describe('bus lifecycle reconnect', () => {
 
     lifecycle.start();
     const stopPromise = lifecycle.stop();
-    // Resolve attempt after stop was requested.
     attemptGate.resolve?.(result);
     await stopPromise;
 
@@ -125,7 +121,6 @@ describe('bus lifecycle reconnect', () => {
     expect(lifecycle.tradesBus()).toBe(true);
     expect(calls).toBe(1);
 
-    // Give the loop time to misbehave if it re-entered after success.
     await new Promise((r) => setImmediate(r));
     await new Promise((r) => setImmediate(r));
     expect(calls).toBe(1);

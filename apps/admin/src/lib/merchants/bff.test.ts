@@ -2,8 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { payCall, type PayCallContext } from './pay-call';
 import { fromFailure } from './bff';
 
-// A merchant write whose answer never came may have been applied, so the operator is never told "Nothing was saved".
-
 const ctx: PayCallContext = {
   session: {
     userId: '11111111-1111-4111-8111-111111111111',

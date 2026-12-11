@@ -1,6 +1,3 @@
-//! The binary itself, as `index.ts` runs: started on a journal holding one resting order, against a stand-in NATS and
-//! with no `LEDGER_URL`, it replays the journal, fails the hold check closed, and listens; `/health`, `/ready` and
-//! `/metrics` answer from the live engine; SIGTERM drains it, it exits 0, and the journal's writer lock is free again.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -70,7 +67,6 @@ fn clock() -> i64 {
     1_767_225_600_000
 }
 
-/// One GET: status, content type and body.
 fn get(port: u16, path: &str) -> Option<(u16, String, String)> {
     let mut s = TcpStream::connect(("127.0.0.1", port)).ok()?;
     s.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
@@ -180,7 +176,6 @@ fn the_binary_replays_fails_the_hold_check_closed_serves_its_state_and_drains_on
     assert!(body.get("metrics").is_some());
 
     let ready = get(port, "/ready").unwrap();
-    // With the custody switch off, `MATCHING_ENGINE_ENABLED` follows it off: readiness names the engine flag first.
     assert_eq!(ready.0, 503);
     assert_eq!(
         ready.2,
@@ -200,7 +195,6 @@ fn the_binary_replays_fails_the_hold_check_closed_serves_its_state_and_drains_on
         metrics.2
     );
 
-    // While it runs, the journal has one writer.
     assert!(FileJournal::open(&path).is_err());
 
     let pid = rustix::process::Pid::from_child(&child);
@@ -224,7 +218,6 @@ fn the_binary_replays_fails_the_hold_check_closed_serves_its_state_and_drains_on
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// The binary on a journal in its own folder, against a stand-in NATS, on the port given.
 fn start_on(port: &str, name: &str) -> std::process::Child {
     let dir = std::env::temp_dir().join(format!("matching-port-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);

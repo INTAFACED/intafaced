@@ -14,8 +14,6 @@ import { createMemoryStrategyRepository } from '../studio/memory-repository.js';
 import { createMemoryTeamRepository } from '../team/memory-repository.js';
 import { createMemoryApprovalRepository } from './repository.js';
 
-// RC-algo-dev-01 (J-algo-dev-16 #4): the account's live approval policy, an independent review bound to a content hash,
-// and the live read svc-trade's runner gates a start on.
 const SECRET = 'a-quant-approval-test-edge-secret-long-enough';
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-quant' });
 const OWNER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -70,7 +68,6 @@ describe('live approval policy (RC-algo-dev-01)', () => {
     const s = await t.owner.studio.save({ ...block('0.001'), idempotencyKey: 'save-1' });
     const deploy = () => t.owner.live.deploy({ strategyId: s.id, strategyVersion: 1, amount: '25' });
     const approval = async () => (await t.owner.live.check({ strategyId: s.id, strategyVersion: 1 })).approval;
-    // Not set: no approval asked; Deploy refuses only because live is off.
     expect(await approval()).toEqual({ required: false, allowed: true });
     await expect(deploy()).rejects.toThrow(/^quant\.live_disabled — /);
 
@@ -87,7 +84,6 @@ describe('live approval policy (RC-algo-dev-01)', () => {
     expect(await approval()).toEqual({ required: true, allowed: true });
     await expect(deploy()).rejects.toThrow(/^quant\.live_disabled — /);
 
-    // A config change on the same version (a risk cap) voids the approval: Deploy asks again.
     await t.owner.risk.set({
       strategyId: s.id,
       caps: { depositPercent: '', maxPositionNotional: '400', maxDailyLoss: '', equityFloor: '' },
@@ -96,7 +92,6 @@ describe('live approval policy (RC-algo-dev-01)', () => {
     expect(await approval()).toEqual({ required: true, allowed: false });
     await expect(deploy()).rejects.toThrow(/^quant\.approval_required — /);
 
-    // The rule off: going live asks no approval.
     await t.owner.approval.policy.set({ required: false, idempotencyKey: 'p2' });
     expect(await approval()).toEqual({ required: false, allowed: true });
     await expect(deploy()).rejects.toThrow(/^quant\.live_disabled — /);

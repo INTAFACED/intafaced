@@ -31,7 +31,6 @@ async function mount(node: React.ReactNode) {
   await act(async () => mounted.render(node));
 }
 
-// TEST notices, not published ones.
 const notice = (over: Partial<FundingNotice>): FundingNotice => ({
   id: '00000000-0000-4000-8000-000000000001',
   kind: 'incident',

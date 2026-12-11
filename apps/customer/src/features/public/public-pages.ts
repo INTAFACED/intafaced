@@ -1,11 +1,3 @@
-/**
- * Small rules behind the public information pages. Pure, so each one has a test.
- */
-
-/**
- * The partner enquiry form lives on the invitation site (its own app, served from its own host at `/partner`). This app does not
- * know that host unless the deployment sets `VITE_JOIN_URL`. Only an https address (or http on localhost, for development) counts.
- */
 export function partnerEnquiryHref(configured: string | undefined): string | null {
   const value = (configured ?? '').trim();
   if (!value) return null;

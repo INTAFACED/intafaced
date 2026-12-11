@@ -1,16 +1,12 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// English source only (UI-SPEC 4.4); other languages fall back to English. Plain money words: no internal terms.
 const messages = {
-  // Page
   Pay: 'Pay',
   'Pay tagline': 'Send money to anyone on INTAFACED. It arrives instantly.',
   'Send or receive': 'Send or receive',
-  // The close key of a confirmation toast.
   Dismiss: 'Dismiss',
   Send: 'Send',
   Receive: 'Receive',
-  // Send: To
   To: 'To',
   Handle: 'Handle',
   'Handle placeholder': 'handle',
@@ -36,14 +32,12 @@ const messages = {
   'Lookup failed': 'We couldn’t check that handle. Nothing was sent. Try again.',
   'Account ID ready': 'Account ID ready',
   'Sending to': 'Sending to',
-  // Send: amount
   Amount: 'Amount',
   'Asset to send': 'Asset to send',
   'Amount to send': 'Amount to send',
   'Available {value}': 'Available {value}',
   Max: 'Max',
   'You have {value} available.': 'You have {value} available.',
-  // Send: button reasons
   Review: 'Review',
   'Choose who to pay': 'Choose who to pay',
   'Choose what to send': 'Choose what to send',
@@ -51,11 +45,9 @@ const messages = {
   'Not enough {asset}': 'Not enough {asset}',
   'Log in to send': 'Log in to send money',
   'Log in to receive': 'Log in to see your handle',
-  // Send: nothing to send
   'Nothing to send title': 'Nothing to send yet',
   'Nothing to send body': 'Add money to your account, then come back to pay someone.',
   'Add money': 'Add money',
-  // Review dialog
   'Send {amount} {asset} to @{handle}?': 'Send {amount} {asset} to @{handle}?',
   'Send {amount} {asset} to this account?': 'Send {amount} {asset} to this account?',
   'Arrives instantly': 'It arrives instantly and can’t be undone.',
@@ -74,7 +66,6 @@ const messages = {
   Cancel: 'Cancel',
   'Send now': 'Send',
   Sending: 'Sending…',
-  // Fresh confirmation, when the owner's rule asks for one before money leaves for another person
   'Confirm it’s you': 'Confirm it’s you',
   'Step-up why': 'This sends money to another person, so we check it’s you first. The check covers exactly this payment.',
   'Authenticator code': 'Authenticator code',
@@ -93,12 +84,10 @@ const messages = {
   'Held for review': 'In review: this payment is checked before it is sent. Nothing has left your account.',
   'See its status': 'See its status',
   'Confirm again': 'That confirmation can’t be used for this payment. Nothing was sent. Confirm again.',
-  // Receipt
   'Sent {amount} {asset} to @{handle}': 'Sent {amount} {asset} to @{handle}',
   'Sent {amount} {asset}': 'Sent {amount} {asset}',
   Done: 'Done',
   'View activity': 'View activity',
-  // Waiting for an earlier payment
   'Still confirming': 'We’re still confirming your last payment.',
   'Still confirming body': 'It may have gone through. Check Activity before you send again.',
   'Check storage title': 'We can’t check your last payment on this device',
@@ -111,7 +100,6 @@ const messages = {
   'Finish up': 'Finish up',
   Working: 'Working…',
   'Contact support': 'Contact support',
-  // Failures in the dialog
   'Not confirmed': 'We couldn’t confirm this payment. Check Activity before you try again.',
   'Too many tries': 'Too many tries. Wait a minute, then try again.',
   'Account not found': 'We couldn’t find that account. Check the Account ID and try again.',
@@ -120,11 +108,9 @@ const messages = {
   'Balance locked': 'That balance is time-locked. Pick another.',
   'No safe storage': 'This browser can’t keep a safe note of the payment, so we haven’t sent it. Use a current Chrome, Safari or Firefox.',
   'Sign in again': 'Your session ended. Sign in to carry on.',
-  // Loading and errors
   'Couldn’t load your balances': 'Couldn’t load your balances.',
   'Couldn’t load your details': 'Couldn’t load your details.',
   Retry: 'Try again',
-  // Receive
   'Your handle': 'Your handle',
   'Your account ID': 'Your Account ID',
   'Receive tagline': 'Share this with someone on INTAFACED so they can send you money.',
@@ -132,7 +118,6 @@ const messages = {
   Copy: 'Copy',
   Copied: 'Copied',
   'Copy failed': 'We couldn’t copy it. Select it and copy it yourself.',
-  // Receive: handle settings (PP-send-request-03)
   'Change handle': 'Change handle',
   'Change your handle': 'Change your handle',
   'Change handle body': 'People who pay you by your old handle won’t find you after this. Your QR code and link change too.',
@@ -157,7 +142,6 @@ const messages = {
   'Find me off': 'No one can find you by typing your handle. People you share your QR code or link with can still pay you.',
   'Find me failed': 'We couldn’t save that. Nothing changed. Try again.',
   'Handle settings failed': 'We couldn’t load your handle settings.',
-  // Receive: ways to receive by email or phone (PP-send-request-03)
   'Contact not found': 'No one can be paid at that email or phone. Check it, or ask for their handle.',
   'Ways to receive': 'Ways to receive',
   'Ways to receive hint': 'People can also pay you by an email or phone you add here, once you confirm it with the code we send to it.',
@@ -186,7 +170,6 @@ const messages = {
   'Receive contact failed': 'We couldn’t do that. Nothing changed. Try again.',
   'Receive contact wait': 'We’ve sent a lot of codes just now. Wait a few minutes, then add it again.',
   'Receive contact send failed': 'We couldn’t send the code. Nothing reached that address. Try again in a moment.',
-  // Receive: payments from people not in your contacts (J-pay-03 #5)
   'Payments from people not in your contacts': 'Payments from people not in your contacts',
   'Stranger rule hint': 'Someone not in your contacts is anyone you haven’t paid before. Choose what happens when they pay you.',
   'Pay them into my balance': 'Pay them into my balance',
@@ -195,7 +178,6 @@ const messages = {
   'Stranger hold unset': 'Holding payments is off: how long a held payment waits isn’t set. Payments go into your balance.',
   'Stranger rule failed': 'We couldn’t change that. Nothing changed. Try again.',
   'Stranger rule load failed': 'We couldn’t load this setting.',
-  // Pay: payments waiting for an answer (J-pay-03 #5)
   'Waiting for you': 'Waiting for you',
   'Someone not in your contacts': 'Someone not in your contacts',
   '{who} sent you {amount}': '{who} sent you {amount}',

@@ -3,10 +3,6 @@ import { homeCopy } from './copy';
 import { fmtUsd, type HomePortfolio, type Loadable } from './deps';
 import { Money } from './volt-parts';
 
-/**
- * Volt's money object on Home: the kit's card stack, cash in front, crypto behind it. Each card opens its part of Money.
- * Figures are the portfolio's own (decimal strings, never numbers); nothing on a card is made up.
- */
 export function VoltStack({ portfolio, hidden }: { portfolio: Loadable<HomePortfolio>; hidden: boolean }) {
   const { t } = homeCopy.useCopy();
   if (portfolio.status === 'loading') return <CardStackLoading />;

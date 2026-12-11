@@ -1,5 +1,5 @@
 /**
- * Solid surfaces: the switch that turns every glass and translucent surface
+ * External: Solid surfaces: the switch that turns every glass and translucent surface
  * opaque and blur off (`data-surfaces="solid"` on the root, read by lit.css).
  *
  * Why an in-app switch: Safari never exposes Reduce Transparency to the web
@@ -19,14 +19,12 @@ export type SurfacesMode = 'glass' | 'solid';
 export const SURFACES_ATTRIBUTE = 'data-surfaces';
 export const SURFACES_STORAGE_KEY = 'intafaced.surfaces';
 
-/** Any of these matching turns Solid surfaces on, whatever the setting. */
 export const SOLID_SURFACES_QUERIES = [
   '(prefers-contrast: more)',
   '(forced-colors: active)',
   '(prefers-reduced-transparency: reduce)',
 ] as const;
 
-/** What the root should carry, from the setting and the system's own asks. */
 export function resolveSurfaces(setting: SurfacesSetting, systemAsks: boolean): SurfacesMode {
   return setting === 'solid' || systemAsks ? 'solid' : 'glass';
 }
@@ -54,7 +52,6 @@ export function readSurfacesSetting(storage?: StorageLike | null): SurfacesSetti
   }
 }
 
-/** Returns false when the device would not keep it; the setting still applies for this visit. */
 export function writeSurfacesSetting(setting: SurfacesSetting, storage?: StorageLike | null): boolean {
   try {
     const target = storageOrNull(storage);
@@ -77,7 +74,6 @@ interface Environment {
   readonly matchMedia?: (query: string) => MediaQueryListLike;
 }
 
-/** True when the system asks for solid surfaces. A query the engine doesn't know counts as not matching. */
 export function systemAsksForSolid(env: Environment = typeof window === 'undefined' ? {} : window): boolean {
   if (!env.matchMedia) return false;
   return SOLID_SURFACES_QUERIES.some((query) => {
@@ -94,11 +90,6 @@ interface RootLike {
   removeAttribute(name: string): void;
 }
 
-/**
- * Put the mode on `root` now and again whenever a system setting changes.
- * Returns the function that stops listening and takes the attribute off, so
- * nothing is left painting solid once nobody manages it.
- */
 export function applySurfaces(
   root: RootLike,
   setting: SurfacesSetting,

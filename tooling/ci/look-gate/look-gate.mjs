@@ -1,56 +1,4 @@
 #!/usr/bin/env node
-/**
- * LOOK GATE — renders the kit gallery and every Customer room from their built folders, under the production security
- * headers, and checks what a person would see. No service runs. A Customer room is the TEST account's
- * (apps/customer/tests/real-app/look-fixtures.mjs: signed in, with the screen tests' wire fixtures), and every `/api/`
- * call that account has no fixture for answers a typed refusal, so a room without fixtures shows its honest refuse state.
- *
- * Each page is opened at a phone (390x844) and a computer (1440x900), with the clock frozen, Math.random seeded, motion
- * reduced and animations stopped, then checked for:
- *   axe          WCAG 2.2 A/AA, serious and critical findings;
- *   contrast     the worst background pixel under every text box (a shot with all text hidden), 4.5:1, or 3:1 for
- *                large text (B4 rules, section 1);
- *   money        a money figure (`[data-slot="money"]`) on a panel less than 80% opaque;
- *   gpu          the GPU budget (gpu-budget.mjs): blur only on nav and sheet layers, at most 3 blurred surfaces and one
- *                3D canvas a screenful, a canvas at most 1.5x its box, no 3D on a confirm or review step;
- *   targets      a control smaller than 24x24 px with no 24 px of clear space (WCAG 2.5.8);
- *   focus        a focused control hidden under a `data-obscures` bar (WCAG 2.4.11), over the first 25 tab stops;
- *   csp          any Content-Security-Policy violation (in-page events and report-uri reports);
- *   font         text drawn in a system fallback instead of the web font its font-family names first (a Geist→Arial
- *                swap, a font file that failed to load, a blocked font).
- * Each shot is kept in the artifact (`shots/<room>/<viewport>.png`); none is stored in the repository or compared with
- * a stored one (#12937): a pull request's look is judged before and after, from its own builds (`--pr` below).
- * On the phone it also renders right-to-left, at 200% text size, in forced colours and with every string in
- * pseudo-English 130% long (@intafaced/i18n/fixtures: text, placeholders and button values; not aria labels or CSS
- * content), and reports axe, sideways overflow and obscured focus there, and for 130% copy any box that cuts off its
- * text at the phone's height.
- *
- * Reports for two weeks; then a failure on the kit gallery or on a page drawn in the new look blocks a pull request
- * that changes the kit or a migrated room (policy.mjs). CI runs main's copy.
- *
- * The key rooms are shot a second time with the venue on, as the beta runs it (`venue /trade`, `venue signed-out /`;
- * venueTargets): answered by the demo world `pnpm shots` draws on (apps/customer/tests/demo-world/page.mjs), at the
- * recording's time, with the seeded trader's TEST wallet; their shots are `shots/venue-<room>/`. The perp desk is shot
- * once more as a new tester opens it, signed in with no wallet (`venue new-tester /trade/futures`, NEW_TESTER_ROOMS).
- *
- * The founder console (apps/admin) is shot too, signed in as a TEST founder against a stand-in Edge (admin.mjs), at a
- * phone and a computer with no variants. Rooms whose calls have no
- * fixture in look-fixtures.mjs still show their refuse state, said so in every report.
- *
- *   node tooling/ci/look-gate/look-gate.mjs [--shard 1/4] [--out <dir>] [--only gallery|customer|admin] [--routes /a,/b]
- *        [--changed-from origin/main]
- *   node tooling/ci/look-gate/look-gate.mjs --pr --before <base's apps/customer/dist> [--after <dist>] [--shard 1/3]
- *        [--out <dir>] [--routes /a,/b] [--parent <the culprit's parent's dist, on main-bisect's revert>]
- *   node tooling/ci/look-gate/look-gate.mjs --self-test
- *
- * `--pr` is a pull request's run (#9325): every Customer room is shot at the phone and the computer from the base's
- * build and from the head's, one after the other on the same port. The rooms whose pictures differ are the rooms the
- * change reaches; only those get every check above, at the base and at the head, and the run fails when the head adds a
- * finding on a new-look page (policy.mjs newFindings, prVerdict). It keeps each reached room's before, after and diff
- * pictures in `<out>/pictures/<room>/` with `pictures-<k>-of-<n>.json` naming them, for the CI review. On main-bisect's
- * proven revert of X (revert.mjs revertParent), `--parent` is X^'s build: a new finding X^ already had is restored, not
- * added, and blocks nobody (policy.mjs restoredFindings; project-state#3697).
- */
 import { execFileSync } from 'node:child_process';
 import { createDecipheriv } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync, appendFileSync, statSync } from 'node:fs';
@@ -70,6 +18,7 @@ import * as world from '../../../apps/customer/tests/real-app/look-fixtures.mjs'
 import { fixtureAnswer as answerAt } from './fixture-answer.mjs';
 import { adminRoutes, edgeAnswer, isAddressInUse, sealSession, startAdmin } from './admin.mjs';
 import { DEMO_ROOMS, LOADING, connectDemoWallet, prepareDemoPage, startDemoNode } from '../../../apps/customer/tests/demo-world/page.mjs';
+import { readFit } from './layout-fit.mjs';
 
 export { LOADING };
 
@@ -77,7 +26,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const VIEWPORTS = { phone: { width: 390, height: 844 }, computer: { width: 1440, height: 900 } };
 
 /**
- * The gate's browser: the machine's Chromium when LOOK_GATE_CHROMIUM names one, else Playwright's. A 2D canvas is drawn
+ * External: The gate's browser: the machine's Chromium when LOOK_GATE_CHROMIUM names one, else Playwright's. A 2D canvas is drawn
  * in software: on the GPU path a chart's dotted last-price line, where it crosses the candles' tops, came out up to 4
  * levels apart between two runs of one build (/charts, #11479); in software it is the same picture every run.
  */
@@ -87,12 +36,9 @@ export function launchBrowser(chromium, env) {
     args: ['--disable-accelerated-2d-canvas'],
   });
 }
-// After the newest date in the screen fixtures the TEST account is built from (look-fixtures.mjs).
 const FROZEN = new Date('2026-10-21T12:00:00Z');
 const SEED = 20261026;
 const REPORT_PATH = '/__csp-report';
-// The gate's fixed ports: the app, the gallery, then the console and its stand-in Edge (admin.mjs). LOOK_GATE_PORT_BASE
-// moves them for a second run on the same machine; its shots then show other addresses.
 const PORT_BASE = Number(process.env.LOOK_GATE_PORT_BASE ?? 47300);
 const REFUSAL = { code: 'look_gate.no_services', message: 'The look gate renders rooms without services.' };
 
@@ -138,32 +84,22 @@ function args(argv) {
   return out;
 }
 
-/** Every route the Customer app's navigation and menus name: the room report's own list. */
 export const customerRoutes = sweepRoutes;
-/** The kit page (apps/customer/src/app/App.tsx), shot on a pull request beside the rooms. */
 export const KIT_ROUTE = '/kit';
 
-/** The room name of a route (policy.mjs, where a row's room decides what blocks). */
 export const roomName = policy.roomName;
 
-/**
- * The signed-in desk as a new tester opens it (#13124): on the demo world, signed in, with no wallet in the browser, as
- * the desk's fit checks open it (perps-fit.pw.mjs openNewTester). The seeded trader's desk alone never draws what a new
- * tester sees there (the account panel's next step, and on a phone the order of the stack around it), so a change to it
- * (#13111) reached no picture and the CI review never saw it.
- */
 export const NEW_TESTER_ROOMS = ['/trade/futures'];
 
-/**
- * The key rooms again on the demo world (apps/customer/tests/demo-world), with the venue on as the beta runs it: the
- * TEST account's fixtures switch the venue off, so without these the beta's code path went unjudged. Each is
- * signed in or out as `pnpm shots` draws it; `routes` narrows them as it narrows the rooms. `node` is the demo chain's
- * node the signed-in TEST wallet reads (startDemoNode).
- */
+const DESK_PATH = /^\/trade\/(?:futures|spot|perps)(?:\/|$)/;
+
+export const DESK_STATES = [{ path: '/trade/futures', kind: 'scanner ', presses: ['perps-layout-add', 'perps-preset-scanner'] }];
+
 export function venueTargets(routes, node) {
   const rooms = [
     ...DEMO_ROOMS.map((r) => ({ ...r, kind: r.signedIn ? '' : 'signed-out ', wallet: r.signedIn })),
     ...NEW_TESTER_ROOMS.map((path) => ({ path, signedIn: true, kind: 'new-tester ', wallet: false })),
+    ...DESK_STATES.map(({ path, kind, presses }) => ({ path, signedIn: true, kind, wallet: true, presses })),
   ];
   return rooms
     .filter((r) => !routes || routes.includes(r.path))
@@ -174,27 +110,21 @@ export function venueTargets(routes, node) {
         path: r.path,
         room: policy.placeOf(name).room,
         customer: true,
-        // A new tester has no wallet in the browser: none is installed, and none is connected on landing.
-        venue: { signedIn: r.signedIn, node: r.wallet ? node : null, wallet: r.wallet },
+        venue: { signedIn: r.signedIn, node: r.wallet ? node : null, wallet: r.wallet, ...(r.presses ? { presses: r.presses } : {}) },
       };
     });
 }
 
-/** Signed in on the demo world, the room connects the TEST wallet where it asks, once it has loaded. */
 async function landed(page, target) {
   if (target.venue?.wallet) await connectDemoWallet(page, target.venue);
+  for (const id of target.venue?.presses ?? []) await page.getByTestId(id).click({ timeout: 10_000 });
   await parkPointer(page);
 }
 
-/**
- * The pointer off the page, so no hover is drawn in the shot: a click on landing (Connect TEST Wallet) left it over
- * /trade/spot's chart, which drew its crosshair where it sat, at a different place on each side (#11334).
- */
 export async function parkPointer(page) {
   await page.mouse.move(-1, -1);
 }
 
-/** A static server for a built folder, with the production headers and a report endpoint. SPA fallback to index.html. */
 function serve(dir, reports, port) {
   const headers = securityHeaders({ reportUri: REPORT_PATH });
   const server = http.createServer((req, res) => {
@@ -229,8 +159,6 @@ function serve(dir, reports, port) {
     res.writeHead(200, { ...headers, 'content-type': MIME[extname(target)] ?? 'application/octet-stream', 'cache-control': 'no-store' });
     res.end(readFileSync(target));
   });
-  // A fixed port: a room can print its own address (Receive's QR code holds a link), so a port drawn per run would
-  // change the shot.
   return new Promise((ok, fail) => {
     server.once('error', (error) => fail(new Error(`the look gate needs port ${port}: ${error.message}`)));
     server.listen(port, '127.0.0.1', () => ok({ server, origin: `http://127.0.0.1:${port}` }));
@@ -250,14 +178,10 @@ const INIT = `(() => {
   });
 })();`;
 
-// Scrollbars hidden too: an overlay scrollbar fades on its own clock, so a shot could catch it half drawn.
 const FREEZE_CSS = `*, *::before, *::after { animation-duration: 0s !important; animation-delay: 0s !important; transition: none !important; caret-color: transparent !important; } * { scrollbar-width: none !important; }`;
 export const HIDE_TEXT_CSS = `* { color: transparent !important; -webkit-text-fill-color: transparent !important; text-shadow: none !important; text-decoration-color: transparent !important; } ::placeholder { color: transparent !important; }`;
 
-/** Text boxes, money figures, controls and font probes, measured in the page. Runs in the browser. */
 export function measure({ maxText }) {
-  // Any computed colour (rgb, color(srgb ...), oklch, a color-mix result) as sRGB 0-255 and alpha 0-1, read back from
-  // a canvas so the browser does the conversion.
   const ctx = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
   const seenColours = new Map();
   const rgba = (s) => {
@@ -272,11 +196,6 @@ export function measure({ maxText }) {
     seenColours.set(s, out);
     return out;
   };
-  // Drawn: the browser's own answer (checkVisibility) of whether it paints the element. It is false with no box (display:
-  // none on it or an ancestor, the hidden attribute), under visibility: hidden, at opacity 0 on it or an ancestor, and in
-  // skipped content: a closed <details> or hidden="until-found", whose boxes getBoundingClientRect still lays out where
-  // they would be if open (#9596's false red). Text off-screen, under a bar or scrolled away is still drawn and judged,
-  // and so is content-visibility: auto, which only defers painting what is off-screen.
   const visible = (el) => {
     if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false;
     const r = el.getBoundingClientRect();
@@ -293,7 +212,6 @@ export function measure({ maxText }) {
     return `${el.tagName.toLowerCase()}${id ? `#${id}` : cls ? `.${cls}` : ''}`;
   };
 
-  // A closed <details> draws only its summary: the rest has boxes but no paint, so nobody can read it there.
   const undrawn = (el) => {
     for (let d = el.closest('details:not([open])'); d; d = d.parentElement?.closest('details:not([open])')) {
       const summary = d.querySelector(':scope > summary');
@@ -301,7 +219,7 @@ export function measure({ maxText }) {
     }
     return false;
   };
-  // Text on an inactive control (a disabled button, input, select or textarea, or aria-disabled) has no contrast
+  // External: Text on an inactive control (a disabled button, input, select or textarea, or aria-disabled) has no contrast
   // requirement (WCAG 1.4.3, "Incidental"), and axe's color-contrast skips it the same way.
   const INACTIVE = 'button:disabled, input:disabled, select:disabled, textarea:disabled, [aria-disabled="true"]';
   const texts = [];
@@ -314,8 +232,6 @@ export function measure({ maxText }) {
     const c = getComputedStyle(el);
     const colour = rgba(c.color);
     if (!colour || colour[3] === 0) continue;
-    // Text cut off by an ancestor (an ellipsis chip, a scroller) is drawn only inside that ancestor's box.
-    // and a line box taller than its own element (a pill button) is drawn inside that element's border.
     const own = el.getBoundingClientRect();
     const bw = (side) => parseFloat(c[`border${side}Width`]) || 0;
     let clip = { left: own.left + bw('Left'), top: own.top + bw('Top'), right: own.right - bw('Right'), bottom: own.bottom - bw('Bottom') };
@@ -372,14 +288,6 @@ export function measure({ maxText }) {
 
   const CONTROL =
     'button, a[href], input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [role="tab"], [role="checkbox"], [role="switch"], [tabindex]:not([tabindex="-1"])';
-  // The kit gallery's picture of a page (inert, marked data-look-gate-picture) can't be focused or pressed: it holds
-  // no targets. Only that marker counts; inert content anywhere else is measured as usual.
-  // Where a control is drawn: its box cut to the padding box of every ancestor that clips it (overflow, on each axis,
-  // other than visible: clip, hidden, auto, scroll). Only ancestors on its containing-block chain clip it: a fixed
-  // control escapes all but a transformed, filtered or contained one, an absolute one every static one. A control
-  // scrolled out of its scroller is drawn nowhere (null), so it is no target and crowds nothing (#13422's chart logo,
-  // scrolled below its panel, over the orders panel's keys). The body's overflow clips only when the root's does not
-  // take it over (CSS Overflow 3, 3.3: the body's overflow propagates to the viewport).
   const holdsFixed = (s) =>
     s.transform !== 'none' || s.perspective !== 'none' || s.filter !== 'none' || /paint|layout|strict|content/.test(s.contain);
   const rootClips = (() => {
@@ -408,7 +316,6 @@ export function measure({ maxText }) {
     }
     return right - left >= 1 && bottom - top >= 1 ? { left, top, right, bottom, width: right - left, height: bottom - top } : null;
   };
-  // Its size is its whole box (scrolled into view it is that big); where it sits and what it crowds is its drawn box.
   const controls = [...document.querySelectorAll(CONTROL)]
     .filter((el) => visible(el) && !el.closest('[inert][data-look-gate-picture]'))
     .map((el) => ({ el, r: el.getBoundingClientRect(), d: drawnBox(el) }))
@@ -418,7 +325,6 @@ export function measure({ maxText }) {
   const small = [];
   for (const { el, r, d } of controls) {
     if (r.width >= 24 && r.height >= 24) continue;
-    // A visually hidden input (1x1, the sr-only pattern) is not the target: its label is.
     if (r.width <= 2 || r.height <= 2) continue;
     if (inText(el)) continue;
     const cx = d.left + d.width / 2;
@@ -437,14 +343,8 @@ export function measure({ maxText }) {
   return { texts, money, small, declared, lit, overflowX: Math.max(0, document.documentElement.scrollWidth - innerWidth) };
 }
 
-/** What the app draws in place of a whole room while its code loads or the session restores (RoomLoading.tsx, ui.tsx). */
 export const ROOM_LOADER = '.room-loading, .loading--room';
 
-/**
- * Waits up to `timeout` ms for what a page still loading draws (LOADING) to go. A part's own busy region that stays is
- * the room's real state: noted, still judged. A room still behind its loader is not the room (#10999: /login shot as
- * the skeleton): it fails as not settled, and false tells the caller to judge nothing of it.
- */
 export async function roomLoaded(page, row, timeout = 8_000) {
   await page
     .waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout })
@@ -457,7 +357,6 @@ export async function roomLoaded(page, row, timeout = 8_000) {
   return false;
 }
 
-/** Wait until the page's size and text stop changing for a second (at most 6 s); false when they never do. */
 async function settle(page) {
   let last = '';
   let stableSince = Date.now();
@@ -475,20 +374,6 @@ async function settle(page) {
   return false;
 }
 
-/**
- * The whole page in one viewport (at most 12,000 px), so the boxes measured are where the shot draws them, and settled
- * there. The height is read again after each resize until it holds: content sized by the viewport's height (a vh
- * clamp, a desk grid) grows with it, and a page left taller than its viewport sets the fixed bars down over content its
- * bottom padding keeps clear at a real screen's height, so the bar's own grey is measured as the text's background
- * (/trade/spot's "Market" at 1.05:1, /charts' note at 1.07:1, 22 Nov). `fits` is false when it still grows after
- * `tries` resizes, `settled` when the layout never stopped moving.
- *
- * A page that reads the same height past every viewport it is given (a shell at least as tall as the viewport, under a
- * header: the console's trade desk, `min-height: calc(100vh - 64px)` below ~295 px) has no height that holds; each
- * resize grew it again, to 900 + 6 × 231 = 2286 px, two thirds empty (#11446). Its rows end at H whatever the
- * viewport, so at the floor less that excess it reads max(H, floor): it is shot at that height, the shell's empty
- * excess below the shot.
- */
 export async function fitToPage(page, { tries = 6 } = {}) {
   const { width, height: floor } = page.viewportSize();
   const scrollHeight = () => page.evaluate(() => Math.ceil(document.documentElement.scrollHeight));
@@ -500,24 +385,18 @@ export async function fitToPage(page, { tries = 6 } = {}) {
     const height = page.viewportSize().height;
     const over = (await scrollHeight()) - height;
     if (i > 0 && over > 0 && over === excess) {
-      // Grown by just what the viewport grew: sized by the viewport, with no height of its own to hold to.
       await page.setViewportSize({ width, height: Math.max(1, floor - over) });
       settled = await settle(page);
       if (!settled) break;
       const own = await want();
       await page.setViewportSize({ width, height: own });
       settled = await settle(page);
-      // The shell's empty excess may be left out; anything drawn below it (a footer after a min-height: 100vh main)
-      // sits below every viewport, so the shot never holds it (#11849).
       return { settled, fits: settled && !(await page.evaluate(drawnBelow)) };
     }
     excess = over;
     const full = await want();
     if (i > 0 && full === page.viewportSize().height) {
       if (regrown || full === floor) return { settled, fits: true };
-      // scrollHeight never reads less than the viewport, so a room that was taller while it loaded still reads the
-      // height it was grown to, its last rows empty (/p2p/methods shot 1759 px on one side, 1183 on the other: #11334).
-      // Once, from the floor again: the height it grows to now is the settled room's own.
       regrown = true;
       await page.setViewportSize({ width, height: floor });
       settled = await settle(page);
@@ -527,17 +406,11 @@ export async function fitToPage(page, { tries = 6 } = {}) {
     }
     if (full !== page.viewportSize().height) await page.setViewportSize({ width, height: full });
     settled = await settle(page);
-    // A layout that never stops moving gives no height to hold to.
     if (!settled) break;
   }
   return { settled, fits: (await want()) === page.viewportSize().height };
 }
 
-/**
- * Whether anything is drawn below the viewport's bottom edge: words, a replaced element or control, or a box with no
- * element inside it that paints a background, border or shadow. A shell that only reaches below (its min-height in
- * vh) draws nothing there of its own; what an ancestor's overflow clips is not drawn. Runs in the browser.
- */
 export function drawnBelow() {
   const edge = innerHeight + 0.5;
   const clipped = (el) => {
@@ -592,16 +465,8 @@ export function drawnBelow() {
   return false;
 }
 
-/**
- * A generated id (React's useId on the client `_r_…_` or server `_R_…_`, base-ui, Radix) changes between pages and
- * renders, so a control named by it would be listed once per id. Passed into the page as a source string.
- */
 export const GENERATED_ID = String.raw`[:«»]|^(?:base-ui|radix)-|^_r_\w*_$`;
 
-/**
- * Tab through the first stops; a focused box a `data-obscures` bar paints over fails (inside the bar's band and under
- * it in the stacking order). Runs in the browser after each Tab.
- */
 export function focusState(generatedId) {
   const el = document.activeElement;
   if (!el || el === document.body) return null;
@@ -610,19 +475,14 @@ export function focusState(generatedId) {
   const bottoms = [...document.querySelectorAll('[data-obscures="bottom"]')].map((b) => b.getBoundingClientRect().top);
   const top = Math.max(0, ...tops);
   const bottom = Math.min(innerHeight, ...bottoms);
-  // A box taller than the space between the bars can't clear both: the app keeps its top in view (focusScroll,
+  // External: A box taller than the space between the bars can't clear both: the app keeps its top in view (focusScroll,
   // packages/ui/src/a11y/focus.ts), and WCAG 2.4.11 asks that it not be entirely hidden. Its first 24 px (the target
   // floor, 2.5.8) are judged, wherever it sits. Judged whole, its tail under the dock failed or passed by where the
   // middle of that tail fell, on or below the screen: /money's 945 px table at 200% text (#11127).
   const r = box.height > bottom - top ? { left: box.left, right: box.right, width: box.width, top: box.top, bottom: box.top + 24 } : box;
   const under = (tops.length || bottoms.length) && (r.top < top - 0.5 || r.bottom > bottom + 0.5) && !el.closest('[data-obscures]');
-  // Under a bar's band is not yet hidden: the bar must paint over it there. A control stacked above the bar (the skip
-  // link, fixed at z-index 100) stays seen.
-  // The middle of each overlap with a band, at its two ends and centre. elementFromPoint skips `pointer-events: none`
-  // layers, so a bar must take pointer events over the part that hides a control (the kit's bars do).
   const inset = Math.min(2, r.width / 4);
   const xs = [r.left + inset, (r.left + r.right) / 2, r.right - inset];
-  // Each overlap as far as the screen shows it, so its middle is never a point off the screen.
   const ys = [
     ...(r.top < top ? [(Math.max(r.top, 0) + Math.min(r.bottom, top)) / 2] : []),
     ...(r.bottom > bottom ? [(Math.max(r.top, bottom) + Math.min(r.bottom, innerHeight)) / 2] : []),
@@ -641,7 +501,6 @@ export function focusState(generatedId) {
   };
 }
 
-/** The platform fonts drawing each probed text node, through the DevTools protocol. */
 async function renderedFonts(page, ids) {
   const cdp = await page.context().newCDPSession(page);
   try {
@@ -661,7 +520,6 @@ async function renderedFonts(page, ids) {
   }
 }
 
-/** Which text probes the font check reads: headings, controls, body copy and figures, a few of each. */
 function fontProbes(texts) {
   const picked = [];
   const kinds = new Map();
@@ -674,14 +532,12 @@ function fontProbes(texts) {
   return picked.slice(0, 40);
 }
 
-/** Text drawn in a fallback instead of its first web font, over a few probes of measure()'s `m.texts`. */
 export async function fontFindings(page, m) {
   const probes = fontProbes(m.texts);
   const fonts = await renderedFonts(page, probes);
   const fontFails = [];
   for (const i of probes) {
     const t = m.texts[i];
-    // Nothing drawn is not drawn in the wrong font.
     if (!(fonts.get(String(i)) ?? []).length) continue;
     const why = policy.judgeFont({ fontFamily: t.fontFamily, declared: m.declared, platform: fonts.get(String(i)) ?? [] });
     if (why) fontFails.push(`${t.name} "${t.text}": ${why}`);
@@ -689,16 +545,9 @@ export async function fontFindings(page, m) {
   return [...new Set(fontFails)].slice(0, 15);
 }
 
-/** The TEST account's answer at the gate's frozen time (fixture-answer.mjs). */
 const fixtureAnswer = (href, method, body, { signedIn }) => answerAt(href, method, body, { signedIn, now: FROZEN.getTime() });
 
-/**
- * The same start for every page: frozen clock, seeded random, CSP listener, no socket. A Customer room is the TEST
- * account's (signed in unless look-fixtures.mjs lists it as signed out, in its default view); every service call that
- * account has no fixture for is refused.
- */
 async function prepare(page, target = {}) {
-  // A venue-on room runs at the recording's time, answered by the demo world (venueTargets).
   if (!target.venue) await page.clock.setFixedTime(FROZEN);
   await page.addInitScript({ content: INIT });
   if (target.customer)
@@ -706,15 +555,12 @@ async function prepare(page, target = {}) {
       ([key, view]) => {
         try {
           if (localStorage.getItem(key) === null) localStorage.setItem(key, JSON.stringify(view));
-        } catch {
-          // A frame with no storage (about:blank, sandboxed) keeps the app's own default.
-        }
+        } catch {}
       },
       ['intafaced.customer.view.v1', world.VIEW],
     );
   if (target.venue) return prepareDemoPage(page, { signedIn: target.venue.signedIn, node: target.venue.node, refusal: REFUSAL });
   const signedIn = Boolean(target.customer) && !world.SIGNED_OUT.includes(target.path);
-  // The console's own /api is its server talking to the stand-in Edge (admin.mjs), which already refuses.
   if (!target.admin)
     await page.route('**/api/**', (route) => {
       const request = route.request();
@@ -725,10 +571,6 @@ async function prepare(page, target = {}) {
   await page.routeWebSocket(/\/ws(\/|$)/, (ws) => ws.close({ code: 1011, reason: REFUSAL.code }));
 }
 
-/**
- * The contrast findings for `texts` (measure()'s), each judged on its worst background pixel in `blank`, the shot taken
- * with all text hidden (HIDE_TEXT_CSS); `offset` is where a scoped shot starts on the page.
- */
 export function contrastFindings(texts, blank, offset = { x: 0, y: 0 }) {
   const contrast = [];
   const worstOf = (t) => {
@@ -775,7 +617,6 @@ async function check(context, origin, target, vpName, opts) {
       add('signin', ['landed on /login: the console refused the TEST founder session (admin.mjs seals it as founder-session.ts)']);
     row.lit = await page.evaluate(() => !!document.querySelector('[data-look="lit"], [data-moment][data-jurisdiction]'));
     const freeze = await page.addStyleTag({ content: FREEZE_CSS });
-    // A lazy room shows its loader first; measure what it settles on, or keep the shot of the loader and judge nothing.
     if (!(await roomLoaded(page, row))) {
       const shotPath = join(opts.out, 'shots', target.room, `${vpName}.png`);
       mkdirSync(dirname(shotPath), { recursive: true });
@@ -788,8 +629,12 @@ async function check(context, origin, target, vpName, opts) {
       return row;
     }
     await page.evaluate(() => document.fonts.ready);
-    // The whole page in one viewport (fitToPage), not a full-page shot, which resizes the viewport and so moves fixed
-    // bars and anything sized in vh after the boxes are measured.
+    if (!target.scope && vpName === 'phone') {
+      // The desk's grid alone fits its window; the same address with the venue off is a page that scrolls (#14955).
+      const desk = DESK_PATH.test(target.path) && (await page.locator('.pd-room').count()) > 0;
+      const fit = await page.evaluate(readFit, { desk });
+      for (const kind of ['cut', 'overlap']) add(kind, [...new Set(fit[kind])]);
+    }
     const viewport = page.viewportSize();
     if (target.scope) await page.addStyleTag({ content: 'header.sticky{display:none !important}' });
     const fit = target.scope ? { settled: await settle(page), fits: true } : await fitToPage(page);
@@ -799,7 +644,6 @@ async function check(context, origin, target, vpName, opts) {
         'page not whole in the shot: still taller than its viewport after 6 resizes (content sized in vh), or drawn below a viewport-tall shell',
       );
 
-    // The shots and the measurement back to back, so the boxes are where the pictures draw them.
     const shotOpts = { animations: 'disabled', caret: 'hide', timeout: 30_000 };
     const shoot = (o) => (target.scope ? page.locator(target.scope).screenshot(o) : page.screenshot(o));
     const seen = await shoot(shotOpts);
@@ -814,13 +658,11 @@ async function check(context, origin, target, vpName, opts) {
     }
     row.lit ||= m.lit;
 
-    // axe
     add(
       'axe',
       (await axeSerious(page, target.scope)).map((v) => `${v.id} ×${v.nodes.length}: ${v.nodes[0]?.target?.join(' ') ?? ''}`),
     );
 
-    // worst-pixel contrast, from the shot taken with all text hidden
     let offset = { x: 0, y: 0 };
     if (target.scope) {
       const b = await page.locator(target.scope).boundingBox();
@@ -838,8 +680,6 @@ async function check(context, origin, target, vpName, opts) {
 
     add('font', await fontFindings(page, m));
 
-    // One design system (kit-set.mjs, #13834): a Customer page drawn off the desk's kit, kind by kind. Its durations are
-    // read with the freeze off for that one measurement.
     if (target.customer) {
       await freeze.evaluate((el) => (el.disabled = true));
       const kit = judgeKit(await page.evaluate(measureKit, KIT_CONFIG));
@@ -848,7 +688,6 @@ async function check(context, origin, target, vpName, opts) {
       if (kit.note) row.notes.push(kit.note);
     }
 
-    // focus not obscured
     const focus = [];
     if (!target.scope) {
       await page.setViewportSize(viewport);
@@ -860,7 +699,6 @@ async function check(context, origin, target, vpName, opts) {
     }
     add('focus', [...new Set(focus)]);
 
-    // csp
     const inPage = await page.evaluate(() => window.__lookCsp ?? []);
     add(
       'csp',
@@ -868,7 +706,6 @@ async function check(context, origin, target, vpName, opts) {
     );
     if (errors.length) row.notes.push(`page errors: ${errors.slice(0, 3).join(' | ')}`);
 
-    // The shot, kept in the artifact.
     const shotPath = join(opts.out, 'shots', target.room, `${vpName}.png`);
     mkdirSync(dirname(shotPath), { recursive: true });
     writeFileSync(shotPath, seen);
@@ -886,11 +723,6 @@ async function check(context, origin, target, vpName, opts) {
 
 const I18N_FIXTURES = 'packages/i18n/dist/fixtures.js';
 
-/**
- * Whether a string is copy a translation would lengthen. A figure (no letter), a ticker or pair (BTC, BTC-USDT), an
- * amount with its code after it (+50 USDT, 0.1 BTC) and the wordmark keep their text, and so does pseudo copy already
- * applied (a second pass after a re-render).
- */
 export function isCopy(text) {
   const amount = /^[+\-−]?\p{Sc}?\d[\d.,\s]*\s?[A-Z][A-Z0-9]{1,9}$/u.test(text);
   return (
@@ -898,11 +730,6 @@ export function isCopy(text) {
   );
 }
 
-/**
- * Pseudo-English at 130% (B4's `pseudoLocalize`, packages/i18n/src/fixtures.ts) on every visible string: text nodes,
- * placeholders and button values. A money slot and anything marked translate="no" keep theirs. Returns how many
- * strings it changed; run it again after a re-render to catch what React wrote back.
- */
 async function pseudoCopy(page) {
   const { pseudoLocalize } = await import(pathToFileURL(join(ROOT, I18N_FIXTURES)).href);
   const found = await page.evaluate(() => {
@@ -920,8 +747,6 @@ async function pseudoCopy(page) {
     window.__lookGateCopy = spots;
     return [...new Set(spots.map((s) => s.text))];
   });
-  // The fixture pads with one unbroken run (~·ẅ~·ẅ…), which no translation has: a long sentence's run would spill out
-  // of any box. A zero-width space every two groups lets it wrap like words, without making it longer.
   const wrap = (text) => text.replace(/(?:~·ẅ){2}(?=~)/g, '$&\u200B');
   const copy = Object.fromEntries(found.filter(isCopy).map((s) => [s, wrap(pseudoLocalize(s))]));
   return page.evaluate((copy) => {
@@ -945,13 +770,7 @@ async function pseudoCopy(page) {
   }, copy);
 }
 
-/**
- * Pseudo copy a person cannot read whole at 130%, as `[box, how]`: its box cuts it off (hidden or clipped overflow, an
- * ellipsis or a line clamp), it spills sideways out of its box over its neighbours, or a box around it that cannot
- * scroll there (a tab list, a clipped row) hides part of it.
- */
 export const CLIPPED_COPY = (generatedId) => {
-  // A generated id (GENERATED_ID): name the box by its tag and class instead.
   const stable = (id) => id && !new RegExp(generatedId, 'i').test(id);
   const name = (el) => {
     const id = el.getAttribute('data-testid') || (stable(el.id) ? el.id : '');
@@ -959,7 +778,6 @@ export const CLIPPED_COPY = (generatedId) => {
     return `${el.tagName.toLowerCase()}${id ? `#${id}` : cls ? `.${cls}` : ''}`;
   };
   const cuts = (v) => v === 'hidden' || v === 'clip';
-  // A box around the text that is visually hidden: clipped to nothing, or a 1 px box that cuts what it holds.
   const hiddenAround = (el) => {
     for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
       const ac = getComputedStyle(a);
@@ -974,23 +792,18 @@ export const CLIPPED_COPY = (generatedId) => {
     // The kit gallery's picture of a page (scaled down, cut by its frame on purpose) is not copy a person reads there.
     // Only that marker counts: inert content anywhere else is still read, so cut copy there is still a finding.
     if (own.closest('[inert][data-look-gate-picture]')) continue;
-    // An inline or display: contents element has no box of its own: judge the block that holds it.
     let el = own;
     while (el.parentElement && ['inline', 'contents'].includes(getComputedStyle(el).display)) el = el.parentElement;
     const c = getComputedStyle(el);
     const r = el.getBoundingClientRect();
-    // Hidden, never drawn (a closed <details>, display: none; as measure()'s visible), or visually hidden for screen
-    // readers (a 1 px clipped box): nobody sees it cut.
     const drawn = el.checkVisibility({ visibilityProperty: true, opacityProperty: true });
     if (!drawn || c.visibility === 'hidden' || r.width <= 1 || r.height <= 1 || c.clipPath.startsWith('inset(50%')) continue;
-    // Inside a visually hidden box (the kit's .lt-sr: a chart's data table for screen readers), the same: nobody sees it.
     if (hiddenAround(el)) continue;
     const clamp = c.webkitLineClamp && c.webkitLineClamp !== 'none';
     const wide = (cuts(c.overflowX) || c.textOverflow === 'ellipsis') && el.scrollWidth > el.clientWidth + 1;
     const tall = (cuts(c.overflowY) || clamp) && el.scrollHeight > el.clientHeight + 1;
     let how = wide || tall ? 'cuts off its text' : '';
     if (!how && own.matches('input, textarea')) continue;
-    // The text's own extent: the marked element's own text nodes, never a child box (a tooltip, a caret) placed elsewhere.
     const t = { left: Infinity, right: -Infinity, width: 0 };
     for (const node of own.childNodes) {
       if (node.nodeType !== Node.TEXT_NODE || !node.textContent.trim()) continue;
@@ -1003,9 +816,6 @@ export const CLIPPED_COPY = (generatedId) => {
       t.width = t.right - t.left;
     }
     if (!how && t.width > 0 && (t.left < r.left - 1 || t.right > r.right + 1)) how = 'spills out of its box';
-    // A box further out that clips this text where it cannot scroll to show it. A fixed box escapes every clip above it
-    // (its own still cuts: the dock, the top bar); an absolute one escapes the boxes between it and its containing block
-    // (the nearest positioned box).
     let escaped = c.position === 'absolute';
     for (let a = el.parentElement; !how && a && a !== document.body && c.position !== 'fixed'; a = a.parentElement) {
       const ac = getComputedStyle(a);
@@ -1020,10 +830,8 @@ export const CLIPPED_COPY = (generatedId) => {
       const scrolls = (v) => v === 'auto' || v === 'scroll';
       const x = Math.abs(a.scrollLeft);
       const room = a.scrollWidth - a.clientWidth;
-      // Scrollable toward the hidden part counts as reachable; the start of a centred row that overflows never is.
       const startHidden = t.left < ar.left - 1 && !(scrolls(ac.overflowX) && x > 0);
       const endHidden = t.right > ar.right + 1 && !(scrolls(ac.overflowX) && x < room - 1);
-      // Text wholly outside the box (a slide not shown, a closed panel) is hidden, not cut.
       const overlaps = t.right > ar.left && t.left < ar.right;
       if (t.width > 0 && overlaps && (startHidden || endHidden)) how = `is cut by ${name(a)}`;
       if (last) break;
@@ -1034,16 +842,8 @@ export const CLIPPED_COPY = (generatedId) => {
   return [...out];
 };
 
-/** Marks the elements that keep their author colours under forced colours (`forced-color-adjust: none`). */
 const FORCED_KEEPS = 'data-look-gate-keeps-colour';
 
-/**
- * axe's serious and critical findings on `scope` (or the page). Under forced colours the browser paints every text run
- * in system colours (CanvasText on Canvas), but axe's color-contrast reads the author's colours, so on its own it reports
- * contrast the person never sees (#909090 on white, on a page painted black on white). There, color-contrast is run only
- * on what keeps its author colours, `forced-color-adjust: none`, which is exactly where forced colours can't help; every
- * other rule runs as it does on the plain page.
- */
 async function axeSerious(page, scope, { forced = false } = {}) {
   const { default: AxeBuilder } = await import('@axe-core/playwright');
   const tags = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'];
@@ -1073,10 +873,6 @@ async function axeSerious(page, scope, { forced = false } = {}) {
   return violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
 }
 
-/**
- * The phone-only variants: right-to-left, 200% text, forced colours and 130% copy. axe, sideways overflow and obscured
- * focus; for 130% copy also text its box cuts off, and a shot in the artifact (`shots/<room>/phone-copy-130.png`).
- */
 async function variants(browser, origin, target, opts) {
   const out = [];
   for (const [name, setup] of [
@@ -1101,12 +897,10 @@ async function variants(browser, origin, target, opts) {
       await landed(page, target);
       await page.addStyleTag({ content: FREEZE_CSS });
       if (setup.attr) await page.evaluate(() => document.documentElement.setAttribute('dir', 'rtl'));
-      // A lazy room shows its loader first; judge (and lengthen) what it settles on, or nothing.
       if (!(await roomLoaded(page, row))) continue;
       if (setup.pseudo) row.notes.push(`${await pseudoCopy(page)} strings at 130%`);
       if (setup.css) await page.addStyleTag({ content: setup.css });
       if (!(await settle(page))) row.notes.push('layout still moving after 6 s');
-      // What a re-render wrote back in English while the layout settled.
       if (setup.pseudo && (await pseudoCopy(page)) && !(await settle(page))) row.notes.push('layout still moving after 6 s');
       const serious = await axeSerious(page, target.scope, { forced: !!setup.forced });
       if (serious.length) row.findings.axe = serious.map((v) => `${v.id} ×${v.nodes.length}`);
@@ -1117,13 +911,11 @@ async function variants(browser, origin, target, opts) {
         if (clipped.length) row.findings.copy = clipped.map(([box, how]) => `${box} ${how} at 130%`);
         const dir = join(opts.out, 'shots', target.room);
         mkdirSync(dir, { recursive: true });
-        // The whole page in one viewport, as the main shots are, so fixed bars stay where a person sees them.
         if (target.scope) await settle(page);
         else await fitToPage(page);
         const path = join(dir, 'phone-copy-130.png');
         const shotOpts = { path, animations: 'disabled', caret: 'hide', timeout: 30_000 };
         await (target.scope ? page.locator(target.scope).screenshot(shotOpts) : page.screenshot(shotOpts));
-        // Back to the phone, so the focus walk below sees bars where a person does.
         await page.setViewportSize(VIEWPORTS.phone);
       }
       const focus = [];
@@ -1148,7 +940,6 @@ async function variants(browser, origin, target, opts) {
   return out;
 }
 
-/** The pull request's changed paths, or null when git cannot say (no base, a shallow clone): never an empty list. */
 function changedFiles(base) {
   try {
     return execFileSync('git', ['diff', '--name-only', `${base}...HEAD`], { cwd: ROOT, encoding: 'utf8' })
@@ -1160,7 +951,6 @@ function changedFiles(base) {
   }
 }
 
-/** Whether a Customer room folder imports the new look's kit. */
 function importsLit(folder) {
   try {
     return (
@@ -1175,22 +965,16 @@ function importsLit(folder) {
   }
 }
 
-/** Whether a row's findings count toward the verdict: the kit gallery or a page drawn in the new look. */
 export function isBlockable(r, litTargets) {
   return r.target.startsWith('kit ') || litTargets.has(r.target);
 }
 
-/**
- * Old-room focus debt, for stage C: each control an old room's bar paints over when it takes focus, once. Report only;
- * the same finding on a new-look page blocks with the rest.
- */
 export function focusDebt(rows, litTargets) {
   const seen = new Map();
   for (const r of rows)
     if (!isBlockable(r, litTargets))
       for (const f of r.findings.focus ?? []) {
         const key = `${r.target}: ${f}`;
-        // The first viewport that shows it, in row order (the plain phone before its variants).
         if (!seen.has(key)) seen.set(key, `${r.target} (${r.viewport}): ${f}`);
       }
   if (!seen.size) return [];
@@ -1199,7 +983,6 @@ export function focusDebt(rows, litTargets) {
 
 function report(rows, opts) {
   const failing = rows.filter((r) => Object.keys(r.findings).length);
-  // A target is drawn in the new look when any of its shots found it so: its variant and error rows count too.
   const litTargets = new Set(rows.filter((r) => r.lit).map((r) => r.target));
   const blockable = failing.filter((r) => isBlockable(r, litTargets));
   const kinds = {};
@@ -1291,7 +1074,6 @@ async function main(opts) {
     servers.push({ close: node.close });
     for (const t of venueTargets(opts.routes, node.url)) targets.push({ ...t, origin: c.origin });
   }
-  // `--routes` narrows a run to those Customer rooms, so the console runs only when asked for or in a whole run.
   if (opts.only === 'admin' || (!opts.only && !opts.routes)) {
     const a = await startAdmin(ROOT, { now: FROZEN.getTime(), port: PORT_BASE + 10 });
     servers.push({ close: a.stop });
@@ -1308,7 +1090,6 @@ async function main(opts) {
 
   const [k, n] = opts.shard;
   const mine = targets.filter((_, i) => i % n === k - 1);
-  // Pages in parallel (each in its own browser context), rows kept in target order.
   const perTarget = Array.from({ length: mine.length });
   let next = 0;
   const worker = async () => {
@@ -1328,7 +1109,6 @@ async function main(opts) {
         out.push(await check(context, target.origin, target, vpName, opts));
         await context.close();
       }
-      // The console is checked at the phone and the computer only; its variants belong to its own redesign.
       if (!target.admin) out.push(...(await variants(browser, target.origin, target, opts)));
       perTarget[i] = out;
       process.stdout.write('.');
@@ -1358,10 +1138,6 @@ async function main(opts) {
   if (v.mode === 'block') process.exit(1);
 }
 
-/**
- * One room's picture as check() takes it (the same freeze, wait, settle and full-page viewport), with no checks: the
- * cheap first pass of a pull request's run, which finds the rooms the change reaches.
- */
 async function picture(browser, origin, target, vpName) {
   const context = await browser.newContext({
     viewport: VIEWPORTS[vpName],
@@ -1377,15 +1153,11 @@ async function picture(browser, origin, target, vpName) {
     await page.waitForLoadState('networkidle', { timeout: 6_000 }).catch(() => {});
     await landed(page, target);
     await page.addStyleTag({ content: FREEZE_CSS });
-    // A room still behind its loader is reached: the full checks fail it as not settled.
     if (!(await roomLoaded(page, { findings: {}, notes: [] }))) throw new Error("still behind the room's loader after 8 s");
     await page.evaluate(() => document.fonts.ready);
-    // Settled, and the height read again after each resize until it holds (fitToPage): a room still filling in when its
-    // height is read is shot cut short, and two shots of one build then differ (seen on /portfolio).
     await fitToPage(page);
     return await page.screenshot({ animations: 'disabled', caret: 'hide', timeout: 30_000 });
   } catch (error) {
-    // A page that can't be shot is reached: the full checks say why.
     return `error: ${String(error?.message ?? error)
       .split('\n')[0]
       .slice(0, 200)}`;
@@ -1394,7 +1166,6 @@ async function picture(browser, origin, target, vpName) {
   }
 }
 
-/** `items` through `fn` on LOOK_GATE_WORKERS workers, results in item order. */
 async function pool(items, fn) {
   const out = Array.from({ length: items.length });
   let next = 0;
@@ -1410,7 +1181,6 @@ async function pool(items, fn) {
   return out;
 }
 
-/** Whether two pictures differ (any pixel past pixelDiff's tolerance, a size change, or a shot that failed). */
 function picturesDiffer(a, b) {
   if (typeof a === 'string' || typeof b === 'string') return { differ: true, diff: null };
   const pa = decodePng(a);
@@ -1426,20 +1196,17 @@ function picturesDiffer(a, b) {
   };
 }
 
-/** A pull request's run (`--pr`; the header names what it does). */
 async function prMain(opts) {
   const { chromium } = await import('@playwright/test');
   const sides = { before: opts.before, after: opts.after ?? join(ROOT, 'apps/customer/dist') };
   for (const [side, dir] of Object.entries(sides))
     if (!existsSync(join(dir, 'index.html'))) throw new Error(`no Customer build for the ${side} side in ${dir}`);
-  // X^'s build, on main-bisect's revert (look-pr.yml): read only once revertParent has proven it is X^'s.
   if (opts.parent) sides.parent = opts.parent;
   const git = (args) =>
     execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
   if (!existsSync(join(ROOT, I18N_FIXTURES)))
     throw new Error(`no @intafaced/i18n build for the 130% copy pass (${I18N_FIXTURES}): pnpm --filter @intafaced/i18n build`);
   const [k, n] = opts.shard;
-  // The rooms, and the kit page (/kit), which draws every kit part: a kit change seen only there reaches it too.
   const node = await startDemoNode();
   const targets = [
     ...(opts.routes ?? [...customerRoutes(), KIT_ROUTE]).map((route) => ({
@@ -1452,7 +1219,6 @@ async function prMain(opts) {
   ].filter((_, i) => i % n === k - 1);
   const browser = await launchBrowser(chromium, process.env);
   const started = Date.now();
-  // Each side on the gate's one fixed port in turn, so a room that prints its own address draws the same one.
   const onSide = async (side, fn) => {
     const { server, origin } = await serve(sides[side], [], PORT_BASE);
     try {
@@ -1462,7 +1228,6 @@ async function prMain(opts) {
     }
   };
 
-  // 1. Pictures of every room on both sides.
   const shots = {};
   for (const side of ['before', 'after'])
     shots[side] = await onSide(side, (origin) =>
@@ -1470,9 +1235,6 @@ async function prMain(opts) {
         Object.fromEntries(await Promise.all(Object.keys(VIEWPORTS).map(async (vp) => [vp, await picture(browser, origin, t, vp)]))),
       ),
     );
-  // A room whose pictures differ is shot again on both sides: it counts as reached only when they differ again. A real
-  // change differs every time; antialiasing noise (a few pixels a few levels apart, 3 of 388 pictures in a run of one
-  // build against itself) does not repeat.
   const candidates = targets.flatMap((t, i) => {
     const vps = Object.keys(VIEWPORTS).filter((vp) => picturesDiffer(shots.before[i][vp], shots.after[i][vp]).differ);
     return vps.length ? [{ t, i, vps }] : [];
@@ -1490,7 +1252,6 @@ async function prMain(opts) {
   });
   const pictured = Date.now();
 
-  // 2. The rooms whose pictures differ, with their before, after and diff pictures kept.
   const reached = [];
   const manifest = [];
   targets.forEach((t, i) => {
@@ -1526,7 +1287,6 @@ async function prMain(opts) {
     }
   });
 
-  // 3. Every check on the reached rooms, at the base and at the head.
   const checkSide = async (side, rooms) =>
     (
       await onSide(side, (origin) =>
@@ -1551,9 +1311,6 @@ async function prMain(opts) {
   const rows = {};
   for (const side of ['before', 'after']) rows[side] = await checkSide(side, reached);
 
-  // 4. The verdict: what the head adds on the rooms it reaches. On main-bisect's proven revert of X, what X^ already had
-  // there is restored, not added: X^'s build is checked on the rooms with a new finding on a new-look page, and only
-  // what it lacked is judged.
   const litTargets = new Set(rows.after.filter((r) => r.lit).map((r) => r.target));
   let fresh = policy.newFindings(rows.before, rows.after);
   let restored = [];
@@ -1621,7 +1378,6 @@ async function prMain(opts) {
   if (v.mode === 'block') process.exit(1);
 }
 
-/** The copy finder on small fixed pages, in a real browser: what only layout can show. */
 async function selfTestBrowser(eq) {
   const { chromium } = await import('@playwright/test');
   const browser = await launchBrowser(chromium, process.env);
@@ -1653,7 +1409,35 @@ async function selfTestBrowser(eq) {
     await cut('<div class="lt-sr" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">%</div>');
     eq(await page.evaluate(CLIPPED_COPY, GENERATED_ID), [], 'text inside a visually hidden box is not cut');
 
-    // Targets: two 16 px buttons stacked edge to edge clash; the same inside an inert picture of a page are no targets.
+    const key = (label, style = '') => `<button style="display:block;width:60px;height:32px;${style}">${label}</button>`;
+    const fitOf = async (html, desk = false) => {
+      await page.setContent(`<body style="margin:0">${html}</body>`);
+      const read = await page.evaluate(readFit, { desk });
+      return ['cut', 'overlap'].filter((kind) => read[kind].length);
+    };
+    const strip = `<div style="overflow-x:auto;width:200px;white-space:nowrap">${[1, 2, 3, 4, 5].map((i) => key(`s${i}`, 'display:inline-block')).join('')}</div>`;
+    eq(
+      await fitOf(
+        `<div style="overflow:hidden;height:120px"><div style="overflow-y:auto;height:120px">${[1, 2, 3, 4, 5, 6].map((i) => key(`row${i}`)).join('')}</div></div><div style="position:relative;width:200px;height:40px"><button style="position:absolute;inset:0">Move the panel</button><button style="position:absolute;right:4px;top:4px;width:30px;height:30px">Menu</button></div>${key('a')}${key('b')}${strip}<span style="position:absolute;width:1px;height:1px;clip-path:inset(50%)"><button>hidden</button></span>`,
+      ),
+      [],
+      'layout fit: a clean page has no finding',
+    );
+    eq(
+      await fitOf(`${key('a')}${key('edge', 'position:relative;left:360px')}`),
+      ['cut'],
+      'layout fit: a control past the window side is cut',
+    );
+    eq(
+      await fitOf(`<div style="overflow:hidden;height:40px">${key('b')}${key('hid')}</div>`),
+      ['cut'],
+      "layout fit: a control past its clipping box's edge is cut (#12302)",
+    );
+    eq(await fitOf(`${key('a')}${key('b', 'margin-top:-12px')}`), ['overlap'], 'layout fit: a control over another overlaps (#14753)');
+    const dock = `${key('row', 'margin-top:360px')}<nav style="position:fixed;left:0;bottom:0;width:400px;height:30px">${key('Home')}</nav><p style="height:600px"></p>`;
+    eq(await fitOf(dock), [], 'layout fit: on a page that scrolls, a row under the dock at rest is no finding');
+    eq(await fitOf(dock, true), ['overlap'], 'layout fit: on the desk, a row under the dock at rest overlaps it (#14753)');
+
     const pair =
       '<button style="display:block;width:20px;height:16px;padding:0">+</button><button style="display:block;width:20px;height:16px;padding:0">-</button>';
     await page.setContent(`<body style="margin:40px">${pair}</body>`);
@@ -1662,9 +1446,6 @@ async function selfTestBrowser(eq) {
     eq((await page.evaluate(measure, { maxText: 50 })).small, [], 'inside the gallery picture of a page they are no targets');
     await page.setContent(`<body style="margin:40px"><div inert>${pair}</div></body>`);
     eq((await page.evaluate(measure, { maxText: 50 })).small.length, 2, 'inert buttons outside the picture marker are still measured');
-    // A small button scrolled out of view inside a scroller is drawn nowhere: what lies at its coordinates (a button
-    // below the scroller) is not crowded by it (#13422's chart logo over the orders panel). Scrolled into view, the
-    // same pair clashes again.
     const scroller = (top) =>
       `<body style="margin:40px"><div style="height:40px;overflow:auto"><div style="height:${top}px"></div><button style="display:block;width:20px;height:16px;padding:0">+</button></div><button style="display:block;width:20px;height:16px;padding:0">-</button></body>`;
     await page.setContent(scroller(40));
@@ -1676,8 +1457,6 @@ async function selfTestBrowser(eq) {
     );
     eq((await page.evaluate(measure, { maxText: 50 })).small.length, 2, 'a fixed button escapes the clipping box around it');
 
-    // Contrast: text inside a closed <details> (anything but its summary) is not drawn, so it is not measured, as it is
-    // not for font; an open one, and the summary, still are.
     const details = (open) =>
       page.setContent(
         `<body style="margin:0;background:#fff"><details${open ? ' open' : ''}><summary class="sum">Availability details</summary><span class="body" style="color:#fff">Not audited</span><details open><summary class="inner">Inner</summary><span class="deep">Deeper</span></details></details></body>`,
@@ -1688,8 +1467,6 @@ async function selfTestBrowser(eq) {
     await details(true);
     eq(await textNames(), ['summary.sum', 'span.body', 'summary.inner', 'span.deep'], 'an open details: its body is measured too');
 
-    // Forced colours: the browser paints authored grey as CanvasText, so it is no finding; a box that keeps its own
-    // colours (forced-color-adjust: none) is measured as painted, and low contrast there is.
     const forced = await browser.newContext({ viewport: { width: 400, height: 400 }, forcedColors: 'active' });
     const fp = await forced.newPage();
     const grey = 'color:#909090;font-size:13px';
@@ -1710,7 +1487,6 @@ async function selfTestBrowser(eq) {
       'forced colours: grey that keeps its own colours is a finding, and only it',
     );
     await forced.close();
-    // The plain page still measures every text run.
     const plain = await browser.newContext({ viewport: { width: 400, height: 400 } });
     const pp = await plain.newPage();
     await pp.setContent(`<html lang="en"><body style="background:#fff"><main><p style="${grey}">Grey on white</p></main></body></html>`);
@@ -1733,7 +1509,6 @@ async function selfTest() {
   };
   const ok = (cond, what) => eq(!!cond, true, what);
   gpu.selfTest(eq);
-  // contrast
   eq(Number(policy.contrast([0, 0, 0], [255, 255, 255]).toFixed(1)), 21, 'black on white is 21:1');
   eq(Number(policy.contrast([118, 118, 118], [255, 255, 255]).toFixed(2)), 4.54, '#767676 on white is 4.54:1');
   const glass = new Uint8Array([20, 20, 30, 255, 200, 200, 210, 255]);
@@ -1746,7 +1521,6 @@ async function selfTest() {
     policy.worstContrast([255, 255, 255, 0.5], new Uint8Array([255, 255, 255, 255])).ratio < 1.01,
     'translucent text is blended over the pixel',
   );
-  // font
   const declared = ['Geist Variable', 'Geist Mono Variable'];
   eq(
     policy.judgeFont({
@@ -1779,7 +1553,6 @@ async function selfTest() {
   );
   ok(/no glyphs/.test(policy.judgeFont({ fontFamily: 'Geist Variable', declared, platform: [] })), 'nothing drawn');
   eq(policy.firstFamily(`"Inter Variable", Inter`), 'Inter Variable', 'first family unquoted');
-  // pixels and png
   eq(
     policy.pixelDiff(new Uint8Array([1, 2, 3, 255]), new Uint8Array([2, 3, 4, 255]), { width: 1, height: 1 }).differing,
     0,
@@ -1794,7 +1567,6 @@ async function selfTest() {
   const back = decodePng(encodePng(img));
   eq([back.width, back.height, [...back.data]], [3, 2, [...img.data]], 'PNG round trip');
   eq([...crop(img, { x: 1, y: 1, width: 1, height: 1 })], [...img.data.slice(16, 20)], 'crop one pixel');
-  // policy
   const kitRow = [{ target: 'kit table' }];
   const statusRow = [{ target: '/status' }];
   const lit = () => true;
@@ -1868,7 +1640,6 @@ async function selfTest() {
     'report',
     'a Customer room does not block on a founder console row',
   );
-  // Planted (CI review on 362d8a9c): a row the gate can't place blocks every blocking change.
   eq(
     policy.verdict({
       failing: [{ target: 'mystery page' }],
@@ -1879,7 +1650,6 @@ async function selfTest() {
     'block',
     'an unplaced row blocks a migrated room change',
   );
-  // A stored picture decides nothing (#12937): a PNG committed anywhere is no blocking path.
   eq(
     policy.verdict({ failing: [{ target: '/' }], changed: ['apps/customer/shots/root/phone.png'], today: '2026-12-01' }).mode,
     'report',
@@ -1911,11 +1681,11 @@ async function selfTest() {
     [
       ['venue /trade/futures', 'venue-trade-futures', true, true],
       ['venue new-tester /trade/futures', 'venue-new-tester-trade-futures', false, false],
+      ['venue scanner /trade/futures', 'venue-scanner-trade-futures', true, true],
     ],
-    'the signed-in desk is drawn as the seeded trader and as a new tester with no wallet',
+    'the signed-in desk is drawn as the seeded trader, as a new tester with no wallet, and in each desk state',
   );
   eq(roomName('/'), 'root', 'root room');
-  // The TEST account: signed in, its fixtures wrapped as tRPC results, at the frozen time, and nothing it has no fixture for.
   const api = (path, method = 'GET', body = null, signedIn = true) => fixtureAnswer('http://x' + path, method, body, { signedIn });
   eq(api('/api/identity/trpc/auth.refresh', 'POST', '{}')?.json.result.data.userId, world.session(0).userId, 'signed in');
   eq(api('/api/identity/trpc/auth.refresh', 'POST', '{}', false), null, 'signed out leaves the refresh refused');
@@ -1952,7 +1722,6 @@ async function selfTest() {
     ['- /pay (phone): a "Send" is under a fixed bar'],
     'old-room focus debt: one line per control at its first viewport, new-look pages left to the blocking list',
   );
-  // The founder console: its rooms, the founder check the stand-in Edge answers, and a cookie the console can open.
   const consoleRooms = adminRoutes(ROOT);
   ok(['/', '/login', '/ledger'].every((r) => consoleRooms.includes(r)) && !consoleRooms.some((r) => /[[(]/.test(r)), 'console rooms');
   eq(edgeAnswer('/api/identity/trpc/accountControls.operatorStatus?input=%7B%7D').json.result.data.status, 'enabled', 'founder check');
@@ -2004,7 +1773,6 @@ async function selfTest() {
     'diff counted once',
   );
   eq([...fakeMark], [0, 0, 0, 0, 255, 0, 80, 255], 'and the differing pixel is marked');
-  // A pull request's run (#9325): only what the head adds on a room it reaches blocks.
   const base = [
     {
       target: '/pay',
@@ -2076,7 +1844,6 @@ async function selfTest() {
   console.log(`✓ look-gate --self-test OK (${n} checks)`);
 }
 
-// Run as a script only: look-gate.test.mjs imports its in-page checks.
 if (process.argv[1] && pathToFileURL(realpathSync(process.argv[1])).href === import.meta.url) {
   const opts = args(process.argv.slice(2));
   if (opts.selfTest) await selfTest();

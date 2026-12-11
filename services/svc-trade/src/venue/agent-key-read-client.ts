@@ -2,11 +2,6 @@ import type { AgentKeyCalls, AgentKeyRead, ServiceAuthMode, ServiceSigner } from
 import { AGENT_KEY_CALLS_PATH, AGENT_KEY_READ_PATH, agentKeyCallsSchema, agentKeyReadSchema } from '@intafaced/contracts/identity';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 
-/**
- * Identity's read of one of a person's own API keys (`POST /internal/agent-keys/read`; svc-identity agent-key-read.ts),
- * before svc-trade binds it to an agent account (J-agents-21 #6). Services never read each other's tables: this is the
- * one door. `null` when identity could not be asked or answered outside the contract; the caller refuses then.
- */
 export interface AgentKeyReader {
   read(userId: string, keyId: string): Promise<AgentKeyRead | null>;
 }
@@ -50,11 +45,6 @@ export function createAgentKeyReader(
   };
 }
 
-/**
- * Identity's call log of one of a person's own API keys (`POST /internal/agent-keys/calls`; svc-identity agent-key-read.ts),
- * for the assistant connection's Activity (J-agents-21 #11): every call the edge answered for the key, newest first.
- * `null` when identity could not be asked or answered outside the contract; the caller refuses then.
- */
 export interface AgentKeyCallReader {
   calls(userId: string, keyId: string, limit: number): Promise<AgentKeyCalls | null>;
 }

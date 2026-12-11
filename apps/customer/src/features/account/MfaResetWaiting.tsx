@@ -10,11 +10,6 @@ import { mfaResetWaitingCopy as copy } from './mfa-reset-waiting-copy';
 import { IDENTITY_MFA_RESET_STATUS, IDENTITY_MFA_RESET_CANCEL } from '@intafaced/contracts/identity-mfa-reset-procedures';
 import { useMounted } from '../../shared/outside';
 
-/**
- * A waiting reset of the second step, in Security (I-signin-sessions-12, J-identity-05 #3): when it ends and a way to
- * stop it from this session. Nothing waits: the card is not drawn, since there is nothing to act on; once stopped it
- * says so until the page is left.
- */
 export function MfaResetWaiting() {
   const { t, languageFor } = copy.useCopy();
   const { api, userId } = useSession();
@@ -50,7 +45,6 @@ export function MfaResetWaiting() {
     }
   }
 
-  // While the status reloads after a stop, the card stays with its note; a first load shows the spinner.
   if (resource.status === 'loading' && !note) return <Loading />;
   if (resource.status === 'failed') {
     return (

@@ -4,7 +4,6 @@ import { MemoryVenueVaultStore, VenueVault, VenueVaultNotFoundError } from './va
 import { WithdrawalPermissionRefusedError } from './permissions.js';
 import { parseKek, VenueVaultKekUnconfiguredError, VenueVaultUnwrapFailedError } from './wrap.js';
 
-/** 32-byte test wrap only — never a production KEK. */
 const TEST_KEK = parseKek('11'.repeat(32));
 
 describe('S-L6 VenueVault', () => {

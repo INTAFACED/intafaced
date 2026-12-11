@@ -6,12 +6,6 @@ import type { EngineSubmitResult } from './matching-client.js';
 import type { Market } from './types.js';
 import { carriedPlacementBody } from './placement-extras.js';
 
-/**
- * Place a price collar through the matching door that landed in #3410.
- * Caller min/max decimal strings. Submit outside the band refuses.
- * Missing band when collar is requested refuses. Trade does not invent last or mid.
- */
-
 type PlaceWithCollar = PlaceOrderInput & {
   collar?: boolean | null;
   min?: Amount | null;
@@ -34,18 +28,15 @@ function flagFromRaw(value: unknown): boolean | null {
   return Boolean(value);
 }
 
-/** Caller collar. Missing, null, or false is not set. */
 function readCollar(order: { readonly collar?: boolean | null }): boolean {
   return order.collar === true;
 }
 
-/** Caller min. Null/zero/negative is missing — never last or mid. */
 function readMin(order: { readonly min?: Amount | null }): Amount | null {
   if (order.min === undefined || order.min === null || order.min <= ZERO) return null;
   return order.min;
 }
 
-/** Caller max. Null/zero/negative is missing — never last or mid. */
 function readMax(order: { readonly max?: Amount | null }): Amount | null {
   if (order.max === undefined || order.max === null || order.max <= ZERO) return null;
   return order.max;
@@ -110,7 +101,6 @@ function collarRejectResult(code: typeof COLLAR_MISSING | typeof COLLAR_OUTSIDE,
   };
 }
 
-/** What this request's own body asks for; null when it asks for nothing. */
 function stashedFor(
   body: Readonly<Record<string, unknown>> | null,
 ): { collar: boolean | null; min: string | null; max: string | null } | null {

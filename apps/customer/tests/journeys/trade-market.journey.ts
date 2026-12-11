@@ -2,10 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { BASE, QUOTE, SYMBOL, balance, draft, orderOf, reviewAndPlace } from './desk';
 import { fund, ledgerAvailable, newCustomer, until } from './stack';
 
-/**
- * What the desk shows around an order. The market list, the public tape, the ticker and the candles must reflect a real trade,
- * a spot customer has no positions, and one customer can neither see nor touch another's order.
- */
 describe('pro trader: market data after a trade', () => {
   it('lists the market, and the tape, ticker and candles reflect a fill', async () => {
     const maker = await newCustomer();
@@ -61,7 +57,6 @@ describe('pro trader: one customer cannot see or touch another customer', () => 
 
     const read = await other.trade.order(order);
     const cancel = await other.trade.cancel(order);
-    // The service answers "not found" to someone else's order, the same as for an order that does not exist: no existence leak.
     for (const result of [read, cancel]) {
       expect(result.ok).toBe(false);
       if (!result.ok) {

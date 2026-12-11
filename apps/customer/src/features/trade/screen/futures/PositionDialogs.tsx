@@ -36,7 +36,6 @@ type T = ReturnType<typeof positionsCopy.useCopy>['t'];
 
 const REFUSAL_LIQUIDATING = 'trade.liquidation_in_progress';
 
-/** One dialog frame: the kit's Sheet, open while whoever mounts it keeps it mounted. */
 function Frame({
   title,
   description,
@@ -58,10 +57,6 @@ function Frame({
   );
 }
 
-/**
- * The futures writer, reporting a refusal's service code to `onRefusal` as the write or look-up that met it returns, so a
- * row can disable what a live liquidation step blocks. Only while the dialog is open, as its outcome is kept only then.
- */
 function useReportedWriter(onRefusal?: (code: string | null) => void): Writer {
   const writer = useFuturesWriter();
   const mounted = useMounted();
@@ -76,11 +71,9 @@ function useReportedWriter(onRefusal?: (code: string | null) => void): Writer {
   };
 }
 
-/** Send one intent, or look up the unresolved one. A finished write for THIS position closes the dialog via onDone. */
 function useSend(position: Position, onDone: (p: Position) => void, onRefusal?: (code: string | null) => void) {
   const writer = useReportedWriter(onRefusal);
   const settle = (result: Awaited<ReturnType<Writer['run']>>) => {
-    // A close answers with the position as it now stands; when that read failed, the order is the record and the room re-reads.
     if (result.kind === 'done' && (result.position?.id ?? position.id) === position.id) onDone(result.position ?? position);
   };
   return {
@@ -96,7 +89,6 @@ interface DialogBase {
   position: Position;
   onClose(): void;
   onDone(p: Position): void;
-  /** Called with the service code of a refusal, so a row can disable what a live liquidation step blocks. */
   onRefusal?(code: string | null): void;
 }
 
@@ -110,7 +102,6 @@ function MarginDialog({ position, mode, free, onClose, onDone, onRefusal }: Dial
   const kind = mode === 'add' ? 'margin-add' : 'margin-reduce';
   const submit = () => {
     if (position.id === null || problem) return;
-    // The same amount re-sends the same id; a changed amount is a new request with a new id.
     nonce.current = pickNonce(nonce.current, `${kind}:${position.id}:${amount}`, newNonce);
     const input = {
       symbol: position.symbol,
@@ -238,13 +229,10 @@ function CloseDialog({ position, onClose, onDone, onRefusal }: DialogBase) {
   const { writer, send, check } = useSend(position, onDone, onRefusal);
   const closing = stateOf(position) === 'closing';
   const nonce = useRef<{ key: string; nonce: string } | null>(null);
-  // Empty is the whole position; any other size is a partial close.
   const [sizeRaw, setSizeRaw] = useState('');
   const size = sizeRaw.trim() === '' ? position.contracts : sizeRaw;
   const problem = closeSizeProblem(size, position.contracts);
   const submit = () => {
-    // A close is a reduce-only market order through the book, bounded at the position's bankruptcy price.
-    // The same position and size reuse one clientCloseId; a retry replays that order.
     if (position.id === null || problem !== null) return;
     nonce.current = pickNonce(nonce.current, `close:${position.id}:${size}`, newNonce);
     void send({
@@ -312,7 +300,6 @@ function CloseDialog({ position, onClose, onDone, onRefusal }: DialogBase) {
   );
 }
 
-/** One leg as it stands: its status in words, its trigger and the price it is judged on, and what a fired one did. */
 function LegLine({ leg, order, position, t }: { leg: Leg; order: ConditionalOrder | null; position: Position; t: T }) {
   const contracts = position.contracts;
   const words = triggersCopy.useCopy().t;
@@ -340,11 +327,6 @@ function LegLine({ leg, order, position, t }: { leg: Leg; order: ConditionalOrde
   );
 }
 
-/**
- * A position's take profit and stop loss (J-derivatives-03 steps 1, 2, 6). Saving replaces both legs, so the fields
- * start from what is armed, and nothing is sent until that has been read. The dialog stays open after a save and keeps
- * reading; once a leg fires and the position closes, the Orders tab keeps the record.
- */
 function ProtectionDialog({ position, onClose, onRefusal }: Omit<DialogBase, 'onDone'>) {
   const { t } = positionsCopy.useCopy();
   const writer = useReportedWriter(onRefusal);
@@ -361,8 +343,6 @@ function ProtectionDialog({ position, onClose, onRefusal }: Omit<DialogBase, 'on
   const [prefilled, setPrefilled] = useState(false);
   const nonce = useRef<{ key: string; nonce: string } | null>(null);
   const asset = settleOf(position.symbol) ?? '';
-  // The fields start from the armed legs, once, during the render that first has the read: a save replaces both, so a
-  // field left as it is keeps its leg.
   if (orders !== null && !prefilled) {
     setPrefilled(true);
     const tp = legs.take_profit;
@@ -381,19 +361,16 @@ function ProtectionDialog({ position, onClose, onRefusal }: Omit<DialogBase, 'on
     set(value);
   };
   const problems = { take_profit: priceProblem(takeProfit), stop_loss: priceProblem(stopLoss) };
-  // A size counts only beside its leg's price: a leg with no price is not sent, so its size is never a problem.
   const partOf = (price: string, part: string) => (price.trim() === '' ? null : partProblem(part, position.contracts));
   const parts = { take_profit: partOf(takeProfit, takeProfitPart), stop_loss: partOf(stopLoss, stopLossPart) };
   const anyProblem = Object.values(problems).some((p) => p !== null) || Object.values(parts).some((p) => p !== null);
   const anyArmed = legs.take_profit?.status === 'armed' || legs.stop_loss?.status === 'armed';
-  // A fired leg is closing the position through the book; a replace would not stop it and would arm a second one.
   const closingNow = legs.take_profit?.status === 'triggered' || legs.stop_loss?.status === 'triggered';
   const ready = orders !== null && !unreadable && !closingNow;
   const blocked = !ready || writer.note.state !== 'none' || position.id === null;
 
   const save = async (tp: string | null, sl: string | null, tpPart: string | null = null, slPart: string | null = null) => {
     if (blocked || position.id === null) return;
-    // The same request re-sends the same request id (a replay); anything new, or a send after a finished one, is a new id.
     const key = `protect:${position.id}:${tp ?? ''}/${tpPart ?? ''}:${sl ?? ''}/${slPart ?? ''}`;
     nonce.current = pickNonce(nonce.current, key, newNonce);
     const result = await writer.run({
@@ -422,7 +399,6 @@ function ProtectionDialog({ position, onClose, onRefusal }: Omit<DialogBase, 'on
       refresh();
     }
   };
-  // An unresolved replace is sent again with the same request id, which the service replays.
   const check = async () => {
     if (writer.note.state !== 'pending') return;
     const result = await writer.check(writer.note.pending);
@@ -541,10 +517,8 @@ const STOP_KINDS: readonly StopInput['kind'][] = ['stop_market', 'stop_limit', '
 const STOP_SOURCES: readonly StopInput['triggerSource'][] = ['mark', 'last', 'index'];
 
 const WARN = 'lt-warn';
-/** A finished reverse reads plain; any other outcome reads as a caution. */
 const reverseTone = (r: Reverse) => (r.status === 'done' ? undefined : WARN);
 
-/** A reverse's outcome as it stands, or a working one still settling (J-derivatives-03 #9). */
 function reverseWords(r: Reverse, t: T): string {
   const words = {
     from: sideWord(t, r.from),
@@ -572,12 +546,6 @@ function reverseWords(r: Reverse, t: T): string {
   }
 }
 
-/**
- * One-tap reverse (J-derivatives-03 step 9, D-account-03): one reviewed request closes the position through the book
- * and opens the other side at the same size and leverage. The review prices the open from the service's own preview,
- * and a margin tier it moves into must be accepted, as in the ticket. A working reverse is checked by sending the same
- * request id again, which carries it on and never places a leg twice.
- */
 export function ReverseDialog({ position, onClose, onRefusal }: Omit<DialogBase, 'onDone'>) {
   const { t } = positionsCopy.useCopy();
   const api = useFuturesApi();
@@ -600,8 +568,6 @@ export function ReverseDialog({ position, onClose, onRefusal }: Omit<DialogBase,
             .then((answer) => (answer.ok ? answer.data : null)),
     [api, position.symbol, position.contracts, position.leverage, to],
   );
-  // The open is priced for this size and leverage; a new size or leverage prices it again, and the last figures stay on
-  // screen until the new answer arrives. Reverse itself re-prices just before sending (setReview in run).
   const { userId } = useSession();
   const priced = useResource<PositionPreview | null>(
     (signal) => priceOpen(signal).then((data) => ({ ok: true as const, data })),
@@ -618,7 +584,6 @@ export function ReverseDialog({ position, onClose, onRefusal }: Omit<DialogBase,
   const tier = preview?.riskTier ?? null;
   const tierNeeded = tier?.confirmRequired === true;
   const working = result !== null && (result.status === 'closing' || result.status === 'opening');
-  // A refused reverse changed nothing, so it may be tried again as a new request.
   const finished = result !== null && !working && result.status !== 'refused';
   const words = {
     contract: position.symbol,
@@ -639,8 +604,6 @@ export function ReverseDialog({ position, onClose, onRefusal }: Omit<DialogBase,
     if (position.id === null) return;
     let confirmTier = tierNeeded && tier ? tier.projected : undefined;
     if (!working) {
-      // The mark moves: the review is priced again just before a new reverse is sent, and a changed margin tier is
-      // shown for acceptance instead of being sent unaccepted.
       setMoved(false);
       const fresh = await priceOpen();
       if (fresh === null) {
@@ -656,7 +619,6 @@ export function ReverseDialog({ position, onClose, onRefusal }: Omit<DialogBase,
       }
       confirmTier = freshTier?.confirmRequired === true ? freshTier.projected : undefined;
     }
-    // The same position re-sends the same request id, so a check carries on the reverse already started.
     nonce.current = pickNonce(nonce.current, `reverse:${position.id}`, newNonce);
     const outcome = await writer.run({
       op: 'reverse',
@@ -670,7 +632,6 @@ export function ReverseDialog({ position, onClose, onRefusal }: Omit<DialogBase,
     if (outcome.kind === 'done' && outcome.reverse) {
       setResult(outcome.reverse);
       refresh();
-      // A reverse that refused changed nothing: another try is a new request.
       if (outcome.reverse.status === 'refused') nonce.current = null;
     }
   };
@@ -748,12 +709,6 @@ export function ReverseDialog({ position, onClose, onRefusal }: Omit<DialogBase,
   );
 }
 
-/**
- * A stop on a position (J-derivatives-03 step 5): a stop market, a stop limit or a trailing stop, judged on the mark or
- * the last trade. It is always the closing side and reduce-only; the service refuses one that would open or enlarge,
- * a field its kind does not take, and the index, which is not published here. The stops armed on the position are
- * listed under the form.
- */
 function StopDialog({ position, onClose, onRefusal }: Omit<DialogBase, 'onDone'>) {
   const { t } = positionsCopy.useCopy();
   const words = triggersCopy.useCopy().t;
@@ -800,7 +755,6 @@ function StopDialog({ position, onClose, onRefusal }: Omit<DialogBase, 'onDone'>
       ...(takes.distance ? { trailingDistance: distance.trim() } : {}),
       triggerSource: source,
     };
-    // The same stop re-sends the same client id (a replay); anything changed, or a send after an armed one, is new.
     nonce.current = pickNonce(nonce.current, `stop:${position.id}:${JSON.stringify(input)}`, newNonce);
     const result = await writer.run({ op: 'place-trigger', input: { ...input, clientOrderId: `stop:${nonce.current.nonce}` } });
     if (result.kind === 'done') {
@@ -944,7 +898,6 @@ function StopDialog({ position, onClose, onRefusal }: Omit<DialogBase, 'onDone'>
   );
 }
 
-/** What a position's pre-liquidation stop is, in words: its level and close price, that it fired, or none. */
 function riskStopLines(stop: RiskStop, t: T): string[] {
   if (stop.status === 'none') return [t('Risk stop none')];
   if (stop.status === 'ended') return [t('Risk stop ended line')];
@@ -961,10 +914,6 @@ function riskStopLines(stop: RiskStop, t: T): string[] {
   ];
 }
 
-/**
- * A pre-liquidation stop: the trader picks a margin-ratio level, and the service closes the whole position with one
- * market order when the ratio reaches it. The dialog shows the ratio now and the stop as the service holds it.
- */
 function RiskStopDialog({ position, onClose, onDone, onRefusal }: DialogBase) {
   const { t } = positionsCopy.useCopy();
   const api = useFuturesApi();
@@ -972,7 +921,6 @@ function RiskStopDialog({ position, onClose, onDone, onRefusal }: DialogBase) {
   const nonce = useRef<{ key: string; nonce: string } | null>(null);
   const { writer, send, check } = useSend(position, onDone, onRefusal);
   const id = position.id;
-  // A position with no id has no stop to read: it stays loading, as it always has.
   const { resource } = useResource<RiskStop>(
     (signal) => (id === null ? new Promise<never>(() => {}) : api.riskStop(id, signal)),
     `risk-stop:${id ?? ''}`,
@@ -1063,7 +1011,6 @@ function RiskStopDialog({ position, onClose, onDone, onRefusal }: DialogBase) {
   );
 }
 
-/** The row buttons and their dialogs. Every disabled button says why, in words next to it. */
 export function PositionRowActions({
   position,
   free,
@@ -1081,16 +1028,10 @@ export function PositionRowActions({
   leverageCap: string | null;
   planeOff: boolean;
   locked?: boolean;
-  /** The positions read is old: actions priced off the mark are off. */
   stale?: boolean;
   onChanged(): void;
   only?: ActionKey[];
-  /** Fold the margin and leverage actions into one Manage menu so Close always stays in view (dense tables). */
   compact?: boolean;
-  /**
-   * Opens the reverse dialog above the table. A reverse closes this row's position, and the next read drops the row,
-   * so its outcome is shown by a dialog the row does not own. Without it the dialog stays in the row.
-   */
   onReverse?(position: Position): void;
 }) {
   const { t } = positionsCopy.useCopy();
@@ -1120,8 +1061,6 @@ export function PositionRowActions({
   const common = { position, onClose: () => setOpen(null), onDone: done, onRefusal };
   const choose = (key: ActionKey) => (key === 'reverse' && onReverse ? onReverse(position) : setOpen(key));
   return (
-    // The menu and the dialogs render in portals, and React still bubbles their clicks to the table row, which would
-    // open the position's detail on top of them. Nothing in here is a click on the row.
     <div className="lt-stack-tight" onClick={(event) => event.stopPropagation()}>
       <div className="lt-actions">
         {compact && shown.filter((key) => key !== 'close').length > 1 ? (

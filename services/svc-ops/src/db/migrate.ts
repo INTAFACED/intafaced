@@ -2,7 +2,6 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import postgres, { type Sql } from 'postgres';
 
-/** Ops-owned migration journal; one transaction and advisory lock per deployment. */
 export async function migrateOutreach(sql: Sql, direction: 'up' | 'down' = 'up'): Promise<void> {
   const names = [
     '0000_outreach_crm',
@@ -44,7 +43,7 @@ export async function migrateOutreach(sql: Sql, direction: 'up' | 'down' = 'up')
   );
   await sql.begin(async (tx) => {
     await tx`SELECT pg_advisory_xact_lock(hashtext('ops.crm.migrations'))`;
-    // A preprovisioned service role owns its schema, without database CREATE.
+    // External: A preprovisioned service role owns its schema, without database CREATE.
     // PostgreSQL checks database CREATE even for CREATE SCHEMA IF NOT EXISTS.
     const schema = await tx`SELECT 1 FROM pg_namespace WHERE nspname='ops'`;
     if (!schema.length) await tx`CREATE SCHEMA ops`;

@@ -19,11 +19,6 @@ import { leaveTo } from '../../app/location';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 
-/**
- * /oauth/authorize: an app asks to use the signed-in person's account. The request is read from the address and refused on
- * the page, with no redirect, when it lacks `state`, a PKCE challenge or S256: the page cannot trust a return address it has
- * not checked. The service checks the app, its return address and its scopes; nothing is issued until the person presses Allow.
- */
 export function OAuthConsent() {
   const { t } = appsCopy.useCopy();
   const { api, userId } = useSession();
@@ -82,7 +77,6 @@ export function OAuthConsent() {
     setRefused(null);
     const result = await decideAuthorize(api, request, decision);
     if (!result.ok) {
-      // The answer may or may not have been recorded: a lost reply is not retried by the page.
       sent.current = result.reason === 'uncertain';
       setBusy(null);
       return setRefused(result);

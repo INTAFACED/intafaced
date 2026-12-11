@@ -7,9 +7,6 @@ const here = dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.TRADE_HARNESS_PORT ?? 4327);
 const shots = process.env.TRADE_SHOTS ?? join(tmpdir(), 'intafaced-trade-shots');
 
-// Runs the Buy and Convert screens in a bare harness page with a mocked API. No real service is contacted.
-//   pnpm exec playwright test --config apps/customer/src/features/trade/screen/buy/trade.playwright.config.mjs
-// Screenshots go to TRADE_SHOTS (outside the repo; reference images are never committed).
 export default defineConfig({
   testDir: join(here, '..'),
   testMatch: ['buy/buy.pw.mjs', 'convert/convert.pw.mjs'],
@@ -36,7 +33,6 @@ export default defineConfig({
     trace: 'off',
     video: 'off',
     screenshot: 'off',
-    // Set TRADE_CHROMIUM to a Chromium binary when the one Playwright expects is not installed.
     launchOptions: process.env.TRADE_CHROMIUM ? { executablePath: process.env.TRADE_CHROMIUM } : {},
   },
 });

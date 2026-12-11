@@ -1,13 +1,3 @@
-/**
- * SAGATEST for a maker rebate (SP-fees-vip-01, J-cex-spot-10 #4): one engine match on a rebate row becomes one
- * `tradeFill` (maker fee 0) and then one `tradeFillMakerRebate` from house trade fees to the maker, in the asset the
- * maker paid. `describeMoneyDoor` replays the fill event as a duplicate delivery, a lost acknowledgement on each post,
- * and a crash after each post (between the fill and the rebate too), and requires the book of one clean run every time:
- * the fill booked once, the rebate paid once, the house keeping the rest of that fill's taker fee.
- *
- * Fill: Bob rests a sell of 2 BTC at 100, Alice takes it. Taker fee 10 bps of 2 BTC = 0.002 BTC; rebate 5 bps of the
- * 2 BTC Bob paid = 0.001 BTC; the house keeps 0.001 BTC.
- */
 import { afterAll, beforeAll, expect } from 'vitest';
 import type { TestDatabase } from '@intafaced/db';
 import { verifyServiceHeaders } from '@intafaced/contracts';
@@ -32,8 +22,6 @@ import {
 import { withPreTradeCreditPlace } from '../futures/pretrade-credit.js';
 import { withPositionModePlace } from '../futures/position-mode.js';
 
-// The layers this file's imports used to install on TradeService on import, applied here in the same order
-// (garden/no-runtime-swap).
 const tradeOver = tradeOverLayered(withPreTradeCreditPlace, withPositionModePlace);
 
 const REBATE_SCHEDULE = parseFeeScheduleJson(
@@ -72,7 +60,6 @@ const database = () => {
 const MAKER_ID = orderIdFor(BOB, MARKET_ID, 'saga-rebate-maker');
 const TAKER_ID = orderIdFor(ALICE, MARKET_ID, 'saga-rebate-taker');
 let matching = new StubMatching();
-/** Every fee leg the fill reported to affiliates, across this scenario's replays. */
 let affiliateLegs: AffiliateFeeLeg[] = [];
 const affiliateAccrue = { accrueTradeFee: async (leg: AffiliateFeeLeg) => void affiliateLegs.push(leg) };
 
@@ -127,7 +114,6 @@ const settleRebateFill: MoneyDoorScenario = {
   },
   async invariant(ledger) {
     const bal = async (ref: Parameters<MemoryLedger['balance']>[0]) => (await ledger.balance(ref)).amount;
-    // Bob paid 2 BTC, received 200 USDT with no fee, and got 0.001 BTC back once.
     expect(await bal(userAvailable(BOB, 'USDT'))).toBe(amt('200'));
     expect(await bal(userAvailable(BOB, 'BTC'))).toBe(amt('3.001'));
     expect(await bal(userAvailable(ALICE, 'BTC'))).toBe(amt('1.998'));
@@ -147,8 +133,6 @@ const settleRebateFill: MoneyDoorScenario = {
       ['taker', amt('0.002'), null, null, null],
     ]);
     expect(ledger.totalsByAsset()).toEqual({ BTC: '0', USDT: '0' });
-    // Affiliates share what the house kept of the taker fee (0.002 - 0.001 BTC), never the part paid back as a rebate.
-    // The maker paid no fee, so it reports none.
     expect(affiliateLegs.length).toBeGreaterThan(0);
     for (const leg of affiliateLegs) {
       expect(leg).toMatchObject({ userId: ALICE, feeAmount: amt('0.001'), feeAsset: 'BTC', feeEventId: expect.stringMatching(/:taker$/) });

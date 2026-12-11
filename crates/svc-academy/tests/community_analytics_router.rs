@@ -1,7 +1,3 @@
-//! AC-analytics-01 and -02 through the door, as `analytics/analytics-router.test.ts`: the procedures need the operator
-//! scope, a change needs admin:write, and a refusal keeps its code and its status. The TypeScript stubs the stores to
-//! throw each refusal; here the real store meets the same refusal (blank owner values, a done task whose file expired,
-//! an unknown id).
 #![allow(
     clippy::unwrap_used,
     clippy::panic,
@@ -73,7 +69,6 @@ fn a_learner_and_a_read_only_operator_are_refused_and_a_forged_caller_is_unautho
         403
     );
 
-    // A principal signed with another secret.
     let raw = Json::obj([
         ("sub", Json::str(FOUNDER)),
         (
@@ -122,7 +117,6 @@ fn a_learner_and_a_read_only_operator_are_refused_and_a_forged_caller_is_unautho
 #[test]
 fn each_refusal_reaches_the_console_with_its_code_and_status() {
     let Some((db, store)) = setup() else { return };
-    // A done task whose file expired: it cannot be aborted, and its file is gone.
     exec(
         &db,
         &format!(

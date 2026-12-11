@@ -1,8 +1,4 @@
 import { PositionService, layeredPositionService } from '../controls/test-admission.js';
-/**
- * Futures desk doors: partial close, flatten, reduce-only, margin summary,
- * position mode, and clientOpenId lookup. H8a PG-hard.
- */
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -30,7 +26,6 @@ import { readTradePlanes } from './plane-capabilities.js';
 import { withPositionModeOpen } from './position-mode.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 
-// The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
 const LayeredPositionService = layeredPositionService(withPositionModeOpen);
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -63,14 +58,8 @@ const BOB = '22222222-2222-4222-8222-222222222222';
 const MARKET = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const NOW = new Date('2026-08-06T12:00:00.000Z');
 
-/** A trader who is not asserted on anywhere: the loser whose realised loss fills the clearing pot. */
 const POT_LOSER = '99999999-9999-4999-8999-999999999999';
 
-/**
- * Fund the clearing pot (`futuresLossSink`, the account losers pay into and
- * winners are paid from) the way it fills in production: a loser's deposit,
- * margin lock and realised loss.
- */
 async function fundClearingPot(
   ledger: Pick<MemoryLedgerBook, 'post'>,
   input: { loserUserId: string; assetId: string; amount: bigint; seedId: string },
@@ -220,7 +209,6 @@ describe('futures desk money', () => {
     `;
     expect(formatAmount(amt(afterPartial!.margin_current))).toBe('250');
 
-    // Closing the remaining 5 flat later returns only the 250 remaining, never 500.
     feed('1000');
     await positions.closeQuantity(ALICE, pos.id!, { quantity: amt('5'), clientCloseId: 'desk-deep-loss-2' });
     expect(formatAmount((await ledger.balance(insuranceFund('USDT'))).amount)).toBe('5000');

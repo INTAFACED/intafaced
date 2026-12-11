@@ -13,7 +13,6 @@ import { whereCopy } from './where-it-sits-copy';
 import { venueRows } from './where-it-sits';
 import { WhereTiles } from './WhereTiles';
 
-// TEST figures: a wallet that did not answer, a venue holding nothing and a partner holding 1,000 USDT.
 const AS_OF = '2026-11-28T12:00:00.000Z';
 const PRICES = { published: true, source: 'TEST prices', asOf: AS_OF, test: true, prices: [{ asset: 'USDT', usd: '1' }] } as never;
 const VENUE: VenueRead = { asOf: AS_OF, rows: [], vaults: { read: false, detail: '' }, staking: { read: false, detail: '' } };

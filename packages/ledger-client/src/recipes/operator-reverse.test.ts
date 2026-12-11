@@ -6,11 +6,9 @@ import { formatAmount, parseAmount as amt } from '../money.js';
 import { InvalidEntryError, type EntryInput, type PostRequest } from '../types.js';
 import { OPERATOR_REVERSAL_MODULE, OPERATOR_REVERSAL_REASON, operatorReverse, type OperatorReverseInput } from './operator-reverse.js';
 
-// The same cases as `crates/svc-ledger/src/reversal.rs`'s tests: the Rust ledger builds the post, this is its twin.
 const ORIGINAL = 'AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA';
 const CUSTOMER = '11111111-1111-4111-8111-111111111111';
 
-/** A TEST original over two assets, our own accounts only: a rail boundary to a fee pot in USDT, and to a module pot in BTC. */
 const LEGS: readonly EntryInput[] = [
   { account: railBoundary('local-test', 'USDT'), direction: 'credit', amount: amt('10.5') },
   { account: houseFees('trade', 'USDT'), direction: 'debit', amount: amt('10.5') },
@@ -56,7 +54,6 @@ describe('operatorReverse', () => {
     for (const ordinal of ['0', '-1', '1.5', '01', '', ' 1', '1e3', '12345678901234567890']) {
       expect(() => operatorReverse(input({ ordinal })), ordinal).toThrow(InvalidEntryError);
     }
-    // A number where the wire says string, as an untyped caller could send it.
     const numeric: OperatorReverseInput = { ...input(), ...(JSON.parse('{"ordinal":1}') as object) };
     expect(() => operatorReverse(numeric)).toThrow(InvalidEntryError);
     expect(operatorReverse(input({ ordinal: '1234567890123456789' })).idempotencyKey).toMatch(/:1234567890123456789$/);

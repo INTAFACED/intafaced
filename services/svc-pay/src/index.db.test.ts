@@ -1,9 +1,3 @@
-/**
- * svc-pay's real entry, `index.ts`, booted in this process against a migrated throwaway database. Nothing is stood in:
- * the modules named in `vi.mock` below are the real ones, each export wrapped so the test can see what the boot built
- * and what it handed to whom. The ledger, the bus and identity are absent (dead addresses), as on a stack where they
- * have not come up yet. The doors are asked over `app.inject`, the logs read from the boot's own logger.
- */
 import { createServer } from 'node:net';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -24,7 +18,6 @@ import { loadHaltAutoTripConfig } from './halts/config.js';
 import { payChainReadyHonesty } from './ready-honesty.js';
 
 const seen = vi.hoisted(() => {
-  /** `at` is the order the call began in, across every wrapped export, so the test can say which came first. */
   type Call = { args: unknown[]; result: unknown; at: number };
   const calls = new Map<string, Call[]>();
   let clock = 0;
@@ -33,7 +26,6 @@ const seen = vi.hoisted(() => {
     list.push(call);
     calls.set(name, list);
   };
-  /** The module with the named exports wrapped: a class records each construction, a function each call. */
   const wrap = (mod: Record<string, unknown>, names: readonly string[]) => {
     const out: Record<string, unknown> = { ...mod };
     for (const name of names) {
@@ -69,7 +61,6 @@ const seen = vi.hoisted(() => {
 
 vi.mock('fastify', async (original) => {
   const mod = (await original()) as { default: (...args: unknown[]) => FastifyInstance };
-  // The boot's logger writes into `seen.logs` as well as nowhere else: every line it logs is kept, parsed.
   const fastify = (options: { logger?: Record<string, unknown> } = {}, ...rest: unknown[]) => {
     const logger = options.logger
       ? { ...options.logger, stream: { write: (line: string) => void seen.logs.push(JSON.parse(line)) } }
@@ -153,7 +144,6 @@ const argOf = <T = Record<string, unknown>>(name: string, index = 0): T => one(n
 let database: BootDatabase;
 let app: FastifyInstance;
 const envBefore = { ...process.env };
-/** The boot's warnings, as its logger wrote them (pino level 40). */
 const warnings = () => seen.logs.filter((line) => line.level === 40);
 const intervals: Array<{ ms: number | undefined; run: () => void; handle: unknown }> = [];
 const cleared: unknown[] = [];
@@ -171,7 +161,6 @@ describe('svc-pay boot (index.ts)', { timeout: 60_000 }, () => {
       EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: '120',
       EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS: '10',
       PAY_CRYPTO_WATCHER_ENABLED: 'true',
-      // Not the default (accept-both), so the test can tell the boot handed the setting on rather than leaving it out.
       INTERNAL_SERVICE_BODY_BIND: 'require',
     });
     for (const [key, value] of Object.entries(env)) process.env[key] = value;
@@ -260,7 +249,6 @@ describe('svc-pay boot (index.ts)', { timeout: 60_000 }, () => {
     });
 
     it('does not fall back to MemoryBroadcastStore at boot', () => {
-      // The only in-memory journals are the in-memory TEST chain's own keys; none stands in for the durable one.
       const chains = seen
         .of('MemoryChain')
         .map((c) => (typeof c.result === 'object' && c.result !== null ? Reflect.get(c.result, 'keys') : undefined));
@@ -274,8 +262,6 @@ describe('svc-pay boot (index.ts)', { timeout: 60_000 }, () => {
     });
 
     it('starts the watcher only behind EvmLiveChain — no mnemonic, no invented deposit', () => {
-      // PAY_CRYPTO_WATCHER_ENABLED=true here, and the chain is the in-memory TEST chain: no watcher. The other three
-      // postures (unconfigured, live with the flag off, live with it on) are watcher-boot.db.test.ts.
       expect(one('defaultChainFor').result).toMatchObject({ posture: 'sandbox' });
       expect(seen.of('CryptoChainWatcher')).toEqual([]);
     });
@@ -293,7 +279,6 @@ describe('svc-pay boot (index.ts)', { timeout: 60_000 }, () => {
       expect(tier.args[0]).toMatchObject({ baseUrl: IDENTITY_URL, internalSecret: BOOT_INTERNAL_SECRET });
       expect(typeof tier.result).toBe('function');
       expect(argOf('buildPayGuards').kycTierOf).toBe(tier.result);
-      // The registry hands it to the withdrawal-limit guard, and the guard asks identity through it.
       const limitArgs =
         argOf<Parameters<typeof import('./limits/guards.js').createWithdrawalLimitGuards>[0]>('createWithdrawalLimitGuards');
       expect(limitArgs.tierOf).toBe(tier.result);
@@ -304,7 +289,6 @@ describe('svc-pay boot (index.ts)', { timeout: 60_000 }, () => {
       >[0];
       const wired = createWithdrawalLimitGuards({ ...limitArgs, mode: 'required' }).beforeUserMoneyWithdrawal!;
       await expect(wired(ctx)).rejects.toThrow(/^identity unreachable: /);
-      // The control: without the tier source the same guard refuses by name.
       const unwired = createWithdrawalLimitGuards({ ...limitArgs, tierOf: undefined, mode: 'required' }).beforeUserMoneyWithdrawal!;
       await expect(unwired(ctx)).rejects.toMatchObject({ code: GUARD_WITHDRAWAL_TIER_UNWIRED });
     });
@@ -403,28 +387,21 @@ describe('svc-pay boot (index.ts)', { timeout: 60_000 }, () => {
         treasury: { sql },
         control: one('ControlService').result,
       });
-      // The approvals are the identity approval client, the same one the pay router consumes.
       const approvals = one('createIdentityApprovalClient');
-      // Third: the service's S2S key; this boot sets no S2S mode, so the call stays on the shared secret alone.
       expect(approvals.args).toEqual([IDENTITY_URL, BOOT_INTERNAL_SECRET, undefined]);
       expect(ns.registries).toEqual({ sql, approvals: approvals.result });
       expect(router[5]).toBe(approvals.result);
-      // Receipt places come from the ledger's published asset registry.
       const places = one('createReceiptAssetPlaces');
       expect(places.args.slice(0, 2)).toEqual([process.env.LEDGER_URL, BOOT_INTERNAL_SECRET]);
       expect(ns.receiptPlaces).toBe(places.result);
-      // The halt team read and the router's team read are the team read on the service database.
       const teamReads = seen.of('teamReadFromSql');
       expect(teamReads.length).toBeGreaterThanOrEqual(2);
       for (const call of teamReads) expect(call.args).toEqual([sql]);
       expect(teamReads.map((c) => c.result)).toContain((ns.payHalts as { team: unknown }).team);
       expect(teamReads.map((c) => c.result)).toContain(router[6]);
-      // The control service gets the service database and the team access ports on it.
       const ports = one('teamAccessPorts');
       expect(ports.args).toEqual([sql]);
       expect(one('ControlService').args).toEqual([sql, ports.result]);
-      // The pay router's last three: the withdrawal quotes, the direct withdrawal door and the merchant terms.
-      // index.ts builds one on the service database; the quotes router builds its own, with a clock.
       const quotes = seen.of('WithdrawalQuoteService').filter((c) => c.result === router[10]);
       expect(quotes).toHaveLength(1);
       expect(quotes[0]!.args).toEqual([{ sql }]);
@@ -435,7 +412,6 @@ describe('svc-pay boot (index.ts)', { timeout: 60_000 }, () => {
       expect(one('ControlService').args[0]).toBe(sql);
       expect(one('startMetricsRefresher').args[0]).toBe((one('createMetricsRuntime').result as { projector: unknown }).projector);
       expect(seen.of('retryAdoptConfig')).toHaveLength(1);
-      // What it retries is the halt store's own config adoption.
       const adopt = vi.spyOn(haltStore.result as { adoptConfig: () => Promise<unknown> }, 'adoptConfig').mockResolvedValue(undefined);
       try {
         void (one('retryAdoptConfig').args[0] as () => Promise<unknown>)();
@@ -475,7 +451,6 @@ describe('svc-pay boot (index.ts)', { timeout: 60_000 }, () => {
         installRawBody: false,
       });
       expect((await app.inject({ method: 'GET', url: MERCHANT_WATCH_METRICS_PATH })).statusCode).toBe(401);
-      // INTERNAL_SERVICE_BODY_BIND=require reached the route: a v1 signature, not bound to the body, is refused.
       const v1 = await app.inject({
         method: 'GET',
         url: MERCHANT_WATCH_METRICS_PATH,
@@ -584,7 +559,6 @@ describe('svc-pay boot (index.ts)', { timeout: 60_000 }, () => {
       try {
         const drain = intervals.find((i) => i.ms === 15_000);
         expect(drain).toBeDefined();
-        // One tick at a time: a tick skips while a pass runs (webhook-drain-door.ts), so the second waits for the first.
         drain!.run();
         await vi.waitFor(() => expect(due.mock.calls.length).toBeGreaterThanOrEqual(1));
         await due.mock.results[0]!.value;
@@ -617,7 +591,6 @@ describe('svc-pay boot (index.ts)', { timeout: 60_000 }, () => {
         expect(due).not.toHaveBeenCalled();
         const res = await app.inject({ method: 'POST', url, headers: service(payload), payload });
         expect(res.statusCode).toBe(200);
-        // This boot sets no retry policy, so the pass sends nothing and says why, as the timer's does.
         expect(res.json()).toEqual({
           ok: true,
           delivered: 0,
@@ -652,7 +625,6 @@ describe('svc-pay boot (index.ts)', { timeout: 60_000 }, () => {
         holdSweep[0]!.run();
         expect(sweep.mock.calls).toEqual([['hold-sweep']]);
         timers.holdSweep = holdSweep[0]!.handle;
-        // The late-fill sweep is the one tick on its own timer that asks conversion for late fills.
         for (const tick of intervals.filter((i) => i.ms === CONVERSION_LATE_FILL_TICK_MS)) {
           const before = lateFills.mock.calls.length;
           tick.run();

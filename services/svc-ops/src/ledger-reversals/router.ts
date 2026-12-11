@@ -41,10 +41,6 @@ const run = async <T>(work: () => Promise<T>): Promise<T> => {
   }
 };
 
-/**
- * Operator reversals of posted ledger transactions (OPS-ledger-desk-02). `request` and `execute` move value in the ledger, so
- * they need `admin:treasury`; svc-ops records the caller as the one who asked or ran. `list` and `get` need `admin:read`.
- */
 export function createLedgerReversalsRouter(desk: LedgerReversalDesk) {
   return router({
     request: mountRecord(

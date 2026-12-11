@@ -23,27 +23,12 @@ import {
   TOKEN_MAX_CHOICES,
 } from './token-governance.js';
 
-/**
- * svc-token's calls an app makes, one record per call. svc-token mounts each from here (`mountRecord` in its router,
- * which is not made from records as a whole yet), so its path, guard, input, output and named refusals are this file.
- * A `TokenError` leaves with the status svc-token's `toTrpcError` gives its code; the lists below say which may leave.
- */
-
 const base = { service: 'svc-token', module: 'token', transport: 'trpc' } as const;
-/** A token reader, on the token module's jurisdiction check. */
 const READER = { caller: 'scope', scope: 'token:read', module: 'token' } as const;
-/** A token reader with no module check (a public supply figure). */
 const ANY_READER = { caller: 'scope', scope: 'token:read' } as const;
-/** A member who stakes and votes, on the token module's jurisdiction check. */
 const STAKER = { caller: 'scope', scope: 'token:stake', module: 'token' } as const;
-/**
- * Any signed-in account on the token module's jurisdiction check: the handler decides, through `requireScope`, between a
- * staker (`token:stake`) and an operator (`admin:write`, or `admin:treasury` with two-factor).
- */
 const SIGNED_IN = { caller: 'signedIn', module: 'token' } as const;
-/** A member's read the console reads too: the first of `token:read` and `admin:read` the caller holds. */
 const MEMBER_OR_OPERATOR = { caller: 'anyScope', scopes: ['token:read', 'admin:read'] } as const;
-/** The console's reads and the founders' two-person writes. */
 const OPERATOR_READ = { caller: 'scope', scope: 'admin:read' } as const;
 const OPERATOR_WRITE = { caller: 'scope', scope: 'admin:write' } as const;
 
@@ -52,7 +37,6 @@ const PARAMS_REASON = z.enum(['token.params_unset', 'token.params_missing', 'tok
 const iso = z.string().datetime({ offset: true });
 const bps = z.number().int().min(0).max(10_000);
 
-/** A page of history: the size is optional so an omit reaches `token.history_list_limit_unset`, never a zod "Required". */
 export const tokenHistoryInputSchema = z
   .object({
     limit: z.number().int().min(1).max(200).optional(),
@@ -60,7 +44,6 @@ export const tokenHistoryInputSchema = z
   })
   .default({});
 
-/** A payout history page (`yieldHistory`, `revenueShareHistory`): one row per weekly window, read from its posting. */
 export const tokenPayoutHistorySchema = z.object({
   items: z.array(
     z.object({
@@ -101,7 +84,6 @@ export const TOKEN_LIST_STAKES = defineProcedure({
   input: z
     .object({
       status: z.enum(['active', 'closed', 'pending', 'all']).default('active'),
-      /** Optional so an omit reaches `token.stakes_list_limit_unset`; blank is not 50. */
       limit: z.number().int().min(1).max(200).optional(),
     })
     .default({ status: 'active' }),
@@ -168,10 +150,6 @@ export const TOKEN_REVENUE_SHARE_HISTORY = defineProcedure({
   ],
 });
 
-/**
- * `burned` is the `burnedSupply` balance; `minted`, `bought`, `toRewards` and `distributed` are sums of rows svc-token
- * stored. Null on those sums, and a null `lastBuyback`, means no rows, not zero. No price.
- */
 export const TOKEN_TREASURY = defineProcedure({
   ...base,
   name: 'token.treasury',
@@ -191,7 +169,6 @@ export const TOKEN_TREASURY = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** Stored buyback runs, the job's state and the rate (or why the rate is blank). */
 export const TOKEN_BUYBACK_RUNS = defineProcedure({
   ...base,
   name: 'token.buybackRuns',
@@ -224,7 +201,6 @@ export const TOKEN_BUYBACK_RUNS = defineProcedure({
   ],
 });
 
-/** Tokens permanently removed from circulation: the burn account's balance. */
 export const TOKEN_BURNED_SUPPLY = defineProcedure({
   ...base,
   name: 'token.burnedSupply',
@@ -237,11 +213,6 @@ export const TOKEN_BURNED_SUPPLY = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-// Governance (MC-token-02, MC-token-03): the space, proposals, votes, voting power and delegation, and the founders'
-// settings and roles. Every refusal below is a `TokenError` code svc-token's `toTrpcError` sends with the status named; the
-// founders' approval and step-up refusals (`DualControlError`, `ActionApprovalConsumeError`, `StepUpCheckError`) are not
-// `TokenError`s and leave unchanged.
-
 const proposalId = tokenProposalIdSchema;
 const PROPOSAL_ACCESS_CODE = z.enum([
   'token.proposer_rule_unset',
@@ -249,12 +220,9 @@ const PROPOSAL_ACCESS_CODE = z.enum([
   'token.proposal_not_allowed',
   'token.proposal_limit_reached',
 ]);
-/** The governance roles a founder pair may grant (`governance.setRole`). */
 export const TOKEN_GOVERNANCE_ROLES = ['controller', 'admin', 'moderator', 'author'] as const;
 export const tokenGovernanceRoleSchema = z.enum(TOKEN_GOVERNANCE_ROLES);
-/** A whole number of milliseconds as a decimal string; the door checks its range. */
 const msWire = z.string().regex(/^\d{1,15}$/);
-/** A stored setting: a whole number of milliseconds (no leading zero), or null when blank. */
 const WHOLE_MS = /^(?:0|[1-9][0-9]{0,14})$/;
 const msOrNull = (v: unknown) => v === null || (typeof v === 'string' && WHOLE_MS.test(v));
 export const tokenGovernanceSettingsSchema = z.object({
@@ -274,7 +242,6 @@ const settingsAreWholeMs = {
 };
 const approvalIds = { approvalId: z.string().max(128).nullish(), operationId: z.string().max(128).nullish() };
 
-/** The governance space: whether this account follows it, and whether it may write a proposal (and the stake it needs). */
 export const TOKEN_GOVERNANCE_HOME = defineProcedure({
   ...base,
   name: 'token.governanceHome',
@@ -291,7 +258,6 @@ export const TOKEN_GOVERNANCE_HOME = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** Follow or unfollow the governance space. Moves nothing. */
 export const TOKEN_FOLLOW_SPACE = defineProcedure({
   ...base,
   name: 'token.followSpace',
@@ -307,7 +273,6 @@ export const TOKEN_FOLLOW_SPACE = defineProcedure({
   ],
 });
 
-/** The newest proposals, filtered. A blank page size refuses `token.proposal_list_limit_unset`; blank is not 50. */
 export const TOKEN_LIST_PROPOSALS = defineProcedure({
   ...base,
   name: 'token.listProposals',
@@ -319,7 +284,6 @@ export const TOKEN_LIST_PROPOSALS = defineProcedure({
     .object({
       status: tokenProposalStatusSchema.optional(),
       kind: tokenProposalKindSchema.optional(),
-      /** Optional so an omit reaches `token.proposal_list_limit_unset`, never a zod "Required". */
       limit: z.number().int().min(1).max(200).optional(),
       q: z.string().optional(),
     })
@@ -333,7 +297,6 @@ export const TOKEN_LIST_PROPOSALS = defineProcedure({
   ],
 });
 
-/** Write a proposal: a staker within the proposer rule, or an operator. `handle` makes a resend return the stored one. */
 export const TOKEN_CREATE_PROPOSAL = defineProcedure({
   ...base,
   name: 'token.createProposal',
@@ -362,7 +325,6 @@ export const TOKEN_CREATE_PROPOSAL = defineProcedure({
     title: z.string().optional(),
     bodyMd: z.string().optional(),
     discussionLink: z.string().optional(),
-    /** `basic` when omitted. Any other type needs 2 to 20 choices. */
     votingType: tokenVotingTypeSchema.optional(),
     choices: z.array(z.string().max(1000)).max(TOKEN_MAX_CHOICES).optional(),
   }),
@@ -375,7 +337,6 @@ export const TOKEN_CREATE_PROPOSAL = defineProcedure({
   ],
 });
 
-/** Edit a draft's words or window, as its author or an operator. */
 export const TOKEN_EDIT_PROPOSAL = defineProcedure({
   ...base,
   name: 'token.editProposal',
@@ -407,7 +368,6 @@ export const TOKEN_EDIT_PROPOSAL = defineProcedure({
   ],
 });
 
-/** Cancel a draft or open proposal with a reason; svc-token decides who may (a role holder or the author). Votes stay. */
 export const TOKEN_GOVERNANCE_CANCEL = defineProcedure({
   ...base,
   name: 'token.governance.cancel',
@@ -428,7 +388,6 @@ export const TOKEN_GOVERNANCE_CANCEL = defineProcedure({
   ],
 });
 
-/** One proposal with its for/against tally and, on a multi-choice type, its choice tally. */
 export const TOKEN_GET_PROPOSAL = defineProcedure({
   ...base,
   name: 'token.getProposal',
@@ -444,7 +403,6 @@ export const TOKEN_GET_PROPOSAL = defineProcedure({
   ],
 });
 
-/** Close a proposal whose window has ended, by the owner's quorum and threshold. A grant or listing does not execute yet. */
 export const TOKEN_CLOSE_PROPOSAL = defineProcedure({
   ...base,
   name: 'token.closeProposal',
@@ -467,7 +425,6 @@ export const TOKEN_CLOSE_PROPOSAL = defineProcedure({
   ],
 });
 
-/** Cast a vote, signed by a wallet linked to the account over `voteMessage`'s exact text. */
 export const TOKEN_CAST_VOTE = defineProcedure({
   ...base,
   name: 'token.castVote',
@@ -490,10 +447,8 @@ export const TOKEN_CAST_VOTE = defineProcedure({
   }),
   input: z.object({
     proposalId,
-    /** For/against/abstain on a basic proposal; abstain on any type. */
     choice: tokenVoteChoiceSchema.optional(),
     ballot: tokenBallotSchema.optional(),
-    /** A linked wallet's EIP-191 signature over the vote's message. Missing refuses `token.vote_signature_required`. */
     signature: z
       .string()
       .regex(/^0x[0-9a-fA-F]{130}$/)
@@ -508,7 +463,6 @@ export const TOKEN_CAST_VOTE = defineProcedure({
   ],
 });
 
-/** The exact text the account's wallet signs for one vote. Reads nothing and stores nothing. */
 export const TOKEN_VOTE_MESSAGE = defineProcedure({
   ...base,
   name: 'token.voteMessage',
@@ -524,7 +478,6 @@ export const TOKEN_VOTE_MESSAGE = defineProcedure({
   ],
 });
 
-/** The account's voting power stored when one proposal was created; zero carries its reason. */
 export const TOKEN_VOTING_POWER_OF_PROPOSAL = defineProcedure({
   ...base,
   name: 'token.votingPower.ofProposal',
@@ -540,7 +493,6 @@ export const TOKEN_VOTING_POWER_OF_PROPOSAL = defineProcedure({
   ],
 });
 
-/** Every stored voting-power snapshot of the account, newest first. A blank page size refuses. */
 export const TOKEN_VOTING_POWER_HISTORY = defineProcedure({
   ...base,
   name: 'token.votingPower.history',
@@ -556,7 +508,6 @@ export const TOKEN_VOTING_POWER_HISTORY = defineProcedure({
   ],
 });
 
-/** The account's delegation: always a null delegatee and the protocol blocker (no chain service). */
 export const TOKEN_DELEGATION = defineProcedure({
   ...base,
   name: 'token.delegation',
@@ -569,7 +520,6 @@ export const TOKEN_DELEGATION = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** Set a delegate. Always refused: a blank or non-member target by name, any member by the chain blocker. Writes nothing. */
 export const TOKEN_DELEGATE = defineProcedure({
   ...base,
   name: 'token.delegate',
@@ -590,10 +540,6 @@ export const TOKEN_DELEGATE = defineProcedure({
   ],
 });
 
-/**
- * The owner's fee-decay ladder as stored, and its version. `schedule` is null while unpublished; the row's own shape is
- * the service's, so a caller narrows it (`feeDiscountLadderSchema`).
- */
 export const TOKEN_FEE_DISCOUNT_GET = defineProcedure({
   ...base,
   name: 'token.feeDiscount.get',
@@ -606,7 +552,6 @@ export const TOKEN_FEE_DISCOUNT_GET = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** The founders' voting delay and period; blank is null, never a default. */
 export const TOKEN_GOVERNANCE_SETTINGS = defineProcedure({
   ...base,
   name: 'token.governance.settings',
@@ -620,7 +565,6 @@ export const TOKEN_GOVERNANCE_SETTINGS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** Every stored change of the settings, with who ran and who approved it. */
 export const TOKEN_GOVERNANCE_SETTINGS_HISTORY = defineProcedure({
   ...base,
   name: 'token.governance.settingsHistory',
@@ -648,7 +592,6 @@ export const TOKEN_GOVERNANCE_SETTINGS_HISTORY = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** Two founders store a new delay and period over the revision it replaces. */
 export const TOKEN_GOVERNANCE_SET_SETTINGS = defineProcedure({
   ...base,
   name: 'token.governance.setSettings',
@@ -671,7 +614,6 @@ export const TOKEN_GOVERNANCE_SET_SETTINGS = defineProcedure({
   ],
 });
 
-/** A page of governance roles. A full page says that more exist. */
 export const TOKEN_GOVERNANCE_ROLES_LIST = defineProcedure({
   ...base,
   name: 'token.governance.roles',
@@ -687,7 +629,6 @@ export const TOKEN_GOVERNANCE_ROLES_LIST = defineProcedure({
   ],
 });
 
-/** Two founders grant or revoke one account's role, with the running founder's fresh step-up for exactly this move. */
 export const TOKEN_GOVERNANCE_SET_ROLE = defineProcedure({
   ...base,
   name: 'token.governance.setRole',
@@ -703,7 +644,6 @@ export const TOKEN_GOVERNANCE_SET_ROLE = defineProcedure({
     role: tokenGovernanceRoleSchema.nullable(),
     expectedRevision: z.number().int().nonnegative(),
     ...approvalIds,
-    /** The running founder's fresh step-up for exactly this account, role and revision. */
     stepUpApprovalId: z.string().max(128).nullish(),
   }),
   output: z.object({
@@ -718,7 +658,6 @@ export const TOKEN_GOVERNANCE_SET_ROLE = defineProcedure({
   ],
 });
 
-/** Every svc-token record in this file, for the service's own sample test. */
 export const TOKEN_PROCEDURES = [
   TOKEN_ACCESS_OF,
   TOKEN_LIST_STAKES,

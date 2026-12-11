@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 
-/** Move focus into a newly committed Customer room without changing scroll. */
 export function useCustomerRoomArrival(pathname: string, customerShell: boolean, redirecting: boolean) {
   const previousPath = useRef(pathname);
   const observed = useRef({ href: location.href, epoch: 0 });
@@ -10,13 +9,10 @@ export function useCustomerRoomArrival(pathname: string, customerShell: boolean,
     function focused(event: FocusEvent) {
       const target = event.target;
       if (!(target instanceof HTMLElement) || target === document.body || target === document.documentElement) return;
-      // Preserve an observed interaction even if Tab subsequently leaves the
-      // document before the queued arrival callback runs.
       cancelAnimationFrame(frame.current);
       frame.current = 0;
     }
     function departed(event: Event) {
-      // Native hash events can arrive after a departure-and-return has batched.
       const href = event instanceof HashChangeEvent && event.newURL ? event.newURL : location.href;
       if (observed.current.href === href) return;
       observed.current = { href, epoch: observed.current.epoch + 1 };
@@ -54,7 +50,6 @@ export function useCustomerRoomArrival(pathname: string, customerShell: boolean,
         document.querySelector('dialog[open], [aria-modal="true"]')
       )
         return;
-      // Newly focused controls and new dialogs own their current interaction.
       const active = document.activeElement;
       if (active && active !== document.body && active !== document.documentElement && active.isConnected) return;
       target.focus({ preventScroll: true });

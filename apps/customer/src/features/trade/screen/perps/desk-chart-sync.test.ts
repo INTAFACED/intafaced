@@ -1,5 +1,3 @@
-// Issue 13043 (J-charts-desk-08 #3 on the desk): a chart's interval, crosshair and dates in view follow the other charts of
-// its link group, each part once switched on; a chart outside the group, or with the part off, neither leads nor follows.
 import { describe, expect, it } from 'vitest';
 import { DESK_PERP_PRESETS, type DeskLinkContext, type DeskWorkspaceV2 } from '@intafaced/contracts/desk-layouts-preferences';
 import { chartFollowers, chartSyncOf, joinColour, withChartSync, withChartView } from './layouts';
@@ -9,7 +7,6 @@ const desk: DeskLinkContext = { symbol: 'BTC-PERP', venue: 'venue', kind: 'perpe
 const two = DESK_PERP_PRESETS['two-charts'];
 const colourOf = (layout: DeskWorkspaceV2, id: string) => layout.links?.members[id];
 const panel = (layout: DeskWorkspaceV2, id: string) => layout.panels.find((one) => one.id === id)!;
-/** Two charts with the second joined to the first one's link group. */
 const joined = () => joinColour(two, 'chart-2', colourOf(two, 'chart')!, desk).desk;
 
 describe('desk chart sync', () => {
@@ -18,7 +15,6 @@ describe('desk chart sync', () => {
     expect(chartSyncOf(panel(synced, 'chart'))).toEqual({ interval: false, crosshair: true, range: false });
     expect(chartSyncOf(panel(synced, 'chart-2'))).toEqual({ interval: false, crosshair: true, range: false });
     expect(panel(synced, 'positions').settings.sync).toBeUndefined();
-    // In separate groups the switch reaches the chart alone.
     const apart = withChartSync(two, 'chart', 'crosshair', true);
     expect(chartSyncOf(panel(apart, 'chart-2')).crosshair).toBe(false);
     expect(chartFollowers(apart, 'chart', 'crosshair')).toEqual([]);
@@ -41,7 +37,6 @@ describe('desk chart sync', () => {
     const next = withChartView(layout, 'chart', { interval: '4h', range: null });
     expect(panel(next, 'chart').settings).toMatchObject({ interval: '4h', range: null });
     expect(panel(next, 'chart-2').settings).toMatchObject({ interval: '4h', range: null, volume: false, sync: { interval: true } });
-    // Not synced: the other chart keeps its own.
     const own = withChartView(joined(), 'chart', { interval: '4h', range: null });
     expect(panel(own, 'chart-2').settings.interval).toBeUndefined();
   });

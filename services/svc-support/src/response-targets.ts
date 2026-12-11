@@ -1,14 +1,3 @@
-/**
- * Response targets (SP-sla-01): the desk's first-reply target and the clock each new request starts under it.
- *
- * The target is the desk's own setting, made by a lead with a reason from the revision they read. Nothing is seeded: the
- * target reads `null` and the policy is off until a lead saves one and turns it on, and turning it on with no target is
- * refused `support.sla_targets_unset`. While the policy is on, each new request starts one first-reply clock, keyed by
- * its ticket, whose due time is the request's creation time plus the stored target; a replay starts none. The queue shows
- * a request's due time only while the policy is on, so turning it off takes every due time off the queue again.
- *
- * Until a response target is active the queue's score is all there is, and it is not a promise (`sla-honesty.ts`).
- */
 import { createHash } from 'node:crypto';
 import type { Sql } from 'postgres';
 import { z } from 'zod';
@@ -18,7 +7,6 @@ export const SLA_TARGETS_UNSET = 'support.sla_targets_unset' as const;
 export const SLA_POLICY_STALE = 'support.sla_policy_revision_stale' as const;
 
 export interface ResponseTargetPolicy {
-  /** Minutes from a request's creation to its first public reply. Null: not set. */
   readonly firstReplyMinutes: number | null;
   readonly active: boolean;
   readonly revision: number;
@@ -26,7 +14,6 @@ export interface ResponseTargetPolicy {
 }
 
 export interface ResponseTargetChange {
-  /** A field left out is unchanged; null clears the target. */
   readonly firstReplyMinutes?: number | null;
   readonly active?: boolean;
   readonly expectedRevision: number;
@@ -36,7 +23,6 @@ export interface ResponseTargetChange {
   readonly approval?: ConsumedSupportApproval;
 }
 
-/** One request's first-reply clock. */
 export interface ResponseClock {
   readonly ticketId: string;
   readonly targetMinutes: number;
@@ -45,7 +31,6 @@ export interface ResponseClock {
   readonly policyRevision: number;
 }
 
-/** What the queue shows of a request's response target. */
 export interface ResponseDue {
   readonly dueAt: string;
   readonly targetMinutes: number;
@@ -60,16 +45,13 @@ export class ResponseTargetError extends Error {
 
 export interface ResponseTargetBook {
   policy(): Promise<ResponseTargetPolicy>;
-  /** Writes and logs one row only when something changed. Refuses a stale revision and an active policy with no target. */
   save(change: ResponseTargetChange): Promise<ResponseTargetPolicy>;
-  /** Starts the ticket's first-reply clock under the policy given; a second start for the same ticket keeps the first. */
   startClock(ticketId: string, createdAt: string, policy: ResponseTargetPolicy): Promise<void>;
   clocks(ticketIds: readonly string[]): Promise<ReadonlyMap<string, ResponseClock>>;
 }
 
 const blank = (): ResponseTargetPolicy => ({ firstReplyMinutes: null, active: false, revision: 0, updatedAt: null });
 
-/** The policy a change leaves, or the refusal it meets. Pure: both books apply it under their own lock. */
 function applyResponseTargetChange(prior: ResponseTargetPolicy, change: ResponseTargetChange): ResponseTargetPolicy | null {
   const firstReplyMinutes = change.firstReplyMinutes === undefined ? prior.firstReplyMinutes : change.firstReplyMinutes;
   const active = change.active === undefined ? prior.active : change.active;
@@ -78,17 +60,14 @@ function applyResponseTargetChange(prior: ResponseTargetPolicy, change: Response
   return { firstReplyMinutes, active, revision: prior.revision + 1, updatedAt: change.at };
 }
 
-/** The business key of the change made from `revision`. */
 export const responseTargetKey = (revision: number): string => `support.sla_policy:r${revision}`;
 
-/** What identifies one change: the fields it sets and the reason. The actor and the time are not part of it. */
 function responseTargetFingerprint(change: ResponseTargetChange): string {
   return createHash('sha256')
     .update(JSON.stringify([change.firstReplyMinutes ?? 'unchanged', change.active ?? 'unchanged', change.reason]))
     .digest('hex');
 }
 
-/** The clock a request created at `createdAt` starts under an active policy, or null when none starts. */
 function clockFor(ticketId: string, createdAt: string, policy: ResponseTargetPolicy): ResponseClock | null {
   if (!policy.active || policy.firstReplyMinutes === null) return null;
   const started = Date.parse(createdAt);
@@ -191,7 +170,6 @@ export class SqlResponseTargetBook implements ResponseTargetBook {
     const key = responseTargetKey(change.expectedRevision);
     const fingerprint = responseTargetFingerprint(change);
     return this.sql.begin(async (tx) => {
-      // The single row is the lock: every writer serialises on it.
       await tx`INSERT INTO support.sla_policy (singleton) VALUES (true) ON CONFLICT (singleton) DO NOTHING`;
       const [locked] = await tx`
         SELECT first_reply_minutes, active, revision, updated_at FROM support.sla_policy WHERE singleton FOR UPDATE

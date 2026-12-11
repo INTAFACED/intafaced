@@ -1,10 +1,3 @@
-/**
- * D26-P1-T7 — trade.forex mount vs tracker honest gaps.
- *
- * Refuse-closed settlement posture on public doors; P0-05 env pass-through.
- * Fiat settle rails remain Class X.
- */
-
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,13 +8,12 @@ export const FOREX_TRACKER_ID = 'trade.forex' as const;
 
 const FOREX_MOUNTED_DOORS = ['settlementStatus', 'productStatus', 'assertProductionListing'] as const;
 
-export const FOREX_DONE_BAR_TEST_FILES = [
+const FOREX_DONE_BAR_TEST_FILES = [
   'forex-settlement.test.ts',
   'forex-settlement-public-doors.test.ts',
   'forex-compose-wiring.test.ts',
 ] as const;
 
-/** P0-05 compose wired; fiat settle rails remain Class X. */
 export const FOREX_HONEST_GAPS = ['gap.fiat_settle_rails'] as const;
 
 function forexDoorsInRouterSource(): readonly (typeof FOREX_MOUNTED_DOORS)[number][] {
@@ -34,12 +26,12 @@ function forexDoorsInRouterSource(): readonly (typeof FOREX_MOUNTED_DOORS)[numbe
   return FOREX_MOUNTED_DOORS.filter((door) => new RegExp(`\\b${door}\\s*:`).test(block));
 }
 
-export function forexSettlementHonest(): boolean {
+function forexSettlementHonest(): boolean {
   const s = forexSettlementStatus();
   return s.published === false && s.allowed.productionActiveListing === false && s.allowed.productionPlace === false;
 }
 
-export function forexDoneBarTestsPresent(): boolean {
+function forexDoneBarTestsPresent(): boolean {
   const here = dirname(fileURLToPath(import.meta.url));
   return FOREX_DONE_BAR_TEST_FILES.every((file) => existsSync(join(here, file)));
 }

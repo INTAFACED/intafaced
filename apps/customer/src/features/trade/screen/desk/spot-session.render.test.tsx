@@ -3,10 +3,6 @@ import { act, useContext } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// On a venue whose trades only a session key signs (Hyperliquid), the spot desk offers the trading session for the wallet
-// its own frame connects. The wallet lives inside the desk's frame (`VenueFrame`, a wallet provider of its own), so the
-// session is read there: read above the frame, the owner is none, and the desk shows no session panel and signs no order.
-
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const OWNER = '0x1111111111111111111111111111111111111111';
@@ -15,7 +11,6 @@ const USER = 'u-spot-session';
 vi.mock('../../venue/VenueKit', async (original) => {
   const real = await original<typeof import('../../venue/VenueKit')>();
   const { createContext } = await import('react');
-  // Whether a component is inside the desk's frame: the one place its wallet is connected.
   const frame = createContext(false);
   return {
     ...real,
@@ -44,10 +39,8 @@ function rest(path: string): Promise<unknown> {
     return Promise.resolve({ ok: true, data: { venueId: 'test-hl', owner: OWNER, current: null, asOf: '2026-11-27T10:00:00.000Z' } });
   return Promise.resolve({ ok: false, reason: 'refused', code: 'test.not_answered', message: 'TEST: not answered here' });
 }
-// A recorded call (the desk's saved layouts, which the new desk's shell reads) is not answered here either.
 const call = () => Promise.resolve({ ok: false, reason: 'refused', code: 'test.not_answered', message: 'TEST: not answered here' });
 vi.mock('../../../session/session', () => ({ useSession: () => ({ userId: USER, api: { rest, call } }) }));
-// The desk itself is not under test: it shows the session panel where the account panel places it.
 vi.mock('./VenueSpotDesk', async () => {
   const { DeskSessionLine } = await import('../../venue/VenueSession');
   return { VenueSpotDesk: () => <DeskSessionLine /> };

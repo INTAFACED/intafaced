@@ -1,14 +1,3 @@
-//! The learner path against a real Postgres: the port of the learner slice's parts of
-//! `learning/customer.db.test.ts` (course enrolment and its terms, My learning and the access records, Complete and
-//! Undo, the reading position, the video position, and the staff grant audit and enrolment counts). Figures are TEST
-//! values, not owner settings.
-//!
-//! Rows the TypeScript writes through other slices' calls (leaving a path, a prerequisite, a course start, a course's
-//! enrolment terms, a published quiz and its attempts) are written here as the rows those calls leave, as
-//! `curriculum_release.rs` does. What the TypeScript reads through other slices' calls (`courseOutline`,
-//! `myCompletions`, `readCurriculumItem`) is read here from the rows those calls read. The tests whose every assertion
-//! is another slice's call (`myCompletions`' pages, `enrollCertPath`/`leaveCertPath`, a programme's prerequisites,
-//! residency cohorts, rooms and sessions, `opsMetrics`, `completionsByItem`) are left to those slices' ports.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -150,7 +139,6 @@ impl T {
             .unwrap()
     }
 
-    /// The completion a course outline shows for an item: its `completedAt`, read at milliseconds.
     fn completed_at(&self, user: &str, slug: &str) -> Option<String> {
         self.db
             .client()
@@ -163,7 +151,6 @@ impl T {
             .map(|r| r.get(0))
     }
 
-    /// `leaveCertPath` (the certificates slice's call): the row it leaves.
     fn leave(&self, user: &str, path: &str, request: &str) {
         self.exec(&format!(
             "UPDATE academy.cert_enrollments SET left_at = now(), leave_request_id = '{request}' \
@@ -171,7 +158,6 @@ impl T {
         ));
     }
 
-    /// `setItemPrerequisites` (the curriculum slice's call): the rows it leaves.
     fn prerequisites(&self, item: &str, prerequisites: &[&str]) {
         self.exec(&format!(
             "DELETE FROM academy.item_prerequisites WHERE item_slug = '{item}'"
@@ -183,8 +169,6 @@ impl T {
         }
     }
 
-    /// `setCourseEnrolmentTerms`' calls (`setCourseSeatCap`, `setCourseEnrolmentWindow`, `setCourseVisibility`): the
-    /// one row they keep per course, each call changing its own field.
     fn terms(&self, field: &str, value: &str, reason: &str) {
         self.exec(&format!(
             "INSERT INTO academy.course_enrolment_terms (path, {field}, reason, set_by, set_at) \
@@ -224,7 +208,6 @@ fn door(store: Store, settings: Settings) -> AcademyDoor {
 
 const SCOPES: [&str; 3] = ["academy:read", "academy:write", "admin:read"];
 
-/// `createAcademyRouter(academy).createCaller(signed(principal({ scopes })))`, or anonymous with `None`: one tRPC call.
 fn call(
     door: &AcademyDoor,
     scopes: Option<&[&str]>,
@@ -295,7 +278,6 @@ fn data(answer: &(u16, Json)) -> &Json {
     answer.1.get("result").and_then(|r| r.get("data")).unwrap()
 }
 
-/// The tRPC code of a refusal and its cause's code.
 fn trpc_code(answer: &(u16, Json)) -> (String, Option<String>) {
     let d = answer
         .1
@@ -371,7 +353,6 @@ fn enrols_in_a_course_on_the_free_track_once_refuses_the_unpriced_certificate_tr
         "academy.course_not_found"
     );
 
-    // Two enrolments at once, through the router: one enrolment, the same answer to both.
     let d = door(Store::Pool(t.db.pool()), Settings::empty());
     let input = obj(&[
         ("slug", Json::str("markets")),
@@ -419,7 +400,6 @@ fn enrols_in_a_course_on_the_free_track_once_refuses_the_unpriced_certificate_tr
         .enrol_course(USER, "markets", "audit", now())
         .unwrap();
     assert!(!null(&again, "enrolment"));
-    // `myCompletions` (the certificates slice's read) lists the caller's completions: the one recorded stays.
     assert_eq!(
         t.db.texts(&format!(
             "SELECT item_slug FROM academy.cert_item_completions WHERE user_id = '{USER}'"
@@ -475,7 +455,6 @@ fn my_learning_shows_real_progress_start_course_before_anything_is_read_and_keep
 
     t.complete(USER, &items[0]);
     let started = &arr(&l.my_learning(USER, now()).unwrap())[0].clone();
-    // Continue goes back to the item last opened in this course.
     assert_eq!(n(started, "completed"), 1.0);
     assert_eq!(s(started, "resumeItemSlug"), items[0]);
     let last = items.last().unwrap();
@@ -489,7 +468,6 @@ fn my_learning_shows_real_progress_start_course_before_anything_is_read_and_keep
         ),
         *last
     );
-    // The reading position is one per learner: opening a lesson elsewhere sends Continue back to the first item not done.
     let builder = spine::list(Some("builder"), None)[0].slug.clone();
     t.customer()
         .touch_lesson(USER, &builder, None, "touch-2", now())
@@ -541,8 +519,6 @@ fn the_course_outline_gives_each_item_its_own_release_state_locks_with_the_reaso
     let items = items("markets");
     assert!(items.len() >= 3);
     t.prerequisites(&items[2], &[&items[1]]);
-    // The outline (the authoring slice's read) is that slice's port; what the learner side does with the lock is here:
-    // the locked item refuses Complete with its reason, and opens once its prerequisite is done.
     let (c, m) = refused(t.learning().mark_complete(USER, "none", &items[2], now()));
     assert_eq!(c, "academy.prerequisite_unmet");
     assert_eq!(
@@ -599,7 +575,6 @@ fn complete_records_once_with_one_history_event_undo_drops_progress_and_relocks_
     };
     let undone = undo(&items[0], &completed, "undo-1").unwrap();
     assert!(!null(&undone, "undoneAt"));
-    // A lost reply sends the same request again: same answer, nothing written twice.
     assert_eq!(undo(&items[0], &completed, "undo-1").unwrap(), undone);
     assert_eq!(
         code(undo(&items[1], &completed, "undo-1")),
@@ -627,13 +602,11 @@ fn complete_records_once_with_one_history_event_undo_drops_progress_and_relocks_
         )),
         ["completed", "undone", "completed"]
     );
-    // A late Undo of the first completion does not take back the new one.
     assert!(null(
         &undo(&items[0], &completed, "undo-late").unwrap(),
         "undoneAt"
     ));
     assert!(t.completed_at(USER, &items[0]).is_some());
-    // Two Undos sharing one request id on different items: one runs, the other is refused in words, never a raw error.
     l.mark_complete(USER, "none", &items[1], now()).unwrap();
     let times: Vec<String> = (0..2)
         .map(|i| t.completed_at(USER, &items[i]).unwrap())
@@ -655,7 +628,6 @@ fn complete_records_once_with_one_history_event_undo_drops_progress_and_relocks_
     assert_eq!(code(rejected), "academy.request_reused");
     l.mark_complete(USER, "none", &items[0], now()).unwrap();
     l.mark_complete(USER, "none", &items[1], now()).unwrap();
-    // Undo is the caller's own: another learner's completion of the same item is untouched.
     l.mark_complete(OTHER, "none", &items[0], now()).unwrap();
     let mine = t.completed_at(USER, &items[0]).unwrap();
     undo(&items[0], &mine, "undo-3").unwrap();
@@ -685,7 +657,6 @@ fn an_item_with_a_published_quiz_completes_only_after_a_passing_attempt_and_the_
  {
     let t = db!();
     let slug = items("foundations")[0].clone();
-    // The quiz as the assessment slice publishes it (`academy.quizzes`), first without a pass mark.
     let publish = |pass_mark: &str| {
         t.exec(&format!(
             "INSERT INTO academy.quizzes (slug, definition, pass_mark, attempt_limit, time_limit_seconds, review_mode, reason, set_by, set_at) \
@@ -707,7 +678,6 @@ fn an_item_with_a_published_quiz_completes_only_after_a_passing_attempt_and_the_
             "academy.completion_rule_unmet rule=score"
         )
     );
-    // `submitAssessment` (the assessment slice's call): the attempt row it leaves, failing, then passing.
     let attempt = |id: &str, score: i32, passed: bool| {
         t.exec(&format!(
             "INSERT INTO academy.assessment_attempts (user_id, slug, client_attempt_id, score, max_score, passed) \
@@ -738,7 +708,6 @@ fn a_course_that_starts_next_week_takes_enrolments_shows_its_date_and_holds_ever
     let items = items("markets");
     let now_at = at("2026-10-23T12:00:00.000Z");
     let starts = "2026-10-30T09:00:00.000Z";
-    // `setCourseStart` (the curriculum slice's call): the row it leaves.
     t.exec(&format!(
         "INSERT INTO academy.course_starts VALUES ('markets', '{starts}', 'cohort', '{OTHER}', now())"
     ));
@@ -755,7 +724,6 @@ fn a_course_that_starts_next_week_takes_enrolments_shows_its_date_and_holds_ever
         (s(&held, "status"), s(&held, "startsAt")),
         ("future_start".to_owned(), starts.to_owned())
     );
-    // Every item is held until the start: Complete refuses with the window, and opens at the start.
     for slug in &items {
         assert_eq!(
             code(l.mark_complete(USER, "none", slug, now_at)),
@@ -794,13 +762,11 @@ fn a_seat_cap_an_enrolment_window_and_a_visibility_close_a_course_in_words_keep_
             v.get("closed").cloned(),
         )
     };
-    // Nothing set: no cap, open, listed.
     assert_eq!(
         triple(&terms(USER)),
         (Some(Json::Null), Some(Json::Null), Some(Json::Null))
     );
 
-    // A cap of 2: seats count active enrolments; the second fills it and the third is refused full.
     t.terms("seat_cap", "2", "TEST cohort");
     assert_eq!(
         triple(&terms(USER)),
@@ -816,7 +782,6 @@ fn a_seat_cap_an_enrolment_window_and_a_visibility_close_a_course_in_words_keep_
     let (c, m) = refused(l.enrol_course(THIRD, "markets", "audit", now_at));
     assert_eq!(c, "academy.enrolment_closed");
     assert!(m.contains("reason=full"), "{m}");
-    // A learner already enrolled gets the same enrolment back, full or not.
     assert!(!null(
         &l.enrol_course(USER, "markets", "audit", now_at).unwrap(),
         "enrolment"
@@ -831,7 +796,6 @@ fn a_seat_cap_an_enrolment_window_and_a_visibility_close_a_course_in_words_keep_
         (Some(Json::Null), Some(Json::Null), Some(Json::Null))
     );
 
-    // The window: not started, then ended; each refuses with its reason, and clearing it opens the course again.
     let day = 24 * 3_600_000;
     for (opens, closes, why) in [
         (Some(now_at + day), None, "window_not_started"),
@@ -850,7 +814,6 @@ fn a_seat_cap_an_enrolment_window_and_a_visibility_close_a_course_in_words_keep_
     }
     t.exec("UPDATE academy.course_enrolment_terms SET opens_at = NULL, closes_at = NULL, reason = 'TEST off' WHERE path = 'markets'");
 
-    // Hidden and unpublished leave the catalogue and close enrolment.
     for visibility in ["hidden", "unpublished"] {
         t.terms("visibility", &format!("'{visibility}'"), "TEST");
         assert_eq!(s(&terms(THIRD), "closed"), visibility);
@@ -983,8 +946,6 @@ fn stores_watch_position_for_the_caller_and_refuses_a_position_past_a_set_durati
             ("positionSeconds", Json::Null)
         ])
     );
-    // The refusal past a set duration needs a spine entry with a duration: the TypeScript builds one for the test
-    // (`videoSpine: [TIMED_VIDEO]`); the named spine sets none and the Rust takes no other, so it is not ported.
 }
 
 #[test]
@@ -1016,7 +977,6 @@ fn gives_operators_grant_audit_and_refuses_a_session_without_admin_read() {
         Some(Json::Null) => None,
         other => panic!("{k}: {other:?}"),
     };
-    // Newest first at the owner's page size, every line with its actor, time and reason, across pages without a repeat.
     let mut lines = Vec::new();
     let mut cursor: Option<String> = None;
     let mut pages = 0;
@@ -1095,10 +1055,8 @@ fn gives_operators_grant_audit_and_refuses_a_session_without_admin_read() {
     );
     assert_eq!(pages, 3);
     let count = |input: &Json| arr(data(&audit(Some(input))).get("items").unwrap()).len();
-    // A caller may ask for fewer than the owner's size, never more.
     assert_eq!(count(&obj(&[("limit", Json::int(1))])), 1);
     assert_eq!(count(&obj(&[("limit", Json::int(50))])), 2);
-    // One course's lines, or one certificate's, never the other's; and how it came about only on a grant.
     let kinds = |input: &Json| {
         let answer = audit(Some(input));
         let page = data(&answer).clone();
@@ -1144,7 +1102,6 @@ fn gives_operators_grant_audit_and_refuses_a_session_without_admin_read() {
         )]
     );
     assert!(null(rest, "nextCursor"));
-    // A course and a certificate together, or a page size under 1, is a bad request, never "the page size is not set".
     let both = obj(&[
         ("course", Json::str("markets")),
         ("certificate", Json::str("foundations-v1")),
@@ -1154,7 +1111,6 @@ fn gives_operators_grant_audit_and_refuses_a_session_without_admin_read() {
         trpc_code(&audit(Some(&obj(&[("limit", Json::int(0))])))).0,
         "BAD_REQUEST"
     );
-    // A blank owner page size refuses with its own code, whatever the caller asks for.
     let unset = door(Store::Pool(t.db.pool()), Settings::empty());
     let ten = obj(&[("limit", Json::int(10))]);
     assert_eq!(

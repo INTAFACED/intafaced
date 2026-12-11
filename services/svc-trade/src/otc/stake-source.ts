@@ -1,8 +1,3 @@
-/**
- * Stake gate source for OTC (token.stakeOf via S2S).
- * Fails closed — never invent a stake total.
- */
-
 import { parseAmount, type Amount } from '@intafaced/ledger-client';
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
@@ -54,7 +49,6 @@ export function createOtcStakeSource(
   };
 }
 
-/** Explicit fixed stake for tests — never a production fallback. */
 export class FixedOtcStake implements OtcStakeSource {
   constructor(private readonly staked: Amount) {}
   async stakeOf(): Promise<Amount> {

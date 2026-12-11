@@ -12,11 +12,6 @@ import type { z } from 'zod';
 import type { previewActInputSchema } from '@intafaced/contracts/quant-call-schemas';
 import { QUANT_PREVIEW_ACT } from '@intafaced/contracts/quant-preview-procedures';
 
-/**
- * The Algo dev Preview rooms (AL-order-01): the code editor, the strategy tester and the optimiser, each at its final
- * route with a full layout on TEST sample data. Local interactions work and keep nothing on a server; every engine action
- * is sent to svc-quant `preview.act`, which refuses it with the platform's typed Preview refusal, said here in words.
- */
 type PreviewRoomId = 'editor' | 'tester' | 'optimise';
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 const PREVIEW_CODE = 'preview.engine_not_built';
@@ -28,21 +23,16 @@ const ENGINES: Record<string, 'engine_strategy_compiler' | 'engine_strategy_runt
 };
 const ACTION_LABEL = { compile: 'compile', debug: 'debug', start: 'start', stop: 'stop', resume: 'resume', export: 'export' } as const;
 
-/** One labelled engine action, as the record takes it: each room with only its own actions. */
 type EngineAct = z.input<typeof previewActInputSchema> & { action: keyof typeof ACTION_LABEL };
 
-/** Sends one engine action; the service always refuses it. Returns what the alert says. */
 function useEngineAction() {
   const api = useApi();
-  // The rooms are public, so they render while the boot refresh restores the sign-in. An action sent then would carry no
-  // token and be refused as signed out, so every engine button waits for the restore.
   const { restoring } = useSession();
   const [refusal, setRefusal] = useState<{ action: keyof typeof ACTION_LABEL; engine: string | null; failed: Failed } | null>(null);
   async function act(input: EngineAct) {
     if (restoring) return;
     const res = await api.call(QUANT_PREVIEW_ACT, input);
     if (res.ok) return;
-    // The refusal's message is `preview.engine_not_built — <engine>:<action>`; the engine names what is missing.
     const engine = /preview\.engine_not_built — ([a-z_.]+):/.exec(res.message ?? '')?.[1] ?? null;
     setRefusal({ action: input.action, engine, failed: res });
   }
@@ -67,7 +57,6 @@ function PreviewRefusalAlert({ refusal }: { refusal: ReturnType<typeof useEngine
   );
 }
 
-/** The shell every Preview room shares: the label and the room switch. The sample note is the room's description, said once. */
 function PreviewShell({ room, paper, children }: { room: PreviewRoomId; paper: boolean; children: ReactNode }) {
   const { t } = previewCopy.useCopy();
   return (
@@ -83,7 +72,6 @@ function PreviewShell({ room, paper, children }: { room: PreviewRoomId; paper: b
   );
 }
 
-/** A panel that would show an engine's output: blurred sample data, with a text alternative that says so. */
 function EnginePanel({ name, children }: { name: string; children: ReactNode }) {
   const { t } = previewCopy.useCopy();
   return (
@@ -120,7 +108,6 @@ const SAMPLE_SOURCE = [
   '  }',
   '}',
 ];
-/** Lines that open a block, and the line that closes each. */
 const BLOCKS: Record<number, number> = { 2: 11, 5: 7, 8: 10 };
 const EDITOR_KEY = 'quant.preview.editor';
 
@@ -149,11 +136,9 @@ export function EditorRoom({ paper }: { paper: boolean }) {
   const [state, setState] = useState<EditorState>(readEditor);
   function save(next: EditorState) {
     setState(next);
-    // Kept in this browser only, under one key; nothing is sent to a server.
     try {
       localStorage.setItem(EDITOR_KEY, JSON.stringify(next));
     } catch {
-      // Storage is unavailable here: the state holds until the page closes.
     }
   }
   const toggle = (list: number[], n: number) => (list.includes(n) ? list.filter((x) => x !== n) : [...list, n].sort((a, b) => a - b));
@@ -259,11 +244,8 @@ export function TesterRoom({ paper }: { paper: boolean }) {
   const { t } = previewCopy.useCopy();
   const engine = useEngineAction();
   const act = (action: Extract<EngineAct, { room: 'tester' }>['action']) => engine.act({ room: 'tester', action });
-  // Kept in memory only: a reload starts the sample replay again from the start at 1x.
   const [speed, setSpeed] = useState(1);
   const [playing, setPlaying] = useState(true);
-  // The frame follows the clock: `speed` frames every 100 ms since the replay last started or changed speed, on top of
-  // the frames before. Under a frozen clock it holds still, so a drawing of the room is the same every time.
   const [clock, setClock] = useState(() => ({ base: 0, since: Date.now() }));
   const [now, setNow] = useState(() => Date.now());
   const frame = playing ? clock.base + Math.floor(Math.max(0, now - clock.since) / 100) * speed : clock.base;
@@ -296,7 +278,6 @@ export function TesterRoom({ paper }: { paper: boolean }) {
             setSpeed(Number(event.currentTarget.value));
           }}
         />
-        {/* The local replay's control and the engine's Start are one row of equal buttons; the real backtest's link sits apart. */}
         <div className="lt-actions preview-controls">
           <Button
             variant="secondary"
@@ -332,7 +313,6 @@ const PASSES = [
   { pass: 5, profit: '301.30', factor: '1.48', drawdown: '6.6%', trades: 44 },
 ];
 
-/** Sample walk-forward windows over 600 TEST bars, re-laid for the chosen forward share. */
 function windowsOf(forwardPercent: number) {
   const total = 600;
   const count = 4;
@@ -355,7 +335,6 @@ export function OptimiseRoom({ paper }: { paper: boolean }) {
     return shown;
   }, [show, sort]);
   const windows = windowsOf(Number(preset));
-  // A performance header is a button that keeps the order: passes are never ranked by how well they did.
   const performance = (label: string) => (
     <th scope="col">
       <KitButton tone="bare" className="preview-sort" onClick={() => undefined}>
@@ -382,7 +361,6 @@ export function OptimiseRoom({ paper }: { paper: boolean }) {
           <p lang="zxx">TEST {t('bestRow', { fast: 10, slow: 30 })}</p>
         </EnginePanel>
         <p role="note">{t('sortNote')}</p>
-        {/* The passes are sample rows the person filters and sorts here, so they stay readable; only the engine's output is blurred. */}
         <div data-testid="optimise-passes">
           <table aria-label={t('passes')} className="preview-passes">
             <thead>

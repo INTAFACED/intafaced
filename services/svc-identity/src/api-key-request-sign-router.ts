@@ -10,11 +10,6 @@ import { IDENTITY_SET_API_KEY_REQUEST_SIGNING } from '@intafaced/contracts/ident
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { codedRefusal } from './record-refusal.js';
 
-/**
- * Top-level opt-in (not nested under apiKeys) so mergeRouters cannot replace
- * apiKeys.exchange. identity:write. The caller must own the key. The signing
- * secret is returned only on the call that first turns signing on.
- */
 function mapSignError(err: unknown): never {
   if (err instanceof AuthError && err.code === 'auth.delegate_cannot_grant') {
     throw new TRPCError({ code: 'FORBIDDEN', message: err.message, cause: err });
@@ -38,7 +33,6 @@ export function createApiKeyRequestSignRouter(
   sql: Sql,
   gate: ApiKeyFactorGate,
   encKey: Buffer | null = null,
-  /** The owner's `API_KEY_SIGNING_OPTIONAL`: false keeps signing required on a key that may place orders. */
   signingOptional = false,
 ) {
   return router({
@@ -59,12 +53,6 @@ export function createApiKeyRequestSignRouter(
               encKey,
               signingOptional,
             );
-          // Turning signing on can reveal a secret: that needs a fresh factor. Turning it off, or leaving the
-          // flag out, reveals nothing and stays one click: an omitted flag keeps the stored flag and secret
-          // (see setApiKeyRequestSigning), so it can never issue a secret or enable signing.
-          // While the owner allows a key that places orders to turn signing off, turning it off is guarded too:
-          // the key is weaker after it (DV-auth-01). A key's scopes never change, and an unknown key is guarded
-          // (the write then answers not found).
           const placesOrders = async () => {
             const rows = await sql<Array<{ scopes: string[] }>>`
                 SELECT scopes FROM api_keys WHERE id = ${input.keyId} AND user_id = ${ctx.principal.userId}
@@ -87,11 +75,6 @@ export function createApiKeyRequestSignRouter(
       },
       codedRefusal,
     ),
-    /**
-     * Replace the HMAC secret without turning the requirement off.
-     * One transaction, so the key never accepts an unsigned call in between.
-     * The new secret is returned once. identity:write, and the caller must own the key.
-     */
     rotateSigningSecret: mountRecord(
       IDENTITY_ROTATE_SIGNING_SECRET,
       async ({ ctx, input }) => {

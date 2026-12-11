@@ -11,7 +11,6 @@ import {
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { codedRefusal } from './record-refusal.js';
 
-/** The wire shape of a trusted-device refusal. Also used by the public `auth.device*` doors in router.ts. */
 export function trustedDeviceTrpcError(err: TrustedDeviceError): TRPCError {
   const code =
     err.code === 'auth.too_many_attempts'
@@ -35,18 +34,10 @@ function mapError(err: unknown): never {
   return toSecurityStepUpTrpc(err);
 }
 
-/** An API key or a sub-account is not the person at the keyboard: it may not trust or remove a device. */
 function refuseDelegated(principal: { kid?: string | null | undefined; sub_account?: string | null | undefined }): void {
   if (principal.kid || principal.sub_account) throw new SecurityStepUpError('identity.delegated_refused');
 }
 
-/**
- * Top-level `trustedDevices` (I-signin-sessions-07). `list` answers this account's trusted devices, whether the owner
- * turned the new-device check on, and the sign-ins waiting for approval. `approve` lets a session on a trusted device
- * approve one waiting sign-in of the same account; `remove` stops trusting a device and ends the sessions signed in on
- * it. Both spend a step-up approval first. `confirmSignIn` is the person's "this was me" for a new-device sign-in on one
- * of their devices, answered from another one: it ends that sign-in's "Needs you" item and changes nothing else.
- */
 export function createTrustedDevicesRouter(auth: AuthService, stepUp: SecurityStepUp) {
   return router({
     trustedDevices: router({

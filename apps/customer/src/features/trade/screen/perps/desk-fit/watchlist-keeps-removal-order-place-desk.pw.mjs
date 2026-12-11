@@ -4,8 +4,6 @@ import { prepareDemoPage } from '../../../../../../tests/demo-world/page.mjs';
 
 useDemoNode();
 
-// A person's own watchlist (issue 12733), at a computer and on a phone: a market removed and one moved up stay so after
-// the page is loaded again, on the same list, and the row's keys are seen whole where a pointer presses them.
 for (const { width, height } of [
   { width: 1440, height: 900 },
   { width: 390, height: 844 },
@@ -37,14 +35,11 @@ for (const { width, height } of [
 
     const keys = rows.nth(1).locator('.pdm-row-keys');
     const remove = keys.getByRole('button', { name: 'Remove XSTK-PERP from Majors' });
-    // On a phone the page scrolls: the row in the middle of the window, as a person scrolls to it, so its whole card is
-    // on screen before the pointer.
     if (width < 1024) await rows.nth(1).evaluate((row) => row.scrollIntoView({ block: 'center' }));
     await rows
       .nth(1)
       .getByRole('button', { name: /^XSTK-PERP · / })
       .hover();
-    // Nothing scrolled sideways to reach them.
     expect(await panel.getByRole('region', { name: 'Markets' }).evaluate((region) => region.scrollLeft)).toBe(0);
     if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/own-list-${width}.png` });
     for (const key of await keys.getByRole('button').all()) await expect(key).toBeInViewport({ ratio: 0.99 });

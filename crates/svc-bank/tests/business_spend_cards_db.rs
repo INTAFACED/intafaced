@@ -1,14 +1,3 @@
-//! J-bank-22 through the door (BK-bcard-01, BK-bexp-01, BK-bexp-02): the checks of `business/business-cards.db.test.ts`,
-//! a business giving its team cards and handling their expenses from its account at the TEST partner bank. A purchase
-//! over the card's limit declines `over_limit`, moves nothing and opens one request to the admins; one within it is one
-//! partner move under its purchase key, sent once. A capture over the business's receipt rule with no receipt needs
-//! one, with exactly one reminder queued; the receipts download as one ZIP. A reimbursement is approved by someone
-//! other than the claimant and paid as one partner move to the member's own account, sent once even when the
-//! partner's answer is lost; the member's balance rises by exactly the claim. The ledger posts nothing.
-//!
-//! Every `it` of the TypeScript file is here, in its order. `crc32`, `testCardTail` and `zipStore` are also held to
-//! the TypeScript's own output by unit tests in `src/business_spend/cards/service.rs`. The TypeScript's second
-//! service built with `testPartner: null` is a second door over the same database with no TEST partner.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -51,7 +40,6 @@ const OWNER: u32 = 1;
 const MEMBER: u32 = 2;
 const APPROVER: u32 = 3;
 
-/// `RECEIPT`: a TEST text receipt.
 fn receipt_fields(receipt_id: &str, content_type: &str) -> String {
     format!(
         r#""receiptId":"{receipt_id}","fileName":"receipt.txt","contentType":"{content_type}","contentBase64":"{}""#,
@@ -59,7 +47,6 @@ fn receipt_fields(receipt_id: &str, content_type: &str) -> String {
     )
 }
 
-/// svc-ledger's posting freeze: always open here, as the TypeScript's `postingEnabled: async () => true`.
 #[derive(Clone)]
 struct Open;
 
@@ -74,13 +61,11 @@ impl Freeze for Open {
 
 struct Bank {
     door: BankDoor,
-    /// The same database with no TEST partner: `testPartner: null`.
     off: BankDoor,
     db: TestDb,
     ledger: Book,
 }
 
-/// A door over the stand-ins; `test_network` puts the TEST partner on.
 fn door_over(db: &TestDb, ledger: &Book, people: &People, test_network: bool) -> BankDoor {
     let env: BTreeMap<String, String> = [("APP_ENV", "test"), ("NODE_ENV", "test")]
         .iter()
@@ -175,7 +160,6 @@ impl Bank {
         self.door.partner().partner.as_ref().unwrap()
     }
 
-    /// The business's money at the partner (`held`).
     fn held(&self, account_id: &str) -> Amount {
         self.partner()
             .lock()
@@ -187,7 +171,6 @@ impl Bank {
             .unwrap()
     }
 
-    /// The member's own money at the partner (`memberHeld`).
     fn member_held(&self) -> Option<Amount> {
         self.partner()
             .lock()
@@ -199,7 +182,6 @@ impl Bank {
         self.partner().lock().book.by_key(key).cloned()
     }
 
-    /// The member's partner moves under `key`.
     fn member_moves(&self, key: &str) -> usize {
         self.partner()
             .lock()
@@ -215,7 +197,6 @@ impl Bank {
             .count()
     }
 
-    /// The next answer the partner gives for `user` is lost after the move is made.
     fn lose_next_reply(&self, user: &str) {
         let mut p = self.partner().lock();
         let mut sw = p.board.get(user);
@@ -243,8 +224,6 @@ impl Bank {
         );
     }
 
-    /// The owner's business with TEST 1000 USDT at the partner, a member and an approver, and the member's money at
-    /// the partner.
     fn business(&self) -> String {
         self.ok(OWNER, "testPartner.set", r#"{"custody":"off"}"#);
         self.ok(MEMBER, "testPartner.set", r#"{"custody":"off"}"#);
@@ -366,7 +345,6 @@ fn n1_a_card_issued_to_a_member_with_a_limit_of_100_is_in_the_members_view_only_
             test_card_tail(&card_id)
         ),
     );
-    // The same id on the same terms is the same card; on other terms it is a conflict.
     assert_eq!(
         s(
             &b.issue(OWNER, &acc, &card_id, &id(MEMBER), "100").ok(),
@@ -405,7 +383,6 @@ fn n2_spending_120_on_a_100_card_declines_over_limit_moves_nothing_and_opens_one
         p.get("limitRequest").unwrap(),
         r#"{"status":"open","amount":"120"}"#,
     );
-    // Asked again: the same purchase, still one request, still nothing moved.
     b.purchase(MEMBER, &card_id, &purchase_id, "TEST Shop", "120.00")
         .ok();
     assert_eq!(b.held(&acc), amt("1000"));
@@ -420,13 +397,11 @@ fn n2_spending_120_on_a_100_card_declines_over_limit_moves_nothing_and_opens_one
             id(MEMBER)
         ),
     );
-    // Only the cardholder spends on the card; another member cannot decide the request.
     b.purchase(APPROVER, &card_id, &uuid(), "x", "1")
         .refused("bank.business_card_not_found");
     let decide = format!(r#"{{"purchaseId":"{purchase_id}","approve":true}}"#);
     b.call(MEMBER, "businessCards.decideLimitRequest", &decide)
         .refused("bank.business_role_forbidden");
-    // The admin approves: the card's limit becomes the requested amount.
     assert_eq!(
         s(
             &b.ok(OWNER, "businessCards.decideLimitRequest", &decide),
@@ -441,7 +416,6 @@ fn n2_spending_120_on_a_100_card_declines_over_limit_moves_nothing_and_opens_one
         ),
         "120"
     );
-    // Off the TEST stack there is no card network to spend on.
     call_door(
         &b.off,
         &id(MEMBER),
@@ -475,7 +449,6 @@ fn n3_a_capture_of_80_over_the_50_rule_needs_a_receipt_with_one_reminder_the_rec
             card_capture_key(&purchase_id)
         ),
     );
-    // One partner move, from the business's account to the TEST merchant, sent once.
     assert_eq!(b.held(&acc), amt("920"));
     b.purchase(MEMBER, &card_id, &purchase_id, "TEST Hotel", "80.00")
         .ok();
@@ -483,14 +456,12 @@ fn n3_a_capture_of_80_over_the_50_rule_needs_a_receipt_with_one_reminder_the_rec
     let m = b.move_by_key(&card_capture_key(&purchase_id)).unwrap();
     assert_eq!(m.amount, amt("80"));
     assert_eq!(m.to.user_id, MERCHANT);
-    // Still exactly one reminder.
     assert_eq!(
         b.count(&format!(
             "SELECT count(*)::int8 FROM bank.business_receipt_reminders WHERE purchase_id = '{purchase_id}'::uuid"
         )),
         1
     );
-    // Under the rule no receipt is needed.
     let small = b
         .purchase(MEMBER, &card_id, &uuid(), "TEST Cafe", "20")
         .ok();
@@ -529,7 +500,6 @@ fn n3_a_capture_of_80_over_the_50_rule_needs_a_receipt_with_one_reminder_the_rec
         crc32(content)
     );
     assert!(bytes.windows(content.len()).any(|w| w == content));
-    // Only someone with export downloads them.
     b.call(MEMBER, "businessCards.receiptsZip", &zip_input)
         .refused("bank.business_role_forbidden");
     attach("text/html").rejected();
@@ -553,12 +523,10 @@ fn n4_n5_a_claim_of_42_50_with_a_receipt_is_approved_and_paid_as_one_partner_mov
         ids(b.overview(OWNER, &acc).get("claims").unwrap()),
         std::slice::from_ref(&claim_id)
     );
-    // The claimant never approves their own claim.
     b.approve_and_pay(MEMBER, &claim_id)
         .refused("bank.business_self_approve");
 
     let before = b.member_held().unwrap_or(Amount::ZERO);
-    // The partner's answer is lost once: the claim stays paying, and the retry reads the move back by its key.
     b.lose_next_reply(&format!("business:{acc}"));
     b.approve_and_pay(OWNER, &claim_id)
         .refused("bank.partner_reply_lost");
@@ -571,7 +539,6 @@ fn n4_n5_a_claim_of_42_50_with_a_receipt_is_approved_and_paid_as_one_partner_mov
     );
     assert_eq!(b.held(&acc), amt("957.5"));
     assert_eq!(b.member_moves(&reimbursement_key(&claim_id)), 1);
-    // Paid again: the same claim, no second move.
     b.approve_and_pay(OWNER, &claim_id).ok();
     assert_eq!(b.member_moves(&reimbursement_key(&claim_id)), 1);
     let mine = b.overview(MEMBER, &acc);
@@ -579,7 +546,6 @@ fn n4_n5_a_claim_of_42_50_with_a_receipt_is_approved_and_paid_as_one_partner_mov
         s(mine.get("myBalance").unwrap(), "amount"),
         format_amount(amt("42.5"))
     );
-    // The ledger posted nothing for any of it.
     assert_eq!(b.ledger.calls(), 0, "{:?}", b.ledger.keys());
 }
 
@@ -636,7 +602,6 @@ fn one_purchase_pressed_eight_times_at_once_is_one_purchase_and_one_partner_move
         list(b.overview(OWNER, &acc).get("limitRequests").unwrap()).len(),
         5
     );
-    // Copies racing on other terms: one purchase is recorded, every copy on other terms is a conflict, one move.
     let purchase_id = uuid();
     let amounts = ["6", "7", "6", "7", "6", "7", "6", "7"];
     let tries = race(&purchase_id, &amounts);

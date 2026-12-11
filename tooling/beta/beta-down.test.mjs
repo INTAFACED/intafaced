@@ -1,5 +1,3 @@
-// #12396: the beta out of `up` for more than 10 minutes is one bug+beta issue, closed when it is up again. On 2 Dec 2026
-// the beta read `down` from 02:27 to 02:46 UTC and nothing told anyone. Driven through beta-host.mjs, which serve runs.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -30,7 +28,6 @@ function fakeGh() {
   };
 }
 
-/** A beta folder and one pass of serve's down check at `now` with the status `status` (null: no status file). */
 function beta() {
   const paths = host.betaPaths(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-down-')));
   fs.mkdirSync(paths.root, { recursive: true });
@@ -53,7 +50,6 @@ test('#12396: out of up for more than 10 minutes opens one issue; up again close
   assert.equal(opened.length, 1);
   assert.match(opened[0][1], /^beta: not up for more than 10 minutes \(down: checkout of bbbb failed/);
   assert.ok(opened[0][2].startsWith(marker('beta-down:2026-12-02T02:27:50.000Z')));
-  // The repo is public: git's stderr names the box's paths, which never reach the issue.
   const withPath = {
     ...down,
     reason: 'checkout of bbbb failed: fatal: unable to read /home/someone/.intafaced/beta/checkout/.git/objects/ab',
@@ -65,10 +61,8 @@ test('#12396: out of up for more than 10 minutes opens one issue; up again close
   const [, title2, body2] = gh2.calls.find(([k]) => k === 'open');
   assert.ok(!/home|someone/.test(title2 + body2), title2);
   assert.match(body2, /unable to read <path>/);
-  // Still down: never a second issue.
   assert.deepEqual(pass(down, gh, T0 + 15 * MIN), []);
   assert.equal(gh.calls.filter(([k]) => k === 'open').length, 1);
-  // Up again: closed once.
   assert.deepEqual(pass(up, gh, T0 + 19 * MIN), ['down issue: #900 closed, the beta is up again']);
   assert.deepEqual(pass(up, gh, T0 + 20 * MIN), []);
   assert.equal(gh.calls.filter(([k]) => k === 'close').length, 1);

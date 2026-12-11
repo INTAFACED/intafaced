@@ -13,8 +13,6 @@ import { attachUserVenueRoutes } from './user-venue-rest.js';
 import { UserVenueRouter } from './venue-router.js';
 import { venueGatedList } from './venue-gated-list.js';
 
-// J-derivatives-01 #2: the venue desk's gated list, each perpetual open or blocked for this account with every reason.
-
 const USER = { userId: '11111111-1111-4111-8111-1111111111d2', sid: 's-1', scopes: ['trade:read'] } as Principal;
 const BUILDER: BuilderFeeValue = { address: '0x00000000000000000000000000000000000000b1', feeBps: parseAmount('1') };
 const PERPS = ['BTC-PERP', 'XAU-PERP', 'XSTK-PERP', 'XSTD-PERP'];
@@ -36,7 +34,6 @@ async function mount(builder: BuilderFeeValue | null, account: { code: string; m
     store: new InMemoryPreparedActionStore(),
     stepUp: { require: async () => ({ stepUpEventId: 'x', consumedAt: null, replayed: false }) },
     builder,
-    // Blank: the gated list places no order, so the market protection is never read.
     slippageCapBps: null,
     closeSlippageBps: 1000,
     now: () => new Date(),
@@ -45,7 +42,6 @@ async function mount(builder: BuilderFeeValue | null, account: { code: string; m
   const router = new UserVenueRouter({ doors: [door], store: new InMemoryPreparedActionStore(), now: () => new Date() });
   attachUserVenueRoutes(app, router, {
     requirePrincipal: () => USER,
-    // The routes it guards refuse; the gated list must not, so this one refusing would fail the read.
     requireTradeJurisdiction: (_req, reply) => {
       if (!account) return true;
       void reply.code(403).send({ code: 'PermissionDenied', message: account.message, intafacedCode: account.code });

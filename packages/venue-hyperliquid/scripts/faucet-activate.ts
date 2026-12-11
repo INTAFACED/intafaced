@@ -1,5 +1,5 @@
 /**
- * FAUCET ACTIVATE — makes one fresh address eligible for Hyperliquid's testnet faucet, claims its TEST USDC and moves
+ * External: FAUCET ACTIVATE — makes one fresh address eligible for Hyperliquid's testnet faucet, claims its TEST USDC and moves
  * it to the platform's TESTNET funder. The one piece of this package that acts on mainnet, and only once per run.
  *
  *   APP_ENV=test HL_TESTNET_FUNDER_KEY=0x… HL_ACTIVATIONS_SO_FAR=0 \
@@ -45,19 +45,12 @@ import { postExchange } from './testnet-setup.js';
 import { perpUsdcFree, spotUsdcFree, wantsPerps } from './testnet-send.js';
 
 export const HL_MAINNET_API_URL = 'https://api.hyperliquid.xyz';
-/** The testnet faucet's door: what app.hyperliquid-testnet.xyz/drip posts to (tooling/beta/beta-testnet.mjs). */
 export const HL_TESTNET_DRIP_URL = 'https://api-ui.hyperliquid-testnet.xyz/info';
-/** The one mainnet send's amount, and its cap. Real USDC. */
 export const MAX_MAINNET_SEND_USDC = parseAmount('0.01');
-/** The most one run may take from the mainnet account: the send, the venue's 1 USDC activation fee, a cent of slack. */
 export const MAX_MAINNET_SPEND_USDC = parseAmount('1.02');
-/** Runs ever, this one included: the owner allowed about 2 USDC in all. More need his yes again. */
 export const MAX_RUNS_EVER = 2;
-/** Hand-back retries on transient 429/5xx/network errors (each retry re-reads the fresh balance first). */
 const MAX_HANDBACK_ATTEMPTS = 5;
-/** Durable committed activation record next to this script (prevents Actions run expiry/deletion from resetting the cap). */
 const DEFAULT_ACTIVATIONS_FILE = fileURLToPath(new URL('./faucet-activations.json', import.meta.url));
-/** Arbitrum One: the chain id the venue's own front signs mainnet user actions under. */
 const MAINNET_SIGNATURE_CHAIN_ID = '0xa4b1';
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 const CENT_STEP = 10n ** 16n;
@@ -67,18 +60,15 @@ export interface ActivateDeps {
   readonly fetch?: FetchLike;
   readonly clock?: () => Date;
   readonly sleep?: (ms: number) => Promise<void>;
-  /** The fresh key; made here when absent. Tests pass a TEST key. */
   readonly freshKey?: `0x${string}`;
   readonly out: (line: string) => void;
   readonly err: (line: string) => void;
 }
 
-/** Exit codes: 0 the funder was credited, 1 a step failed or the spend went over its cap, 2 refused before anything was sent. */
 export type ActivateExit = 0 | 1 | 2;
 
 export class ActivationRefusal extends Error {}
 
-/** Read the durable committed activation record; fails closed if missing or malformed. */
 function readCommittedActivationCount(env: Readonly<Record<string, string | undefined>>): number {
   const filePath = (env.HL_ACTIVATIONS_FILE ?? '').trim() || DEFAULT_ACTIVATIONS_FILE;
   let parsed: unknown;
@@ -99,7 +89,6 @@ function readCommittedActivationCount(env: Readonly<Record<string, string | unde
   return ids.size;
 }
 
-/** The run's inputs, checked. Throws `ActivationRefusal` naming the one input that is wrong; never echoes the key. */
 export function readActivateInputs(env: Readonly<Record<string, string | undefined>>): { key: `0x${string}`; amountText: string } {
   const raw = (env.HL_TESTNET_FUNDER_KEY ?? '').trim();
   const key = /^[0-9a-fA-F]{64}$/.test(raw) ? `0x${raw}` : raw;
@@ -123,7 +112,6 @@ export function readActivateInputs(env: Readonly<Record<string, string | undefin
   return { key, amountText };
 }
 
-/** The mainnet `sendAsset` spot to spot, as the venue's SDK builds it, with `hyperliquidChain: "Mainnet"`. */
 export function mainnetSendAsset(
   destination: string,
   token: string,
@@ -164,10 +152,6 @@ export function mainnetSendAsset(
   return { action, typedData };
 }
 
-/**
- * The only door to mainnet's /exchange: one `sendAsset` per run, of at most the cap, to one address. Anything else, and
- * any second action, throws `ActivationRefusal` before a byte is sent.
- */
 export class MainnetOnce {
   private used = false;
   constructor(private readonly fetchImpl: FetchLike) {}
@@ -213,7 +197,6 @@ async function usdcToken(fetchImpl: FetchLike, baseUrl: string, network: string)
   return `USDC:${usdc.tokenId}`;
 }
 
-/** Spot USDC total of `user` on mainnet (the unified account's one balance). */
 async function mainnetUsdc(fetchImpl: FetchLike, user: string): Promise<Amount> {
   return spotUsdcFree(fetchImpl, HL_MAINNET_API_URL, user);
 }
@@ -229,7 +212,6 @@ export async function runActivate(deps: ActivateDeps): Promise<ActivateExit> {
 
   let inputs: ReturnType<typeof readActivateInputs>;
   try {
-    // The adapter's own refusal: APP_ENV must be exactly dev or test.
     new HyperliquidTestnetUserVenue({ appEnv: env.APP_ENV, baseUrl: testnet, fetch: fetchImpl });
     inputs = readActivateInputs(env);
   } catch (error) {
@@ -242,7 +224,6 @@ export async function runActivate(deps: ActivateDeps): Promise<ActivateExit> {
   const freshAddr = fresh.address.toLowerCase();
   out(`faucet activate: funder ${funderAddr}, fresh address ${freshAddr} (its key lives only in this run)`);
 
-  // Reads first; nothing has moved if any of them fails (including testnet's USDC spot tokenId).
   let mainBefore: Amount;
   let token: string;
   let testToken: string;
@@ -266,7 +247,6 @@ export async function runActivate(deps: ActivateDeps): Promise<ActivateExit> {
     return 1;
   }
 
-  // The one mainnet action.
   const mainnet = new MainnetOnce(fetchImpl);
   const verdict = await mainnet.send(funder, freshAddr, token, inputs.amountText, BigInt(clock().getTime()));
   out(`MAINNET sendAsset ${inputs.amountText} USDC -> ${freshAddr}: ${verdict.text}`);
@@ -286,19 +266,16 @@ export async function runActivate(deps: ActivateDeps): Promise<ActivateExit> {
     }
     return true;
   };
-  // A refusal moved nothing; an unreadable answer may have landed, which the read below decides.
   if (!verdict.ok && verdict.text.startsWith('refused')) {
     await spentCheck();
     return 1;
   }
 
-  // The cent lands on mainnet; then the address exists there.
   let landed = false;
   for (let i = 0; i < 30 && !landed; i += 1) {
     try {
       landed = compare(await mainnetUsdc(fetchImpl, freshAddr), ZERO) > 0;
     } catch {
-      // read again
     }
     if (!landed) await sleep(2_000);
   }
@@ -329,7 +306,6 @@ export async function runActivate(deps: ActivateDeps): Promise<ActivateExit> {
       freshPerps = b.perps;
       claimed = b.balance;
     } catch {
-      // read again
     }
     if (compare(claimed, ZERO) === 0) await sleep(3_000);
   }
@@ -413,7 +389,6 @@ export async function runActivate(deps: ActivateDeps): Promise<ActivateExit> {
     try {
       funderTestAfter = await (funderTestPerps ? perpUsdcFree : spotUsdcFree)(fetchImpl, testnet, funderAddr);
     } catch {
-      // read again
     }
     if (compare(sub(funderTestAfter, funderTestBefore), amount) >= 0) break;
     await sleep(1_000);
@@ -431,7 +406,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   runActivate({ env: process.env, out: (l) => process.stdout.write(`${l}\n`), err: (l) => process.stderr.write(`${l}\n`) }).then(
     (code) => process.exit(code),
     (error: unknown) => {
-      // A key never reaches an error message: only venue answers and our own words do.
       process.stderr.write(`faucet activate stopped: ${(error as Error).message}\n`);
       process.exit(1);
     },

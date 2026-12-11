@@ -1,11 +1,3 @@
-/**
- * QuantLib adapter — PTX-M11 Greeks/calendars.
- *
- * When INTAFACED_QUANTLIB_NATIVE names a QuantLib 1.43 addon, NPV/Greeks/year-fraction
- * come from QuantLib and leave as decimal strings. Blank env unlinks. Every unlinked
- * call refuses and does not invent a closed-form vanilla engine. Ledger clock and live mark stay outside.
- */
-
 import { readDecimalString, readIsoDate, VANILLA_FIELDS } from './decimal.js';
 import { IeeeNonFiniteError, ieeeFloat64ToDecimalString } from './ieee-decimal.js';
 import { loadNativeQuantLib } from './native.js';

@@ -1,7 +1,3 @@
-/**
- * J-copy-bots-otc-06 #2 to #5: a copied position by average entry, a lead's earnings as fee-share rows only, the level
- * not set while thresholds are blank, and every profit share or maximum ratio refused before anything is read or written.
- */
 import { parseAmount } from '@intafaced/ledger-client';
 import { describe, expect, it } from 'vitest';
 import { allocateCopiedPositions, copiedMarketPositions, type CopiedBuy } from './copied-positions.js';

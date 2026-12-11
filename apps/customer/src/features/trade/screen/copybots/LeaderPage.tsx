@@ -19,7 +19,6 @@ const METRIC_WORD: Record<LeaderProfile['metrics'][number]['key'], string> = {
   sharpeRatio: 'Sharpe ratio',
 };
 
-/** A signed percent to two places, rounded half up, for display only: "-10.004" is "−10.00%". */
 function percentText(value: string): string {
   const negative = value.startsWith('-');
   const [whole = '0', fraction = ''] = value.replace('-', '').split('.');
@@ -29,7 +28,6 @@ function percentText(value: string): string {
   return `${negative && cents > 0n ? '−' : ''}${text}%`;
 }
 
-/** A listed leader's own page: the facts the platform published, what each figure means, and the leader's real trades. */
 export function LeaderPage({ leaderRef, onFollow }: { leaderRef: string; onFollow: (leader: LeaderRow) => void }) {
   const { t } = roomCopy.useCopy();
   const transport = useApi();

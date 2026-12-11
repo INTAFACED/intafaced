@@ -1,5 +1,3 @@
-// TimeLine: time sets x, so a gap keeps its real width; a missing figure breaks the line, never a zero; the zero line;
-// the readout by pointer and by key; the honest empty line. J-portfolio-05 #4 and #7 read these exact positions.
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -12,7 +10,6 @@ const say = (point: TimePoint) => `${point.at}: ${point.value ?? 'missing'}`;
 
 describe('TimeLine places', () => {
   it('sets x by time, 0 to 1000, so a missing stretch is a gap of its real width', () => {
-    // Moments at 0, 1, 2, then nothing until 9: the last run starts at 900, not at the fourth quarter.
     const chart = timeLinePlaces([p(0, '0'), p(1, '2'), p(2, '4'), p(9, '4'), p(10, '8')])!;
     expect(chart.xs).toEqual([0, 100, 200, 900, 1000]);
     expect(chart.runs).toEqual([
@@ -39,7 +36,6 @@ describe('TimeLine places', () => {
   it('draws the zero line only when zero is inside the range', () => {
     expect(timeLinePlaces([p(0, '-2'), p(1, '2')])!.zeroY).toBe(120);
     expect(timeLinePlaces([p(0, '1'), p(1, '2')])!.zeroY).toBeNull();
-    // A flat line sits in the middle; at zero, the zero line is under it.
     expect(timeLinePlaces([p(0, '0'), p(1, '0')])).toMatchObject({ zeroY: 120, runs: [[{ y: 120 }, { y: 120 }]] });
   });
 
@@ -90,11 +86,9 @@ describe('TimeLine', () => {
     expect(out).toContain(
       '<svg viewBox="0 0 1000 240" preserveAspectRatio="none" role="img" aria-label="Profit and loss over time" data-chart="pnl-cumulative">',
     );
-    // Low −1, high 2: zero is a third of the way up.
     expect(out).toContain('<line class="lt-timeline-zero" x1="0" x2="1000" y1="160" y2="160"');
     expect(out).toContain('<polyline class="lt-chart-line" points="0,240 333,80" vector-effect="non-scaling-stroke" data-run="0">');
     expect(out).toContain('<line class="lt-chart-line lt-timeline-dot" x1="1000" x2="1000" y1="0" y2="0"');
-    // The readout is a live region from the start, empty until a moment is chosen; no cursor yet.
     expect(out).toContain('<p class="lt-timeline-readout" role="status"></p>');
     expect(out).not.toContain('lt-timeline-cursor');
     expect(out).toContain('<figcaption>Low −1 · high 2</figcaption>');

@@ -19,9 +19,7 @@ interface Props {
   favorite: boolean;
   onToggleFavorite: () => void;
   zone: Preferences['timeZone'];
-  /** The pair picker (a popover with the markets list) for widths where the left panel is hidden. */
   picker: ReactNode;
-  /** The data status chip, at the strip's right edge. */
   status?: ReactNode;
 }
 
@@ -34,7 +32,6 @@ function Stat({ label, value, loading }: { label: string; value: string; loading
   );
 }
 
-/** The market's maintenance window on the ticket (J-cex-spot-14 #5): how far away it is, and its end or "End time not set". */
 function MaintenanceStat({ window, zone }: { window: NonNullable<DeskMarket['maintenance']>; zone: Preferences['timeZone'] }) {
   const { t } = deskCopy.useCopy();
   const when = maintenanceWhen(window, Date.now());
@@ -54,11 +51,8 @@ function MaintenanceStat({ window, zone }: { window: NonNullable<DeskMarket['mai
   );
 }
 
-/** Ticker strip, 48 px (UI-SPEC 5.7): pair, last price, 24h change, low, high, volume, turnover from /ticker; the trading mode from the listing. */
 export const TickerStrip = memo(function TickerStrip({ market, ticker, favorite, onToggleFavorite, zone, picker, status }: Props) {
   const { t } = deskCopy.useCopy();
-  // The TEST label follows the market's own lifecycle evidence, the same read and marker the chart's label uses, so the
-  // chart and the price header never disagree. A lifecycle not read names no TEST and claims nothing either way.
   const lifecycle = useMarketLifecycle(market.symbol);
   const test = lifecycle.status === 'ready' && lifecycle.data.evidenceRefs.some((ref) => ref.startsWith(TEST_EVIDENCE_PREFIX));
   const row = ticker.status === 'ready' ? ticker.data : null;
@@ -72,7 +66,6 @@ export const TickerStrip = memo(function TickerStrip({ market, ticker, favorite,
   const loading = ticker.status === 'loading';
   const pair = `${market.base}/${market.quote}`;
   const mode = tradingMode(market);
-  // A shut session is said as itself, with when it opens: never the lifecycle's bare refusal (J-cex-spot-14 #6).
   const modeText = market.sessionShut
     ? market.opensAt != null
       ? t('Trading mode session shut opens', { time: dayTime(market.opensAt, zone) })
@@ -131,18 +124,15 @@ export const TickerStrip = memo(function TickerStrip({ market, ticker, favorite,
         {status ? <div className="lt-row">{status}</div> : null}
       </div>
       <dl data-testid="dk-stats" className="lt-stats">
-        {/* First, so a narrow strip clips a volume figure before it hides that the market is halted. */}
         <Stat label={t('Trading mode')} value={modeText} loading={false} />
         {market.maintenance ? <MaintenanceStat window={market.maintenance} zone={zone} /> : null}
         {market.openingWindowEndsAt != null && market.openingWindowEndsAt > Date.now() ? (
-          // A new listing's opening window (J-cex-spot-14 #7): limit orders only until it ends.
           <div data-testid="dk-opening-window">
             <dt>{t('Opening window')}</dt>
             <dd>{t('Opening window until', { time: dayTime(market.openingWindowEndsAt, zone) })}</dd>
           </div>
         ) : null}
         {market.zone === 'higher_risk' ? (
-          // The higher-risk zone (J-cex-spot-14 #7): flagged, capped and disclosed. Limit orders only, under the owner cap.
           <div data-testid="dk-zone">
             <dt>{t('Higher-risk zone')}</dt>
             <dd>
@@ -172,10 +162,6 @@ export const TickerStrip = memo(function TickerStrip({ market, ticker, favorite,
           value={turnoverText(row?.quoteVolume24h ?? null, market.quote)}
           loading={loading}
         />
-        {/* SP-markets-data-04 is blocked on the engine's priority-class note and the owner's retail decision: the layer
-            is named, never implied, and the place door refuses an order that asks for it (`trade.rpi_unavailable`). */}
-        {/* A sentence, not a figure: it wraps like words (an lt-num figure never wraps, and pushed a long translation off a
-            phone). */}
         <div>
           <dt>{t('Price improvement')}</dt>
           <dd>{t('Price improvement not available')}</dd>

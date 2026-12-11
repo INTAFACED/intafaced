@@ -1,4 +1,3 @@
-/** Browser hop for the course desk. Same-origin BFF only; the CSRF nonce is fetched per change. */
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import type { CourseDeskReply, CourseDetailView, CourseListView } from './courses-model';
 import { isRecord } from '@intafaced/contracts/guards';
@@ -26,7 +25,6 @@ const unknown = (body: string): CourseDeskReply => ({
   changed: 'unknown',
 });
 
-/** One change. A dropped connection is an unknown outcome: the desk reads again and never repeats the change on its own. */
 export async function postCourseChange(body: Record<string, unknown>): Promise<CourseDeskReply> {
   let headers: Record<string, string>;
   try {

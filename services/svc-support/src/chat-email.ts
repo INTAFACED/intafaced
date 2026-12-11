@@ -1,12 +1,3 @@
-/**
- * Continuing a support chat by email (J-support-public-05 #7, SP-email-02). svc-identity holds the customer's address, so
- * svc-support names the account and identity mails its own proved address (`POST /internal/mail`, purpose
- * `support-chat-email`); svc-support never sees the address. The first mail's key is the chat and the UTC day, so a repeat
- * the same day answers with the first mail and sends nothing more; each later agent reply is mailed under its own key.
- *
- * Without a mailbox (`SUPPORT_CHAT_EMAIL` blank, or identity with no mail transport) the chat answers `vendor.email`, as
- * it did before a mailbox existed.
- */
 import type { ServiceAuthMode, ServiceMailRequest, ServiceSigner } from '@intafaced/contracts';
 import { SERVICE_MAIL_PATH, serviceMailAcceptedSchema } from '@intafaced/contracts/identity';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
@@ -15,18 +6,12 @@ import { SupportError } from './support-service.js';
 export const SUPPORT_CHAT_EMAIL_UNPROVED = 'support.chat_email_unproved';
 const SUPPORT_CHAT_EMAIL_UNAVAILABLE = 'support.chat_email_unavailable';
 
-/** The chat mail as svc-support asks for it. `null` from `send` means no mailbox is connected (`vendor.email`). */
 export interface ChatMailPort {
   send(request: ServiceMailRequest): Promise<{ mailId: string } | null>;
 }
 
-/** No mailbox: every ask answers `vendor.email`. */
 export const NO_CHAT_MAIL: ChatMailPort = { send: async () => null };
 
-/**
- * The chat's mail: once per chat per UTC day when the customer continues it by email, then once per agent reply (keyed by
- * the reply). The link is shown valid to the end of the seventh day; identity caps it at seven days.
- */
 export function chatMailRequest(input: {
   sessionId: string;
   userId: string;

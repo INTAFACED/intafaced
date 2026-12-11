@@ -39,9 +39,7 @@ import { usePreferences } from '../../../../shared/preferences';
 import { useEventListener } from '../../../../shared/outside';
 import type { ScreenProps } from '../../../../app/screen-types';
 
-/** The list's one row of tabs, as the pick: which markets (Favorites, All, Spot, Perps), then which way they moved. */
 type TabValue = Tab | 'gainers' | 'losers';
-/** Prices older than this read Stale (they are polled every 10 s). */
 const STALE_AFTER_MS = 30_000;
 
 export default function TradeMarketsScreen({ path, search }: ScreenProps) {
@@ -50,13 +48,8 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
   const { layoutMode } = usePreferences();
   const { userId } = useSession();
   const { favorites, isFavorite, toggle } = useFavorites(userId);
-  // Paused markets are the ones the service lists as not orderable, so the list asks for them too and filters here.
-  // The one markets catalogue (data/market-catalogue): where the venue door is on, the venue's markets we show, each in
-  // the venue's own state with our listing beside it (J-cex-spot-14 #1), and never our own book's; where it is off,
-  // today's read stands.
   const { markets, tickers } = useMarketCatalogue();
   const venueStates = useVenueMarketStates();
-  // Which listed markets are their own group (FX) and which are shut for the session; null if that read fails.
   const ownStatuses = useListingStatus();
   const statuses = useMemo(
     () => (venueStates.status === 'ready' ? venueListingStatuses(venueStates.data) : ownStatuses),
@@ -69,14 +62,12 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
   const tableTop = useRef<HTMLDivElement>(null);
   const searchId = useId();
 
-  /** A change the person made: kept for next time. */
   const change = (patch: Partial<ViewState>) => {
     const next = { ...view, ...patch };
     setView(next);
     writeView(browserStorage(), storageKey, next);
   };
 
-  // `/` jumps to the search box unless the person is already typing in a field.
   useEventListener<KeyboardEvent>(window, 'keydown', (event) => {
     if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return;
     const target = event.target as HTMLElement | null;
@@ -97,12 +88,8 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
         : [],
     [markets, tickerMap, statuses],
   );
-  // Upcoming and delisting listings stay on the list with their state named (J-cex-spot-14 #1); they never trade.
   const openEntries = useMemo(() => everyEntry.filter((entry) => !isPaused(entry) || isAnnounced(entry.market)), [everyEntry]);
   const hasPaused = openEntries.length < everyEntry.length;
-  // The venue's perpetuals: on All and their own tab, never on the default Spot tab (J-cex-spot-14 #1 reads every row
-  // there as a listed spot market). A price, volume and 24h move show only from a ticker under the contract's own symbol,
-  // never a spot pair's; funding, open interest and the maximum leverage only where the venue read carries them.
   const perpEntries = useMemo<Entry[]>(
     () =>
       venueStates.status === 'ready'
@@ -116,7 +103,6 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
         : [],
     [venueStates, tickerMap],
   );
-  // The board draws from every open market, spot and perpetual.
   const boardEntries = useMemo(() => [...openEntries, ...perpEntries], [openEntries, perpEntries]);
   const tab: Tab = view.tab === 'perps' && perpEntries.length === 0 ? 'spot' : view.tab;
   const spotPool = view.status === 'open' ? openEntries : everyEntry;
@@ -125,8 +111,6 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
   const quotes = useMemo(() => quotesOf(pool.map((entry) => entry.market)), [pool]);
   const showNew = useMemo(() => anyListed(pool), [pool]);
 
-  // A saved choice the data no longer offers (a currency that left, no listing dates) is not applied. New has no tab of
-  // its own in the pick: `?filter=new` still filters, and choosing any tab clears it.
   const quote = quotes.length > 1 && view.quote && quotes.includes(view.quote) ? view.quote : null;
   const chip: Chip = view.chip === 'new' && !showNew ? 'all' : view.chip;
   const tabValue: TabValue = chip === 'gainers' || chip === 'losers' ? chip : tab;
@@ -136,7 +120,6 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
 
   const rows = useMemo(
     () => visibleEntries(pool, { tab, chip, quote, query, sort: null, favorites }, (base) => assetName(base, copy)),
-    // `copy` changes only with the language.
     [pool, tab, chip, quote, query, favorites, copy.renderedLocale],
   );
   const signedIn = userId != null;
@@ -237,7 +220,6 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
             ]}
             value={tabValue}
             onChange={(value) =>
-              // Gainers and Losers look across every market; the others name which markets, with no move filter.
               change(value === 'gainers' || value === 'losers' ? { tab: 'all', chip: value } : { tab: value, chip: 'all' })
             }
           />
@@ -308,11 +290,6 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
   );
 }
 
-/**
- * What is not offered on spot, named with its blocker, never implied: tokenized equities wait on a licence
- * (SP-markets-data-03, `licence`), and the retail price improvement layer waits on the engine's priority class and the
- * owner's retail decision (SP-markets-data-04). No row here is tradeable, and none carries a price.
- */
 function NotOffered() {
   const { t } = marketsCopy.useCopy();
   return (
@@ -332,7 +309,6 @@ function NotOffered() {
   );
 }
 
-/** The freshness of the prices on screen, from the ticker read's own time (UI-SPEC TRD-0079). */
 function Freshness({ tickers }: { tickers: Loadable<Record<string, TickerRow>> }) {
   const { t } = marketsCopy.useCopy();
   const { timeZone } = usePreferences();
@@ -363,10 +339,6 @@ function Freshness({ tickers }: { tickers: Loadable<Record<string, TickerRow>> }
   );
 }
 
-/**
- * The room on the catalogue template: the title with the prices' freshness, the person's trading access, the top cards
- * (Popular, New listings, Top gainers) and the list with its tabs, search and filters.
- */
 function Frame({
   children,
   meta,

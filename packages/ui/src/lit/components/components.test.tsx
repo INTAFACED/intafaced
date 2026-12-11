@@ -16,7 +16,6 @@ describe('the component sheet reads only lit roles', () => {
     const declared = new Set<string>(roleNames.map((r) => `--lit-${r}`));
     for (const t of Object.keys(typeRoles)) for (const k of ['size', 'line', 'weight', 'tracking']) declared.add(`--lit-type-${t}-${k}`);
     const used = new Set([...css.matchAll(/var\((--lit-[a-z0-9-]+)/g)].map((m) => m[1]!));
-    // local knobs a component sets for itself (light angle, corner), never colours
     const local = new Set(['--lit-light-angle', '--lit-corner-x', '--lit-corner-y', '--lit-tag-c']);
     for (const u of used) if (!local.has(u)) expect(declared.has(u), u).toBe(true);
   });

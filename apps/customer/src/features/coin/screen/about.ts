@@ -26,5 +26,4 @@ const ABOUT: Readonly<Record<string, readonly string[]>> = {
   ],
 };
 
-/** The paragraphs for an asset, or null when it has no approved text. */
 export const aboutFor = (asset: string): readonly string[] | null => ABOUT[asset] ?? null;

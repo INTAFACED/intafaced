@@ -2,15 +2,6 @@ import { MarketError } from '../vendor-service.js';
 import { MARKET_PROFIT_SHARE_KEYS, MARKET_RETURN_RANK_KEYS } from '@intafaced/contracts/market-procedures';
 import type { CommerceService, ListingRecord } from '../commerce/commerce-service.js';
 
-/**
- * Strategy marketplace glue on market.commerce — not a second shop.
- *
- * Publish is createListing(subscription) with periodSeconds required.
- * Token gate is the existing vendor stake / slot claim.
- * Copy-law: no fee from follower P&L. Catalogue is registration order, never +% return.
- * Compute-tier magnitudes stay owner-only — this file invents none.
- */
-
 export type StrategyListingInput = {
   userId: string;
   title: string;

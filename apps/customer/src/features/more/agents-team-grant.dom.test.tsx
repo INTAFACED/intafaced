@@ -5,8 +5,6 @@ import { describe, expect, it, vi } from 'vitest';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-// J-agents-11 #6: a team read sent before a grant was saved landed while the save was still on its way, and the
-// ticked box flipped back to unticked and unlocked. The tick must hold until a read that holds the saved grant lands.
 type Answer = { ok: true; data: unknown } | { ok: false; reason: string; message: string; code?: string };
 type Held = { path: string; input: unknown; answer: (a: Answer) => void };
 const held: Held[] = [];
@@ -46,7 +44,6 @@ vi.mock('../session/session', () => {
     call(record: { path: string }, input?: unknown) {
       if (record.path === 'business.list')
         return Promise.resolve({ ok: true, data: [{ id: 'b-1', name: 'TEST business', status: 'active' }] });
-      // The runs, approvals and usage panels are not what this test reads: their reads stay loading.
       if (!['team.view', 'team.grants.set', 'team.projects.create'].includes(record.path)) return new Promise(() => {});
       return new Promise((answer) => held.push({ path: record.path, input, answer }));
     },
@@ -56,7 +53,6 @@ vi.mock('../session/session', () => {
 
 const { AgentsTeam } = await import('./AgentsTeam');
 
-/** Answers the oldest held call to `path`. */
 async function answer(path: string, a: Answer) {
   await vi.waitFor(() => expect(held.some((h) => h.path === path)).toBe(true));
   const at = held.findIndex((h) => h.path === path);
@@ -76,7 +72,6 @@ describe('AgentsTeam roles', () => {
     await vi.waitFor(() => expect(box()).not.toBeNull());
     expect(box().checked).toBe(false);
 
-    // A project is saved, and its team read is on its way.
     await act(async () => host.querySelector<HTMLFormElement>('form[aria-label="New project"]')!.requestSubmit());
     await answer('team.projects.create', {
       ok: true,
@@ -84,17 +79,14 @@ describe('AgentsTeam roles', () => {
     });
     await vi.waitFor(() => expect(held.some((h) => h.path === 'team.view')).toBe(true));
 
-    // The owner ticks Allow Runner while that read is still on its way.
     await act(async () => box().click());
     await vi.waitFor(() => expect(held.some((h) => h.path === 'team.grants.set')).toBe(true));
     expect(box().checked).toBe(true);
 
-    // The read sent before the save lands: the tick stays, and the boxes stay locked.
     await answer('team.view', { ok: true, data: team(false, 0) });
     expect(box().checked).toBe(true);
     expect(box().disabled).toBe(true);
 
-    // The save lands as version 1, and the read after it holds it: the box is ticked and unlocked.
     const saved = await answer('team.grants.set', {
       ok: true,
       data: { grant: { role: 'runner', allow: true, deny: false, version: 1 }, replayed: false },

@@ -18,16 +18,11 @@ import './algo.css';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
-/** The share refusals this room words itself; any other answer goes to the shared refusal catalogue. */
 const SHARE_REFUSALS: Readonly<Record<string, 'shareRateUnset' | 'shareWindowUnset'>> = {
   'quant.share_rate_unset': 'shareRateUnset',
   'quant.share_window_unset': 'shareWindowUnset',
 };
 
-/**
- * The printable report of one stored run (AL-report-03): the six sections the service builds from the stored run on
- * each read, under the simulation label. Print opens the browser's print window, which also saves a PDF.
- */
 export function ReportTab({ runId }: { runId: string }) {
   const api = useApi();
   const { t } = reportCopy.useCopy();
@@ -76,14 +71,8 @@ function ReportDocument({ report }: { report: QuantReport }) {
   );
 }
 
-/** The once-only link a create returned, kept by the result above the tabs so moving between tabs does not lose it. */
 export type CreatedShare = [QuantShareCreated | null, Dispatch<SetStateAction<QuantShareCreated | null>>];
 
-/**
- * Share one stored run by link or embed (AL-report-03). Create sends the link count the service last read as `seq`,
- * so a press after a lost reply stores no second link; the address is shown only by the call that stored it. Revoke
- * stops the link opening. A blank read limit refuses by name; a blank frame list refuses only the embed code.
- */
 export function ShareTab({ runId, created: [created, setCreated] }: { runId: string; created: CreatedShare }) {
   const api = useApi();
   const { t } = reportCopy.useCopy();
@@ -175,7 +164,6 @@ function ShareState(props: { state: QuantShareState; busy: boolean; onCreate: (s
   );
 }
 
-/** The service's snippet frames a path on this site; another site needs the full address. */
 function absoluteSnippet(snippet: string): string {
   return snippet.replace(/src="(\/[^"]*)"/, (_, path: string) => `src="${new URL(path, location.origin).toString()}"`);
 }

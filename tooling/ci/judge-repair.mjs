@@ -1,35 +1,8 @@
 #!/usr/bin/env node
-/**
- * A change to the judges alone (merge-seal.yml's first seal step, REPAIR_STEP). A pull request that changes only the CI
- * review's or the merge seal's own files (JUDGE_FILES) passes the seal when every other check on its exact head is
- * green and the CI review PASSed it with no FAIL standing for its code; else the seal judges it as any other change, by
- * the steps after this one, so a bug in those steps can't hold their own repair. It never passes without the review's
- * PASS ("No PR merges without its judge", project-state OWNER 289 point 11): a review that can't judge its own repair
- * takes the owner's override. It replaces the floor's one admin merge (project-state#4001: agents get a GitHub App login
- * that can add no bypass actor), whose uses (#8298, #8509, #9601) each repaired a seal step with the review working.
- * It is narrower than that merge, which needed only "every other check green" and any file list:
- *   - every changed path, and each renamed one's old path, is in JUDGE_FILES (main's copy: a pull request can't widen it);
- *   - every Actions workflow's newest run on the head is green (success, skipped or neutral), CI's among them, except this
- *     seal's own workflow and the CI review's, which is read by its job;
- *   - the newest `CI review` job of a review of this pull request into main, on the head, PASSed (`Verdict` success, the
- *     job success), and no FAIL stands for this code: no attempt of any CI review run on this head, or on any other head
- *     whose commit has the same tree (found by the review's tree index, review-marker.mjs reviewIndexName), failed its
- *     `Verdict` or `Test verdict` (or the retired `Test judge` job's `Verdict`), as review-marker.mjs ciReviewVerdict
- *     holds. So re-running the review or an empty commit can't ask again. A head whose merge base is older than FRESH_MS
- *     passes nothing here;
- *   - the factory switch says `run` (read here, so a broken factory-switch.mjs can be repaired too);
- *   - the pull request is open, in this repository, into main, and its head is still HEAD_SHA.
- * It imports none of the scripts it can repair (only run-jobs.mjs, the one way to read a run's jobs), so a bug in them
- * never stops it. Any error here passes nothing: the
- * step is continue-on-error, prints why, and the seal's other steps judge the change as before.
- * A judge-only pull request whose seal has no verdict once its checks have finished: re-run the newest seal run on its
- * head.
- */
 import { appendFileSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { runJobs } from './run-jobs.mjs';
 
-/** The CI review's and the merge seal's own code (briefs excluded): a change to these alone may pass here. */
 export const JUDGE_FILES = [
   '.github/workflows/ci-review.yml',
   '.github/workflows/ci-review/package.json',
@@ -61,31 +34,20 @@ export const JUDGE_FILES = [
   'tooling/ci/api-budget.test.mjs',
 ];
 
-/** merge-seal.yml's step that runs this file; journey-seal.mjs recheckStep leaves a seal still in it alone. */
 export const REPAIR_STEP = 'A change to the judges alone: every other check green, and a PASS from the CI review';
 
 const SEAL_WORKFLOW = '.github/workflows/merge-seal.yml';
 const REVIEW_WORKFLOW = '.github/workflows/ci-review.yml';
 const CI_WORKFLOW = '.github/workflows/ci.yml';
 const GREEN = ['success', 'skipped', 'neutral'];
-/** The review's tree index (review-marker.mjs REVIEW_INDEX_PREFIX; ci-review.yml uploads it before any verdict). */
 const INDEX_PREFIX = 'ci-review-tree-';
-/**
- * The oldest merge base with main this step reads: the tree index went live on 4 Nov 2026 and keeps 90 days, so a base
- * this recent has every same-tree FAIL indexed. A judge repair is new code on a fresh main; an older one updates its branch.
- */
 export const FRESH_MS = 14 * 24 * 60 * 60_000;
-/** The verdict steps whose failure is a FAIL that stands for its code: [job, step]. */
 const FAIL_STEPS = [
   ['CI review', 'Verdict'],
   ['CI review', 'Test verdict'],
   ['Test judge', 'Verdict'],
 ];
 
-/**
- * The first FAIL in `reviewRuns` ([{ run, attempts }], attempts the jobs of each attempt, oldest first), or null. Any
- * attempt counts, whatever came after it. Pure.
- */
 export function standingFail(reviewRuns) {
   for (const { run, attempts } of reviewRuns ?? [])
     for (const [i, jobs] of (attempts ?? []).entries())
@@ -96,7 +58,6 @@ export function standingFail(reviewRuns) {
   return null;
 }
 
-/** Whether `files` (the pull request's files API entries) are the judges' alone. An empty or unreadable list is not. Pure. */
 export function judgeOnly(files) {
   const paths = (files ?? []).flatMap((f) => [f?.filename, f?.previous_filename].filter((p) => p !== undefined));
   if (!paths.length) return { judge: false, why: 'the change lists no files' };
@@ -105,18 +66,12 @@ export function judgeOnly(files) {
   return { judge: true };
 }
 
-/** The `CI review` job that judged the head: the newest one that ran (an edit's run skips it). Pure. */
 export function reviewJobOf(jobsNewestFirst) {
   return (
     (jobsNewestFirst ?? []).find((j) => j?.name === 'CI review' && !(j?.status === 'completed' && j?.conclusion === 'skipped')) ?? null
   );
 }
 
-/**
- * The verdict, from what the API returned. `runs` are the Actions runs on the head; `reviewJob` reviewJobOf's answer;
- * `fail` standingFail's answer; `factory` the switch's text. Returns { act: 'pass' | 'wait' | 'refuse', why }.
- * Pure, so the table is testable.
- */
 export function judge({ sha, runs, reviewJob, factory, fail = null }) {
   if (fail) return { act: 'refuse', why: `the CI review FAILed this code (${fail}); a FAIL stands for this code, so push a fix` };
   const newest = new Map();
@@ -138,7 +93,6 @@ export function judge({ sha, runs, reviewJob, factory, fail = null }) {
   const step = (name) => (reviewJob.steps ?? []).find((s) => s?.name === name)?.conclusion;
   if (step('Verdict') === 'failure' || step('Test verdict') === 'failure')
     return { act: 'refuse', why: `the CI review FAILed this code (job ${reviewJob.id}); a FAIL stands for this code` };
-  // A PASS only: the judge down, a cancel or a failure before the verdict is none (OWNER 289 point 11).
   if (!(reviewJob.conclusion === 'success' && step('Verdict') === 'success'))
     return {
       act: 'refuse',
@@ -175,17 +129,14 @@ async function pages(path, key, opts) {
   throw new Error(`GET ${path.split('?')[0]}: more than 3,000 entries`);
 }
 
-/** Whether the pull request is the judges' alone: { judge, why }. Read once. `opts`: token, fetchImpl. */
 export async function readChange({ repo, sha, pr, ...opts }) {
   const pull = await api(`repos/${repo}/pulls/${pr}`, opts);
   if (pull?.state !== 'open' || pull?.base?.ref !== 'main' || pull?.head?.repo?.full_name !== repo || pull?.head?.sha !== sha)
     return { judge: false, why: `#${pr} is not an open pull request from this repository into main at ${sha.slice(0, 10)}` };
-  // A draft gets no CI review and can't merge; marked ready, its review's Start the seal re-runs this seal.
   if (pull?.draft) return { judge: false, why: `#${pr} is a draft` };
   return judgeOnly(await pages(`repos/${repo}/pulls/${pr}/files`, null, opts));
 }
 
-/** Every attempt's jobs of one run, oldest attempt first. */
 async function attemptsOf(repo, run, opts) {
   const out = [];
   for (let n = 1; n <= Math.max(1, Number(run.run_attempt) || 1); n++) {
@@ -198,10 +149,6 @@ async function attemptsOf(repo, run, opts) {
 
 const isReviewRun = (r) => r?.path === REVIEW_WORKFLOW && r?.event === 'pull_request_target';
 
-/**
- * The CI review runs on other heads with this head's code: those the tree index names, read by id, kept when their
- * head's tree is this one. Refuses (throws) when the merge base is older than FRESH_MS, as the index may miss a FAIL.
- */
 async function sameTreeRuns({ repo, sha, ...opts }) {
   const tree = (await api(`repos/${repo}/git/commits/${sha}`, opts))?.tree?.sha;
   if (!/^[0-9a-f]{40}$/.test(tree ?? '')) throw new Error(`the tree of ${sha.slice(0, 10)} could not be read`);
@@ -223,17 +170,11 @@ async function sameTreeRuns({ repo, sha, ...opts }) {
   return { runs };
 }
 
-/**
- * Reads the runs on the head and every attempt of the CI review's runs there, then, once the rest passes, the review's
- * runs on other heads with the same code and the switch, and judges.
- */
 export async function readAndJudge({ repo, sha, pr, ...opts }) {
   const runs = await pages(`repos/${repo}/actions/runs?head_sha=${sha}`, 'workflow_runs', opts);
   const own = [];
   for (const run of runs.filter((r) => isReviewRun(r) && r?.head_sha === sha).sort((a, b) => Number(b.id) - Number(a.id)))
     own.push({ run, attempts: await attemptsOf(repo, run, opts) });
-  // The newest run of this pull request into main (a review against another base saw another diff, review-marker.mjs
-  // ciReviewVerdict), its newest attempt that ran the job (an edit's run skips it), is the head's verdict now.
   const intoMain = (r) => (r?.pull_requests ?? []).some((p) => p?.base?.ref === 'main' && String(p?.number) === String(pr));
   let reviewJob = null;
   for (const { run, attempts } of own) {
@@ -252,7 +193,6 @@ export async function readAndJudge({ repo, sha, pr, ...opts }) {
   return judge({ sha, runs, reviewJob, factory, fail: standingFail([...own, ...theirs]) });
 }
 
-/** Judges until it can say pass or refuse, waiting while a check is still going (WAIT_POLLS, POLL_MS apart). */
 export async function main({
   env = process.env,
   log = console.log,

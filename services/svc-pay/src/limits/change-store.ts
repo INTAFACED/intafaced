@@ -3,16 +3,9 @@ import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import type { Sql } from 'postgres';
 import type { LimitFigures } from './change-policy.js';
 
-/**
- * Row access for `pay.withdrawal_limits` and its audit trail. SQL only; every
- * rule lives in change-policy.ts and change-service.ts. A writer reads the row
- * with `FOR UPDATE` inside its transaction and compares the version before it
- * writes, so two founders editing one entry cannot overwrite each other.
- */
 export interface StoredLimit {
   readonly tier: string;
   readonly assetId: string;
-  /** `null` is unset. */
   readonly figures: LimitFigures | null;
   readonly version: number;
   readonly updatedAt: Date;

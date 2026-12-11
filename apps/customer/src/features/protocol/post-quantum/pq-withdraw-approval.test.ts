@@ -11,8 +11,6 @@ import {
   type PqWithdrawApproval,
 } from './pq-withdraw-approval';
 
-// J-wallet-27 #6: the room asks the signing page to approve one withdrawal by address only; the page shows what is sent,
-// how much and to where, and signs the bytes it works out itself from those fields, the account's own encoding.
 const VISIT = 'ef'.repeat(16);
 const SEND: PqWithdrawApproval = {
   account: '0x00000000000000000000000000000000000c0de1',

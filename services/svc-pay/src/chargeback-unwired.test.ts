@@ -28,19 +28,6 @@ import { createPayRouter } from './router.js';
 import type { UserMoneyService } from './user-money-service.js';
 import { payLedgerOver } from './ledger-client.js';
 
-/**
- * Q-pay — chargeback post-or-refuse.
- *
- * HTTP must post via ledger-client (`chargeback-ledger.ts`) or return a named
- * refuse. It must not claim `posted` without a tx id. Won, shortfall, and
- * recovery are posted from that file. bank-payout stays absent. No Hyperswitch.
- * No `pay:*` grants.
- *
- * The webhook door (`dispute.opened`) books the same opening or records the named refusal: payment-service.test.ts
- * ("turns an insufficient-funds post on the webhook door into the named uncovered refusal") and
- * payment-service/chargeback-custody.test.ts drive it.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const pkg = readFileSync(join(here, '../package.json'), 'utf8');
 
@@ -102,7 +89,6 @@ describe('chargeback ledger wire — post-or-refuse (Q-pay)', () => {
       rail: 'card-sandbox',
       amount: amt('10'),
     };
-    // A post the book refuses for funds still went to the ledger as the recipe: what was asked is what is checked.
     const steps: Array<[() => Promise<unknown>, PostRequest]> = [
       [() => postDisputeOpening(payLedgerOver(ledger), open), recipes.chargebackOpen(open)],
       [() => postDisputeShortfall(payLedgerOver(ledger), shortfall), recipes.chargebackShortfall(shortfall)],
@@ -176,7 +162,6 @@ describe('chargeback ledger wire — post-or-refuse (Q-pay)', () => {
 
   it('does not adopt Hyperswitch or invent pay:* grants', () => {
     expect(pkg).not.toMatch(/hyperswitch/i);
-    // The grant path asks the published law and never names a grantor of its own: no KYB, no scopes.
     const owner = { id: MERCHANT, userId: MERCHANT_USER, kybStatus: 'approved' as const, status: 'active' as const };
     expect(grantedOwnerPayScopes(owner, MERCHANT_USER).scopes).toEqual(['pay:read', 'pay:write']);
     expect(grantedOwnerPayScopes({ ...owner, kybStatus: 'pending' }, MERCHANT_USER).scopes).toEqual([]);

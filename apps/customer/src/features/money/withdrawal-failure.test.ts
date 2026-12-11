@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { withdrawalCopy } from './withdrawal-copy';
 import { failureWords } from './withdrawal-failure';
 
-/** J-wallet-05 #8: a withdrawal's failure reads as a sentence, never as its code, and claims only what its state proves. */
 describe('failureWords', () => {
   it('names a failed code in its own words, then says nothing was sent and anything held went back', () => {
     expect(failureWords('failed', 'rail.refused')).toEqual(['failRefused', 'failBack']);

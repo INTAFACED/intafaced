@@ -1,7 +1,3 @@
-//! Time-stamped grade reports of a course staff made (`curriculum/grade-reports.ts`). Their refusals are one
-//! `defineRefusals` family (`GradeReportError`): the router's guard answers each as a `TRPCError` whose message is
-//! `<code>: <message>`; anything else passes through unguarded.
-
 use crate::db::Store;
 use service_kit::json::Json;
 use service_kit::money::is_js_whitespace;
@@ -13,7 +9,6 @@ use super::{
 };
 use crate::errors::Refusal;
 
-/// `gradeReportRefusals.refuse(code, message)` as the guard answers it.
 pub fn refuse<T>(code: &str, message: impl Into<String>) -> Result<T, Refusal> {
     let status = match code {
         "academy.course_not_found" | "academy.report_not_found" => "NOT_FOUND",
@@ -27,7 +22,6 @@ pub fn refuse<T>(code: &str, message: impl Into<String>) -> Result<T, Refusal> {
     )))
 }
 
-/// `csvField(value)`.
 pub fn csv_field(value: &str) -> String {
     let formula = value
         .trim_start_matches(is_js_whitespace)
@@ -51,7 +45,6 @@ fn s(j: Option<&Json>) -> String {
     }
 }
 
-/// `gradeReportCsv(book, n, madeAt)`.
 pub fn grade_report_csv(book: &Json, n: i64, made_at: i64) -> String {
     let policy = field(book, "policy").filter(|p| !matches!(p, Json::Null));
     let types = array(policy.and_then(|p| field(p, "types")));
@@ -97,7 +90,6 @@ pub fn grade_report_csv(book: &Json, n: i64, made_at: i64) -> String {
         }
         for t in types {
             let name = field_str(t, "name");
-            // `new Map(...)`: the last type of that name wins.
             let avg = averages
                 .iter()
                 .rev()
@@ -149,7 +141,6 @@ fn course<C: postgres::GenericClient>(c: &mut C, course_id: &str) -> Result<(), 
     Ok(())
 }
 
-/// `list(courseId)`: the course's stored reports, newest first.
 pub fn list(pool: &Store, course_id: &str) -> Result<Json, Refusal> {
     with_client(pool, |c| {
         course(c, course_id)?;
@@ -171,8 +162,6 @@ pub fn list(pool: &Store, course_id: &str) -> Result<Json, Refusal> {
     })
 }
 
-/// `make(input)`: report `n`, made now when it is next, the stored one when it exists. `row_limit` is
-/// `ACADEMY_GRADE_REPORT_ROWS`, none when blank.
 pub fn make(
     pool: &Store,
     row_limit: Option<i64>,
@@ -241,7 +230,6 @@ pub fn make(
     })
 }
 
-/// `file(courseId, n)`: a stored report with its CSV, exactly as made.
 pub fn file(pool: &Store, course_id: &str, n: i64) -> Result<Json, Refusal> {
     with_client(pool, |c| {
         let n32 = i32::try_from(n).unwrap_or(i32::MAX);

@@ -15,11 +15,6 @@ import { canRetry, failureRefusal } from './failure';
 type Resource<T> = ReturnType<typeof useResource<T>>;
 type ProtocolApi = ReturnType<typeof createProtocolApi>;
 
-/**
- * /chain/audit and /protocol/audit (D-developer-compliance-02), on the reading template: each product with the external
- * audit the owner recorded or "External audit: not done", and the internal package's audit state, which never says
- * audited. The room's sections stay one link each. The room reads the audit status its parent room already asked for.
- */
 export function AuditRoom({
   slug,
   api,
@@ -60,7 +55,6 @@ export function AuditRoom({
   );
 }
 
-/** The internal package's audit state: what it is and who signed it, and never a claim that it is audited. */
 function AuditState({ audit }: { audit: Resource<AuditStatus> }) {
   const { language } = usePreferences();
   const { t } = protocolCopy.forLocale(language);
@@ -86,11 +80,6 @@ function AuditState({ audit }: { audit: Resource<AuditStatus> }) {
   );
 }
 
-/**
- * One service answer in the kit: "checking" while it is in flight, and a refusal when it fails. The gateway's "not
- * connected" answer hides Try again; a plain no-answer keeps it until the retry window closes, then says the service is
- * not running here (the parked room's rule, `NO_ANSWER_ATTEMPTS`).
- */
 function Answer<T>({ value, source, children }: { value: Resource<T>; source: string; children: (data: T) => ReactNode }) {
   const { language } = usePreferences();
   const { t } = protocolCopy.forLocale(language);

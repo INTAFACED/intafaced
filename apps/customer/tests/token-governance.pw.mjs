@@ -9,7 +9,6 @@ const catalogs = JSON.parse(readFileSync(process.env.TOKEN_GOVERNANCE_CATALOGS, 
 const text = (key, locale = 'en') => catalogs[locale][key];
 const actor = '11111111-1111-4111-8111-111111111111',
   anotherActor = '99999999-9999-4999-8999-999999999999';
-// Stored proposal ids are text business keys, not uuids (MC-token-01).
 const first = `gov:proposal:ifc:${actor}:1`,
   second = `gov:proposal:ifc:${anotherActor}:1`;
 const voteId = '31111111-1111-4111-8111-111111111111';
@@ -92,7 +91,6 @@ async function network(context, page, baseURL) {
     future.on('pageerror', (error) => calls.newTabErrors.push(error.message));
   });
   context.on('request', (request) => calls.requests.push({ method: request.method(), url: request.url() }));
-  // Every vote is signed: a TEST browser wallet signs the service's vote message.
   await installTestWallet(page, { chainId: 1 });
   await context.routeWebSocket('**', (socket) => socket.close());
   await context.route('**/api/**', async (route) => {

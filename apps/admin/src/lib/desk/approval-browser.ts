@@ -1,4 +1,3 @@
-/** Browser hop for the two-founder desks. It talks only to the same-origin BFF; no credential is held here. */
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import type { DeskRequest } from './approval-packet';
 import { readStepReply, type StepName, type StepReply } from '../approval-types';
@@ -41,7 +40,6 @@ export interface StepPayload {
   readonly confirm?: string;
   readonly approvalId?: string;
   readonly operationId?: string;
-  /** The running founder's authenticator code, for an execute step that needs a fresh step-up. */
   readonly stepUpCode?: string;
 }
 
@@ -68,17 +66,14 @@ export async function postStep(endpoint: ApprovalEndpoint, payload: StepPayload,
       ...(signal ? { signal } : {}),
     });
     const body: unknown = await res.json().catch(() => null);
-    // Maintenance mode holds the write at the gate (`{ code: 'ops.console_read_only' }`, 423): a definite "not sent".
     if (res.status === 423 && body && typeof body === 'object' && typeof (body as { code?: unknown }).code === 'string')
       return { ok: false, step: null, refusal: explainRefusal((body as { code: string }).code, 423, false) };
-    // A session refusal from the gate is `{ code }` with no step shape: it is a definite "not sent".
     if (res.status === 401 || res.status === 403) {
       if (body && typeof body === 'object' && 'refusal' in body) return readStepReply(body);
       return NOT_SENT('The console did not accept your founder session. Sign out and in again.');
     }
     return readStepReply(body);
   } catch {
-    // Sent, no answer: unknown, and the desk says so.
     return {
       ok: false,
       step: payload.step,

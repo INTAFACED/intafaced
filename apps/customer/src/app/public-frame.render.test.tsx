@@ -3,8 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Issue 10314: a signed-in person on help, status, notices, fees or the developer pages saw the signed-out website header
-// ("Open your account") instead of the app header.
 const state = vi.hoisted(() => ({ signedIn: true }));
 vi.mock('../features/session/session', async (original) => {
   const real = await original<typeof import('../features/session/session')>();
@@ -65,7 +63,6 @@ async function open(path: string) {
   });
 }
 
-// Every public room the 2026-11-23 beta sweep found, and the two the issue's done-line names.
 const INFORMATION = [
   '/help',
   '/help/mule-policy',
@@ -94,8 +91,6 @@ describe('a signed-in person keeps the app header on public pages (#10314)', () 
     });
   }
 
-  // Issue 13990: the look gate's kit check found every one of these rooms in the older wrapper (`.legacy-room`) inside the
-  // app's main, though each is drawn on the kit; the public frame carries its own element base instead.
   for (const path of INFORMATION) {
     it(`${path} renders in the app's main with no older wrapper (#13990)`, async () => {
       await open(path);

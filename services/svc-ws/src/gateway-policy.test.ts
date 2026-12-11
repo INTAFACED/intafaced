@@ -219,10 +219,6 @@ describe('marketDataFeedRefuse', () => {
   });
 });
 
-/**
- * Cork holds the response in the writable buffer. Node drops that buffer on
- * destroy, so the peer reads bytes only when the refuse is flushed first.
- */
 function readBufferedRefuse(code: Parameters<typeof writeMarketDataFeedRefuse>[1]): Promise<string> {
   return new Promise((resolve, reject) => {
     let settled = false;

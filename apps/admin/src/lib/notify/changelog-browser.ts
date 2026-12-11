@@ -1,10 +1,8 @@
-/** Browser hop for the changelog desk. Same-origin BFF only; changes go through the notify desks' change hop. */
 import { isRecord } from '@intafaced/contracts/guards';
 import type { Part } from '@/lib/part';
 import { readEntryViews, type ChangelogDeskView } from './changelog-model';
 import { publishApprovalOf, type PublishApproval } from './incidents-model';
 
-/** One part of the desk's reply, read whole or not at all: a failed part as sent, an ok part only through `read`. */
 function partOf<T>(raw: unknown, read: (data: unknown) => T | null): Part<T> | null {
   if (!isRecord(raw)) return null;
   if (raw.kind === 'failed')

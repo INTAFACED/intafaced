@@ -1,8 +1,3 @@
-/**
- * R-auth leftover (PTX-M01-R05): API-key mint / exchange / assert must produce
- * a session-or-key stamp a caller can persist onto order/fill/ledger.
- * Unit helpers alone are not a door. Signed-out is attribution_missing, not empty.
- */
 import { describe, expect, it, vi } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
@@ -22,7 +17,6 @@ const OTHER_KEY_ID = '66666666-6666-4666-8666-666666666666';
 const REVOKED_KEY_ID = '77777777-7777-4777-8777-777777777777';
 const UNKNOWN_KEY_ID = '99999999-9999-4999-8999-999999999999';
 
-/** The builders and wraps the boot is checked for: each module path, as index.ts imports it, and its export. */
 const WATCHED = [
   ['../list-sessions-router.js', 'createListSessionsRouter'],
   ['../session-revoke-router.js', 'createSessionRevokeRouter'],
@@ -35,7 +29,6 @@ const WATCHED = [
   ['./auth-service-product.js', 'installApiKeyProductExchange'],
 ] as const;
 
-/** Only what svc-identity's settings refuse to start without: nothing an owner publishes is set. */
 const BOOT_ENV: NodeJS.ProcessEnv = {
   APP_ENV: 'test',
   SERVICE_NAME: 'svc-identity',
@@ -48,24 +41,16 @@ const BOOT_ENV: NodeJS.ProcessEnv = {
 };
 
 type Boot = {
-  /** The database handle the service made (a stand-in that answers every query with no rows). */
   sql: unknown;
-  /** The service's AuthService, as the boot handed it to the attribution wrap. */
   auth: unknown;
-  /** Every procedure path of the merged router the service serves. */
   procedures: string[];
   calls(name: (typeof WATCHED)[number][1]): unknown[][];
 };
 
-/** The first boot imports the whole service (about 16 s on a quiet machine); later tests reuse it. */
 const BOOT_TIMEOUT_MS = 120_000;
 
 let booted: Promise<Boot> | undefined;
 
-/**
- * svc-identity's own boot (index.ts), run once: no database, bus or port. The database and the NATS bus are stand-ins,
- * Fastify never listens, and each watched builder or wrap is the real one, recording how the boot called it.
- */
 function bootIdentity(): Promise<Boot> {
   booted ??= (async () => {
     const made: unknown[] = [];
@@ -206,7 +191,6 @@ describe('API-key attribution public door (PTX-M01-R05)', () => {
     'boot path hitches AuthService and mounts the live door',
     async () => {
       const boot = await bootIdentity();
-      // The service's one AuthService is wrapped for attribution and product scope, and the door is built on it.
       expect(boot.calls('installApiKeyAttribution')).toEqual([[boot.auth]]);
       expect(boot.calls('createApiKeyAttributionRouter')).toEqual([[boot.auth]]);
       expect(boot.calls('installApiKeyProductExchange')).toEqual([[boot.auth, boot.sql]]);
@@ -217,10 +201,6 @@ describe('API-key attribution public door (PTX-M01-R05)', () => {
     BOOT_TIMEOUT_MS,
   );
 
-  /*
-   * The boot's other doors, each a sign-in or key door that is only live once index.ts mounts it (each was a helper
-   * nobody could reach before). One boot answers for all of them, with their own tests' words.
-   */
   it(
     'mergeRouters includes createListSessionsRouter, createSessionRevokeRouter and createPanicRevokeRouter',
     async () => {
@@ -265,7 +245,6 @@ describe('API-key attribution public door (PTX-M01-R05)', () => {
         const body = res.json() as { result?: { data?: unknown } };
         expect(body.result?.data).toEqual(attributedSurfaces(requireAttribution(named)));
       }
-      // Neither named is the shared refusal, by its code.
       const res = await app.inject({ method: 'POST', url: '/trpc/attribution.stamp', payload: {} });
       expect(res.statusCode).toBe(412);
       expect(JSON.stringify(res.json())).toContain(`[${ATTRIBUTION_MISSING}]`);

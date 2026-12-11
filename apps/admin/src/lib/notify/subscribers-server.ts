@@ -22,12 +22,6 @@ import {
   NOTIFY_STATUS_PAGE_CONFIGURE,
 } from '@intafaced/contracts/notify-status-page-procedures';
 
-/**
- * The subscriber desk as the signed-in founder, all on svc-notify (`statusPage.subscriptions.*`, admin:write): the
- * channels, the subscribers, the delivery rows of one published notice, the notices to pick from (`notify.notices`) and
- * the two safeguards on the status page definition. Changes: a resend, an import, and the safeguards.
- */
-
 const LABELS: PartLabels = {
   service: 'svc-notify',
   forbiddenMessage:
@@ -84,7 +78,6 @@ function reply<T>(result: FounderCallResult<T>, what: string, extra: (data: T) =
   }
 }
 
-/** Tries the notice's pending and failed rows once more. Rows are keyed (notice, subscriber, channel), so none is doubled. */
 export async function resendNotice(ctx: FounderCallContext, noticeId: string) {
   return reply(await founderRecordRead(ctx, NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_RESEND, { noticeId }, readEventDeliveries), 'sent again');
 }
@@ -97,7 +90,6 @@ export async function importSubscribers(ctx: FounderCallContext, source: string,
   );
 }
 
-/** The two subscribe safeguards, from the revision the founder read, with a reason. Blank stays blank and refuses subscribing. */
 export async function setSafeguards(
   ctx: FounderCallContext,
   input: { challengeBits: number | null; subscribeRatePerHour: number | null; expectedRevision: number; reason: string },

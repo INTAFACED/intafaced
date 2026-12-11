@@ -6,14 +6,7 @@ import { stubApprovalConsumer } from './action-approval-consume.js';
 import { registerAdminRoutes } from './control-plane.js';
 import { KillSwitchState } from './kill-switch.js';
 
-// The suites read the live process env for the sanctions-screening posture; an unset APP_ENV refuses by design.
 vi.stubEnv('APP_ENV', 'test');
-
-/**
- * An account's operator metadata on the edge (J-ops-console-03 #6, #7): the read with the lookups' authority and the
- * operator's own token, the set and the delete as treasury writes, each forwarded to one svc-ledger route built from a
- * checked account id with only its named fields, and svc-ledger's answer (`ledger.frozen` included) passed through.
- */
 
 const tokens: TokenConfig = {
   secret: 'test-only-signing-secret-at-least-32-characters-long',

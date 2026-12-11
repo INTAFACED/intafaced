@@ -12,18 +12,10 @@ type Translate = ReturnType<typeof protocolCopy.forLocale>['t'];
 type Api = ReturnType<typeof createProtocolApi>;
 type Kind = 'deposit' | 'withdraw';
 
-/** How long the panel follows the last step before it says "Waiting for the network" and stops. */
 const MINED_TIMEOUT_MS = 120_000;
 
-/** A service refusal reads "protocol.<code>: <sentence>"; the person sees the sentence. */
 const sentence = (message: string) => message.replace(/^protocol\.[a-z_.]+:\s*/, '');
 
-/**
- * Move between the wallet and the trading venue (D-bridge-chain-04, J-dex-protocol-05 #9). The balances are the venue
- * contract's own, read from the chain; the panel builds the unsigned deposit (with its exact token approval when needed)
- * or withdrawal, shows it with its amounts and network, and sends nothing until the person continues in their wallet.
- * A withdrawal above the free amount is refused by svc-protocol, naming the free amount, before any call is built.
- */
 export function VenueFunds({ api, t }: { api: Api; t: Translate }) {
   const wallet = useWallet();
   const account = wallet.status === 'connected' ? wallet.address : null;

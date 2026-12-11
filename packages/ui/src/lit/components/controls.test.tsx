@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { Stat } from './controls.js';
 
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
-// The menu's own look sits in the kit parts' sheet beside its component.
 
 describe('the headline figure', () => {
   it('says how fresh it is, in words, with its as-of time', () => {

@@ -11,17 +11,9 @@ import { PostgresSupportStore } from './store.js';
 import { SupportService } from './support-service.js';
 import { createTicketKbLoopObserver } from './ticket-kb-loop-observation.js';
 
-/**
- * Process compose proof — ticket create + KB search/get on the same Fastify
- * mount `index.ts` listens on. Store-only suites and a flipped
- * TICKET_KB_LOOP_OBSERVED_IN_LIVE_COMPOSE boolean do not satisfy this.
- */
-
 const ADMIN_URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
 const migrationsDir = join(here, '..', 'drizzle');
-// Every migration, in order: the store writes columns later migrations add, which this file once got only from other
-// files migrating the shared database further.
 const MIGRATIONS = readdirSync(migrationsDir)
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
   .sort()
@@ -31,8 +23,6 @@ const SECRET = 'a-support-ticket-kb-process-edge-secret-long';
 const IDENTITY_SECRET = 'a-support-ticket-kb-process-identity-secret';
 const USER = '11111111-1111-4111-8111-111111111111';
 
-// A per-run database (#6713): on the shared intafaced_test, other files' migration replays and truncates ran under this
-// file's tests.
 const available = await postgresAvailable(ADMIN_URL);
 const db: TestDatabase | null = available ? await createTestDatabase({ service: 'support', url: ADMIN_URL, migrations: MIGRATIONS }) : null;
 const sql = db?.sql ?? null;
@@ -90,7 +80,6 @@ async function mountProcess() {
 
 describe.skipIf(!available)('mounted Fastify/tRPC ticket+KB loop (process compose)', () => {
   beforeEach(async () => {
-    // Ticket removal no longer clears the audit, so this suite resets its own tables.
     await sql!.unsafe(
       'TRUNCATE TABLE support.comments, support.ticket_events, support.case_files, support.tickets RESTART IDENTITY CASCADE',
     );

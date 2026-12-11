@@ -6,7 +6,6 @@ import type { Candle } from '../../../data/types';
 import type { DeskMarket } from '../../trade';
 import type { ChartHost, ChartLib, ChartSeries } from './chart-host';
 
-// The real chart library, not a stand-in: what is checked is what its scale holds and says. TEST bars, not published figures.
 const world = vi.hoisted(() => ({ candles: new Map<string, unknown>() }));
 vi.mock('../../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../../shared/preferences')>();
@@ -32,7 +31,6 @@ let container: HTMLDivElement;
 let root: Root;
 let host: ChartHost;
 beforeAll(async () => {
-  // The test DOM has no canvas to draw on; the scale's arithmetic needs none, so drawing goes nowhere.
   const nowhere: Record<string, unknown> = {
     measureText: () => ({ width: 10, actualBoundingBoxAscent: 5, actualBoundingBoxDescent: 5 }),
   };
@@ -104,7 +102,6 @@ const lines = () =>
     .panes()[0]!
     .getSeries()
     .filter((one) => one !== host.main);
-/** Every close a series holds, as its own scale writes it. */
 const said = (series: ChartSeries) => {
   const { formatter } = series.options().priceFormat as { formatter: (price: number) => string };
   return (series.data() as Array<{ close?: number; value?: number }>).map((point) => formatter((point.close ?? point.value)!));

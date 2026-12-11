@@ -3,10 +3,6 @@ import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
-// Issue 12921 (S12, part 3 of its measures): Add price alert's title is 13/700, 16 in from its edge, with the close
-// glyph centred 24 from the end; its words start 16 in at 13px and its fields at 176, 208 wide; the note is 13px; the
-// foot keeps 12 above and below its 32 keys, which are 13/700 and end 16 from the dialog's edge. Px at the redesign's
-// 1710x985, the same at 1440.
 for (const [width, height] of [
   [1710, 985],
   [1440, 900],
@@ -38,7 +34,7 @@ for (const [width, height] of [
     const foot = await boxOf(modal.locator('.lo-alert-foot'));
     const save = page.getByTestId('perps-alert-save');
     const saveBox = await boxOf(save);
-    expect(saveBox.top - foot.top).toBeCloseTo(13, 0); // the 1px rule, then 12
+    expect(saveBox.top - foot.top).toBeCloseTo(13, 0);
     expect(dialog.bottom - saveBox.bottom).toBeCloseTo(12, 0);
     expect(dialog.right - saveBox.right).toBeCloseTo(16, 0);
     for (const key of [save, modal.locator('.lo-alert-cancel')])

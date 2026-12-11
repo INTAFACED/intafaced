@@ -41,11 +41,6 @@ interface ShownSlice {
   assets?: string[];
 }
 
-/**
- * Allocation on the launch model (J-portfolio-06 #1): the kit's share bar and screen-reader table grouped by coin,
- * kind (class) and place (available / locked), computed from the same valued sources as `StandingTotal` so every
- * grouping adds up to the total exactly. Mounted only while at least one holding has a published price.
- */
 export function WhereAllocation({ standing, venueRows }: { standing: Standing; venueRows: readonly VenueRow[] }) {
   const { t } = moneyCopy.useCopy();
   const [grouping, setGrouping] = useState<Grouping>('coin');
@@ -133,8 +128,6 @@ export function WhereAllocation({ standing, venueRows }: { standing: Standing; v
     />
   );
 
-  // Owner's pick A: one thin bar, its legend on one line, and the grouping control at the line's end. Coin is the face;
-  // Kind and Place stay one press away (J-portfolio-06 #1).
   return (
     <section
       data-testid="money-alloc"

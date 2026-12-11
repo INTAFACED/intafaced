@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// Pay yourself from your trading, on Home (J-bank-31). English source only. No venue or partner brand is written here:
-// each name is the one its own source gives.
 export const payYourselfCopy = defineCopy('home.payYourself', {
   spendableTitle: 'Spendable now',
   howTitle: 'How this is worked out',
@@ -36,6 +34,7 @@ export const payYourselfCopy = defineCopy('home.payYourself', {
   realisedEver: 'from all your closed trades',
   realisedNone: 'Nothing realised to pay yourself since your last move.',
   realisedUnread: 'Your realised profit couldn’t be read from the venue right now, so nothing is offered.',
+  payUnread: 'Pay yourself couldn’t be read right now, so nothing is offered.',
   payButton: 'Pay yourself {amount}',
   amountLabel: 'Amount (USDC)',
   payInUnset: 'No partner account a venue can pay into is set up, so paying yourself is not available.',

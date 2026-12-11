@@ -14,7 +14,6 @@ import { ApiVersionPanel } from './ApiVersionPanel';
 import { RevokeAllKeys } from './ApiKeysRevokeAll';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 
-/** What to do with a key, said once on the list and once on the create form. */
 export function KeySafety() {
   const { t } = copy.useCopy();
   return (
@@ -42,7 +41,6 @@ export function KeySafety() {
   );
 }
 
-/** Outside apps given access to the account (I-signin-sessions-29): none can be authorised yet, and the section says so. */
 function ConnectedApps() {
   const { t } = copy.useCopy();
   return (
@@ -59,12 +57,10 @@ export function stateOf(key: ApiKeyRecord, now: number): 'stateRevoked' | 'state
   return 'stateActive';
 }
 
-/** Who or what revoked a key, as the service recorded it; a key revoked before causes were kept says so. */
 function revokedByKey(key: ApiKeyRecord): ApiKeysPlainKey {
   return key.revokedBy ? `revokedBy_${key.revokedBy}` : 'revokedBy_unknown';
 }
 
-/** A revoked key's reason: who or what revoked it, and the person's own words when they gave some. */
 export function RevokedReason({ apiKey }: { apiKey: ApiKeyRecord }) {
   const { t } = copy.useCopy();
   return (
@@ -87,10 +83,6 @@ export type Sheet = {
   failure: Extract<ApiResult<unknown>, { ok: false }> | null;
 };
 
-/**
- * The revoke sheet: what happens, an optional reason, and one Revoke. No second factor, so a key can always be
- * switched off; the service records the person and their reason, and the list then shows it on the row.
- */
 export function RevokeSheet({ sheet, onClose, onSubmit }: { sheet: Sheet; onClose: () => void; onSubmit: (reason: string) => void }) {
   const { t } = copy.useCopy();
   return (
@@ -122,17 +114,10 @@ export function RevokeSheet({ sheet, onClose, onSubmit }: { sheet: Sheet; onClos
   );
 }
 
-/**
- * The developer room's key list (`/uc/safe/api-keys`, DV-keys-01 and DV-keys-03, J-developer-03 #1): the safety
- * guidance even with no keys, the owner's key cap and how much of it is used, and every key with each column the
- * service returns. A revoked key says why. Each live key can be revoked here, and its name opens its detail page.
- * It never holds or shows a secret.
- */
 export function ApiKeys() {
   const { t, languageFor, requestedLocale } = copy.useCopy();
   const { api, userId } = useSession();
   const { resource, reload } = useResource((signal) => readDeveloperKeys(api, signal), `developer-keys:${userId}`);
-  // The names of the sub-accounts keys are bound to; a key whose sub-account is not listed shows its id instead.
   const { resource: subaccounts } = useResource((signal) => readKeySubaccounts(api, signal), `developer-key-subaccounts:${userId}`);
   const labels = useMemo(
     () => new Map(subaccounts.status === 'ready' ? subaccounts.data.map((row) => [row.id, row.nickname ?? row.label]) : []),
@@ -141,8 +126,6 @@ export function ApiKeys() {
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [notice, setNotice] = useState<ApiKeysPlainKey | null>(null);
   const sending = useRef(false);
-  // The Account column (J-developer-15 #1) shows once the person has a sub-account or a key bound to one; with a single
-  // account every row would only say "This account".
   const showAccount = labels.size > 0 || (resource.status === 'ready' && resource.data.keys.some((key) => key.accountId !== null));
   const when = useMemo(
     () => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }, requestedLocale),
@@ -171,7 +154,6 @@ export function ApiKeys() {
       }
       const named = changeRefusal(answer);
       if (answer.reason === 'uncertain') {
-        // The revoke may have landed: say so, and read the list again rather than guess.
         setSheet(null);
         setNotice('revokeUncertain');
         reload();

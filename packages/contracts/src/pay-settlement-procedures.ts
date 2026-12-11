@@ -12,14 +12,8 @@ import {
 import { assetIdSchema } from './pay-call-schemas.js';
 import { payPayoutLifecycleInputSchema, payPayoutLifecycleSchema } from './pay-portal-reads.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-pay `settlement.*`, one record per call: svc-pay mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
 
-/**
- * Merchant fleet list (ops truth). Read-only — no freeze, no payout.
- */
 export const PAY_SETTLEMENT_LIST = defineProcedure({
   ...base,
   name: 'pay.settlement.list',
@@ -50,10 +44,6 @@ export const PAY_SETTLEMENT_GET = defineProcedure({
   ],
 });
 
-/**
- * G3 — unstick a pending freeze so payments can enter a later window.
- * Moves no ledger value. Requires write (ops / merchant owner).
- */
 export const PAY_SETTLEMENT_RELEASE = defineProcedure({
   ...base,
   name: 'pay.settlement.release',
@@ -69,7 +59,6 @@ export const PAY_SETTLEMENT_RELEASE = defineProcedure({
   ],
 });
 
-/** Payments included in one settlement, oldest first. */
 export const PAY_SETTLEMENT_LINES = defineProcedure({
   ...base,
   name: 'pay.settlement.lines',
@@ -85,10 +74,6 @@ export const PAY_SETTLEMENT_LINES = defineProcedure({
   ],
 });
 
-/**
- * RC-merchant-10: captured payments whose funds the rail still holds, so clearing can show what it waits on and
- * the day the rail named. Read-only.
- */
 export const PAY_SETTLEMENT_CLEARING = defineProcedure({
   ...base,
   name: 'pay.settlement.clearing',
@@ -104,12 +89,6 @@ export const PAY_SETTLEMENT_CLEARING = defineProcedure({
   ],
 });
 
-/**
- * Composed payout timeline. `status` is derived from the events.
- * When the status column is ahead of the recorded timestamps, one
- * synthetic event (`timeKnown: false`) floors that status. The read
- * never reports a status lower than the column.
- */
 export const PAY_SETTLEMENT_LIFECYCLE = defineProcedure({
   ...base,
   name: 'pay.settlement.lifecycle',
@@ -128,7 +107,6 @@ export const PAY_SETTLEMENT_LIFECYCLE = defineProcedure({
   ],
 });
 
-/** Settle one window of a merchant's captured payments in one asset. */
 export const PAY_SETTLEMENT_RUN = defineProcedure({
   ...base,
   name: 'pay.settlement.run',
@@ -149,7 +127,6 @@ export const PAY_SETTLEMENT_RUN = defineProcedure({
   ],
 });
 
-/** Value leaves the book here, so it carries its own scope. */
 export const PAY_SETTLEMENT_PAYOUT = defineProcedure({
   ...base,
   name: 'pay.settlement.payout',

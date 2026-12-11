@@ -1,11 +1,6 @@
-//! RFC 5545 for one session (`learning/calendar.ts`): the instant is UTC, said with a trailing `Z` and
-//! `X-WR-TIMEZONE:UTC`; no local zone is stored and none is invented.
-
 use service_kit::time::Instant;
 
-/// `formatUtcIcs`: `YYYYMMDDTHHMMSSZ` from the ISO form (the year as JavaScript prints it).
 pub fn format_utc_ics(at: Instant) -> String {
-    // `2026-12-01T15:30:00.000Z` → `20261201T153000Z`.
     let iso = at.iso();
     let (date, time) = iso.split_once('T').unwrap_or((&iso, ""));
     let date: String = date.chars().filter(|c| *c != '-').collect();
@@ -14,7 +9,6 @@ pub fn format_utc_ics(at: Instant) -> String {
     format!("{date}T{hms}Z")
 }
 
-/// `escapeIcs`: backslash, newline, semicolon and comma, in that order.
 fn escape_ics(text: &str) -> String {
     text.replace('\\', r"\\")
         .replace('\n', r"\n")
@@ -22,7 +16,6 @@ fn escape_ics(text: &str) -> String {
         .replace(',', r"\,")
 }
 
-/// `sessionCalendarText`.
 pub fn session_calendar_text(
     session_id: &str,
     title: &str,
@@ -57,7 +50,7 @@ mod tests {
 
     #[test]
     fn a_calendar_says_utc_and_escapes_the_title() {
-        let starts = Instant(1_796_139_000_000); // 2026-12-01T15:30:00.000Z
+        let starts = Instant(1_796_139_000_000);
         assert_eq!(format_utc_ics(starts), "20261201T153000Z");
         let text = session_calendar_text("s-1", "A; b, c\\d\ne", starts, None, Instant(0));
         assert_eq!(

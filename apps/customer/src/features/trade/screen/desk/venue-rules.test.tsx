@@ -5,9 +5,6 @@ import { venueMarketSchema } from '../../venue-api';
 import { VenueMarketRules } from './VenueMarketRules';
 import { bpsAsPercent, intentOf, ticketProblem, unpublishedRules, type TicketFields } from './venue-desk';
 
-// J-cex-spot-04 #2 #6 on the venue spot desk: the market's rules as the venue publishes them, with the venue named, and a
-// spot ticket that takes no order while the venue publishes no smallest order value, band or open-order cap. TEST figures.
-
 const MARKET: VenueMarket = venueMarketSchema.parse({
   symbol: 'RUL-USDC',
   kind: 'spot',
@@ -79,7 +76,6 @@ describe('a spot ticket leaves unpublished venue rules to the venue (J-cex-spot-
     expect(ticketProblem(buy, BARE, null)).toBeNull();
     expect(ticketProblem({ ...buy, amount: '' }, BARE, null)).toBe('amount');
     expect(intentOf(buy, BARE, null, 'order:0xowner:rul-usdc:a', true)).toMatchObject({ kind: 'place_order', price: '20', amount: '1' });
-    // Blank owner protection still blocks a market order.
     expect(ticketProblem({ side: 'buy', type: 'market', price: '', amount: '1' }, BARE, '21', false)).toBe('no_cap');
   });
 
@@ -110,7 +106,6 @@ describe('orders below the venue’s smallest order value are refused before pre
 });
 
 describe('a buy priced above the market is judged at the price it fills at, as the venue judges it (#13529)', () => {
-  // TEST figures from the report: buy 2 at 5.1 (10.2 USDC) while the best ask is 4.5795 (9.159 USDC): the venue refuses it.
   const above: TicketFields = { side: 'buy', type: 'limit', price: '5.1', amount: '2' };
 
   it('refuses a limit buy worth the minimum at its own price but under it at the best ask, and builds no order to fund or sign', () => {

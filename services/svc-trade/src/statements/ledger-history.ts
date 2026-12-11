@@ -2,16 +2,6 @@ import { createLedgerTransport, formatAmount, parseAmount } from '@intafaced/led
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 
-/**
- * A person's ledger history, read from svc-ledger (`/trpc/historyPage`), never from its tables.
- *
- * One page is the newest lines first on the person's `available` accounts (every asset, or one): each line is one
- * balance change with the ledger's own references (the transaction id and the entry id). The sum of a person's lines in
- * one asset is that asset's free balance, the number the balances read calls `free`; what an open order holds sits in a
- * hold account and shows here as the line that moved it out of `available`. A read only: nothing here posts.
- *
- * A failure is thrown, never turned into an empty page: "no history" and "we could not ask" must not look alike.
- */
 export interface LedgerLine {
   readonly entryId: string;
   readonly txId: string;
@@ -40,10 +30,8 @@ export interface LedgerPages {
   page(request: LedgerPageRequest): Promise<LedgerPage>;
 }
 
-/** The ledger's own page cap (`HISTORY_PAGE_MAX_LIMIT`). */
 export const LEDGER_PAGE_MAX = 200;
 
-/** A history read scans a range of the book: 8s per attempt, one retry, 12s for the call (as svc-bank's). */
 const HISTORY_BUDGET = { timeoutMs: 8_000, retries: 1, deadlineMs: 12_000 } as const;
 
 type WireLine = {
@@ -71,7 +59,6 @@ export function createLedgerPages(
   });
   return {
     async page(request) {
-      // The ledger's schema is strict: exactly these keys, nothing else.
       const body = {
         ownerType: 'user',
         ownerId: request.userId,
@@ -86,7 +73,6 @@ export function createLedgerPages(
   };
 }
 
-/** One wire line, checked: a line without an entry id, or with an amount or time that does not parse, is refused. */
 function readLine(e: WireLine): LedgerLine {
   if (typeof e.entryId !== 'string' || !/^\d{1,19}$/.test(e.entryId)) throw new Error('svc-ledger history line has no entry id');
   if (e.direction !== 'debit' && e.direction !== 'credit') throw new Error('svc-ledger history line has no direction');
@@ -98,7 +84,6 @@ function readLine(e: WireLine): LedgerLine {
     module: e.module,
     reason: e.reason,
     direction: e.direction,
-    // Round-trip through the scaled bigint, so a malformed amount is refused here, not shown.
     amount: formatAmount(parseAmount(e.amount)),
     postedAt,
     assetId: e.assetId,
@@ -106,7 +91,6 @@ function readLine(e: WireLine): LedgerLine {
   };
 }
 
-/** A ledger line on the wire, in CCXT's ledger shape: a debit to an asset account is money in. */
 export function presentLedgerLine(l: LedgerLine) {
   return {
     id: l.entryId,
@@ -122,7 +106,6 @@ export function presentLedgerLine(l: LedgerLine) {
   };
 }
 
-/** Raised when a range holds more ledger lines than one statement may carry. */
 export class LedgerRangeTooLargeError extends Error {
   constructor(
     readonly max: number,
@@ -137,19 +120,8 @@ export class LedgerRangeTooLargeError extends Error {
   }
 }
 
-/**
- * The most pages one walk reads (40 000 lines at the page cap). The ledger's history door has no time filter, so a range
- * far in the past costs every line posted since; past this the walk refuses instead of holding the request open.
- */
-export const LEDGER_WALK_PAGES_MAX = 200;
+const LEDGER_WALK_PAGES_MAX = 200;
 
-/**
- * Every ledger line posted in [from, to), oldest first. The ledger pages newest first (by posting sequence) with no time
- * filter, so this walks back from the newest line and stops after a page whose every line is before `from`: one page past
- * the boundary, so a line stamped a moment out of sequence near it is still read. More than `max` lines in the range, or
- * more than `maxPages` pages to reach it, refuses rather than cutting the list short: a statement missing lines would
- * look complete.
- */
 export async function ledgerLinesInRange(
   pages: LedgerPages,
   userId: string,
@@ -171,7 +143,6 @@ export async function ledgerLinesInRange(
     if (pastStart || page.nextCursor === null) break;
     cursor = page.nextCursor;
   }
-  // Newest first from the ledger; a statement reads oldest first, in posting order.
   return inRange.sort((a, b) => compareEntryIds(a.entryId, b.entryId));
 }
 

@@ -13,7 +13,6 @@ import type { Market } from './types.js';
 import { withNativeQtyUpAmend } from './qty-up-amend.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 
-// The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
 const LayeredTradeService = layeredTradeService(withNativeQtyUpAmend);
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -216,7 +215,6 @@ describe('svc-trade qty-up-amend (H8a PG-hard)', () => {
         clientOrderId: 'qty-up-layer-ahead-sell',
       });
 
-      // Engine matched 4 against Alice's resting buy; fill not yet in trade.fills.
       matching.liveRemaining.set(buy.id, '6');
 
       const down = await trade.amendOrder(principalFor(ALICE), buy.id, { qty: amt('3') });

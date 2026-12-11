@@ -7,7 +7,6 @@ const copy = defineCopy('account.compromised-entry', {
   report: 'Report a scam message',
 });
 
-/** Security's way into the compromised-account case and the scam report (J-identity-13 #2 and #3). */
 export function CompromisedEntry() {
   const { t, languageFor } = copy.useCopy();
   return (
@@ -37,7 +36,6 @@ export function CompromisedEntry() {
 
 const guides = defineCopy('account.scam-guides-link', { link: 'Official channels and scam guides' });
 
-/** In the Security checklist: the official channel list and the scam guides (I-signin-sessions-26, J-identity-13 #1). */
 export function ScamGuidesLink() {
   const { t, languageFor } = guides.useCopy();
   return (

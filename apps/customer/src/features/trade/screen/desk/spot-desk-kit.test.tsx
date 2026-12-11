@@ -1,10 +1,4 @@
 // @vitest-environment happy-dom
-/**
- * The spot desk without the venue on the desk's kit: drawn as the render record draws them, /trade/spot and
- * /trade/spot/BTC-USDT hold no raw browser control (the chart's Open DOM key, the ticket's links, the markets list's
- * search and sorts included). Each button, field and select passes the look gate's own test (kit-set.mjs `measureKit`):
- * a kit part's class on it or on one of its four nearest parents, or the kit's `data-slot` mark on it.
- */
 import { expect, it, vi } from 'vitest';
 import { renderPart } from '../../../../app/render-record/harness';
 import { KIT_CONFIG } from '../../../../../../../tooling/ci/look-gate/kit-set.mjs';
@@ -14,7 +8,6 @@ vi.useFakeTimers({ toFake: ['Date'] });
 
 const wrapper = new RegExp(KIT_CONFIG.controlWrapper);
 
-/** Each control in the room no kit part holds, named as the gate names it. */
 function rawControls(html: string): string[] {
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const room = doc.querySelector('main') ?? doc.body;

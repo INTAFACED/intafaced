@@ -1,9 +1,3 @@
-/**
- * Live HTTP door hitches paperRunAlgoParent. Paper stays paper — no children,
- * no submit, no ledger. Family twap/vwap/pov/sniper/trailing extras refuse
- * rather than dual-implement slice. oms-slice.ts stays the live twap|vwap|pov
- * door. Mill files and router.ts are not recut. Never withdrawHold.
- */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { refuseLiveOmsPaper, type OmsPaperUnsupportedRefuse } from './oms-paper-refuse.js';
 import { paperRunAlgoParent, type OmsPaperResult, type PaperGate } from './oms-paper.js';
@@ -27,9 +21,6 @@ export type OmsPaperDoorDeps = {
   readonly paper?: PaperGate;
 };
 
-/** Pure door — tests call this. Hitch mill; stores stay unwired unless passed.
- * The body cannot open the server paper gate or shadow the server parent store.
- */
 export function handleOmsPaperDoor(body: OmsPaperDoorBody, deps: OmsPaperDoorDeps = { edgeContext: () => ({}) }): OmsPaperResult {
   return paperRunAlgoParent({
     parentClientOrderId: body.parentClientOrderId,

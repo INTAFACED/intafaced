@@ -1,14 +1,4 @@
-/**
- * CARD H7 — QuantLib adapter link-or-refuse.
- *
- * svc-trade is the one service consumer of `@intafaced/greeks-adapter`.
- * What-if posts no money. Blank INTAFACED_QUANTLIB_NATIVE unlinks and
- * refuses numbers. Linked Greeks leave as decimal strings. This door does
- * not invent a settlement asset and does not open live options listing.
- */
-import { createGreeksAdapter, NATIVE_ENV, type GreeksAdapter, type VanillaEuropeanInput } from '@intafaced/greeks-adapter';
-
-export { NATIVE_ENV };
+import { createGreeksAdapter, type GreeksAdapter, type VanillaEuropeanInput } from '@intafaced/greeks-adapter';
 
 export const GREEKS_WHAT_IF_PATH = '/api/v1/greeks/what-if' as const;
 const GREEKS_NATIVE_UNLINKED = 'trade.greeks_native_unlinked' as const;
@@ -38,7 +28,6 @@ export type WhatIfGreeksResult = WhatIfGreeksOk | WhatIfGreeksRefuse;
 
 export type WhatIfGreeksDeps = {
   readonly adapter?: GreeksAdapter;
-  /** Must never be invoked — what-if is not a money path. */
   readonly post?: (recipe: unknown) => Promise<unknown>;
 };
 
@@ -50,10 +39,6 @@ function ieeeOnOk(result: WhatIfGreeksOk): boolean {
   return GREEK_KEYS.some((key) => typeof result[key] !== 'string');
 }
 
-/**
- * Research/valuation door. Never posts. Unlinked QuantLib refuses numbers
- * rather than inventing Black-Scholes.
- */
 export function whatIfVanillaGreeks(
   input: Partial<VanillaEuropeanInput> | null | undefined,
   deps: WhatIfGreeksDeps = {},

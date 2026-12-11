@@ -1,20 +1,3 @@
-/**
- * Personal API keys made in the developer room (DV-keys-01, the list half of DV-keys-03; journey J-developer-03).
- *
- * One create applies the whole policy: a non-empty list of scopes a key may hold, a name unique on the account without
- * regard to case, literal IP addresses, an end date in the future, the owner's key cap for the account's verification
- * level, and a fresh second factor. The checks that need no factor run first, so a refused form never spends a code.
- * The name, the cap and the request id are checked again inside the factor's transaction, under the account row lock,
- * so two creates at once cannot both pass.
- *
- * The request id is the business key. A repeat answers with the stored record and no secret, with no second factor
- * (it reveals only what the list already shows); the same id with a different key asked for refuses.
- *
- * A key that may place orders (`trade:write`) signs every request by default (DV-auth-01): it is minted with
- * `require_signature` on and a signing secret sealed at rest, in the same transaction, and the secret is shown once
- * beside the key. With no sealing key configured such a create refuses `identity.key_signing_unset` before the factor
- * is spent; there is never a moment the key exists unsigned.
- */
 import type { Queryable } from '@intafaced/db';
 import { createHash } from 'node:crypto';
 import type { Sql } from 'postgres';
@@ -94,11 +77,6 @@ export class DeveloperKeyError extends Error {
 
 const TIERS: readonly KycTier[] = ['none', 'basic', 'full', 'institutional'];
 
-/**
- * `IDENTITY_API_KEYS_MAX_BY_TIER`: the owner's key cap per verification level, `tier=count` pairs joined by commas
- * (`basic=3,full=5`). Blank: null, and every create refuses `identity.key_cap_unset`. A level left out has no cap set
- * and refuses the same way. A malformed value throws, so the service does not start on a cap it cannot read.
- */
 export function parseApiKeyCapByTier(raw: string | undefined): ReadonlyMap<KycTier, number> | null {
   if (raw === undefined || raw.trim() === '') return null;
   const caps = new Map<KycTier, number>();
@@ -113,11 +91,6 @@ export function parseApiKeyCapByTier(raw: string | undefined): ReadonlyMap<KycTi
   return caps;
 }
 
-/**
- * `IDENTITY_API_KEY_IDLE_EXPIRY_SECONDS`: the owner's idle period, whole seconds a key may go unused before the dormant
- * sweep ends it (ENGINE KS-7). Blank: null, shown as `not set`, and nothing is ever ended for being idle. A value that
- * is not a positive whole number throws, so the service does not start on a period it cannot read.
- */
 export function parseApiKeyIdleExpirySeconds(raw: string | undefined): number | null {
   if (raw === undefined || raw.trim() === '') return null;
   const value = raw.trim();
@@ -125,21 +98,13 @@ export function parseApiKeyIdleExpirySeconds(raw: string | undefined): number | 
   return Number(value);
 }
 
-/** Why a scope the session holds cannot sit on a key, or null when it can. */
 function blockOf(scope: Scope): ApiKeyScopeEntry['blockedBy'] {
-  // Interactive-only and person-only alike (agents:execute spends the person's own money, OWNER 107).
   if (isKeyForbiddenScope(scope)) return 'interactive_only';
   if ((FOUNDER_DESK_SCOPES as readonly string[]).includes(scope)) return 'operator_only';
   if (isPayStepUpScope(scope)) return 'step_up_only';
   return null;
 }
 
-/**
- * The scopes this signed-in session could put on a key, and the ones a key never holds, with the reason: every
- * customer interactive-only scope (withdraw, card, onboarding) whether or not this sign-in holds it now, so the room
- * can say why. Operator scopes are left out unless this sign-in holds them.
- * Other scopes the session does not hold are left out: a key never holds more than the person who made it.
- */
 export function describeKeyScopes(sessionScopes: readonly string[]): ApiKeyScopeEntry[] {
   const held = expandScopes(sessionScopes);
   const out: ApiKeyScopeEntry[] = [];
@@ -166,18 +131,12 @@ type Checked = {
   fingerprint: string;
 };
 
-/**
- * `IDENTITY_PORTFOLIO_KEYS_MAX`: the owner's cap on live keys bound to one sub-account (a portfolio-scoped key,
- * DV-sub-accounts-01). Blank: null, and every portfolio-scoped create refuses `identity.portfolio_key_cap_unset`;
- * never a default. A malformed value throws, so the service does not start on a cap it cannot read.
- */
 export function parsePortfolioKeyCap(raw: string | undefined): number | null {
   if (raw === undefined || raw.trim() === '') return null;
   if (!/^\d{1,4}$/.test(raw.trim())) throw new Error('IDENTITY_PORTFOLIO_KEYS_MAX must be a whole number');
   return Number(raw.trim());
 }
 
-/** Everything that needs no second factor and no lock. Throws the first refusal. */
 export function checkCreate(input: Omit<ApiKeyCreateInput, 'requestId'>, sessionScopes: readonly string[], now: Date): Checked {
   const name = input.name.trim();
   if (!NAME.test(name))
@@ -186,8 +145,6 @@ export function checkCreate(input: Omit<ApiKeyCreateInput, 'requestId'>, session
   if (scopes.length === 0) throw new DeveloperKeyError('Choose at least one permission for the key', 'auth.scope_empty');
   if (scopes.some((scope) => !isScope(scope))) throw new DeveloperKeyError('A permission on this key does not exist', 'auth.scope_unknown');
   const kind: ApiKeyKind = input.kind ?? 'personal';
-  // An agent key is restricted (DV-keys-05): it never holds a refund, payout, withdrawal or settings scope. Named before
-  // the general key rules, so the refusal says it is the agent restriction.
   if (kind === 'agent' && scopes.some((scope) => (AGENT_KEY_FORBIDDEN_SCOPES as readonly string[]).includes(scope))) {
     throw new DeveloperKeyError(
       'An agent key cannot hold refund, payout, withdrawal or settings permissions',
@@ -195,7 +152,6 @@ export function checkCreate(input: Omit<ApiKeyCreateInput, 'requestId'>, session
     );
   }
   if (scopes.some((scope) => blockOf(scope as Scope) !== null)) {
-    // Interactive-only, merchant step-up and operator scopes alike: none of them goes on a key made in this room.
     throw new DeveloperKeyError('A permission you chose cannot be put on a key made here', 'auth.scope_interactive_only');
   }
   const held = expandScopes(sessionScopes);
@@ -217,11 +173,9 @@ export function checkCreate(input: Omit<ApiKeyCreateInput, 'requestId'>, session
   }
   const accountId = input.accountId?.toLowerCase() ?? null;
   const orgId = input.orgId?.toLowerCase() ?? null;
-  // An organisation key must name the one account it reaches: an org id alone never maps the key to anything.
   if (orgId !== null && accountId === null) {
     throw new DeveloperKeyError('An organisation key must name the account it reaches', 'identity.key_account_required');
   }
-  // Fingerprinted only when present, so a request without them hashes as it did before they existed.
   const scoped = accountId === null && orgId === null ? [] : [accountId, orgId];
   if (kind === 'agent') scoped.push('agent');
   const fingerprint = createHash('sha256')
@@ -249,7 +203,6 @@ export type KeyRow = {
   kind: string | null;
 };
 
-/** The columns every key read takes, in the order `KeyRow` names them. Never the hash or a secret. */
 export const KEY_COLUMNS =
   'id, name, key_prefix, mode, scopes, ip_allowlist, require_signature, created_at, expires_at, last_used_at, revoked, revoked_at, revoked_cause, revoke_reason, account_id, kind';
 
@@ -290,42 +243,20 @@ export type DeveloperKeysDeps = {
   gate: ApiKeyFactorGate;
   kycTier: (userId: string, sql?: Queryable) => Promise<KycTier>;
   capByTier: ReadonlyMap<KycTier, number> | null;
-  /**
-   * The owner's rate tiers and per-user budget (`IDENTITY_API_RATE_LIMITS`, `parseRatePolicy`). A key whose environment
-   * has no budget set could make no call, so it is refused `identity.rate_limits_unset` and nothing is issued.
-   */
   ratePolicy: RatePolicy | null;
-  /**
-   * The service's own rule for who may hold a key at all (on the live service: an enrolled, verified passkey,
-   * `requireVerifiedPasskey`). Asked before the factor is spent, with the kind of factor sent (a passkey assertion
-   * verifies the passkey on its way in); the mint itself checks it again.
-   */
   mayMint?: (userId: string, factor: 'passkey' | 'other' | 'none') => Promise<void>;
-  /** Seals a signing key's secret at rest (`API_KEY_SIGNING_ENC_KEY`). Null or absent: a signing key refuses. */
   signingEncKey?: Buffer | null;
-  /** The owner's request-signing window (`IDENTITY_REQUEST_SIGN_WINDOW_SECONDS`). Null or absent: a signing key refuses, as it could never be used. */
   signingWindowSeconds?: number | null;
-  /** The owner's idle period (`parseApiKeyIdleExpirySeconds`); null is `not set`. Shown on the detail, never defaulted. */
   idleExpirySeconds?: number | null;
-  /** The owner's cap on live keys per sub-account (`parsePortfolioKeyCap`). Null or absent: a portfolio-scoped key refuses. */
   portfolioKeyCap?: number | null;
-  /** The developer roles the owner published (`parseDeveloperRoles`). Null or absent: `roles not set`, and only an organisation's owner makes its keys. */
   developerRoles?: readonly DeveloperRole[] | null;
-  /** svc-trade's answer to "is this account an approved lead" (`lead-key-check.ts`). Absent: a `copy:lead` key refuses as unavailable. */
   leadCheck?: LeadCheck;
-  /**
-   * The owner's longest rotation overlap in seconds (`IDENTITY_API_KEY_ROTATE_OVERLAP_MAX_SECONDS`). Null or absent: a
-   * rotation with an overlap above 0 refuses `identity.key_rotate_overlap_unset`; an overlap of 0 still rotates.
-   */
   rotateOverlapMaxSeconds?: number | null;
   now?: () => Date;
 };
 
-export { signsByDefault };
-
 export type Caller = { userId: string; sid: string; kid?: string | undefined; sub_account?: string | undefined; scopes: readonly string[] };
 
-/** No key is issued while the owner has set no budget for its environment (J-cex-spot-15 #7): it could make no call. */
 export function assertKeyBudgetSet(policy: RatePolicy | null, mode: 'live' | 'sandbox'): void {
   if (!keyBudgetSet(policy, mode)) {
     throw new DeveloperKeyError('No rate budget is set for this kind of key, so no key was made', 'identity.rate_limits_unset');
@@ -363,14 +294,9 @@ async function assertNameFree(sql: Queryable, userId: string, name: string): Pro
   if (taken[0]) throw new DeveloperKeyError('You already have a key with this name', 'identity.key_name_taken');
 }
 
-/**
- * A portfolio-scoped key (DV-sub-accounts-01): the account must be the caller's own live sub-account, an organisation
- * key's caller must be an admin of that organisation, and the account must hold fewer live keys than the owner's cap.
- */
 async function assertAccountKeyAllowed(deps: DeveloperKeysDeps, userId: string, checked: Checked, sql: Queryable): Promise<void> {
   if (checked.accountId === null) return;
   if (checked.orgId !== null) {
-    // The owner (the organisation's admin) always may; a member only with a published `keys_admin` role (DV-console-01).
     let seat: DeveloperSeat;
     try {
       seat = await seatOf(sql, checked.orgId, userId);
@@ -428,20 +354,16 @@ export async function createDeveloperKey(
   const checked = checkCreate(input, caller.scopes, now);
   const replay = await replayOf(deps.sql, caller.userId, input.requestId, checked.fingerprint);
   if (replay) return replay;
-  // The name and the cap are checked before the factor is spent, so a refused form keeps its code. Both are decided
-  // again under the lock below, which is the check that holds when two creates race.
   try {
     await assertNameFree(deps.sql, caller.userId, checked.name);
     await assertUnderCap(deps, caller.userId, deps.sql);
     assertKeyBudgetSet(deps.ratePolicy, 'live');
     await assertAccountKeyAllowed(deps, caller.userId, checked, deps.sql);
   } catch (err) {
-    // The twin of this request may have committed since the replay read: its key is this request's answer, not a clash.
     const twin = await replayOf(deps.sql, caller.userId, input.requestId, checked.fingerprint);
     if (twin) return twin;
     throw err;
   }
-  // A lead key (J-copy-bots-otc-07 #1 #2) only for an approved lead, asked of svc-trade before the factor is spent.
   if (checked.scopes.includes('copy:lead')) await assertApprovedLead(deps, caller.userId);
   const signs = signsByDefault(checked.scopes);
   if (signs && (!deps.signingEncKey || deps.signingWindowSeconds == null)) {
@@ -457,7 +379,6 @@ export async function createDeveloperKey(
       async (scope): Promise<ApiKeyCreateOutput> => {
         const tx = scope.tx;
         await tx`SELECT id FROM users WHERE id = ${caller.userId} FOR UPDATE`;
-        // The same request id may have committed while this one waited for the lock: answer with that key.
         const seen = await tx`SELECT 1 FROM api_key_create_requests WHERE user_id = ${caller.userId} AND request_id = ${input.requestId}`;
         if (seen.length > 0) throw new SameRequestRace();
         await assertNameFree(tx, caller.userId, checked.name);
@@ -497,7 +418,6 @@ export async function createDeveloperKey(
           ON CONFLICT (user_id, request_id) DO NOTHING
           RETURNING key_id
         `;
-        // The same request id committed first from another call: undo this key and answer with that one.
         if (!recorded[0]) throw new SameRequestRace();
         const rows = await tx<KeyRow[]>`SELECT ${tx.unsafe(KEY_COLUMNS)} FROM api_keys WHERE id = ${minted.id}`;
         return { record: toRecord(rows[0]!), key: minted.key, signingSecret, replayed: false };
@@ -511,12 +431,6 @@ export async function createDeveloperKey(
   }
 }
 
-/**
- * The live service's rule for who may hold a key: an enrolled passkey that has passed an assertion
- * (`requireVerifiedPasskey`). A passkey not yet used still lets a passkey-confirmed create through, since that
- * step-up verifies it before the mint, and a create with no factor through to the step-up refusal. A code-confirmed
- * create is refused here, before the code is spent.
- */
 export function passkeyMintRule(sql: Sql): NonNullable<DeveloperKeysDeps['mayMint']> {
   return async (userId, factor) => {
     const rows = await sql<Array<{ webauthn_creds: unknown }>>`SELECT webauthn_creds FROM users WHERE id = ${userId} LIMIT 1`;
@@ -529,7 +443,6 @@ export function passkeyMintRule(sql: Sql): NonNullable<DeveloperKeysDeps['mayMin
   };
 }
 
-/** The account's keys, newest first, with the cap and how many keys count against it. Never a secret or a hash. */
 export async function listDeveloperKeys(deps: DeveloperKeysDeps, userId: string, limit: number): Promise<ApiKeyList> {
   const rows = await deps.sql<KeyRow[]>`
     SELECT ${deps.sql.unsafe(KEY_COLUMNS)}
@@ -543,8 +456,7 @@ export async function listDeveloperKeys(deps: DeveloperKeysDeps, userId: string,
 
 export const notFound = () => new DeveloperKeyError('No key with this id on your account', 'identity.key_not_found');
 
-export async function ownKey(sql: Sql, userId: string, keyId: string): Promise<KeyRow & { require_non_empty_ip_allowlist: boolean }> {
-  // Another account's key and a missing key answer the same: not found.
+async function ownKey(sql: Sql, userId: string, keyId: string): Promise<KeyRow & { require_non_empty_ip_allowlist: boolean }> {
   const rows = await sql<Array<KeyRow & { require_non_empty_ip_allowlist: boolean }>>`
     SELECT ${sql.unsafe(KEY_COLUMNS)}, require_non_empty_ip_allowlist FROM api_keys WHERE id = ${keyId} AND user_id = ${userId}
   `;
@@ -552,7 +464,6 @@ export async function ownKey(sql: Sql, userId: string, keyId: string): Promise<K
   return rows[0];
 }
 
-/** One key of the account with its IP policy and the owner's idle period. Never a secret or a hash. */
 export async function getDeveloperKey(deps: DeveloperKeysDeps, userId: string, keyId: string): Promise<ApiKeyDetail> {
   const row = await ownKey(deps.sql, userId, keyId);
   return {
@@ -562,25 +473,10 @@ export async function getDeveloperKey(deps: DeveloperKeysDeps, userId: string, k
   };
 }
 
-/**
- * Code points a reason may not hold: control characters and invisible format characters (`\p{Cf}`: bidi overrides and
- * isolates, zero-width spaces, byte-order marks, direction marks, tag characters), which could make the list show a
- * reason other than the one stored. The zero-width joiner and non-joiner stay, so emoji sequences and Persian words are
- * whole, and so do variation selectors (`\p{Mn}`) and the tag characters of a subdivision flag (`TAG_FLAG`); a tag
- * character anywhere else could carry hidden text and refuses.
- */
 const REASON_FORBIDDEN = /(?![‌‍])[\p{Cc}\p{Cf}]/u;
-/** A subdivision flag (black flag, 1 to 6 tag letters or digits, cancel tag): the only place tag characters may stand. */
 const TAG_FLAG = /\u{1F3F4}[\u{E0030}-\u{E0039}\u{E0061}-\u{E007A}]{1,6}\u{E007F}/gu;
-/** At least one code point a reader can see: not whitespace, a joiner or a mark on its own. */
 const REASON_VISIBLE = /[^\s‌‍\p{Mn}\p{Me}]/u;
 
-/**
- * The person's reason, trimmed. Blank is no reason, and so is a reason of only invisible characters (joiners,
- * selectors, hidden format characters, spaces): nothing a reader could see is stored, and the revoke goes ahead. Over
- * 200 code points (as the contract's schema and the database check count) or a forbidden character among visible text
- * refuses.
- */
 export function checkRevokeReason(raw: string | undefined): string | null {
   const reason = raw?.trim() ?? '';
   if (!REASON_VISIBLE.test(reason.replace(new RegExp(REASON_FORBIDDEN.source, 'gu'), ''))) return null;
@@ -593,11 +489,6 @@ export function checkRevokeReason(raw: string | undefined): string | null {
   return reason;
 }
 
-/**
- * The person's own revoke from the developer room. No second factor: switching a key off must always work. The first
- * revoke records `owner`, the time and the reason; a repeat on a revoked key changes nothing (its first cause stays,
- * whoever revoked it) and answers with the record as it stands.
- */
 export async function revokeDeveloperKey(deps: DeveloperKeysDeps, userId: string, input: ApiKeyRevokeInput): Promise<ApiKeyRevokeOutput> {
   const current = await ownKey(deps.sql, userId, input.keyId);
   if (current.revoked) return { record: toRecord(current), changed: false };
@@ -611,11 +502,6 @@ export async function revokeDeveloperKey(deps: DeveloperKeysDeps, userId: string
   return { record: toRecord(await ownKey(deps.sql, userId, input.keyId)), changed: false };
 }
 
-/**
- * A new end date for a live key, through the one end-date writer (`expireApiKey`): the instant must be in the future;
- * an earlier end (or a first one) narrows the key and needs no factor, a later one takes a fresh second factor in one
- * transaction with its audit row, as create does; a revoked or ended key never changes.
- */
 export async function setDeveloperKeyExpiry(
   deps: DeveloperKeysDeps,
   caller: Caller,

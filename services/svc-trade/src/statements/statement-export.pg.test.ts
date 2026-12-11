@@ -1,11 +1,3 @@
-/**
- * Statement export (J-cex-spot-07 #5) against Postgres.
- *
- * Promise: one request key is one job and one file, built once; the file lists exactly the caller's orders, trades and
- * ledger lines of the range [from, to), and nothing of anyone else's; a job is the caller's alone.
- * Break: a resend builds a second file; the same key quietly answers a different range; a row from just outside the
- * range, or another customer's row, rides along; a range too large to list is cut short; another person's job reads.
- */
 import { createHash, randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -73,7 +65,6 @@ function line(id: number, at: string, over: Partial<LedgerLine> = {}): LedgerLin
   };
 }
 
-/** The ledger as svc-ledger pages it for one person: newest first, all of it on one page here. */
 function ledgerOf(byUser: Record<string, LedgerLine[]>, calls: { n: number }): LedgerPages {
   return {
     async page(request) {
@@ -136,7 +127,7 @@ describe('statement export', () => {
     const before = await order(ALICE, '2026-09-30T23:59:59.999Z');
     const first = await order(ALICE, FROM, { status: 'filled', filled: '0.5' });
     const second = await order(ALICE, '2026-10-01T18:30:00.000Z');
-    await order(ALICE, TO); // `to` is exclusive
+    await order(ALICE, TO);
     const bobs = await order(BOB, '2026-10-01T12:00:00.000Z');
     const filled = await fill(ALICE, first, '2026-10-01T00:00:01.000Z');
     await fill(ALICE, before, '2026-09-30T23:00:00.000Z');
@@ -198,7 +189,6 @@ describe('statement export', () => {
     });
     expect(listed[4]).toMatchObject({ direction: 'in', amount: '0.24995', asset: 'BTC', ledger_ref: 'tx-12' });
 
-    // The same request again: the same job and file, not rebuilt.
     const again = await exports.request(principal(ALICE), { from: FROM, to: TO, requestKey: 'stmt-2026-10-01' });
     expect(again).toEqual(job);
     expect(calls.n).toBe(1);
@@ -216,14 +206,12 @@ describe('statement export', () => {
       );
     expect(await refusal({ from: FROM, to: '2026-10-03T00:00:00.000Z', requestKey: 'stmt-key-one' })).toBe(STATEMENT_CODES.keyReused);
     expect(await refusal({ from: FROM, to: '2026-10-21T00:00:00.000Z', requestKey: 'stmt-key-two' })).toBe(STATEMENT_CODES.rangeNotOver);
-    // A range must have ended a minute ago, so a fill or line stamped inside it has landed before the file is built.
     expect(await refusal({ from: FROM, to: '2026-10-20T11:59:30.000Z', requestKey: 'stmt-key-two' })).toBe(STATEMENT_CODES.rangeNotOver);
     expect(await refusal({ from: FROM, to: '2026-10-20T11:59:00.000Z', requestKey: 'stmt-key-three' })).toBeNull();
     expect(await refusal({ from: TO, to: FROM, requestKey: 'stmt-key-two' })).toBe(STATEMENT_CODES.rangeInvalid);
     expect(await refusal({ from: '2025-01-01T00:00:00.000Z', to: TO, requestKey: 'stmt-key-two' })).toBe(STATEMENT_CODES.rangeTooWide);
     expect(await refusal({ from: FROM, to: TO, requestKey: 'short' })).toBe(STATEMENT_CODES.keyInvalid);
     expect(await refusal({ from: '1 Oct', to: TO, requestKey: 'stmt-key-two' })).toBe(STATEMENT_CODES.rangeInvalid);
-    // Bob may use the same key for his own statement.
     await expect(
       exports.request(principal(BOB), { from: FROM, to: '2026-10-03T00:00:00.000Z', requestKey: 'stmt-key-one' }),
     ).resolves.toMatchObject({
@@ -243,7 +231,6 @@ describe('statement export', () => {
     await expect(exports.request(principal(ALICE), { from: FROM, to: TO, requestKey: 'stmt-cap-000' })).resolves.toMatchObject({
       status: 'finished',
     });
-    // Jobs older than a day do not count; another person is not capped by Alice's.
     await db.sql`UPDATE trade.statement_exports SET created_at = created_at - interval '25 hours' WHERE request_key = 'stmt-cap-001'`;
     await expect(exports.request(principal(ALICE), { from: FROM, to: TO, requestKey: 'stmt-cap-new' })).resolves.toMatchObject({
       status: 'finished',

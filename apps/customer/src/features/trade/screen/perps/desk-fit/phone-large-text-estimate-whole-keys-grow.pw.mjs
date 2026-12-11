@@ -3,7 +3,6 @@ import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
-/** The ticket's Long, Short and More order options keys: each one's drawn height. */
 async function keyHeights(ticket) {
   const keys = {
     Long: ticket.locator("[data-lit-part='sides'] button").first(),
@@ -18,7 +17,6 @@ async function keyHeights(ticket) {
   return heights;
 }
 
-/** Sets the page's root text, returns what it reads back. */
 async function setRoot(page, px) {
   return page.evaluate((size) => {
     document.documentElement.style.fontSize = `${size}px`;
@@ -26,8 +24,6 @@ async function setRoot(page, px) {
   }, px);
 }
 
-// Issue 13502: on a phone with the text at 200% (the page's root text doubled), "Margin available" printed over its own
-// second line, and the Long, Short and More order options keys kept their size while the words around them grew.
 test('desk at 390x844 with 200% text: no line of the estimate drawn over another, Long, Short and More grow with the text', async ({
   page,
 }) => {
@@ -49,7 +45,6 @@ test('desk at 390x844 with 200% text: no line of the estimate drawn over another
   const estimate = ticket.getByTestId('perps-ticket-estimate');
   await estimate.scrollIntoViewIfNeeded();
   await expect(estimate.getByTestId('perps-ticket-available')).toContainText('Margin available');
-  // Every line box of the estimate's text, in reading order: each starts at or below the end of the line before it.
   const lines = await estimate.evaluate((el) => {
     const boxes = [];
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -60,7 +55,6 @@ test('desk at 390x844 with 200% text: no line of the estimate drawn over another
       for (const r of range.getClientRects())
         if (r.width > 0 && r.height > 0) boxes.push({ top: r.top, bottom: r.bottom, text: node.textContent.trim() });
     }
-    // Rects of one line (the cost's words and figure share a row) merge; distinct lines stay apart.
     const rows = [];
     for (const b of boxes.sort((a, c) => a.top - c.top)) {
       const same = rows.find((row) => Math.abs(row.top - b.top) < 1);

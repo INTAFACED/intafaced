@@ -65,7 +65,7 @@ interface BankAccount {
   capturedAt?: Date;
 }
 
-export const BANK_TRANSFER_SANDBOX_SECRET_ENV = 'PAY_BANK_TRANSFER_SANDBOX_WEBHOOK_SECRET';
+const BANK_TRANSFER_SANDBOX_SECRET_ENV = 'PAY_BANK_TRANSFER_SANDBOX_WEBHOOK_SECRET';
 
 /**
  * The TEST bank, when this deployment has one: only with its webhook secret set, and only under an explicit APP_ENV of

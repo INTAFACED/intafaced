@@ -90,7 +90,6 @@ describe('what the team reads return', () => {
       receiverOwnerHandleReason: null,
       receiverOwnerName: 'Zed Z',
     };
-    // `api.call` reads the reply through the record first, then through the room's own schema.
     const viaRecord = BANK_BUSINESS_PENDING.output.parse([waiting]);
     expect(viaRecord[0]).toMatchObject({ makerUserId: 'u1', checkerUserId: null });
     expect(pendingApprovalsSchema.safeParse(viaRecord).success).toBe(true);
@@ -98,7 +97,6 @@ describe('what the team reads return', () => {
 });
 
 describe('what a move into a space returns (transfers.create)', () => {
-  // The record's schema and its own `accept` checks, as `api.call` runs them for every caller.
   const reply = {
     safeParse: (data: unknown) => ({
       success: BANK_TRANSFERS_CREATE.output.safeParse(data).success && replyAccepted(BANK_TRANSFERS_CREATE, data),

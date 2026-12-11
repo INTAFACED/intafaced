@@ -1,13 +1,3 @@
-//! J-bank-19 through the door (BK-biz-01 to BK-biz-04): the checks of `business/business-team.db.test.ts`, a business
-//! bank team and its approval rules with the business's money at the TEST partner bank. Roles grant only what their
-//! maker holds; an advisor waits for the owner; invites expire, are sent again and are revoked; a TEST 6000.00 payment
-//! under rules over 1000.00 (one approver) and over 5000.00 (two) needs two distinct approvers, the maker is refused,
-//! and the second approval sends one instruction to the partner, once, even when the partner's answer is lost; the
-//! ledger posts nothing; team spend equals the partner's lines.
-//!
-//! Ported as unit tests in `src/business_team/service.rs`: "the roles a named role fits" and "the rule that applies is
-//! the one asking the most approvals". Not here: "the TEST age door" test, whose door is the partner slice's and whose
-//! business-invite subject `tests/partner_db.rs` holds; its expiry and refusal by name are held here by `#3`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -51,7 +41,6 @@ const A2: u32 = 5;
 const ADVISOR: u32 = 6;
 const NEWCOMER: u32 = 7;
 
-/// svc-ledger's posting freeze as the test sets it: open, frozen, or unreadable.
 #[derive(Clone)]
 struct Switch(Arc<Mutex<Option<bool>>>);
 
@@ -75,7 +64,6 @@ struct Bank {
     freeze: Switch,
 }
 
-/// A door over the stand-ins: the TEST partner on, the ledger counting every post, the invite lifetime `minutes`.
 fn door_over(
     db: &TestDb,
     ledger: &Book,
@@ -181,7 +169,6 @@ impl Bank {
         self.door.partner().partner.as_ref().unwrap()
     }
 
-    /// The partner's moves out of the business's own account.
     fn moves(&self, account_id: &str) -> Vec<svc_bank::partner::Move> {
         self.partner().lock().moves(
             &format!("business:{account_id}"),
@@ -200,7 +187,6 @@ impl Bank {
         format_amount(b.amount.unwrap())
     }
 
-    /// The next answer the partner gives for `user` is lost after the move is made.
     fn lose_next_reply(&self, user: &str) {
         let mut p = self.partner().lock();
         let mut sw = p.board.get(user);
@@ -208,12 +194,10 @@ impl Bank {
         p.board.set(user, sw);
     }
 
-    /// The ledger posted nothing.
     fn ledger_untouched(&self) {
         assert_eq!(self.ledger.calls(), 0, "{:?}", self.ledger.keys());
     }
 
-    /// The owner's business with its money at the TEST partner: TEST 10000 USDT in the business's own partner account.
     fn business(&self) -> String {
         self.ok(OWNER, "testPartner.set", r#"{"custody":"off"}"#);
         let account_id = uuid();
@@ -339,14 +323,12 @@ fn n1_a_bookkeeper_with_view_and_export_is_refused_approvals_and_a_role_beyond_i
     b.join(&acc, OFFICE, None, Some(&s(&office, "id")));
     b.join(&acc, A1, Some("checker"), None);
     b.join(&acc, A2, Some("checker"), None);
-    // The office manager holds manage_team but not approve: a role granting approve is refused, and nothing is created.
     b.create_role(OFFICE, &acc, "Approver", r#"["view","approve"]"#)
         .refused("bank.business_role_grant_exceeds");
     assert_eq!(
         names(&b.ok(OWNER, "businessTeam.roles", &b.account(&acc)), "name"),
         ["Bookkeeper", "Office"]
     );
-    // The bookkeeper sees the waiting payment and cannot approve it.
     let payment = uuid();
     b.add_rule(&acc, "1000", 1);
     b.propose(OWNER, &acc, &payment, "TEST Supplier", "1500")
@@ -390,7 +372,6 @@ fn a_named_role_narrows_the_older_business_doors_too() {
     };
     assign(A1);
     assign(A2);
-    // svc-pay's withdrawal approver check and the transfer doors read the same row: both are viewers there now.
     has(
         &eligibility(A1),
         r#"{"state":"role_cannot_approve","role":"viewer"}"#,
@@ -423,7 +404,6 @@ fn a_named_role_narrows_the_older_business_doors_too() {
         ),
     )
     .refused("bank.business_role_forbidden");
-    // A role the inviter names seats the newcomer on the role it fits, never wider.
     let pay = s(
         &b.create_role(OWNER, &acc, "Payer", r#"["view","propose"]"#)
             .ok(),
@@ -435,10 +415,8 @@ fn a_named_role_narrows_the_older_business_doors_too() {
         r#"{"role":"maker"}"#,
     );
     has(&eligibility(BOOK), r#"{"state":"role_cannot_approve"}"#);
-    // A role without view is refused: every member reads the business.
     b.create_role(OWNER, &acc, "Export", r#"["export"]"#)
         .refused("bank.business_role_invalid");
-    // Setting a built-in role through the member door is the member's whole role again.
     b.ok(
         OWNER,
         "business.setMemberRole",
@@ -559,7 +537,6 @@ fn n3_an_email_invite_is_for_that_email_an_expired_one_refuses_and_is_sent_again
     );
     accept(A2, &s(&revoked, "token")).refused("bank.business_invite_revoked");
 
-    // The owner has not set how long an invite lasts: every invite refuses by name.
     let unset = door_over(&b.db, &b.ledger, &b.people, &b.freeze, None);
     call_door(
         &unset,
@@ -623,7 +600,6 @@ fn n5_n6_6000_under_the_test_rules_needs_two_distinct_approvers_and_the_second_s
             s(&two, "id")
         ),
     );
-    // The owner holds approve and is in the pool, but proposed it.
     b.on_payment(OWNER, "businessTeam.approve", &payment)
         .refused("bank.business_self_approve");
     has(
@@ -639,7 +615,6 @@ fn n5_n6_6000_under_the_test_rules_needs_two_distinct_approvers_and_the_second_s
             .by_key(&payment_key(&payment))
             .is_none()
     );
-    // The partner loses its answer to the second approval: the move is made, and its outcome is not known.
     b.lose_next_reply(&format!("business:{acc}"));
     b.on_payment(A2, "businessTeam.approve", &payment)
         .refused("bank.partner_reply_lost");
@@ -662,7 +637,6 @@ fn n5_n6_6000_under_the_test_rules_needs_two_distinct_approvers_and_the_second_s
     );
     assert_eq!(s(&sent, "partnerMoveId"), moves[0].id);
     assert_eq!(b.balance(&acc), "4000");
-    // Again by anyone: nothing more moves.
     b.on_payment(A1, "businessTeam.approve", &payment)
         .refused("bank.business_approval_inactive");
     b.on_payment(OWNER, "businessTeam.resend", &payment).ok();
@@ -725,7 +699,6 @@ fn a_payment_sent_at_once_whose_partner_answer_is_lost_pressed_again_with_the_sa
     b.lose_next_reply(&format!("business:{acc}"));
     b.propose(OWNER, &acc, &payment, "TEST Supplier", "700")
         .refused("bank.partner_reply_lost");
-    // The form sends the same id again: the bank reads the move back by its key.
     let again = b
         .propose(OWNER, &acc, &payment, "TEST Supplier", "700")
         .ok();
@@ -746,7 +719,6 @@ fn a_payment_sent_at_once_whose_partner_answer_is_lost_pressed_again_with_the_sa
         ),
     );
     assert_eq!(b.moves(&acc).len(), 1);
-    // The same id on other terms is refused, never a second payment.
     b.propose(OWNER, &acc, &payment, "TEST Supplier", "701")
         .refused("bank.business_request_conflict");
     b.ledger_untouched();
@@ -788,7 +760,6 @@ fn while_posting_is_frozen_or_unreadable_no_business_payment_is_recorded_approve
             .all(|m| !m.key.starts_with("bank.business.payment:"))
     );
     assert_eq!(b.balance(&acc), "10000");
-    // Lifted: the same approval goes through and sends once.
     has(
         &b.on_payment(A1, "businessTeam.approve", &held).ok(),
         r#"{"status":"sent"}"#,
@@ -814,7 +785,6 @@ fn a_built_in_role_is_granted_only_by_someone_who_holds_all_of_it() {
         &b.invite(OFFICE, &acc, Some("viewer"), None).ok(),
         r#"{"invite":{"role":"viewer"}}"#,
     );
-    // The owner holds sign: their signer invite stands, and the office manager cannot send it again.
     let made = b.invite(OWNER, &acc, Some("signer"), None).ok();
     b.call(
         OFFICE,
@@ -925,7 +895,6 @@ fn concurrent_adds_of_one_department_id_are_one_department_and_another_id_with_t
             .unwrap()
             .get(0);
     assert_eq!(n, 25);
-    // Different ids racing for one name: exactly one is made, every other is refused by name, never an internal error.
     let racing: Vec<String> = std::thread::scope(|scope| {
         let calls: Vec<_> = (0..8)
             .map(|_| {

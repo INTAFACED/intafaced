@@ -1,12 +1,3 @@
-//! The Rust side of the signer shadow (#14465): `tooling/bench/shadow/signer-shadow.mjs` runs it on the same requests as
-//! the TypeScript check and compares.
-//!
-//!   cargo run --release -q -p trade-signer --example shadow -- <requests.jsonl> <rounds>
-//!
-//! Prints one JSON line per request (`{ id, verdict, digest, recovered }`, as the TypeScript side records them), then
-//! one line `{ "timing": { "checkNs": [...] } }`: each request's check time in nanoseconds, the median over the
-//! rounds. A request's JSON is parsed before its clock starts, as the TypeScript side's is.
-
 use std::io::{BufRead, Write};
 use std::time::Instant;
 

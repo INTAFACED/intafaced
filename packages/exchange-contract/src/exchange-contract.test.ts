@@ -51,7 +51,6 @@ describe('CCXT unified symbols', () => {
   });
 
   it('rejects a settle asset that is neither base nor quote', () => {
-    // A contract must settle in one of its own legs, or margining is undefined.
     expect(() => parseSymbol('BTC/USDT:DOGE')).toThrow(/must be either the base or the quote/);
   });
 
@@ -182,7 +181,6 @@ describe('order validation at the boundary', () => {
     const stop = createOrderRequestSchema.safeParse({ ...base, type: 'stop', side: 'sideways', stopPrice: '-5' });
     expect(stop.success).toBe(false);
     if (!stop.success) expect(stop.error.issues.map((issue) => issue.path[0]).sort()).toEqual(['side', 'stopPrice']);
-    // A sign failure does not stop the cross-field checks: a negative amount on a priceless limit names both.
     const both = createOrderRequestSchema.safeParse({ ...base, type: 'limit', amount: '-1' });
     expect(both.success).toBe(false);
     if (!both.success) {
@@ -302,12 +300,6 @@ describe('API surface', () => {
     expect(WS_CHANNELS.positions.private).toBe(true);
   });
 
-  /**
-   * A capability this venue will never serve in its current shape is not a
-   * retryable outage and not a bad request. Without its own class, a spot-only
-   * venue has to answer `setLeverage` with something that reads as either
-   * "try again" or "you sent that wrong", and a client acts on both.
-   */
   it('carries NotSupported, distinct from every retryable class', () => {
     expect(EXCHANGE_ERROR_CODES).toContain('NotSupported');
     const parsed = exchangeErrorSchema.safeParse({
@@ -319,8 +311,6 @@ describe('API surface', () => {
   });
 
   it('rejects an error code that is not in the CCXT taxonomy', () => {
-    // Publishing our internal code as the class is the exact regression the
-    // schema exists to stop.
     expect(exchangeErrorSchema.safeParse({ code: 'trade.market_not_found', message: 'x' }).success).toBe(false);
     expect(exchangeErrorSchema.safeParse({ code: 'MarketNotFound', message: 'x' }).success).toBe(false);
   });
@@ -373,12 +363,6 @@ describe('market precision', () => {
     };
   }
 
-  /**
-   * Precision must be able to carry a lot size of 1000 — six of our own live
-   * forex listings have exactly that. As a count of decimal places it collapses
-   * to 0, and a client that rounds an amount to 0 places builds a quantity the
-   * engine has to reject.
-   */
   it('carries a tick and a lot as decimal strings, including values above one', () => {
     expect(marketSchema.safeParse(market({ amount: '1000', price: '0.00001' })).success).toBe(true);
     expect(marketSchema.safeParse(market({ amount: '10', price: '0.001' })).success).toBe(true);

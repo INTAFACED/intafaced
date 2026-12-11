@@ -1,10 +1,3 @@
-//! The door against svc-dex's written records (`packages/contracts/src/dex-procedures.ts`), read from the contracts'
-//! published schema (`packages/contracts/procedures/svc-dex.schema.json`), so a record added there is held here at once
-//! with no edit. It carries `procedure-samples.test.ts`: from a served region (DE, with KP screened, as the wire replay
-//! fixes it) and every owner value blank (a stack nobody configured), each record's path is served as the same query or
-//! mutation for the same caller; each sample is refused 400 for its input exactly when the record refuses it; nothing
-//! answers a server error; and a refusal the handler sends is one its record lists, with the status it lists (the
-//! TypeScript's `PROCEDURE_REFUSALS_STRICT` mount).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -37,7 +30,6 @@ fn text(v: &Json, key: &str) -> Option<String> {
     }
 }
 
-/// svc-dex's tRPC records by name.
 fn records() -> Vec<(String, Json)> {
     let schema = json::parse(SCHEMA).unwrap();
     let Some(Json::Object(procedures)) = schema.get("procedures") else {
@@ -57,7 +49,6 @@ fn now() -> Instant {
     zod_datetime("2026-11-19T00:00:00.000Z", false).unwrap()
 }
 
-/// `createDexRouter({ venues: () => [] })` under `APP_ENV=test`, KP screened: every owner value blank.
 fn serve() -> DexDoor {
     let dir =
         std::env::temp_dir().join(format!("svc-dex-procedure-records-{}", std::process::id()));
@@ -114,7 +105,6 @@ fn encode(s: &str) -> String {
         .collect()
 }
 
-/// One sample, sent as the TypeScript test sends it: a query's input in the URL, a mutation's as the JSON body.
 fn send(door: &DexDoor, path: &str, query: bool, input: Option<&Json>) -> (u16, Json) {
     let input = input.map(Json::compact);
     let mut headers = vec![("x-intafaced-region".to_owned(), "DE".to_owned())];
@@ -144,7 +134,6 @@ fn error_data(body: &Json) -> Option<&Json> {
     body.get("error").and_then(|e| e.get("data"))
 }
 
-/// `error.data.cause.code`: the refusal the handler named.
 fn cause_code(body: &Json) -> Option<String> {
     error_data(body)
         .and_then(|d| d.get("cause"))
@@ -194,7 +183,6 @@ fn each_record_sample_reaches_its_verdict_at_the_door() {
             let label = format!("{name} #{i} {}", body.compact());
             let for_input = status == 400 && cause_code(&body).is_none();
             assert_eq!(for_input, refuse, "{label}: {status}");
-            // A server error here is a refusal the record does not list or a broken handler.
             assert!(status < 500, "{label}: {status}");
             checked += 1;
         }

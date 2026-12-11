@@ -1,7 +1,3 @@
-/**
- * Shared notices for the rooms: a refusal in plain words, the state of the last write, the device note of an unresolved
- * request, and a freshness chip. Status is a shape plus a word, never colour alone.
- */
 import type { ReactNode } from 'react';
 import { Button, StateBlock } from '@intafaced/ui/lit';
 import { FreshnessChip } from '@intafaced/ui/lit/templates';
@@ -10,7 +6,6 @@ import { VerifyFirstNote } from '../../../../shared/verify-first';
 import { BLOCK_WORDS, type RoomWriter } from './write';
 import { STALE_AFTER_MS } from './read';
 
-/** A refusal, announced politely as a status. `size` is kept for its callers; the kit's state block has one size. */
 export function Refusal({ words, onRetry }: { words: Words; onRetry?: () => void; size?: 'inline' | 'panel' }) {
   if (words.verify) return <VerifyFirstNote />;
   return (
@@ -26,24 +21,17 @@ export function Refusal({ words, onRetry }: { words: Words; onRetry?: () => void
   );
 }
 
-/** Freshness of a polled region. `asOf` null means no good answer (unknown), `refused` means the service said no. */
 export function Freshness({ asOf, refused = false, now }: { asOf: number | null; refused?: boolean; now?: number }) {
   return <FreshnessChip asOf={asOf} refused={refused} staleAfterMs={STALE_AFTER_MS} now={now} showAsOf={asOf !== null} />;
 }
 
-/**
- * What happened to the last write, and the note of any request still unconfirmed. `onCheck` re-reads the original from
- * the service; the room decides what "the original" is. Nothing here sends anything.
- */
 export function WriteNotice({
   writer,
   onCheck,
   done,
 }: {
   writer: RoomWriter;
-  /** Re-read the unresolved original and call `writer.resolve(id)` once the service proves its state. */
   onCheck?: (id: string) => void;
-  /** Plain-words line shown after a successful write. */
   done?: ReactNode;
 }) {
   const { outcome, note } = writer;

@@ -1,9 +1,3 @@
-/**
- * Open a live session only after the newly enrolled passkey verifies following a last-unenroll.
- * Refuse if none remain. Return a live session only when its owner is input.userId.
- * Reuses requireVerifiedPasskey and PlaceDoor.assertSessionLive.
- * No invented challenge. No invented session.
- */
 import type { Sql } from 'postgres';
 import { MintApiKeyPasskeyError, requireVerifiedPasskey } from './mint-api-key-passkey.js';
 import { PlaceDoor, PlaceDoorError } from './place-door.js';

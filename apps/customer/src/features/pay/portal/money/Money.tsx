@@ -41,10 +41,6 @@ import { uiCopy } from '../ui/copy';
 
 const WEEK = 7 * 86_400_000;
 
-/**
- * `/pay/money`: what you can pay out now, what is still on its way, and what happened lately, on the overview template.
- * The business comes from the resolved access; a person whose role may not read payments sees the template's own state.
- */
 export function MerchantMoney({ portal }: { portal: PortalApi }) {
   const { frame, account } = useOverviewGate('payments.read');
   if (!account) return <OverviewRoom frame={frame} hero={null} />;
@@ -60,13 +56,9 @@ function MoneyOverview({ portal, merchantId, frame }: { portal: PortalApi; merch
   const snapshot = useResource((s) => portal.snapshot(merchantId, 'today', s), `money:snapshot:${merchantId}`);
   const reserve = useResource((s) => portal.reserve(merchantId, s), `money:reserve:${merchantId}`);
   const halts = useResource((s) => portal.haltStatus(merchantId, s), `money:halts:${merchantId}`);
-  // svc-pay's own list of the assets this business settles in, each with its ledger figures (J-merchant-07 #1).
   const enabled = useResource((s) => portal.settlementAssets(merchantId, s), `money:settlement-assets:${merchantId}`);
-  // The acquiring partner's own terms: its reserve rule and the currencies it offers, "not known" until it says.
   const partner = useResource((s) => portal.partnerTerms(merchantId, s), `money:partner-terms:${merchantId}`);
-  // The same read Settlements and Payouts use, so "ready" and "waiting" are the same figures on every page.
   const picture = usePayoutPicture(portal, merchantId);
-  // Launch money model (J-merchant-04): what customers paid into the business's own wallet or to the partner, as they report it.
   const outside = useResource((s) => portal.outsideFunds(s), `money:outside-funds:${merchantId}`);
   const reload = () => {
     snapshot.reload();
@@ -85,14 +77,11 @@ function MoneyOverview({ portal, merchantId, frame }: { portal: PortalApi; merch
         <TestBanner />
       </>
     ) : undefined;
-  // Outside the balance read, so Top up is reachable before the first payment and while balances cannot be read.
   const actions = (
     <div className="lt-actions">
       <LinkButton href="/pay/money/top-up">{t('actTopUp')}</LinkButton>
     </div>
   );
-  // The reserve and the money held outside read apart from the balances, so they show before a first payment and while
-  // balances cannot be read.
   const watching = (
     <>
       <OutsideFunds funds={outside.resource} retry={outside.reload} test={test} />
@@ -223,10 +212,6 @@ function MoneyOverview({ portal, merchantId, frame }: { portal: PortalApi; merch
   return <OverviewRoom frame={frame} hero={hero} actions={actions} needsYou={needsYou} sections={sections} watching={watching} />;
 }
 
-/**
- * RC-merchant-10: the captured payments whose money the rail still holds, apart from what is available, each with the
- * day the rail said it becomes available, or "not given yet" when the rail named none.
- */
 function StillClearing({ portal, merchantId, test }: { portal: PortalApi; merchantId: string; test: boolean }) {
   const { t } = mc.useCopy();
   const list = useResource((s) => portal.clearing(merchantId, s), `money:clearing:${merchantId}`);

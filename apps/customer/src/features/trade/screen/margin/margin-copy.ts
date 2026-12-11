@@ -1,12 +1,10 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-// English source only (UI-SPEC §4.4). Every refused control says the real reason in one sentence.
 export const marginCopy = defineCopy('trade.margin', {
   'Margin account': 'Margin account',
   'Margin intro':
     'Futures margin is isolated: each position carries its own margin and can lose only that. This page shows how much you have at risk and how close each position is.',
 
-  // Account stats
   'Free balance': 'Free balance',
   'Margin posted': 'Margin posted',
   'Unrealised PnL': 'Unrealised PnL',
@@ -17,7 +15,6 @@ export const marginCopy = defineCopy('trade.margin', {
   'Sign in title': 'Sign in to see your margin',
   'Sign in': 'Sign in',
 
-  // Health table
   'Position health': 'Position health',
   'Position health table': 'Margin health of your open positions',
   Contract: 'Contract',
@@ -43,7 +40,6 @@ export const marginCopy = defineCopy('trade.margin', {
     'Margin ratio is maintenance margin divided by your margin plus unrealised PnL. Healthy, Watch and Danger are guide levels (50%, 80%, 100%), not the liquidation trigger. A dash appears when figures are unavailable.',
   'Margin call called': 'Margin call {n} delivered, health {health}',
 
-  // Rules
   'Margin rules': 'Margin rules',
   'Margin mode': 'Margin mode',
   'Isolated only': 'Isolated',
@@ -61,14 +57,12 @@ export const marginCopy = defineCopy('trade.margin', {
   'Rule offered': 'Offered',
   'Rule not offered': 'Not offered',
 
-  // Spot margin
   'Spot margin': 'Spot margin and borrowing',
   'Spot margin title': 'Spot margin is not offered',
   'Spot margin reason': 'Margin borrowing for spot trades is not offered. Spot orders are funded in full from your available balance.',
   'Trade spot': 'Trade spot',
   'Bank loans': 'See bank loans',
 
-  // Liquidation note
   'How liquidation works': 'How liquidation works',
   'Liquidation point 1':
     'The platform watches each position’s mark price. When a position can no longer cover its maintenance margin it is closed in steps, not all at once where that is safe.',

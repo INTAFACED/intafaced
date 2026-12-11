@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { perPersonRelaySends, relayCapFromSetting, relaySendKey, dayOf } from './relay-cap.js';
 
-/** The owner's daily cap on the post-quantum relayer's sends, and one person's share of it. */
 describe('relay cap setting and share', () => {
   it('reads a whole number of at least 1, leaves blank unset, and refuses anything else at boot', () => {
     expect(relayCapFromSetting(undefined)).toBeNull();

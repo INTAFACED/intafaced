@@ -55,7 +55,6 @@ const KIND: Record<CustodyStuckErrorCode, TRPCError['code']> = {
   'stuck.reverse_failed': 'SERVICE_UNAVAILABLE',
 };
 
-/** One typed refusal per rule. `code` reaches the client in the message and as `error.data.cause.code`. */
 export class CustodyStuckError extends Error {
   constructor(
     readonly code: CustodyStuckErrorCode,

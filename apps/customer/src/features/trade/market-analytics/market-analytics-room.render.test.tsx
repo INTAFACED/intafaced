@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// Issue 14329: /trade/analytics/:pair opens the desk with its Who's trading tab. A perpetual already went to the futures
-// desk; a spot pair kept a room of its own. With the user-venue door on it now goes to its own spot desk's Who's trading;
-// with the door off (our own engine, the custodial layer kept and switched off) the room stays as it was.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,7 +12,6 @@ vi.mock('../../../app/location', async (original) => ({
   ...(await original<typeof import('../../../app/location')>()),
   navigate,
 }));
-// The figures' read, still being read: what the room draws is not under test, only where the address goes.
 vi.mock('./market-analytics-read', async (original) => ({
   ...(await original<typeof import('./market-analytics-read')>()),
   useMarketAnalytics: () => ({ resource: { status: 'loading' }, reload: () => undefined }),

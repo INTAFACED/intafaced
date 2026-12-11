@@ -21,11 +21,6 @@ import {
   type MarginUseWarning,
 } from './margin-use-watch.js';
 
-// The margin-use warning on by default: every account a person's own wallet signed for on the TEST venue is
-// watched, cross and isolated alike, with nothing turned on; crossing an owner-set level sends one warning per crossing
-// to the in-app inbox, and Home's work list carries it while the account is past the level. Every figure is TEST, read
-// from the TEST venue simulator itself.
-
 const a = parseAmount;
 const PERSON = '11111111-1111-4111-8111-1111111111d1';
 const OTHER = '11111111-1111-4111-8111-1111111111d2';
@@ -65,7 +60,6 @@ async function world(levels: readonly Amount[] | null = LEVELS) {
   const makerAccount: UserVenueAccount = { venueId: sim.venue.id, owner: maker.owner, subAccount: null };
   sim.deposit(makerAccount, 'USDC', a('1000000'), 'chain:margin-use:maker');
 
-  /** A person with TEST 1000 USDC and a long of 50 at 100 on `symbol`, at 20x, in the market's margin mode. */
   const person = async (name: string, symbol: string, marginMode: 'cross' | 'isolated') => {
     const who = wallet(name);
     const account: UserVenueAccount = { venueId: sim.venue.id, owner: who.owner, subAccount: null };
@@ -78,12 +72,10 @@ async function world(levels: readonly Amount[] | null = LEVELS) {
     expect(await who.run(sim, account, order(symbol, 'buy', '50', '100', `order:${name}:open`))).toMatchObject({ accepted: true });
     const position = async () => (await sim.positions(account)).value.find((p) => p.symbol === symbol) ?? null;
     expect(await position()).toMatchObject({ marginMode });
-    /** The account's margin use as the venue reports it: used margin over equity, in percent (the desk's own reading). */
     const use = async () => {
       const s = (await sim.accountSummary(account)).value;
       return marginUseOf(s.usedMargin, s.equity);
     };
-    /** Moves the mark down until the venue's margin use is at or past `level`, with the position still open. */
     const pushPast = async (level: string) => {
       for (let p = 100; p > 1; p -= 0.25) {
         sim.setMark(symbol, a(p.toFixed(2)));
@@ -149,7 +141,6 @@ describe('the margin-use warning, on by default', () => {
       test: true,
       alertKey: `margin-use:${PERSON}:${p.account.venueId}:${p.account.owner}:-:80:0`,
     });
-    // Still past it: the same crossing, nothing more.
     await w.watch.tick();
     expect(w.warnings.filter((x) => x.level === '80')).toHaveLength(1);
 
@@ -163,11 +154,9 @@ describe('the margin-use warning, on by default', () => {
       titleKey: 'trade.margin_use.high',
       link: '/trade/positions',
     });
-    // The ratio is the venue's margin use, where 1 is 100%.
     expect(compare(a(items[0]!.ratio!), a('0.8'))).toBeGreaterThanOrEqual(0);
     expect(await w.watch.workItems(OTHER)).toEqual([]);
 
-    // Back below: Home drops it and the level re-arms; the next crossing is a second warning under a new key.
     await p.backToStart();
     await w.watch.tick();
     expect(await w.watch.workItems(PERSON)).toEqual([]);
@@ -232,7 +221,6 @@ describe('the margin-use warning, on by default', () => {
     const venue = partial<UserVenue>({
       venue: partial<UserVenue['venue']>({ id: VENUE_ID, proofLevel: 'partner-sandbox' }),
       accountSummary: async () => {
-        // The refusal `readOnce` (packages/venue-hyperliquid/src/core.ts) gives a read it held back without sending it.
         if (used === 'refused')
           throw new VenueRefusalError({
             venueId: VENUE_ID,
@@ -261,27 +249,23 @@ describe('the margin-use warning, on by default', () => {
     const who = { userId: PERSON, venueId: VENUE_ID, owner, subAccount: null };
     const marks = async () => Promise.all(LEVELS.map((l) => store.mark(who, l)));
 
-    // Refused before any reading: no warning and no mark, as if the round never happened.
     used = 'refused';
     expect(await watch.tick()).toMatchObject({ read: 1, failed: 1, published: 0 });
     expect(warnings).toEqual([]);
     expect(kept).toEqual([]);
     expect(await marks()).toEqual([null, null]);
 
-    // Past 80: one warning, the 80 level disarmed.
     used = '85';
     expect(await watch.tick()).toMatchObject({ failed: 0, published: 1 });
     const disarmed = await marks();
     expect(disarmed[0]).toMatchObject({ armed: false, crossing: 0 });
 
-    // Refused while past it: the level is not re-armed (it would warn again) and Home keeps the item.
     used = 'refused';
     expect(await watch.tick()).toMatchObject({ failed: 1, published: 0 });
     expect(await marks()).toEqual(disarmed);
     expect(await watch.workItems(PERSON)).toHaveLength(1);
     expect(kept).toHaveLength(1);
 
-    // Still past it once read again: still one warning.
     used = '85';
     await watch.tick();
     expect(warnings).toHaveLength(1);

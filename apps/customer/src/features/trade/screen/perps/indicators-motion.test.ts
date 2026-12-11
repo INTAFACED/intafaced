@@ -2,11 +2,6 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-/*
- * The chart's indicators menu (`[data-testid=perps-fly-studies]`, class `lo-indicators`) comes and goes over 100ms on
- * ease-out, cubic-bezier(0, 0, 0.58, 1), as the redesign's does; the desk's other popovers keep the medium
- * curve. The desk-parity judge reads the movement in a browser; this holds the rule that sets it.
- */
 const overlays = readFileSync(join(process.cwd(), 'src/features/trade/screen/perps/overlays.css'), 'utf8');
 const lit = readFileSync(join(process.cwd(), '../../packages/ui/src/lit/lit.css'), 'utf8');
 

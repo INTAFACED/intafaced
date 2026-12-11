@@ -1,5 +1,3 @@
-// ChartCanvas's own clip: square, so a library's axis and marker labels drawn into the corners stay whole. A rounded
-// clip (Volt's control radius is a pill) cuts a chart's first and last time labels and its corner price labels.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';

@@ -8,9 +8,6 @@ import { VenueEditOrder } from './VenueOrderChanges';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-// A limit order changed by Cancel and replace leaves a replacement whose row's Cancel must still cancel it
-// (J-derivatives-04 #4). On a venue that declares no batch cancel (`cancelsPerAction` unset), the row cancels only by the
-// order's own business key, so the edit dialog must keep the replacement's key where the row reads it.
 vi.mock('../../venue/VenueKit', async (original) => {
   const real = await original<typeof import('../../venue/VenueKit')>();
   return {
@@ -104,7 +101,6 @@ describe('Cancel and replace, then Cancel on the replacement', () => {
     const replace = sent.find((i) => i.kind === 'replace_order');
     expect(replace?.kind).toBe('replace_order');
     const replacementKey = replace!.kind === 'replace_order' ? replace!.order.clientOrderKey : '';
-    // The row's Cancel (VenueBlotter, VenueSpotDesk) reads this page's held keys by the venue's client order id.
     expect(heldKeys(OWNER).get(REPLACEMENT)).toBe(replacementKey);
   });
 });

@@ -23,13 +23,6 @@ import { useMounted } from '../../shared/outside';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
-/**
- * Freeze account in Security (slice I-account-lifecycle-08): the person's own freeze. It needs the current password or a passkey, and a reason,
- * signs out every device and key, and moves no money. The page says so before the button and shows "You froze this account"
- * afterwards, drawn from the freeze's own answer: the freeze ends this session too, so a status read after it is refused and
- * signs the page out before the confirmation is painted. The frozen card offers the person's own lift (I-account-lifecycle-09): before the owner's waiting time has passed it
- * refuses with the seconds left; after it, a fresh authenticator code or passkey confirms the lift. A blank waiting time refuses.
- */
 export function FreezeAccount() {
   const { t, languageFor } = copy.useCopy();
   const { api, userId } = useSession();
@@ -78,15 +71,12 @@ export function FreezeAccount() {
       const answer = await api.call(IDENTITY_SELF_FREEZE_MANAGE_LIFT, { clientRequestId: liftRequestId(userId, since), stepUpApprovalId });
       if (!mounted.current) return;
       if (!answer.ok) {
-        // The step-up is asked for only once the wait has passed: the service refuses too soon before it spends one.
-        // Asked again after an approval was sent, the approval was refused: say so beside a fresh confirmation.
         if (answer.code === 'identity.step_up_required') {
           if (stepUpApprovalId) setLiftFailure(answer);
           return setConfirming(true);
         }
         setConfirming(false);
         setLiftFailure(answer);
-        // An unclear answer may hide a lift that happened: re-read the freeze rather than offer it again.
         if (!answer.code || !(answer.code in LIFT_REFUSAL_KEYS || answer.code === 'identity.self_freeze_lift_too_soon')) {
           setFrozenNow(null);
           status.reload();
@@ -202,7 +192,6 @@ export function FreezeAccount() {
   );
 }
 
-/** A lift refusal in the card's own words: the time left when the service sent it, else the typed reason. */
 function LiftRefusal({ failure }: { failure: Failed }) {
   const { t } = copy.useCopy();
   let words: string | null = null;

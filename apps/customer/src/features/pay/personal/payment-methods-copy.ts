@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// P-ads-merchant-18 and -19: the payment methods a person gets paid with in P2P, and the catalogue they come from.
 const en = {
   sectionsLabel: 'Payment methods sections',
   explain:

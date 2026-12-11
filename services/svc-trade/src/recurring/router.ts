@@ -1,9 +1,3 @@
-/**
- * `trade.bots.recurring.*`: the recurring buy of a basket on the person's own venue account (J-copy-bots-otc-16;
- * recurring-buys.ts). Every door is a record (`@intafaced/contracts/trade-recurring-procedures`). Refusals keep their typed
- * code on `data.cause.code`. With the user-venue door off there is no recurring buy, and every door answers 503
- * `trade.recurring_unavailable`.
- */
 import { router, TRPCError } from '@intafaced/contracts/trpc';
 import { mountRecord, type RefusalOf } from '@intafaced/contracts/procedure-mount';
 import {

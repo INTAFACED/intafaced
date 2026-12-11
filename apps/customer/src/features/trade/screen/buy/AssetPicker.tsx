@@ -5,19 +5,12 @@ import { KitDialog } from '../kit-parts';
 
 export interface PickerItem {
   asset: string;
-  /** Plain name when we can say it without guessing. */
   name: string | null;
-  /** A line under the ticker: what applies to this coin here (a limit). */
   note?: ReactNode;
-  /** Right-aligned detail: a price, or a balance. */
   detail?: ReactNode;
   disabled?: boolean;
 }
 
-/**
- * Search-and-pick list in a kit dialog, drawn while `open` (UI-SPEC 5.9 item 3). Used for the coin on Buy and for From and To on Convert.
- * Rows are real buttons; the first match is reachable with Tab from the search box.
- */
 export function AssetPicker({
   open,
   onOpenChange,
@@ -32,7 +25,6 @@ export function AssetPicker({
   onOpenChange: (open: boolean) => void;
   title: string;
   searchLabel: string;
-  /** Called with the query when nothing matches. */
   noMatch: (query: string) => string;
   items: readonly PickerItem[];
   selected: string | null;

@@ -1,10 +1,3 @@
-/**
- * Quant honesty door status for /admin/status (D36).
- *
- * Operators reading control-plane JSON must see mounted quant doors — including
- * the composite assess path — without inferring from package boards alone.
- */
-
 import { EDGE_QUANT_COMPOSITE_HONESTY_DOOR, EDGE_QUANT_SURFACE_RENDER_DOOR } from '@intafaced/connect-data-lake';
 import { QUANT_HONESTY_ASSESS_PATH, QUANT_HONESTY_COMPARISON_PATH, QUANT_HONESTY_LABELS_PATH } from './quant-honesty-door.js';
 import { QUANT_SURFACE_RENDER_PATH } from './quant-surface-render-door.js';

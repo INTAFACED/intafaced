@@ -1,6 +1,5 @@
 import { z } from 'zod';
 
-/** Owner operator-credit allow-list. Blank / unset / whitespace → refuse. Never invent `card-sandbox`. */
 export const operatorCreditRailsSchema = z
   .string()
   .min(1)

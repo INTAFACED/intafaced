@@ -15,10 +15,6 @@ import { copyWithoutInsuredClaim } from './auth/insured-refuse.js';
 
 const translator = createTranslator('en', undefined, { mode: 'prod', onMissing: () => undefined });
 
-/**
- * Identity refuse codes that already have a catalog sentence. Unlisted codes
- * are passed through as keys — missing → dotted name, never invented copy.
- */
 const CATALOG_ALIAS: Readonly<Record<string, string>> = {
   'auth.not_found': 'error.notFound',
   'auth.session_invalid': 'auth.session.expired',
@@ -242,8 +238,6 @@ export function userCopy(key: string, params: Readonly<Record<string, string | n
   const alias = typeof key === 'string' && Object.hasOwn(CATALOG_ALIAS, key) ? CATALOG_ALIAS[key] : undefined;
   if (typeof key === 'string' && Object.hasOwn(LOCAL_COPY, key)) return copyWithoutInsuredClaim(LOCAL_COPY[key]!);
   const lookup = typeof alias === 'string' ? alias : typeof key === 'string' ? key : '';
-  // The catalog object inherits constructor / toString / __proto__. Passing the
-  // key string is the echo; if that lookup throws or yields native source, keep the key.
   let rendered = lookup;
   try {
     const fromCatalog = translator.tUnsafe(lookup, params);

@@ -6,17 +6,6 @@ import { approvePublish, publishIncident, requestPublish } from '@/lib/notify/in
 import { checkChangelogDraft } from '@/lib/notify/changelog-model';
 import { draftChangelogEntry, loadChangelogDesk } from '@/lib/notify/changelog-server';
 
-/**
- * The developer changelog desk (DV-versioning-02, J-developer-18 #4).
- *
- *   GET                                                                       changelog entries (drafts too); approvals
- *   POST { op: 'draft', basis, title, body, area, breaking, releaseOn, migrationNote }   a draft entry
- *   POST { op: 'request' | 'approve' | 'publish', noticeId, ... }             the four-eyes publish, as on the incident desk
- *
- * Founder-only: the console admits a founder session alone, and svc-notify takes a publish only with `admin:write` and an
- * approval a second founder gave. svc-notify records the founder from their own token. No money moves.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;

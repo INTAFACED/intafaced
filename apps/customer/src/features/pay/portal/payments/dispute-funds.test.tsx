@@ -11,7 +11,6 @@ import type { Resource } from '../../../../shared/resource';
 import { DisputeFundsView } from './Disputes';
 import { disputeFundsSchema, type DisputeFunds } from './dispute-funds-api';
 
-// TEST DATA written for these tests: what the TEST acquirer reported for one dispute, no real partner or amount.
 const funds = (patch: Partial<DisputeFunds> = {}): Resource<DisputeFunds> => ({
   status: 'ready',
   data: disputeFundsSchema.parse({

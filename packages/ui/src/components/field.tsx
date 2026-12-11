@@ -1,58 +1,39 @@
 'use client';
 
-/**
- * Field: label, hint and error text around one form control (usually an Input).
- * Built on Base UI's Field, so the label is tied to the control (for/id), and
- * the hint and error are tied to it through aria-describedby. Base UI only adds
- * aria-describedby and aria-invalid after the page is in the browser; we also
- * write them ourselves, so they are right in server-rendered HTML too.
- * Input reads its density, invalid, required and disabled state from here.
- */
 import * as React from 'react';
 import { Field as FieldPrimitive } from '@base-ui/react/field';
 import { CircleAlert } from 'lucide-react';
 import { cn } from './cn.js';
 import { DEFAULT_DENSITY, type Density } from './density.js';
 
-/** What a Field tells the control inside it. Null when there is no Field around. */
 export interface FieldContextValue {
   density: Density;
   invalid: boolean;
   required: boolean;
   disabled: boolean;
-  /** Space-separated ids of the hint and the error text that exist right now. */
   describedBy: string | undefined;
 }
 
 const FieldContext = React.createContext<FieldContextValue | null>(null);
 
-/** Used by Input. Returns null outside a Field. */
 export function useFieldContext(): FieldContextValue | null {
   return React.useContext(FieldContext);
 }
 
 export interface FieldProps {
   label?: React.ReactNode;
-  /** Help text under the control. */
   hint?: React.ReactNode;
-  /** Error text. Setting it marks the control invalid and announces the text. */
   error?: string;
-  /** Shows a visible "*" and sets `required` on the control. */
   required?: boolean;
-  /** Spoken in place of the "*" for screen readers. Default "required". */
   requiredLabel?: string;
   disabled?: boolean;
   density?: Density;
-  /** `vertical` (default): label above. `horizontal`: label on the left, for dense desk forms. */
   orientation?: 'vertical' | 'horizontal';
-  /** Top-right of the label row, e.g. a "Max" link button. */
   labelAction?: React.ReactNode;
   className?: string;
-  /** Usually one <Input />. */
   children?: React.ReactNode;
 }
 
-/** Label, control, hint and error as one unit. `data-density`, `data-invalid` and `data-disabled` are on the root. */
 export function Field({
   label,
   hint,

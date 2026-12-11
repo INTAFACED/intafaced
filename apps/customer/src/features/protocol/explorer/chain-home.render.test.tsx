@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const answers = new Map<string, unknown>();
 const tokenAnswers = new Map<string, unknown>();
-// The other networks' answers per hash; a hash with none set is an indexer told to search no other network.
 const networkAnswers = new Map<string, unknown>();
 const query = vi.fn((_module: string, procedure: string, input: { hash?: string; symbol?: string }) => {
   if (procedure === 'explorer.tokens.bySymbol')
@@ -18,7 +17,6 @@ const query = vi.fn((_module: string, procedure: string, input: { hash?: string;
   const answer = answers.get(input.hash!);
   return answer === undefined ? new Promise(() => undefined) : Promise.resolve(answer);
 });
-/** A call by its record reaches the same answers as the module and path it names (`api.call`). */
 const call = vi.fn((record: { module: string; path: string }, input: { hash?: string; symbol?: string }) =>
   query(record.module, record.path, input),
 );
@@ -125,7 +123,6 @@ describe('Chain home search', () => {
     answers.set(A, tx(A, { orphaned: { reason: 'replaced by a heavier branch' } }));
     await search(A);
     expect(networks()).toContain('Found (Success, in a reorged block: replaced by a heavier branch)');
-    // As the indexer sends it: replaced only ever comes with the reorged block that lost it.
     answers.set(B, tx(B, { status: 'replaced', replacingHash: `0x${'c'.repeat(64)}`, orphaned: { reason: 'reorg' } }));
     await search(B);
     expect(networks()).toContain('Found (Replaced by 0xcccccccc…cccccc)');
@@ -141,7 +138,6 @@ describe('Chain home search', () => {
     expect(options.map((o) => o.getAttribute('data-address'))).toEqual([one, two]);
     expect(options.map((o) => o.getAttribute('data-symbol'))).toEqual(['SAME', 'same']);
     await search('NOPE');
-    // Typing again waits for a pause before reading, and never shows the last symbol's tokens meanwhile.
     expect(host.querySelector('[data-kind="token"]')).toBeNull();
     expect(host.textContent).toContain('Looking for tokens with this symbol on Base Sepolia test network…');
     await act(() => new Promise((resolve) => setTimeout(resolve, 350)));

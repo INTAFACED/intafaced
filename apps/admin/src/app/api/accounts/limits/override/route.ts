@@ -10,12 +10,6 @@ import {
   IDENTITY_ACCOUNT_CONTROLS_LIMITS_SET,
 } from '@intafaced/contracts/identity-account-controls-procedures';
 
-/**
- * One founder's change to a customer's limit override (J-ops-console-04 #12): `{ action: 'set', ... }` sets one at or under
- * the owner ceiling, `{ action: 'clear', ... }` ends one now. Identity refuses a set above the ceiling here
- * (`identity.limit_requires_approver`); that one goes through the two-founder request on `/api/accounts/limits`.
- */
-
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {

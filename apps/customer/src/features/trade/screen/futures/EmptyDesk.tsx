@@ -4,11 +4,6 @@ import { deskCopy } from './desk-copy';
 
 const none = () => undefined;
 
-/**
- * The futures desk when the service lists no contract (Options does the same): every control the real desk has is
- * drawn, all disabled, and each one says the one real reason. Nothing here can be used or sent. Each part goes in
- * its own desk region, so the desk lays them out as it does the live ones (stacked on a phone).
- */
 export function EmptyContract() {
   const { t } = deskCopy.useCopy();
   const why = t('Empty desk reason');
@@ -54,10 +49,6 @@ export function EmptyBook() {
   );
 }
 
-/**
- * `why`: the one real reason the ticket is off; with none, that no contract is listed. `signIn` draws its button as "Sign in
- * to trade" (J-cex-spot-01 #1), which opens the sign-in sheet over the desk.
- */
 export function EmptyTicket({ why: reason, signIn = false }: { why?: string; signIn?: boolean } = {}) {
   const { t } = deskCopy.useCopy();
   const why = reason ?? t('Empty desk reason');

@@ -12,12 +12,6 @@ import { CatalogueTemplate } from '@intafaced/ui/lit/templates';
 import { AcademyVisitor, academyCatalogue } from './frame';
 import { PublicLearning } from './PublicLearning';
 
-/**
- * /academy and /academy/learning on the catalogue template (intafaced issue 9566). /academy is the hub (what staff
- * featured, the news block) above Learning; /academy/learning is Learning alone. Signed in, Learning is my courses, the
- * catalogue, the learning path and the library, or the lesson an old `?slug=` address names; signed out it is the published
- * courses and the catalogue with search and sort.
- */
 export function AcademyLearningRoom({
   hub,
   signedIn,
@@ -42,11 +36,9 @@ export function AcademyLearningRoom({
   return <SignedInLearning hub={hub} slug={slug} initialPath={initialPath} />;
 }
 
-/** The learner's Learning: the certificate they follow (the one they last chose), and the Academy's one staged action. */
 function SignedInLearning({ hub, slug, initialPath }: { hub: boolean; slug?: string; initialPath?: string }) {
   const { userId } = useSession(),
     action = useKitAcademyAction();
-  // A finished quiz or a watched video can meet an item's course rule: the outline beside it reads itself again.
   const [progressMade, setProgressMade] = useState(0);
   const [selection, setSelection] = useState(() => {
     const id = selectedCertificate(userId);

@@ -11,16 +11,6 @@ import {
   runDistribution,
 } from '@/lib/campaigns-ops/payouts-server';
 
-/**
- * The payout board (J-campaigns-19).
- *
- *   GET [?campaign=<id>]                     intents by state: owed, pending funding, sending, paid, failed, other
- *   GET ?plan=<campaignId>                   an airdrop's plan, account by account, from its snapshot
- *   POST { op: 'run', campaignId, reason }   take the snapshot when due, or resume a run that stopped; nobody is paid twice
- *
- * Founder-only. svc-campaigns records the founder from their own token.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;

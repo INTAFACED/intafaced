@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { venueMarketSchema } from '../../venue-api';
 import { MARKET_RULE_WORDS, futuresVenueCopy } from './venue-copy';
 
-// J-derivatives-21 #1 and #4: the desk shows the venue's own rules and feed state, and its own words around them claim no
-// protection the venue doesn't give.
 const PROTECTION =
   /\b(?:protect\w*|guarantee\w*|safe\w*|insur\w*|no liquidation|never liquidat\w*|we (?:pause|halt|stop|hold|freeze)\w*|covered|secured?)\b/i;
 
@@ -31,7 +29,6 @@ const market = {
   funding: { known: false },
 };
 
-/** J-derivatives-27: a TEST stock perpetual with its home market closed. */
 const stock = {
   ...market,
   symbol: 'XSTK-PERP',
@@ -56,7 +53,6 @@ describe('the futures desk: a market’s published rules (J-derivatives-21)', ()
     expect(parsed.listedBy).toEqual({ known: true, value: { kind: 'hip3', name: 'TEST gold deployer' } });
     expect(parsed.markRule).toEqual({ known: false });
     expect(parsed.feed).toMatchObject({ known: true, value: { state: 'stale', staleRule: { known: false } } });
-    // A venue that sends none of them is refused, never read as "no rule": the door always sends each, known or not.
     const { listedBy: _l, ...missing } = market;
     expect(venueMarketSchema.safeParse(missing).success).toBe(false);
     expect(venueMarketSchema.safeParse({ ...market, feed: { known: true, value: { state: 'paused' } } }).success).toBe(false);
@@ -105,11 +101,9 @@ describe('the futures desk: a market’s published rules (J-derivatives-21)', ()
       expect(words, key).not.toMatch(PROTECTION);
     }
     expect(t('Not published')).toBe('not published by this venue');
-    // J-derivatives-04 #7: a venue with no order rate falls back to the edge's own limit and says so, or says none applies.
     expect(t('rate_edge', { count: '100', window: t('window_seconds', { count: '60' }) })).toBe(
       'This venue publishes no order rate limit, so the INTAFACED edge limit applies: 100 requests per 60 seconds from one address',
     );
-    // One of each is said in the singular.
     expect(t('rate_edge', { count: 1, window: t('window_seconds', { count: 1 }) })).toBe(
       'This venue publishes no order rate limit, so the INTAFACED edge limit applies: 1 request per 1 second from one address',
     );
@@ -119,7 +113,7 @@ describe('the futures desk: a market’s published rules (J-derivatives-21)', ()
     );
     expect(t('Off-hours notice', { venue: 'V', home: 'H', symbol: 'XSTK-PERP', rule: 'R' })).toBe(
       'V reports H closed: XSTK-PERP is in the venue’s off-hours mode. The venue’s own rule: R',
-    ); // J-derivatives-27 #7 #8: the deployer's margin account and open-interest cap are the venue's, and claim nothing of ours.
+    );
     expect(t('Open interest cap value', { cap: '500', base: 'XSTD' })).toBe('At most 500 XSTD open, set by its deployer');
     expect(t('Market margin note', { name: 'M', symbol: 'XSTD-PERP' })).not.toMatch(PROTECTION);
   });

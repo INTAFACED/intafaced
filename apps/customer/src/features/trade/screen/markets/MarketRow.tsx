@@ -10,16 +10,10 @@ import { assetName, marketsCopy } from './copy';
 import { partialWindowStart, sinceLabel } from './window';
 import { marketTarget, priceText, rangePosition, volumeText, type Entry, type MarketColumn, type Mode } from './select';
 
-/**
- * A star beside a market. Signed in it is a button that toggles the favourite; signed out it is a link to sign in
- * and come back (UI-SPEC 5.6: "star requires sign-in").
- */
 export type FavoriteControl = { on: boolean; onToggle: () => void } | { signInHref: string };
 
-/** One row of the markets table: a market with its latest ticker, or a placeholder in the row's shape while they load. */
 export type MarketLine = { entry: Entry } | { ghost: number };
 
-/** What every row's cells share: where a row goes, its star, its line's points. */
 export interface MarketCells {
   mode: Mode;
   hrefFor?: (market: MarketData, mode: Mode) => string;
@@ -59,13 +53,11 @@ function MarketStar({ asset, favorite }: { asset: string; favorite: FavoriteCont
   );
 }
 
-/** Where the row goes: the caller's own target, else the Buy card (Simple) or the desk (Pro). */
 function useTarget(market: MarketData, cells: MarketCells): string | null {
   const signedIn = Boolean(useSession().session);
   return cells.hrefFor ? cells.hrefFor(market, cells.mode) : marketTarget(market, cells.mode, isHiddenPath, signedIn);
 }
 
-/** A market younger than a day: its "24h" figures start later, said on its own row so the headers stay true for the rest. */
 function Since({ ticker }: { ticker: TickerRow | undefined }) {
   const { t } = marketsCopy.useCopy();
   const { timeZone } = usePreferences();
@@ -104,7 +96,6 @@ function NameCell({ entry, cells }: { entry: Entry; cells: MarketCells }) {
   );
 }
 
-/** The row's name as its link, or as plain words when it has nowhere shown to go (the beta draws a hidden room's link as nothing). */
 function Link({ href, children }: { href: string | null; children: ReactNode }) {
   if (href === null) return <span className="lt-row-link">{children}</span>;
   return (
@@ -117,7 +108,6 @@ function Link({ href, children }: { href: string | null; children: ReactNode }) 
 function ChangeCell({ ticker }: { ticker: TickerRow | undefined }) {
   const change = fmtPct(ticker?.changePct24h);
   const dir = direction(ticker?.changePct24h) ?? 'flat';
-  // Drawn (the kit's lt-arrow-up / lt-arrow-down), never typed: Volt's faces carry no ▲ ▼ glyphs.
   const arrow = ticker?.changePct24h == null || dir === 'flat' ? null : dir;
   return (
     <>
@@ -157,7 +147,6 @@ function RangeCell({ market, ticker }: { market: MarketData; ticker: TickerRow |
   const ends = `${t('Low {price}', { price: priceText(market, low) })}, ${t('High {price}', { price: priceText(market, high) })}`;
   return (
     <span className="lt-stack">
-      {/* Where the last price sits between the day's low and high (a position for drawing, never money). */}
       <span data-testid="mkt-range__marker">
         <Meter label={t('24h range')} value={position} text={ends} />
       </span>
@@ -227,11 +216,6 @@ function cell(column: MarketColumn, entry: Entry, cells: MarketCells): ReactNode
   }
 }
 
-/**
- * The markets table's columns on the kit's Table: one market per row, each cell drawn from the kit, every cell and
- * header keeping the marks its tests find it by (`data-col`, `mkt-cell--num`, `mkt-head--num`). A placeholder row draws
- * each cell's ghost in its final place.
- */
 export function marketColumns(
   shown: readonly MarketColumn[],
   cells: MarketCells,

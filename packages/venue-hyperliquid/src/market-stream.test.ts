@@ -14,12 +14,6 @@ import {
 } from './market-stream.js';
 import { HyperliquidTestnetUserVenue } from './venue.js';
 
-/**
- * On the beta at 60871f0, five desks on five markets spent 1,330 weight in one minute (28 Nov 2026 03:28 UTC)
- * from each market's `l2Book`, `candleSnapshot` and `recentTrades` read by REST. With the market stream, a viewed
- * market's reads are answered from one WebSocket and weigh nothing. The shapes below are the test network's own, as
- * read live on 28 Nov 2026.
- */
 class Probe extends HyperliquidTestnetUserVenue {
   read(body: Record<string, Json>) {
     return this.info(body);
@@ -42,7 +36,6 @@ class FakeSocket implements MarketStreamSocket {
   push(channel: string, data: unknown) {
     this.onmessage?.({ data: JSON.stringify({ channel, data }) });
   }
-  /** The venue confirms every subscription it was sent. */
   confirmAll() {
     for (const m of this.sent) if (m.method === 'subscribe') this.push('subscriptionResponse', m);
   }
@@ -76,7 +69,6 @@ const CANDLE = (t: number, n: number, c = '60534.0') => ({
   n,
 });
 
-/** `confirms`: the venue confirms a subscription while the candle read waits for it; else that wait runs out at once. */
 function setup({ confirms = false } = {}) {
   let now = Date.parse('2026-11-28T03:30:10.000Z');
   const calls: Array<Record<string, Json>> = [];
@@ -131,7 +123,6 @@ function setup({ confirms = false } = {}) {
   };
 }
 
-/** Opens the stream on `body`, confirms it, and returns the setup. */
 async function live(s: ReturnType<typeof setup>, body: Record<string, Json>) {
   await s.venue.read(body);
   s.socket().onopen?.();
@@ -165,7 +156,6 @@ describe('the public market stream', () => {
   it('answers recent trades newest first, at most as many as the REST read, from the snapshot and each push', async () => {
     const s = setup();
     await live(s, { type: 'recentTrades', coin: 'BTC' });
-    // The subscription's first message: the market's last 30 trades, oldest first.
     s.socket().push(
       'trades',
       Array.from({ length: 30 }, (_, i) => TRADE(100 + i, 1_000 + i)),
@@ -186,20 +176,16 @@ describe('the public market stream', () => {
       req: { coin: 'BTC', interval: '1m', startTime, endTime: t0 + 3 * 60_000 - 1 },
     });
     s.restAnswers.candleSnapshot = [CANDLE(t0, 5), CANDLE(t0 + 60_000, 3)];
-    // The first read went to REST before the subscription was live, so it seeds nothing: the next read goes to REST too.
     await live(s, req(t0));
-    // A push the venue sends before the seed's answer is in, newer than the seed's own copy, wins over it.
     s.socket().push('candle', CANDLE(t0 + 60_000, 4, '60999.0'));
     s.tick(15_001);
     expect(await s.venue.read(req(t0))).toEqual([CANDLE(t0, 5), CANDLE(t0 + 60_000, 3)]);
     expect(s.calls).toHaveLength(2);
-    // From here the series is the stream's: the seed, the push above, and each push after.
     s.socket().push('candle', CANDLE(t0 + 120_000, 1, '61000.0'));
     s.tick(15_001);
     expect(await s.venue.read(req(t0))).toEqual([CANDLE(t0, 5), CANDLE(t0 + 60_000, 4, '60999.0'), CANDLE(t0 + 120_000, 1, '61000.0')]);
     expect(await s.venue.read(req(t0 + 60_000))).toEqual([CANDLE(t0 + 60_000, 4, '60999.0'), CANDLE(t0 + 120_000, 1, '61000.0')]);
     expect(s.calls).toHaveLength(2);
-    // A window reaching before the seeded start reads REST.
     s.restAnswers.candleSnapshot = [CANDLE(t0 - 60_000, 2), CANDLE(t0, 5)];
     await s.venue.read(req(t0 - 60_000));
     expect(s.calls).toHaveLength(3);
@@ -223,7 +209,6 @@ describe('the public market stream', () => {
     s.socket().confirmAll();
     expect(await first).toEqual([DAILY(today - DAY), DAILY(today)]);
     expect(await second).toEqual(await first);
-    // The next tester, past the 15 s a REST answer is kept, and one hours after the last desk closed.
     for (const later of [20_000, IDLE_MS, 6 * 3_600_000]) {
       s.tick(later);
       s.socket().push('pong', null);
@@ -258,18 +243,15 @@ describe('the public market stream', () => {
     expect(s.socket().sent).toContainEqual({ method: 'subscribe', subscription: { type: 'assetCtxs', dex: 'xyz' } });
     s.socket().push('assetCtxs', ctxs('2'));
     expect(await s.venue.read(body)).toEqual([listing(2), ctxs('2').ctxs]);
-    // Another DEX's figures are its own.
     s.socket().push('assetCtxs', { dex: '', ctxs: [{ markPx: '9' }] });
     expect(await s.venue.read(body)).toEqual([listing(2), ctxs('2').ctxs]);
     expect(s.calls).toHaveLength(1);
-    // A market listed since: the two halves differ in length, so REST brings both, and the new listing serves from then.
     s.tick(15_001);
     s.restAnswers.metaAndAssetCtxs = [listing(3), ctxs('3', 3).ctxs] as Json;
     s.socket().push('assetCtxs', ctxs('4', 3));
     expect(await s.venue.read(body)).toEqual([listing(3), ctxs('3', 3).ctxs]);
     expect(await s.venue.read(body)).toEqual([listing(3), ctxs('4', 3).ctxs]);
     expect(s.calls).toHaveLength(2);
-    // Contexts the stream stopped sending, and a listing grown old, each go back to REST.
     s.tick(CTXS_FRESH_MS);
     await s.venue.read(body);
     expect(s.calls).toHaveLength(3);
@@ -305,7 +287,6 @@ describe('the public market stream', () => {
       await read;
       s.tick(1);
     }
-    // None idle yet: a new market reads REST, as at the cap before.
     await s.venue.read({ type: 'l2Book', coin: 'BTC' });
     const book = { method: 'subscribe', subscription: { type: 'l2Book', coin: 'BTC' } };
     expect(s.socket().sent).not.toContainEqual(book);
@@ -361,7 +342,6 @@ describe('the public market stream', () => {
     s.socket().push('pong', null);
     s.runTicks();
     expect(s.socket().sent.at(-1)).toEqual({ method: 'ping' });
-    // Book asked again; trades not.
     s.tick(IDLE_MS - PING_MS);
     await s.venue.read({ type: 'l2Book', coin: 'BTC' });
     s.tick(PING_MS);

@@ -4,8 +4,6 @@ import * as React from 'react';
 import { cn } from './cn.js';
 import type { HeldState } from './freshness.js';
 
-// Each state has a shape, a word and a tone, so colour is never the only cue, and two holders' figures read apart
-// side by side under one header. Known is quiet: its time is enough.
 const look: Record<HeldState, { tone: string; label: string | null }> = {
   known: { tone: 'text-fg-2', label: null },
   stale: { tone: 'text-warn', label: 'Stale' },
@@ -56,23 +54,13 @@ function Shape({ state }: { state: HeldState }) {
 
 export interface HeldMarkProps extends Omit<React.ComponentProps<'span'>, 'children'> {
   state: HeldState;
-  /** The figure's as-of time as ISO text, for the <time> element. Not drawn for "not known". */
   asOf?: string | null;
-  /** The as-of time as the screen words it ("As of 17 Oct 2026, 14:03:07"). Defaults to the ISO text. */
   asOfText?: string;
-  /** Replaces the English words (Stale, Not known, In transit). */
   labels?: Partial<Record<HeldState, string>>;
-  /** For money in transit: where it left and where it is going, as the screen words them ("From X to Y"). */
   route?: string;
-  /** Extra props for the <time> element (a test id). */
   timeProps?: Omit<React.ComponentProps<'time'>, 'dateTime' | 'children'>;
 }
 
-/**
- * The state of one holder's figure: known with its as-of time; stale, still with its time; not known (said in words,
- * never an empty or zero figure); in transit between two holders. Use it beside the figure, or in its place when the
- * figure is not known.
- */
 export function HeldMark({ state, asOf, asOfText, labels, route, timeProps, className, ...props }: HeldMarkProps) {
   const l = look[state];
   const word = labels?.[state] ?? l.label;

@@ -1,10 +1,3 @@
-//! \`scanner.*\` (\`router.ts\` \`scanner\`, \`scanner/\`): the Market Scanner's policy, its guardrail, its tier gate, its
-//! read-only data tools, its ranker over fixtures and over the tools, and the metered rank run.
-//!
-//! Nothing here invents a price, a market row or a ranking: a blank D26-P0-11 signal-inputs law, a blank tier law, a
-//! dark market plane, a missing quote or a stale row is a typed refusal. Scores are a unitless rank key; \`last\` and
-//! \`volume24h\` are money strings read as scaled integers, never as a \`number\`.
-
 use service_kit::json::Json;
 use service_kit::money::{Amount, js_trim, parse_amount};
 use service_kit::schema::Value;
@@ -17,16 +10,11 @@ use crate::runtime::eligibility::Law;
 use crate::runtime::guardrails::{Guardrail, is_live_write_tool, parse_guardrail};
 use crate::runtime::{ActInput, act};
 
-/// \`SCANNER_SIGNAL_INPUTS_LAW_RESIDUAL\`.
 pub const RESIDUAL: &str = "D26-P0-11 scanner signal inputs law is owner-only — refuse-closed (never invent rankings / market alpha)";
-/// \`P0_11_BOARD_ID\`.
 pub const BOARD_ID: &str = "D26-P0-11";
-/// \`SCANNER_AGENT_ID\`.
 pub const AGENT_ID: &str = "scanner";
-/// \`SCANNER_TICKER_TOOL\`.
 pub const TICKER_TOOL: &str = "trade.ticker";
 
-/// \`SCANNER_MONEY_WRITE_TOOLS\`: never granted on the scanner.
 pub const MONEY_WRITE_TOOLS: [&str; 12] = [
     "ledger.post",
     "ledger.hold",
@@ -42,13 +30,10 @@ pub const MONEY_WRITE_TOOLS: [&str; 12] = [
     "p2p.release",
 ];
 
-/// \`SCANNER_DATA_TOOLS\`.
 pub const DATA_TOOLS: [&str; 3] = ["trade.ticker", "trade.markets.list", "trade.book.top"];
 
-/// \`ABS_CHANGE_X_LOG_VOLUME_REQUIRED_INPUTS\`.
 const REQUIRED_INPUTS: [&str; 3] = ["last", "volume24h", "change24hBps"];
 
-/// \`scannerAgentGuardrail()\`.
 pub fn guardrail() -> Result<Guardrail, RunError> {
     let spec = service_kit::json::parse(
         r#"{"agentId":"scanner","version":1,"capacityMode":"research_only",
@@ -62,14 +47,10 @@ pub fn guardrail() -> Result<Guardrail, RunError> {
     parse_guardrail(&spec).map_err(|e| RunError::Other(e.0))
 }
 
-/// \`isScannerMoneyWriteTool\`.
 pub fn is_money_write_tool(tool: &str) -> bool {
     MONEY_WRITE_TOOLS.contains(&tool) || is_live_write_tool(tool)
 }
 
-// ── Values ─────────────────────────────────────────────────────────────────
-
-/// \`TickerFixture\` (and \`MarketFixture\`, the same shape).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Ticker {
     pub market_id: String,
@@ -85,7 +66,6 @@ fn opt_str(v: &Value) -> Option<String> {
 }
 
 impl Ticker {
-    /// A row the input schema already checked.
     pub fn of(v: &Value) -> Ticker {
         Ticker {
             market_id: v.get("marketId").as_str().unwrap_or("").to_owned(),
@@ -102,8 +82,6 @@ impl Ticker {
     }
 }
 
-/// \`ScannerSignalInputsLaw\` as the input names it: omitted resolves to the production default, which is unpublished
-/// (\`resolveScannerSignalInputsLaw\`); null and \`{ published: false }\` are blank.
 fn inputs_gate(law: &Value) -> Result<(), &'static str> {
     let Value::Object(_) = law else {
         return Err("signal_inputs_law_blank");
@@ -132,7 +110,6 @@ fn inputs_gate(law: &Value) -> Result<(), &'static str> {
     Ok(())
 }
 
-/// The P0-11 refusal's fields, in the order the outputs declare them.
 fn inputs_refusal(reason: &str) -> Vec<(String, Json)> {
     vec![
         ("status".to_owned(), Json::str("refuse")),
@@ -153,14 +130,12 @@ fn refusal(reason: &str, key: &str) -> Vec<(String, Json)> {
     ]
 }
 
-/// \`ScannerTierGateOk\`.
 struct TierOk {
     user_tier: String,
     max_signals: f64,
     allowed_tools: Vec<String>,
 }
 
-/// \`scannerTierGate\`: blank or unpublished law, an empty matrix, no tier or no grant refuse; so does a depth below 1.
 fn tier_gate(law: Option<&Law>, user_tier: &str) -> Result<TierOk, &'static str> {
     let tier = js_trim(user_tier);
     let Some(Law::Published(matrix)) = law else {
@@ -189,9 +164,6 @@ fn tier_gate(law: Option<&Law>, user_tier: &str) -> Result<TierOk, &'static str>
 const TIER_CLOSED: &str = "agents.scanner.tier_closed";
 const UNAVAILABLE: &str = "agents.scanner.unavailable";
 
-// ── Data tools ─────────────────────────────────────────────────────────────
-
-/// \`parseUnsignedDecimal\`: \`/^\d+(\.\d{1,18})?$/\`.
 fn unsigned_decimal(s: &str) -> bool {
     let (whole, frac) = match s.split_once('.') {
         Some((w, f)) => (w, Some(f)),
@@ -201,7 +173,6 @@ fn unsigned_decimal(s: &str) -> bool {
     digits(whole) && frac.is_none_or(|f| digits(f) && f.len() <= 18)
 }
 
-/// What \`invokeScannerDataTool\` is handed.
 pub struct ToolCall<'a> {
     pub tool: &'a str,
     pub plane: &'a str,
@@ -209,9 +180,7 @@ pub struct ToolCall<'a> {
     pub user_tier: &'a str,
     pub now: Instant,
     pub ticker: Option<&'a Ticker>,
-    /// \`markets\` as the input holds it (\`{ marketId, symbol, status }\` each), or none.
     pub markets: Option<&'a [Value]>,
-    /// \`bookTop\` as the input holds it, or none.
     pub book_top: Option<&'a Value>,
 }
 
@@ -224,8 +193,6 @@ fn tool_refusal(tool: &str, reason: &str, key: &str) -> Json {
     ])
 }
 
-/// \`invokeScannerDataTool\`: one declared read tool against the caller's fixture, behind the plane, the tier and the
-/// allowlist, and the row's own age.
 pub fn invoke_data_tool(c: &ToolCall<'_>) -> Result<Json, RunError> {
     let tool = js_trim(c.tool);
     if is_money_write_tool(tool) {
@@ -304,7 +271,6 @@ pub fn invoke_data_tool(c: &ToolCall<'_>) -> Result<Json, RunError> {
         ]));
     }
 
-    // trade.book.top
     let Some(book) = c
         .book_top
         .filter(|b| !js_trim(b.get("marketId").as_str().unwrap_or("")).is_empty())
@@ -338,9 +304,6 @@ pub fn invoke_data_tool(c: &ToolCall<'_>) -> Result<Json, RunError> {
     ]))
 }
 
-// ── The ranker ─────────────────────────────────────────────────────────────
-
-/// \`lnPositiveBigint\`: ln of a positive integer from its 53-bit mantissa.
 #[expect(
     clippy::cast_precision_loss,
     reason = "the TypeScript's Number(n >> shift) of a value under 2^53, exact"
@@ -363,7 +326,6 @@ fn ln_positive(n: Amount) -> Option<f64> {
     Some(mantissa.ln() + f64::from(shift) * std::f64::consts::LN_2)
 }
 
-/// \`log1pVolumeWeight\`: ln(1 + volume) as a unitless key, the volume kept a scaled integer.
 #[expect(
     clippy::float_arithmetic,
     reason = "a unitless rank key, never money: the TypeScript computes it in doubles"
@@ -379,7 +341,6 @@ fn volume_weight(vol: Amount) -> Option<f64> {
     w.is_finite().then_some(w)
 }
 
-/// \`rankFixtures\`' options.
 pub struct RankOptions<'a> {
     pub now: Instant,
     pub limit: Option<f64>,
@@ -388,7 +349,6 @@ pub struct RankOptions<'a> {
     pub law: &'a Value,
 }
 
-/// A ranked outcome: \`ok\`'s counts and signals, or the answer of any other status.
 pub enum Ranked {
     Ok {
         signals: Vec<Json>,
@@ -426,8 +386,6 @@ fn count(n: usize) -> Json {
     Json::Number(n as f64)
 }
 
-/// \`rankFixtures\`: |change| × ln(1 + volume) over fresh, complete rows, behind the sealed P0-11 law and a published
-/// page size. Incomplete rows are skipped, never zero-filled.
 #[expect(
     clippy::float_arithmetic,
     reason = "a unitless rank key, never money: the TypeScript computes it in doubles"
@@ -564,7 +522,6 @@ fn allowlist(v: &Value) -> Option<Vec<String>> {
     })
 }
 
-/// The \`ok\` answer's head: status, signals, then the counts, in the outputs' order.
 fn ok_head(
     signals: Vec<Json>,
     ranked_at: String,
@@ -586,9 +543,6 @@ fn pair(k: &str, v: Json) -> (String, Json) {
     (k.to_owned(), v)
 }
 
-// ── The calls ──────────────────────────────────────────────────────────────
-
-/// Answers one \`scanner.*\` call.
 pub fn handle(cx: &Cx<'_>, call: &str) -> Result<Json, RunError> {
     let input = &cx.ctx.input;
     let law = cx.rt.tier_laws.scanner.as_ref();
@@ -666,7 +620,6 @@ pub fn handle(cx: &Cx<'_>, call: &str) -> Result<Json, RunError> {
     }
 }
 
-/// \`serialiseGuardrail\` as \`stage2Guardrail\`'s output declares it.
 fn stage2_guardrail(g: &Guardrail) -> Json {
     Json::obj([
         ("agentId", Json::str(g.agent_id.clone())),
@@ -715,7 +668,6 @@ fn stage2_guardrail(g: &Guardrail) -> Json {
     ])
 }
 
-/// \`rankLiveFromTickers\`: each ticker through \`trade.ticker\`, then the ranker at the tier's depth.
 fn rank_live(cx: &Cx<'_>, law: Option<&Law>) -> Result<Json, RunError> {
     let input = &cx.ctx.input;
     let signal_law = input.get("signalInputsLaw");
@@ -794,7 +746,6 @@ fn rank_live(cx: &Cx<'_>, law: Option<&Law>) -> Result<Json, RunError> {
     })
 }
 
-/// The ticker a \`trade.ticker\` answer accepted, with the fixture's own age bound.
 fn accepted_ticker(r: &Json, fixture: &Ticker) -> Option<Ticker> {
     if r.get("status").and_then(json_str) != Some("ok")
         || r.get("tool").and_then(json_str) != Some(TICKER_TOOL)
@@ -812,17 +763,10 @@ fn accepted_ticker(r: &Json, fixture: &Ticker) -> Option<Ticker> {
     })
 }
 
-// ── The metered run ────────────────────────────────────────────────────────
-
-/// \`SpotTickersPort\`: svc-trade's tickers, a page of \`limit\`.
 pub trait SpotTickers: Send + Sync {
-    /// \`sample(limit)\`: the rows, or why not; \`Err(None)\` is any failure, \`Err(Some(code))\` an \`AgentError\`'s
-    /// code.
     fn sample(&self, limit: Option<f64>) -> Result<Vec<Ticker>, Option<String>>;
 }
 
-/// \`readLiveSpotTickers\`: the port's rows with a last price; none, a failure or no port is \`no_live_tickers\`, an
-/// unpublished page size \`tickers_limit_unset\`.
 fn live_tickers(
     port: Option<&dyn SpotTickers>,
     limit: Option<f64>,
@@ -847,7 +791,6 @@ fn live_tickers(
     }
 }
 
-/// The run's refusal fields: the reason, its key, the residual when P0-11 refused, and the two counts.
 fn run_refusal(
     reason: &str,
     key: &str,
@@ -864,8 +807,6 @@ fn run_refusal(
     f
 }
 
-/// \`runScannerRankSession\`: the free refusals before any session, then each ticker through \`act\` and the pure ranker,
-/// settled and closed on every path.
 fn run_session(cx: &Cx<'_>, law: Option<&Law>) -> Result<Json, RunError> {
     let input = &cx.ctx.input;
     let asset = cx.fee_asset_id();
@@ -1009,11 +950,6 @@ fn run_session(cx: &Cx<'_>, law: Option<&Law>) -> Result<Json, RunError> {
     })
 }
 
-// ── The live port ──────────────────────────────────────────────────────────
-
-/// \`createHttpSpotTickersPort\`: svc-trade's public \`GET /api/v1/tickers?limit=\`, each row mapped to a ticker whose
-/// rows age out after \`max_age_ms\` (60 s unless set). A page size that is not set refuses as
-/// \`agents.tickers_limit_unset\`; a row whose symbol, last price or shape is wrong is left out, never filled.
 pub struct SpotTickersHttp {
     pub trade_url: String,
     pub fetch: std::sync::Arc<dyn service_kit::http::Fetch>,
@@ -1035,12 +971,10 @@ impl SpotTickersHttp {
     }
 }
 
-/// \`symbolToScannerMarketId\`: trimmed, lower case, the first \`/\` a \`-\`.
 pub fn market_id_of(symbol: &str) -> String {
     js_trim(symbol).to_lowercase().replacen('/', "-", 1)
 }
 
-/// \`percentageToChangeBps\`: \`Math.round(Number(p) * 100)\`; blank or not a finite number is none.
 #[expect(
     clippy::float_arithmetic,
     reason = "a percentage to basis points, never money, as the TypeScript does in doubles"
@@ -1051,8 +985,6 @@ fn change_bps(p: Option<&str>) -> Option<f64> {
     Some(super::js::math_round(n * 100.0))
 }
 
-/// \`mapTicker\`: none for a row the wire shape refuses, another symbol's row, or one with no last price; an invalid
-/// time stops the read, as \`toISOString\` throws there.
 fn map_ticker(symbol: &str, raw: &Json, max_age_ms: f64) -> Result<Option<Ticker>, String> {
     let Json::Object(_) = raw else {
         return Ok(None);
@@ -1092,13 +1024,11 @@ fn map_ticker(symbol: &str, raw: &Json, max_age_ms: f64) -> Result<Option<Ticker
     }))
 }
 
-/// \`assertTickersPageLimit\`: a finite number, floored, at least 1.
 fn page_limit(limit: Option<f64>) -> Option<f64> {
     let n = limit.filter(|l| l.is_finite())?.floor();
     (n >= 1.0).then_some(n)
 }
 
-/// \`encodeURIComponent(String(n))\` of a page size: its JavaScript spelling, which needs no escaping but \`+\`.
 fn page_text(n: f64) -> String {
     service_kit::json::js_number_string(n).replace('+', "%2B")
 }

@@ -9,7 +9,7 @@
  */
 
 export const MAX_SWAP_SLIPPAGE_BPS = 5_000;
-export const SLIPPAGE_DENOM = 10_000n;
+const SLIPPAGE_DENOM = 10_000n;
 
 export type SwapSlippageCode = 'protocol.swap_slippage_unset' | 'protocol.swap_min_out_below_bound';
 

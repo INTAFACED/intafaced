@@ -4,18 +4,6 @@ import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import { LaunchError } from './errors.js';
 import type { LaunchEvent } from './launch-service.js';
 
-/**
- * Who may take part in a launch (J-more-catalogue-11 #4): a requirements list, each item met or not, read per check.
- *
- * The rule is two owner values. A blank tier refuses `launch.min_kyc_tier_unset`, blank regions `launch.restricted_regions_unset`; nothing is defaulted:
- * - `TOKEN_LAUNCH_MIN_KYC_TIER`: the least identity verification (`none`, `basic`, `full`, `institutional`).
- * - `TOKEN_LAUNCH_RESTRICTED_REGIONS`: two-letter regions that may not take part, comma separated, or `none`.
- *
- * Who the account is comes from svc-identity's `GET /internal/campaign-participant/:userId` (service credentials).
- * svc-token keeps no copy. An unread account refuses `launch.eligibility_unavailable`, never reads as eligible.
- */
-
-/** Lowest to highest, in identity's own order. */
 const KYC_TIERS = kycTierSchema.options;
 type KycTier = (typeof KYC_TIERS)[number];
 
@@ -27,7 +15,6 @@ export interface EligibilityRule {
 function parseEligibilityRule(env: { TOKEN_LAUNCH_MIN_KYC_TIER?: string; TOKEN_LAUNCH_RESTRICTED_REGIONS?: string }): EligibilityRule {
   const tier = env.TOKEN_LAUNCH_MIN_KYC_TIER?.trim() ?? '';
   const regions = env.TOKEN_LAUNCH_RESTRICTED_REGIONS?.trim() ?? '';
-  // One typed code per owner value, so the refusal names which one is blank. A malformed value refuses as unset.
   if (tier === '') throw new LaunchError('TOKEN_LAUNCH_MIN_KYC_TIER is not set', 'launch.min_kyc_tier_unset');
   if (!(KYC_TIERS as readonly string[]).includes(tier))
     throw new LaunchError('TOKEN_LAUNCH_MIN_KYC_TIER is not a tier', 'launch.min_kyc_tier_unset');
@@ -47,7 +34,6 @@ export type RequirementId = 'identity_verification' | 'region' | 'account_active
 export interface Requirement {
   id: RequirementId;
   met: boolean;
-  /** What the rule asks for, and what the account or event has, as stored values. */
   required: string;
   actual: string;
 }
@@ -58,7 +44,6 @@ export interface Eligibility {
   requirements: Requirement[];
 }
 
-/** Every item is listed, met or not, so the page can say exactly what blocks the account. */
 function decideEligibility(
   rule: EligibilityRule,
   event: Pick<LaunchEvent, 'id' | 'status' | 'issuer'>,
@@ -92,15 +77,10 @@ export interface ParticipantSource {
   read(userId: string): Promise<CampaignParticipant | null>;
 }
 
-/** No identity configured: every read is unread, so every check refuses `launch.eligibility_unavailable`. */
 export function unwiredParticipants(): ParticipantSource {
   return { read: async () => null };
 }
 
-/**
- * The svc-campaigns client shape (participants.ts) for svc-token. Every failure (transport, 401, 404, a body that is
- * not the published contract, an answer about another user) is null.
- */
 export function createParticipantClient(
   baseUrl: string,
   internalSecret: string,
@@ -138,7 +118,6 @@ export function createParticipantClient(
   };
 }
 
-/** Reads the rule and the account, then decides. The rule refuses first, so a blank rule never costs an identity call. */
 export async function checkEligibility(
   env: { TOKEN_LAUNCH_MIN_KYC_TIER?: string; TOKEN_LAUNCH_RESTRICTED_REGIONS?: string },
   participants: ParticipantSource,

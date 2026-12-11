@@ -44,7 +44,6 @@ const RANGE_SUFFIX = {
   All: 'All time',
 } as const satisfies Record<RangeSpec['id'], Parameters<Copy>[0]>;
 
-/** The big number: the kit's hero figure live (a price, never masked), plain digits of the same size under the crosshair. */
 function Price({ value, decimals, scrubText }: { value: string | null; decimals: number; scrubText: string | null }) {
   if (scrubText !== null)
     return (
@@ -71,11 +70,9 @@ export function PriceCard({
   asset: string;
   symbol: string;
   tickSize: string;
-  /** More than one means the pill is drawn. */
   quotes: readonly string[];
   quote: string;
   onQuote: (quote: string) => void;
-  /** The venue's perpetual: its figure is the venue's mark price, never called a last trade. */
   perpetual?: boolean;
 }) {
   const { t } = coinCopy.useCopy();
@@ -95,9 +92,6 @@ export function PriceCard({
   const candlesUnread = candles.status === 'loading' || candles.status === 'error' || candles.status === 'refused';
   const live = ticker.status === 'ready' ? ticker.data.last : null;
   const price = scrub ? scrub.c : live;
-  // The line keeps the colour of the live move while the crosshair moves; only the header follows the crosshair.
-  // The past day's change comes from the candles when there are some. While they load, or if they cannot be read, the 1D
-  // line states the change the ticker already carries instead of an empty dash; longer ranges have no such figure.
   const tickerRow = ticker.status === 'ready' ? ticker.data : null;
   const liveMove: Move | null = useMemo(
     () => (list ? moveSince(list, live) : range.id === '1D' && candlesUnread ? tickerMove(tickerRow) : null),
@@ -106,15 +100,12 @@ export function PriceCard({
   const move: Move | null = useMemo(() => (scrub && list ? moveSince(list, scrub.c) : liveMove), [list, scrub, liveMove]);
   const hero = heroPrice(price, tickSize);
 
-  // The change's trailing words: the range, or "Since 14 Oct, 19:29" when the market has less history than that; under
-  // the crosshair, the time of the candle.
   const tickerSince = fallbackSince(candlesUnread, range.id, tickerRow, Date.now());
   const step = stepOf(range.interval);
   const suffix = scrub
     ? dayAndTime(scrub.t, timeZone)
     : list && range.id !== 'All' && startsLate(list, step, step * range.limit, Date.now())
-      ? // The first coarse candle opens before the market's first trade (a 4 h candle at 16:00 for a 19:25 market), so
-        // start from whichever is later; the Key stats note uses the same first-trade time.
+      ?
         t('Since {time}', {
           time: dayAndTime(
             Math.max(list[0]!.t, ticker.status === 'ready' ? (partialWindowStart(ticker.data, Date.now()) ?? 0) : 0),
@@ -122,7 +113,7 @@ export function PriceCard({
           ),
         })
       : tickerSince !== null
-        ? // Candles are out and the ticker says the market is younger than a day, so the fallback change starts there too.
+        ?
           t('Since {time}', { time: dayAndTime(tickerSince, timeZone) })
         : t(RANGE_SUFFIX[rangeId]);
 
@@ -130,16 +121,12 @@ export function PriceCard({
 
   return (
     <section data-testid="coin-price-card" className="lt-stack" aria-label={t('{name} price', { name: asset })}>
-      {/* The price never breaks across lines: its block is at least as wide as the price, so on a phone the quote picker
-          moves under it instead. */}
       <div className="lt-title-row lt-title-row-wrap">
         <div data-testid="coin-price-card__figure" className="lt-stack lt-unbroken">
           {ticker.status === 'loading' ? (
             <Skeleton shape="figure" />
           ) : ticker.status === 'ready' ? (
             <>
-              {/* Which price the big number is: the last trade, or a candle's close under the crosshair. A buy fills near
-                  the ask and a sell near the bid, so the buy card and its review show those. */}
               <span className="lt-hint" data-testid="price-label">
                 {scrub ? t('Closing price') : perpetual ? t('Mark price') : t('Last trade price')}
               </span>
