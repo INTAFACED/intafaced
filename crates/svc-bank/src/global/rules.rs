@@ -3,6 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use service_kit::json::{self, Json};
 use service_kit::money::{is_js_whitespace, js_trim, parse_amount};
 
+use super::units;
+
 pub fn compact_upper(raw: &str) -> String {
     raw.chars()
         .filter(|c| !is_js_whitespace(*c))
@@ -110,11 +112,7 @@ fn field<'a>(fields: &'a [(String, Json)], key: &str) -> Option<&'a Json> {
     fields.iter().find(|(k, _)| k == key).map(|(_, v)| v)
 }
 
-fn units(s: &str) -> usize {
-    s.encode_utf16().count()
-}
-
-fn trimmed(v: &Json, min: usize, max: usize) -> Option<String> {
+pub(crate) fn trimmed(v: &Json, min: usize, max: usize) -> Option<String> {
     let Json::String(s) = v else { return None };
     let t = js_trim(s);
     (units(t) >= min && units(t) <= max).then(|| t.to_owned())

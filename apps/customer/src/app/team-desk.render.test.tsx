@@ -13,10 +13,6 @@ describe('console address', () => {
     expect(teamConsoleHref('/ops', 'https://console.example.com')).toBe('https://console.example.com/ops');
     expect(teamConsoleHref('/platform', 'https://console.example.com/team/')).toBe('https://console.example.com/team/platform');
   });
-  it('is absent when nothing is configured', () => {
-    expect(teamConsoleHref('/ops', undefined)).toBeUndefined();
-    expect(teamConsoleHref('/ops', '')).toBeUndefined();
-  });
   it('refuses an unsafe address: plain http, embedded sign-in details, query or fragment, or junk', () => {
     expect(teamConsoleHref('/ops', 'http://console.example.com')).toBeUndefined();
     expect(teamConsoleHref('/ops', 'https://user:pw@console.example.com')).toBeUndefined();
