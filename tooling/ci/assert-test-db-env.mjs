@@ -1,11 +1,4 @@
 #!/usr/bin/env node
-/**
- * Residual #9 — fail CI before `pnpm test` if money-suite DB URLs are missing
- * or unreachable. Local runs without CI/REQUIRE_POSTGRES exit 0 (optional docker).
- *
- * Why: suites default to localhost:5433 + svc_* users and `describe.skip` when
- * unreachable. CI must set every TEST_DATABASE_URL_* and prove connectivity.
- */
 import { spawnSync } from 'node:child_process';
 
 const required = process.env.CI === 'true' || process.env.CI === '1' || process.env.REQUIRE_POSTGRES === '1';

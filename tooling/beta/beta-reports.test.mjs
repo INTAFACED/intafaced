@@ -7,7 +7,6 @@ import { STUCK_AFTER_MS, frontTrouble, testerView } from './beta-testers.mjs';
 import { REPORT_LABELS, REPORT_REPO, ghDeps, marker, planReports, runReports } from './beta-reports.mjs';
 import * as reports from './beta-reports.mjs';
 
-/** The daily cap on new issues (#12397); a number, so the cap test fails on code without one. */
 const REPORTS_PER_DAY = reports.REPORTS_PER_DAY ?? 0;
 
 const TOKEN = 'walker-0123456789';
@@ -32,7 +31,6 @@ const call = (accountId, n, method, p, status, extra = {}) => ({
   refusal: null,
   ...extra,
 });
-/** Both reached the desk, then the venue refused their order preview: STUCK. */
 const stuckCalls = (id) => [
   call(id, 1, 'POST', '/api/protocol/trpc/embeddedWallet.create', 200),
   call(id, 3, 'GET', '/api/v1/venue/session', 200),
@@ -82,7 +80,6 @@ test('a planted stuck tester is exactly one bug + beta issue, naming stage, last
   assert.doesNotMatch(issue.body + issue.title, /@|local-test\.invalid|walker-/, 'no email and no viewer token');
   assert.doesNotMatch(issue.body, new RegExp(agentsWalk.id));
 
-  // The next pass, the tester still stuck the same way: nothing new.
   runReports({ rows: view({ now: min(40) }), file, deps: gh });
   assert.equal(gh.made.length, 1);
   assert.equal(gh.comments.length, 0);
@@ -92,7 +89,6 @@ test('the same tester seen stuck again is a comment on their issue, not a second
   const gh = fakeGh();
   const file = tmpFile();
   runReports({ rows: view(), file, deps: gh });
-  // They got past it to a first order's preview… then the venue refused the submit: stuck at a new point.
   const later = [
     ...stuckCalls(tester.id),
     call(tester.id, 20, 'POST', '/api/v1/venue/preview', 200),
@@ -173,17 +169,14 @@ test('an idle tester is never an issue of their own: the idle testers of a day a
   assert.equal(gh.made.length, 1, 'three idle testers: one issue');
   assert.match(gh.made[0].title, /idle/);
   for (const p of people.slice(0, 3)) assert.match(gh.made[0].body, new RegExp(p.id));
-  // Same day, still idle, and a fourth one: a comment naming only the new one.
   runReports({ rows: rowsOf(people, at + 60 * 60_000), file, deps: gh, now: at + 60 * 60_000 });
   assert.equal(gh.made.length, 1);
   assert.equal(gh.comments.length, 1);
   assert.equal(gh.comments[0].issue, gh.made[0].issue);
   assert.match(gh.comments[0].body, new RegExp(people[3].id));
   assert.doesNotMatch(gh.comments[0].body, new RegExp(people[0].id));
-  // Still idle the same day: nothing.
   runReports({ rows: rowsOf(people, at + 2 * 60 * 60_000), file, deps: gh, now: at + 2 * 60 * 60_000 });
   assert.equal(gh.made.length + gh.comments.length, 2);
-  // The next day: that day's one issue.
   const nextDay = at + 24 * 60 * 60_000;
   runReports({ rows: rowsOf(people, nextDay), file, deps: gh, now: nextDay });
   assert.equal(gh.made.length, 2);

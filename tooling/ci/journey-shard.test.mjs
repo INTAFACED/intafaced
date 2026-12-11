@@ -1,12 +1,3 @@
-/**
- * The journeys revert's probes run a stack set up exactly as a Real-app journeys shard sets it up, because both run the
- * one setup (tooling/ci/journey-shard.sh) on a runner both ready one way (.github/actions/journey-runner), and neither
- * keeps a stack step of its own. (Failure it prevents, project-state#4151: main-bisect.yml kept its own copy of the
- * shard's setup without the shard's custody switch, so on 27 Nov 2026 J-p2p-21 and J-wallet-01, red on main from #11129,
- * passed every probe, "No culprit … nothing reproduces" (run 46009737757), and were filed as flaky; main stayed red
- * about 6 hours.) The planted cases at the bottom, main's files from before the fix among them, fail each rule.
- * Run by tooling/scripts/tooling-tests.mjs.
- */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -20,24 +11,13 @@ const BISECT = '.github/workflows/main-bisect.yml';
 const PROBE = 'tooling/ci/journeys-revert-probe.sh';
 const SHARD_SH = 'tooling/ci/journey-shard.sh';
 const RUNNER = './.github/actions/journey-runner';
-/** main-bisect's jobs that run journeys on a stack. */
 const PROBE_JOBS = ['revert-probe-leg', 'revert-control', 'confirm-run'];
-/**
- * What a probe job writes to GITHUB_ENV in place of a shard's own: the red run's leave-out list, which stands for the
- * shard's JOURNEY_LEAVE_OUT (journeys-revert-probe.mjs leavesOut).
- */
 const PROBE_ONLY_ENV = new Set(['JOURNEY_LEAVE_OUT_FILE']);
-/** The shard's subcommands only a seeded stack (the build job's copy, which a probe never has) runs. */
 const SEEDED_ONLY = new Set(['maker']);
-/**
- * A command that sets up or runs the stack. Only the shared script runs one; a job may still stop the stack and read
- * its CSP report after the journeys.
- */
 const STACK_COMMAND =
   /\bnode tooling\/scripts\/(?:local-test-(?:stack|gates|market|seed)|launch-custody|journey-market-past)\.mjs\b|\bplaywright test\b|uses: \.\/\.github\/actions\/nats-server\b|ghcr\.io\/foundry-rs\//;
 const AFTER_JOURNEYS = /tooling\/scripts\/local-test-stack\.mjs (?:stop|csp-report)\b|playwright install\b/;
 
-/** One job's lines (`  <name>:` up to the next job), comments dropped. */
 export function jobText(workflow, name) {
   const lines = String(workflow).split('\n');
   const at = lines.findIndex((l) => l === `  ${name}:`);
@@ -49,13 +29,10 @@ export function jobText(workflow, name) {
     .join('\n');
 }
 
-/** The `journey-shard.sh <subcommand>` calls in a text, in order. */
 export const shardCalls = (text) => [...String(text).matchAll(/(?:journey-shard\.sh|"\$shard") (\w[\w-]*)/g)].map((m) => m[1]);
 
-/** The variables a job writes to GITHUB_ENV. */
 const envWrites = (text) => [...String(text).matchAll(/echo "([A-Z_]+)=[^"]*" >> "\$GITHUB_ENV"/g)].map((m) => m[1]);
 
-/** The keys of a job's own `env:` block. */
 function jobEnvKeys(job) {
   const lines = String(job).split('\n');
   const at = lines.findIndex((l) => /^ {4}env:\s*$/.test(l));
@@ -69,10 +46,6 @@ function jobEnvKeys(job) {
   return keys;
 }
 
-/**
- * Every way the probes' stack can differ from a shard's, as one line each naming the fix; none when they are one.
- * `files` holds the text of JOURNEYS, BISECT and PROBE. Pure.
- */
 export function setupDrift(files) {
   const out = [];
   const shard = jobText(files[JOURNEYS], 'journeys');
@@ -135,7 +108,6 @@ test('the probes and a shard set up the stack one way', () => {
 });
 
 test('planted: main before the fix fails, naming the custody switch only a shard set', () => {
-  // The files at the commit before this rule, the 27 Nov setup that let #11129's break pass every probe.
   const at = (p) => {
     try {
       return execFileSync('git', ['show', `e9e46e8982:${p}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
@@ -144,7 +116,7 @@ test('planted: main before the fix fails, naming the custody switch only a shard
     }
   };
   const old = { [JOURNEYS]: at(JOURNEYS), [BISECT]: at(BISECT), [PROBE]: at(PROBE) };
-  if (Object.values(old).some((t) => t === null)) return; // a shallow clone without that commit
+  if (Object.values(old).some((t) => t === null)) return;
   const faults = setupDrift(old);
   assert.ok(
     faults.some((f) => f.includes(PROBE) && f.includes('LOCAL_STACK_CUSTODY_LAYER')),
@@ -215,7 +187,6 @@ test('journey-shard.sh test-markets: off for launch-desk on HEAD, on for frozen,
   const script = join(ROOT, SHARD_SH);
   assert.equal(execFileSync('bash', [script, 'test-markets', 'J-cex-spot-01.pw.mjs'], { cwd: ROOT, encoding: 'utf8' }), 'off\n');
   assert.equal(execFileSync('bash', [script, 'test-markets', 'J-p2p-01.pw.mjs'], { cwd: ROOT, encoding: 'utf8' }), 'on\n');
-  // A probed commit before #12369 has no LOCAL_STACK_TEST_MARKETS= in real-app-journeys.yml, so control stays on.
   const dir = mkdtempSync(join(tmpdir(), 'journey-shard-pre-12369-'));
   try {
     mkdirSync(join(dir, '.github', 'workflows'), { recursive: true });
