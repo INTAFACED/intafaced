@@ -63,7 +63,7 @@ describe("a sign-out in another tab ends this tab's session in every phase", () 
         const pending = new Promise<Response>((resolve) => {
           respond = resolve;
         });
-        const fetcher = (async () => pending) as unknown as typeof fetch;
+        const fetcher: typeof fetch = async () => pending;
         const channel: ChannelLike = { onmessage: null, postMessage() {}, close() {} };
         const controller = createSessionController({
           refresher: createSessionRefresher({ fetch: fetcher, locks: null, retryDelayMs: 0 }),
