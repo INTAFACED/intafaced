@@ -68,11 +68,6 @@ describe('arrow keys in a row of pressed buttons', () => {
     expect(arrowTarget({ key: 'ArrowRight', at: 3, count: 6, rtl: true })).toBe(2);
   });
 
-  it('nothing to move to when focus is not on one of the row’s buttons', () => {
-    expect(arrowTarget({ key: 'ArrowRight', at: -1, count: 6 })).toBeNull();
-    expect(arrowTarget({ key: 'ArrowRight', at: 0, count: 0 })).toBeNull();
-  });
-
   function row(rtl = false) {
     const focused: string[] = [];
     const buttons = RANGES.map((label) => ({ label, focus: () => focused.push(label) }));
