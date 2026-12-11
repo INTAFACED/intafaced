@@ -134,6 +134,7 @@ describe('SqlAgentAccountStore on Postgres (trade.user_venue_agent_accounts, tra
       expect((await store.moves(USER, id)).length).toBe(1);
     }
   });
+  // Catches: two accounts made at once both taking one left-over sub-account, or a duplicate call losing it; the in-memory store runs one call at a time, so only Postgres shows the race.
   it('an empty left-over sub-account goes to one new account only, even when many are made at once (J-agents-21 #3, project-state#4671)', async () => {
     const store = new SqlAgentAccountStore(db!.sql);
     const LEFT = '5a5a5a5a-0000-4000-8000-0000000010d1';
