@@ -6,11 +6,8 @@ import { publicProcedure, router, type Context } from './trpc.js';
 
 // An API error reply is copy for the customer: its code and its message, never the server's stack or the file paths in
 // it (raw-code-shown). Every TypeScript service's router formats its errors through this package's errorFormatter, so a
-// reply that carries the stack in one shape carries it on every route.
-// Catches: a formatter that lets tRPC's `data.stack` through (tRPC adds it whenever NODE_ENV isn't 'production', which
-// the beta and test stacks run), or one that copies the stack or a frame's path into another field.
-// The example tests pin one refused query and one crashed mutation; here any code, either procedure type, a refusal or
-// an unexpected throw, and any stack of made-up frames go through the real fetch handler.
+// reply that carries the stack in one shape carries it on every route. Any code, either procedure type, a refusal or an
+// unexpected throw, and any stack of made-up frames go through the real fetch handler.
 const CODES = [
   'BAD_REQUEST',
   'UNAUTHORIZED',
@@ -51,6 +48,9 @@ const failure = fc.record({
 });
 
 describe('an API error reply carries no server stack (raw-code-shown)', () => {
+  // Catches: a formatter that lets tRPC's `data.stack` through (tRPC adds it whenever NODE_ENV isn't 'production', which
+  // the beta and test stacks run), or one that copies the stack or a frame's path into another field; types allow any
+  // `data` shape, and the example tests pin only one refused query and one crashed mutation.
   it('for any refusal or crash, on a query or a mutation, the reply has its code and message and none of the stack', async () => {
     await fc.assert(
       fc.asyncProperty(failure, async ({ path, refused, code, message, frames }) => {
