@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { MAX_ATTEMPTS_PER_CYCLE, planChargeCycle, type CycleFrame, type LastCycle } from './charge-cycle.js';
 
 /**
- * A retry repeats the charge, so the planner may only repeat one the issuer could still accept (#12391).
+ * A retry repeats the charge, so the planner may only repeat one the issuer could still accept.
  *
  * Whatever the cadence, the window, the period, the attempts spent or the hour, a period whose last attempt
  * was refused with a hard decline is never charged again: the plan is `blocked` in arrears on that same period.
@@ -39,7 +39,7 @@ const SOFT_FAILURES = [
 ] as const;
 
 /** A rail or issuer may send the same code in another case or with stray spaces; it is the same refusal. */
-const spelled = (code: string): fc.Arbitrary<string> => fc.constantFrom(code, code.toUpperCase(), ` ${code}`, `${code} `).map((c) => c);
+const spelled = (code: string): fc.Arbitrary<string> => fc.constantFrom(code, code.toUpperCase(), ` ${code}`, `${code} `);
 
 const frameArb: fc.Arbitrary<CycleFrame> = fc
   .record({
