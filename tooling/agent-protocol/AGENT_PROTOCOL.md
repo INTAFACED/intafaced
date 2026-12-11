@@ -15,7 +15,7 @@ One PR may carry one whole journey: every `services/*`, `packages/contracts` and
 A PR that does any of these is rejected.
 
 - Raw SQL against another service's tables: use tRPC through `packages/contracts` or an event through `packages/events`.
-- Moving value or assembling ledger entries outside `packages/ledger-client` (add a recipe in `src/recipes/`); a second money book.
+- Moving value or assembling ledger entries outside `packages/ledger-client` (add a recipe in `src/recipes/`); a second money book; a column named `balance` or any running total, unless it is a denormalised cache with a documented reconciliation job.
 - Money in a `number`: use `parseAmount` / `formatAmount`, `numeric(38,18)`.
 - An undeclared NATS subject: add it to `packages/events/src/catalog.ts` first.
 - Partner or model vendor names in user-facing copy (`pnpm scan:brand`).
@@ -23,6 +23,8 @@ A PR that does any of these is rejected.
 - Invented mids, depth, prices or balances: real feeds or an honest empty state.
 - A PSP orchestrator as pay connectivity: a thin adapter behind `RailAdapter` (`docs/adr/2026-08-04-pay-rails-and-psp-socket.md`).
 - One migrate-on-startup test Postgres shared across worktrees: a dedicated database per worktree (`pnpm scan:test-db`).
+- An event consumer not wrapped in `idempotent(handler, store, scope)` (delivery is at least once), or a breaking payload change without a new version, both running until consumers migrate.
+- A user-facing operation without `checkAccess(...)` or `scopedProcedure(...)`; and any KYC or account gate on a Protocol Plane service (the platform never holds the asset).
 
 ## 3 · Verify the change
 

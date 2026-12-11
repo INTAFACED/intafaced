@@ -11,14 +11,14 @@ The public market-data websocket gateway (§5.2 `ws.gateway`), its own public or
 - Amounts are decimal strings. Frames are `DepthSnapshot | DepthDelta`/`TradePrint` from `@intafaced/market-data`, unextended; no order ids or aggressor side.
 - `applyDelta` refuses a mismatched `fromSequence`; never renumber. A delta is emitted whenever the sequence advances, even with no level change.
 - Absence is never a live zero: `404 NoBook`/`NoTape`/`NoBlotter`/`NoPositions`, never an empty list or fabricated snapshot; upstream down is `502`.
-- The single-market door never parses inbound frames; no Origin check, by design.
+- The single-market door never parses inbound frames; no Origin check, by design. `GET /stream` with no `market` is the multiplexed door (book, trades, ticker, candles; subscribe, unsubscribe, resync; unknown ops ignored); a request naming a market, even empty, never reaches it.
 - Candles come from svc-trade's `/api/v1/ohlcv`, not a second aggregator; empty buckets are absent.
-- A market id is checked against svc-trade's public listing; an unlisted id never reaches a depth call.
-- Over `WS_HIGH_WATER_BYTES` a delta is dropped and the client resnapshots once drained; over `WS_MAX_LAG_TICKS` it closes `1013`.
+- A market id is checked against svc-trade's public listing; an unlisted id never reaches a depth call. svc-matching's `/markets` is only unioned in, not the authority (its ids may not intersect the listed ones); a listed market with no book stays open with no snapshot, never an empty sequence-0 book.
+- Over `WS_HIGH_WATER_BYTES` a delta is dropped and the client resnapshots once drained; over `WS_MAX_LAG_TICKS` it closes `1013`. Deltas are dropped, never queued or replayed: a replay buffer is unbounded for a slow client on a fast market, a snapshot is bounded by `WS_DEPTH_LIMIT`.
 
 ## Events
 
-Publishes nothing. Consumes `intafaced.matching.order.filled`, stripped to `TradePrint`; private channels consume order, fill and position events.
+Publishes nothing. Consumes `intafaced.matching.order.filled`, stripped to `TradePrint`; private channels consume order, fill and position events. Own-engine depth is polled, not built from the bus: `order.accepted` carries no side, price or quantity, so a push needs svc-matching and `packages/events` changes (venue books and trades are pushed from svc-trade).
 
 Ledger: none; `@intafaced/ledger-client` only for its `/money` subpath. A write-recipe import is deleted, not the boundary.
 
@@ -34,7 +34,7 @@ Every ceiling is owner-published, blank refused: `WS_DEPTH_LIMIT` 50, `WS_HIGH_W
 
 - Need `JWT_ACCESS_SECRET`, `IDENTITY_URL`, `IDENTITY_OWNERSHIP_SECRET`; matching down is `orders.engine_unavailable`, never a blank blotter.
 - An unknown catalog status is `unknown`, never `ack`; positions frames only from `positionUpdated`.
-- Drop-copy: an empty session is `RECOVERY_REQUIRED`; `replayDurable: false` stays honest; not exactly-once evidence.
+- Drop-copy: an empty session is `RECOVERY_REQUIRED`; `replayDurable: false` stays honest; not exactly-once evidence. Replay rings and `dropCopySeq` are process-local; a restart loses them.
 - A matching halt stays named until explicit non-halted or OPEN evidence.
 
 ## Not built

@@ -4,7 +4,7 @@ Turns a bearer token into the signed principal every mounted service requires, a
 
 ## API
 
-Routes are `src/routes.ts` (`UPSTREAMS`).
+Routes are `src/routes.ts` (`UPSTREAMS`). An unlisted prefix is 404, never a pass-through, and `/internal/*` after a listed prefix is 404 `edge.s2s_not_proxied`: the edge holds no service secret to forward.
 
 - `svc-ledger` and `svc-matching` are deliberately not proxied. `svc-ws` is behind nginx `/ws`, so the edge kill-switch cannot halt market-data sockets (SOCKET §13 `socket.ws-behind-the-edge`).
 - In `staging`/`prod` an unset upstream URL refuses 503 `edge.upstream_unwired`, never localhost (hosted beta runs only the launch desk's services, #11075). The proxy buffers with `response.text()`: no websockets or large downloads.
@@ -23,6 +23,8 @@ Routes are `src/routes.ts` (`UPSTREAMS`).
 
 - `EDGE_ALLOWED_ORIGINS`: `*` is a boot failure. Unset in `staging`/`prod` is a closed door. Do not re-add the :3000 dev pair.
 - `svc-ws` `/private/stream` checks no `Origin`; an httpOnly session cookie there needs an origin allowlist.
+- `OPTIONS` is answered at the edge from `Origin` alone, never proxied, and runs before the kill-switch guard so an unauthenticated caller cannot learn which modules are halted.
+- Region is resolved server-side only (a client would pick its own regulator); default `XX` means unresolved with open defaults, not a lock-down, and `INTAFACED_REGION_FAIL_CLOSED` refuses it `denied.region_unknown`.
 
 ## Events
 

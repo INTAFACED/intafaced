@@ -13,13 +13,15 @@ No bus payload carries profile content. `profiles.blueprint_id` is svc-identity'
 
 ## Ledger
 
-None. No `@intafaced/ledger-client` import, ever; `crews.xp` is a `bigint` so it cannot be mistaken for a balance.
+None. No `@intafaced/ledger-client` import, ever; `crews.xp` is a `bigint` so it cannot be mistaken for a balance. Crew treasuries (§33) will live in the ledger and svc-protocol, not here.
 
 ## Rules
 
 - Never fall back to the mock engine or a default profile when the real one fails: a fabricated profile places a real person in a crew.
-- Matching is deterministic: no `Math.random()` or `Date.now()`, no `gen_random_uuid()` for crew ids. The mentor heuristic is deliberately different from the crew scorer; a test fails if unified.
+- Matching is deterministic: no `Math.random()` or `Date.now()`, no `gen_random_uuid()` for crew ids. The mentor heuristic is deliberately different from the crew scorer; a test fails if unified. Scoring rewards difference, not similarity; a crew scoring below `EMPTY_CREW_SCORE` loses to forming a new one, so nobody lands in a crew of clones.
 - PII (§10): raw session input and birth data are never persisted, logged, traced or put on an event.
 - Erase (§7.2) also covers `mentor_matches` on both columns, crews the departure emptied, and `profiles.blueprint_id` by event.
-- `card_asset_url` is written only on a real render, only by `card`, never by `export`.
+- `card_asset_url` is written only on a real render, only by `card`, never by `export`. Every rasterizer failure returns `unavailable`, never a URL or a throw: a fabricated URL would reach `og:image`. The card carries no personal data or caller text, so it is public-safe and cannot render arbitrary strings.
 - Open owner question: whether a user may put their own display name on the card.
+- The engine (`BLUEPRINT_ENGINE_URL`) and the card rasterizer (`BLUEPRINT_CARD_RENDERER_URL`) are external deployments; this service holds only their client interfaces and never rasterizes.
+- Known limit at Drop I: `onboard` reads every open crew and writes in one `serializable` transaction (`maxAttempts: 5`), so simultaneous onboarding aborts and retries. Fix in order: bound candidates by deterministic `ORDER BY`+`LIMIT`; lock per crew at read committed; queue placement behind the reveal.

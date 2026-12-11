@@ -38,7 +38,7 @@ The owner must still obtain for production money: a production or public-testnet
 
 ### PayFac sub-merchant trees (§6.1)
 
-`merchants.settling_party` accepts `'self'` only (settling out of our account is acquiring, on the owner's list). The acting node comes from the token; delegation flows down and only what you hold. Money and merchant procedures call `assertMerchantAreaAccess`. `PERMISSION_AREAS` in `src/submerchants.ts` is eleven; there is no "14 permission areas" list.
+`merchants.settling_party` accepts `'self'` only (settling out of our account is acquiring, on the owner's list). The acting node comes from the token; delegation flows down and only what you hold. Money and merchant procedures call `assertMerchantAreaAccess`. `PERMISSION_AREAS` in `src/submerchants.ts` is eleven; there is no "14 permission areas" list. The tree decides who may ask, never where money sits.
 
 ### Founder merchant controls and payout recovery
 
@@ -54,7 +54,7 @@ Owns stream `INTAFACED_PAY`; publishes `intafaced.pay.deposit_credit.posted`, re
 
 ## Ledger
 
-The `withdraw*` recipes serve merchant payouts and user withdrawals. `sum(merchantClearing(m))` is what svc-pay owes merchant `m`.
+The `withdraw*` recipes serve merchant payouts and user withdrawals. `sum(merchantClearing(m))` is what svc-pay owes merchant `m`. Custody sweeps (`founderAdmin.custody.sweeps.*`) move coins on chain only; they never post to the ledger or change a customer balance.
 
 ## Service keys
 
