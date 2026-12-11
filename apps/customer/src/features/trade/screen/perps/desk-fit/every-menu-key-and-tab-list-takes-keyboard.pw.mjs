@@ -55,7 +55,7 @@ test('desk at 1440x900: every tab list moves with the arrow keys, and every menu
     await route.fulfill({ contentType: 'text/javascript', body: `await new Promise((go) => setTimeout(go, 1000));\n${code}` });
   });
   // A popover drawn from a lazy part is settled only once its code has arrived, something new is drawn from it, and nothing
-  // in it still says Loading: code arrived is not code drawn (#15077).
+  // in it still says Loading: code that has arrived may not be drawn yet.
   const loading = new Set();
   let asked = 0;
   page.on('request', (r) => r.resourceType() === 'script' && loading.add(r) && ++asked);
