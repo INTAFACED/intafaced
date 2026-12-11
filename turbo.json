@@ -621,48 +621,6 @@
         "!$TURBO_ROOT$/**/*.tsbuildinfo"
       ]
     },
-    "@intafaced/svc-indexer#typecheck": {
-      "outputs": [],
-      "dependsOn": [
-        "^build",
-        "@intafaced/connect-data-lake#build",
-        "@intafaced/exchange-contract#build",
-        "@intafaced/market-data#build",
-        "@intafaced/venue-adapter#build",
-        "@intafaced/venue-contracts#build"
-      ],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/connect-data-lake/**",
-        "$TURBO_ROOT$/packages/exchange-contract/**",
-        "$TURBO_ROOT$/packages/market-data/**",
-        "$TURBO_ROOT$/packages/venue-adapter/**",
-        "$TURBO_ROOT$/packages/venue-contracts/**",
-        "!$TURBO_ROOT$/**/{node_modules,dist,.next,.turbo,coverage}/**",
-        "!$TURBO_ROOT$/**/*.tsbuildinfo"
-      ]
-    },
-    "@intafaced/svc-indexer#build": {
-      "outputs": ["dist/**", ".next/**", "!.next/cache/**"],
-      "dependsOn": [
-        "^build",
-        "@intafaced/connect-data-lake#build",
-        "@intafaced/exchange-contract#build",
-        "@intafaced/market-data#build",
-        "@intafaced/venue-adapter#build",
-        "@intafaced/venue-contracts#build"
-      ],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/connect-data-lake/**",
-        "$TURBO_ROOT$/packages/exchange-contract/**",
-        "$TURBO_ROOT$/packages/market-data/**",
-        "$TURBO_ROOT$/packages/venue-adapter/**",
-        "$TURBO_ROOT$/packages/venue-contracts/**",
-        "!$TURBO_ROOT$/**/{node_modules,dist,.next,.turbo,coverage}/**",
-        "!$TURBO_ROOT$/**/*.tsbuildinfo"
-      ]
-    },
     "@intafaced/svc-notify#typecheck": {
       "outputs": [],
       "dependsOn": ["^build"],
