@@ -127,11 +127,7 @@ export function forgetAnswers(buildInfo, info, { every = false } = {}) {
 }
 
 /**
- * External: Did this check take TypeScript 7.0's path that leaves dependents unchecked? When a file that declares globals is
- * itself changed (its text, or what its imports resolve to) and its declarations change, TypeScript marks "every file
- * affected" and then re-checks only the changed files; every other file keeps its stored answer, stale errors and
- * stale passes alike (typescript-go v7.0.2, internal/execute/incremental/affectedfileshandler.go, getFilesAffectedBy
- * and handleDtsMayChangeOfAffectedFile). Read from the build-info before and after the check.
+ * External: TypeScript 7.0 (typescript-go v7.0.2, internal/execute/incremental/affectedfileshandler.go, getFilesAffectedBy and handleDtsMayChangeOfAffectedFile) re-checks only the changed files when a file that declares globals changes its declarations; every other file keeps its stored answer.
  */
 export function skippedDependents(before, after) {
   const sig = (fi) => (typeof fi === 'string' ? fi : fi.noSignature ? '' : fi.signature || fi.version);

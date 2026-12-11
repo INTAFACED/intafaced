@@ -51,7 +51,7 @@ const REVOKE_KEY_PREFIX: Readonly<Record<ServerAgentKeyKind, string>> = {
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const SERVER_AGENT_TTL_MS = 90 * DAY_MS;
 const VENUE_MAX_SAFETY_MS = 60 * 60 * 1000;
-/** External: Venue hard ceiling when a descriptor does not state a shorter one (Hyperliquid & TEST simulator: 180 days). */
+/** External: Hyperliquid's agent key lifetime ceiling is 180 days. */
 const VENUE_AGENT_MAX_DEFAULT_MS = 180 * DAY_MS;
 export const SERVER_AGENT_RENEW_BEFORE_MS = 14 * DAY_MS;
 

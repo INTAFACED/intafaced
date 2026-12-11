@@ -255,10 +255,7 @@ type Fetcher = (url: string, init: { method: 'POST'; headers: Record<string, str
 
 const hex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 
-/**
- * External: The WebAuthn challenge the provider checks a passkey stamp against: the UTF-8 bytes of the hex SHA-256 of the exact
- * request body (as the provider's Apache-2.0 `webauthn-stamper` makes it), base64url for `assertWalletPasskey`.
- */
+/** External: The provider checks a passkey stamp against the UTF-8 bytes of the hex SHA-256 of the exact request body (its `webauthn-stamper`). */
 export async function stampChallenge(body: string): Promise<string> {
   const digest = hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body)));
   return base64url(new TextEncoder().encode(digest).buffer);

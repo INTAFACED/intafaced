@@ -3,7 +3,7 @@ import { TESTNET_GRANT, units } from './beta-testnet.mjs';
 import { backupLimit } from './beta-backup.mjs';
 
 export const FUNDER_WARN_TESTERS = 5;
-/** External: Hyperliquid's request weight a minute for one IP (docs: rate limits), the line's `limit`. */
+/** External: Hyperliquid's request weight limit per minute for one IP (docs: rate limits). */
 export const VENUE_WEIGHT_LIMIT = 1200;
 export const VENUE_WARN_SHARE = 0.8;
 export const SEATS_WARN_SHARE = 0.8;

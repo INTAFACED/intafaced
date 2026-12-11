@@ -37,8 +37,6 @@ const RESTARTS = new Set(['restart', 'stop', 'start', 'second-worker', 'chain-re
 const MARKET_READS = new Set(['status']);
 
 const BOOK_ROUTE = String.raw`\/api\/(?:v1\/(?:orders|futures\/orders|algo|bots\/|positions)|trade\/trpc\/algo\.create)`;
-// A quoted route, written bare (`'/api/v1/orders'`) or after a template prefix or an origin (`${EDGE}/api/v1/orders`,
-// `'http://127.0.0.1:14500/api/v1/orders'`): a call that names the stack's address first is the same write.
 const ROUTE_AT = String.raw`['"\x60](?:\$\{[^}\n]{1,80}\}|https?:\/\/[^'"\x60\s\/]{1,80})?` + BOOK_ROUTE;
 const BOOK = [
   new RegExp(String.raw`\.post\(\s*` + ROUTE_AT),
