@@ -13,6 +13,10 @@
       "max": 1798364,
       "room": 60000
     },
+    "test cases": {
+      "max": 28104,
+      "room": 300
+    },
     "markdown lines": {
       "max": 6810,
       "room": 100

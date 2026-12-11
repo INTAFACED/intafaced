@@ -33,6 +33,12 @@ export const NUMBERS = {
     paths: [...CODE, ...NOT_TESTS],
     fix: 'delete code: dead files and exports first (tooling/ci/dead-code.mjs lists them)',
   },
+  'test cases': {
+    run: 'project-state#4594',
+    pattern: '^[[:space:]]*(it|test)(\\.[[:alnum:]_]+)*[[:space:]]*[(<`]',
+    paths: ['test', 'spec'].flatMap((k) => ['ts', 'tsx', 'mts', 'cts', 'js', 'jsx', 'mjs', 'cjs'].map((e) => `:(icase)*.${k}.${e}`)),
+    fix: 'delete a case the 90-day rule frees (tooling/ci/test-catches.json lists the ones that stay)',
+  },
   'markdown lines': {
     run: 'project-state#4691',
     pattern: null,
