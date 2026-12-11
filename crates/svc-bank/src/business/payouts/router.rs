@@ -1,6 +1,3 @@
-//! The slice's calls (`router/business-payouts.router.ts`), each answered through the router's guard, with the money-out
-//! step-up where the TypeScript asks it (`bulkRunConfirmBinding`, `contractorBatchBinding`).
-
 use service_kit::json::Json;
 use service_kit::money::{Amount, parse_amount};
 use service_kit::schema::Value;
@@ -27,7 +24,6 @@ fn amount_of(v: &Value) -> Result<Amount, Refusal> {
     parse_amount(v.as_str().unwrap_or_default()).map_err(Refusal::Other)
 }
 
-/// The answer of one of the slice's calls, by its path; `None` for a path outside it.
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Option<Json>, TrpcError>> {
     let out = handle(d, ctx)?;
     Some(out.map(Some).map_err(|r| {

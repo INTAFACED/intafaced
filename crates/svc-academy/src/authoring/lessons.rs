@@ -1,8 +1,3 @@
-//! Lesson content (`curriculum/lessons.ts` `LessonRecords`): ordered blocks, one revision per save, a revert copying an
-//! older revision, a publish moving what learners see, a withdrawal, a duplicate of an item, a lesson file import and the
-//! template assistant draft. Every lesson change locks the course row; a save or revert is keyed by the revision it
-//! makes, so a repeat after a lost reply answers with its own revision.
-
 use postgres::{GenericClient, Transaction};
 
 use crate::db::Store;
@@ -17,7 +12,6 @@ use crate::errors::Refusal;
 
 const REVISIONS_SHOWN: i64 = 50;
 const NEIGHBOURS_SHOWN: usize = 50;
-/// `ACADEMY_LESSON_FORMAT`.
 pub const FORMAT: &str = "intafaced.lesson.v1";
 const BLOCK_TYPES: [&str; 5] = ["text", "image", "audio", "pdf", "code"];
 
@@ -28,7 +22,6 @@ fn internal(message: impl Into<String>) -> Refusal {
     }
 }
 
-/// The recorded `academyLessonBlocksSchema` (the `blocks` of `admin.saveLesson`) and its element.
 fn blocks_part() -> Result<usize, Refusal> {
     inputs::field_part("admin.saveLesson", "blocks")
         .map_err(internal)?
@@ -41,7 +34,6 @@ fn block_part() -> Result<usize, Refusal> {
         .ok_or_else(|| internal("no recorded lesson block schema"))
 }
 
-/// Blocks as the output schema gives them back (its key order, its trims).
 fn as_output(blocks: &Json) -> Result<Json, Refusal> {
     match inputs::parse_part(blocks_part()?, Value::from_json(blocks)).map_err(internal)? {
         Ok(v) => Ok(v.to_json().unwrap_or(Json::Null)),
@@ -52,7 +44,6 @@ fn as_output(blocks: &Json) -> Result<Json, Refusal> {
     }
 }
 
-/// `checkBlocks`: stored blocks must read back.
 fn check_blocks(blocks: &Json) -> Result<(), Refusal> {
     match inputs::parse_part(blocks_part()?, Value::from_json(blocks)).map_err(internal)? {
         Ok(_) => Ok(()),
@@ -67,7 +58,6 @@ fn check_blocks(blocks: &Json) -> Result<(), Refusal> {
     }
 }
 
-/// `canonical`: keys sorted, so jsonb's key order does not matter.
 fn canonical(v: &Json) -> String {
     match v {
         Json::Array(a) => format!(
@@ -97,7 +87,6 @@ fn js_slice(s: &str, n: usize) -> String {
     String::from_utf16_lossy(&s.encode_utf16().take(n).collect::<Vec<_>>())
 }
 
-/// `templateDraft`: the lesson's place and headings for a person to fill in; it states nothing as fact.
 pub fn template_draft(
     course_title: &str,
     section_title: &str,
@@ -128,7 +117,6 @@ pub fn template_draft(
     Json::Array(blocks)
 }
 
-/// One problem a lesson file has.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Problem {
     pub block: Option<i64>,
@@ -150,7 +138,6 @@ fn path_text(p: &Json) -> String {
     }
 }
 
-/// `checkLessonFile`: parsed as data only; every problem is named.
 pub fn check_lesson_file(document: &str) -> Result<Result<Json, Vec<Problem>>, Refusal> {
     let Ok(parsed) = json::parse(document) else {
         return Ok(Err(whole("the file is not JSON".to_owned())));
@@ -212,7 +199,6 @@ pub fn check_lesson_file(document: &str) -> Result<Result<Json, Vec<Problem>>, R
     })
 }
 
-/// The item and its course, as `lockItem` reads them.
 struct Item {
     id: String,
     course_id: String,
@@ -228,7 +214,6 @@ struct Item {
     course_revision: i64,
 }
 
-/// A stored revision.
 struct Revision {
     revision: i64,
     source: String,
@@ -344,7 +329,6 @@ fn insert(
     Ok(())
 }
 
-/// `courseEvent`: the course revision moves on and an event names who and why.
 fn course_event(
     tx: &mut Transaction<'_>,
     item: &Item,
@@ -402,7 +386,6 @@ fn course_stale(item: &Item, revision: i64) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// Whether this operator's own event at the item's course revision is `kind`.
 fn own_course_event(
     tx: &mut Transaction<'_>,
     item: &Item,
@@ -421,7 +404,6 @@ fn own_course_event(
         == Some(kind))
 }
 
-/// `LessonRecords`.
 pub struct Lessons<'a> {
     pub pool: &'a Store,
     pub courses: &'a CourseRecords,
@@ -429,7 +411,6 @@ pub struct Lessons<'a> {
 }
 
 impl Lessons<'_> {
-    /// `read`: the item, the newest revisions with the live one, and an open draft of the newest revision.
     fn read<C: GenericClient>(&self, c: &mut C, item_id: &str) -> Result<Json, Refusal> {
         let row = first(
             c,
@@ -848,7 +829,6 @@ impl Lessons<'_> {
         })
     }
 
-    /// `import`: the owner's size limit before the file is parsed; a bad file reports every problem and creates nothing.
     pub fn import(&self, input: &Value, operator: &str, now: i64) -> Result<Json, Refusal> {
         let Some(max) = self.import_max_bytes else {
             return refuse(
@@ -922,7 +902,6 @@ impl Lessons<'_> {
         })
     }
 
-    /// `assistantDraft`: the model path refuses `owner.decision`; the template draft is keyed by the revision it is on.
     pub fn assistant_draft(
         &self,
         input: &Value,
@@ -970,7 +949,6 @@ impl Lessons<'_> {
         })
     }
 
-    /// `decideDraft`.
     pub fn decide_draft(&self, input: &Value, operator: &str, now: i64) -> Result<Json, Refusal> {
         let based = super::int(input, "basedOnRevision");
         let kind = text(input, "kind");

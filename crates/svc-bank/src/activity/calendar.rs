@@ -1,15 +1,3 @@
-//! Part `calendar` of the activity slice: the money calendar (`calendar/calendar.ts`, `calendar.router.ts`,
-//! `compose.ts`; BK-acct-10, J-bank-06 #5), `calendar.window`.
-//!
-//! One read of what is dated in a window, merged from svc-bank's own sources. Standing orders and recurring bills give
-//! each occurrence from their own schedule arithmetic, with a run that already happened shown as it ended; direct debits
-//! give each collection by its due date; fixed-term earn positions give their maturity. A loan has no repayment schedule
-//! (none is published), so loans contribute nothing and say so. Read only: the calendar posts nothing and writes
-//! nothing. Each source is read on its own, so a source that fails names itself and the others still show.
-//!
-//! Every source is a ported slice, read through its own functions: standing orders (`transfers`), recurring bills and
-//! direct debits (`bills`), earn and loans.
-
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::time::{Instant, civil_from_days, js_date};
@@ -23,39 +11,28 @@ use crate::spaces::space::{pg, with};
 use crate::transfers::calendar::{Cadence, occurrence_start};
 use crate::transfers::schedules::{self, Schedule};
 
-/// `CALENDAR_SOURCES`, in the order the answer lists them.
 pub const SOURCES: [&str; 5] = ["standing_orders", "bills", "direct_debits", "loans", "earn"];
 
-/// `LOAN_SCHEDULE_UNSET`: no loan product publishes repayment dates, so a loan has none to show.
 pub const LOAN_SCHEDULE_UNSET: &str = "bank.loan_schedule_unset";
-/// `CALENDAR_SOURCE_UNAVAILABLE`: a source failed for a reason that is not a refusal. Its error is logged, never shown.
 pub const SOURCE_UNAVAILABLE: &str = "bank.calendar_source_unavailable";
-/// `CALENDAR_MAX_DAYS`: the widest window one read may ask for.
 pub const MAX_DAYS: i64 = 62;
 
 const DAY_MS: i64 = 86_400_000;
 const OPEN_LOANS: [&str; 3] = ["active", "margin_call", "liquidating"];
 
-// ---------------------------------------------------------------------------------------------------------------
-// The records each source gives.
-
-/// A recurring bill as `listRecurring` gives it (`RecurringView`), the fields the calendar reads.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecurringBill {
     pub id: String,
     pub reference: String,
-    /// The amount as stored: `bill_recurring.amount` is text the table holds to `^[0-9]+(\.[0-9]{1,18})?$`.
     pub amount: String,
     pub asset_id: String,
     pub cadence: Cadence,
-    /// `active`, `paused`, `cancelled` or `completed`.
     pub status: String,
     pub starts_at: Instant,
     pub ends_at: Option<Instant>,
     pub next_run_at: Instant,
 }
 
-/// One direct debit collection as `dated` gives it (`CollectionView`), the fields the calendar reads.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Collection {
     pub id: String,
@@ -64,12 +41,10 @@ pub struct Collection {
     pub asset_id: String,
     pub amount: Amount,
     pub due_at: Instant,
-    /// `upcoming`, `processing`, `collected`, `failed` or `rejected`.
     pub status: String,
     pub failure_code: Option<String>,
 }
 
-/// One earn position as `positionsOf` gives it, the fields the calendar reads.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Position {
     pub id: String,
@@ -79,7 +54,6 @@ pub struct Position {
     pub status: String,
 }
 
-/// One run of a standing order's occurrence (`bank.transfer_executions`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Run {
     pub schedule_id: String,
@@ -89,18 +63,11 @@ pub struct Run {
     pub amount: String,
 }
 
-/// The reads the calendar merges (`CalendarDeps`): the door's own in [`DoorSources`], a stand-in in a test.
 pub trait Sources {
-    /// `transfers.listSchedules(userId, limit)`.
     fn schedules(&self, user_id: &str, limit: i64) -> Result<Vec<Schedule>, Refusal>;
-    /// The runs of these (schedule, occurrence) pairs.
     fn runs(&self, wanted: &[(String, i64)]) -> Result<Vec<Run>, Refusal>;
-    /// `bills.listRecurring({ userId, limit })`.
     fn recurring_bills(&self, user_id: &str, limit: i64) -> Result<Vec<RecurringBill>, Refusal>;
-    /// Whether a bill can be paid for this person: our own rail is live (`bills.railStatus() === 'live'`), or the
-    /// partner that holds their money pays billers for them.
     fn bill_rail_live(&self, user_id: &str) -> bool;
-    /// `directDebits.dated({ userId, from, to, limit, now })`.
     fn collections(
         &self,
         user_id: &str,
@@ -108,16 +75,10 @@ pub trait Sources {
         to: Instant,
         limit: i64,
     ) -> Result<Vec<Collection>, Refusal>;
-    /// `loans.loansOf(userId, limit)`: each loan's status.
     fn loan_statuses(&self, user_id: &str, limit: i64) -> Result<Vec<String>, Refusal>;
-    /// `earn.positionsOf(userId, limit)`.
     fn positions(&self, user_id: &str, limit: i64) -> Result<Vec<Position>, Refusal>;
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The view.
-
-/// `CalendarItem`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Item {
     pub source: &'static str,
@@ -148,11 +109,9 @@ impl Item {
     }
 }
 
-/// `CalendarSourceReport`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Report {
     pub source: &'static str,
-    /// `ok`, `not_set`, `refused` or `unavailable`.
     pub state: &'static str,
     pub count: i64,
     pub code: Option<String>,
@@ -171,7 +130,6 @@ impl Report {
     }
 }
 
-/// `CalendarView`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct View {
     pub from: Instant,
@@ -197,7 +155,6 @@ impl View {
     }
 }
 
-/// `SourceResult`.
 struct Answer {
     items: Vec<Item>,
     full: bool,
@@ -218,16 +175,11 @@ impl Answer {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The schedule arithmetic.
-
 fn utc_year_month(at: Instant) -> (i64, i64) {
     let (y, m, _) = civil_from_days(at.0.div_euclid(DAY_MS));
     (y, m)
 }
 
-/// `firstIndex`: the first occurrence index whose date can fall on or after `from`; a little early is fine, the loop
-/// skips it.
 fn first_index(starts_at: Instant, cadence: Cadence, from: Instant) -> i64 {
     let gap = from.0 - starts_at.0;
     if gap <= 0 {
@@ -245,8 +197,6 @@ fn first_index(starts_at: Instant, cadence: Cadence, from: Instant) -> i64 {
     }
 }
 
-/// `occurrencesIn`: each occurrence of a schedule dated inside `[from, to)` and before its end (the runner's end is
-/// exclusive), with its index.
 pub fn occurrences_in(
     starts_at: Instant,
     cadence: Cadence,
@@ -260,7 +210,6 @@ pub fn occurrences_in(
     } else {
         i64::MAX
     };
-    // The window is at most MAX_DAYS, so a daily schedule gives at most that many and the bound never bites.
     let mut n = first_index(starts_at, cadence, from);
     let mut seen = 0;
     while n <= last && seen < 4 * MAX_DAYS {
@@ -282,10 +231,6 @@ pub fn occurrences_in(
     out
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The merge.
-
-/// `refusalCode`: a domain refusal's code, or none for anything else.
 fn refusal_code(r: &Refusal) -> Option<String> {
     match r {
         Refusal::Bank(e) => Some(e.row.code.to_owned()),
@@ -301,20 +246,15 @@ fn refusal_words(r: &Refusal) -> String {
     }
 }
 
-/// The one window a read asks for.
 pub struct Ask<'a> {
     pub user_id: &'a str,
-    /// The first day at UTC midnight; `None` for a date that is not one (`new Date('nope')`).
     pub from: Option<Instant>,
     pub days: f64,
     pub limit: i64,
     pub now: Instant,
-    /// The source the person's TEST switch fails (`calendarSource`, J-bank-06 #8), if any.
     pub failing: Option<&'a str>,
 }
 
-/// `CalendarService.window`: what is dated in `[from, from + days)` for this person, soonest first, and how each
-/// source answered. `log` hears each source that failed for a reason that is not a refusal.
 pub fn window(
     src: &dyn Sources,
     ask: &Ask<'_>,
@@ -387,9 +327,6 @@ pub fn window(
             }
         }
     }
-    // `localeCompare` on the date, the source and the key. Every date is `toISOString` text of one length, the sources
-    // differ in their first letter, and the keys are lower-case uuids with `:<n>` after them, so the collation's order
-    // and the bytes' agree on every value the calendar makes.
     items.sort_by(|a, b| {
         a.date
             .iso()
@@ -438,7 +375,6 @@ fn standing_orders(
     let runs = src.runs(&wanted)?;
     let mut items = Vec::new();
     for (s, n, at) in dated {
-        // The last run of a pair wins, as `new Map(...)` keeps the last value of a repeated key.
         let run = runs
             .iter()
             .rev()
@@ -451,15 +387,12 @@ fn standing_orders(
                 _ => "upcoming",
             }
         } else if s.status == "active" && at.0 >= s.next_run_at.0 {
-            // Due, or overdue and waiting for the runner to catch up. A date before the next run with no run of its own
-            // never ran and never will, so it is left out rather than shown as due.
             "upcoming"
         } else if s.status == "paused" && at.0 >= now.0 {
             "paused"
         } else {
-            continue; // cancelled, completed or a paused past date: nothing will run and nothing ran
+            continue;
         };
-        // A run shows what it booked; the schedule's amount may have changed since.
         let amount = match run {
             Some(r) => format_amount(parse_amount(&r.amount).map_err(Refusal::Other)?),
             None => format_amount(s.amount),
@@ -494,8 +427,6 @@ fn bills(
             continue;
         }
         for (n, at) in occurrences_in(r.starts_at, r.cadence, r.ends_at, from, to) {
-            // A bill's past runs are its payments, read in its own room; the calendar shows what is still to come. A
-            // paused bill's past dates will never run, so like a paused standing order it shows only its future ones.
             if at.0 < r.next_run_at.0 {
                 continue;
             }
@@ -519,7 +450,6 @@ fn bills(
             });
         }
     }
-    // With no bill partner a recurring bill cannot be set up, so an empty source says why rather than looking idle.
     let mut a = Answer::ok(items, full(&recurring, limit));
     if !src.bill_rail_live(user_id) {
         a.code = Some("bank.bills_psp_unset".to_owned());
@@ -597,16 +527,12 @@ fn earn(
             label: None,
             asset_id: p.asset_id.clone(),
             amount: Some(format_amount(p.principal)),
-            // An active position past its date has matured but its money has not been paid back: it is due, not done.
             status: "upcoming",
             reason_code: None,
         });
     }
     Ok(Answer::ok(items, full(&positions, limit)))
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// The door's sources.
 
 #[allow(
     clippy::cast_precision_loss,
@@ -616,7 +542,6 @@ fn as_page(limit: i64) -> f64 {
     limit as f64
 }
 
-/// The sources as the door reads them: each slice through its own functions.
 pub struct DoorSources<'a> {
     pub d: &'a Deps<'a>,
 }
@@ -739,7 +664,6 @@ impl Sources for DoorSources<'_> {
     }
 }
 
-/// `compose.ts`'s `log`: one line on stderr for a source that failed for a reason that is not a refusal.
 fn log_failed(source: &str, error: &str) {
     eprintln!(
         "{}",
@@ -754,7 +678,6 @@ fn log_failed(source: &str, error: &str) {
     );
 }
 
-/// This part's answer to one of its calls (`calendar.router.ts`), inside the main router's guard.
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, TrpcError>> {
     if ctx.call.path != "calendar.window" {
         return None;
@@ -801,7 +724,6 @@ mod tests {
         clippy::too_many_lines,
         reason = "a test"
     )]
-    //! `calendar.test.ts`: the merge, with each source faked.
 
     use std::cell::Cell;
 
@@ -966,8 +888,6 @@ mod tests {
         v.iter().map(|(_, at)| at.iso()).collect()
     }
 
-    // describe('occurrences in a window')
-
     #[test]
     fn keeps_a_monthly_order_on_the_31st_through_short_months_and_stops_at_the_end_date() {
         let starts = t("2026-01-31T08:00:00.000Z");
@@ -1037,8 +957,6 @@ mod tests {
         );
     }
 
-    // describe('occurrences at the edges')
-
     #[test]
     fn leaves_out_a_date_that_falls_exactly_on_the_end_as_the_runner_does() {
         let got = occurrences_in(
@@ -1055,8 +973,6 @@ mod tests {
             ["2026-11-01", "2026-12-01"]
         );
     }
-
-    // describe('the merged window')
 
     #[test]
     fn puts_each_kind_on_its_date_soonest_first_and_loans_say_their_dates_are_not_published() {
@@ -1144,8 +1060,6 @@ mod tests {
     #[test]
     fn a_source_that_breaks_names_itself_and_is_logged_a_source_that_refuses_shows_its_code_the_others_still_show()
      {
-        // `personalPayError('bank.bills_list_limit_unset')` is no `BankError` row in Rust; a refusal with a bank code
-        // stands in for it, as the TypeScript's `refusalCode` reads both alike.
         let f = Fake {
             positions: Some(Err(Refusal::Other("connection reset".to_owned()))),
             loans: Some(Err(refuse("bank.loans_list_limit_unset", "limit unset"))),
@@ -1229,8 +1143,6 @@ mod tests {
         );
         assert_eq!(log.len(), 1);
         assert_eq!(log[0].0, "direct_debits");
-        // Another person's calendar is untouched by this person's switch: the door reads the switch per person, so
-        // another person's read carries none.
         let other = run(
             &f,
             "52222222-2222-4222-8222-222222222222",
@@ -1290,7 +1202,6 @@ mod tests {
     #[test]
     fn leaves_out_a_past_date_an_order_never_ran_keeps_an_overdue_one_due_and_a_matured_unpaid_position_is_due()
      {
-        // Behind: 8 and 9 Nov are due but not run; 5 to 7 Nov were passed over with no run of their own.
         let f = Fake {
             schedules: Some(Ok(vec![schedule(
                 "S-2",

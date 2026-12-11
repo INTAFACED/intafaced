@@ -1,7 +1,3 @@
-//! The Learn hub's featured slot and its topics (`curriculum/learn-hub.ts` `LearnHub`), and the curriculum item a
-//! staff member chooses for the slot (`curriculum/featured.ts` `FeaturedSlot.choose`). Every feature and clear is a
-//! `featured_events` row with who and why; nothing is promoted automatically.
-
 use crate::db::Store;
 use service_kit::json::Json;
 use service_kit::schema::{Value, js_trim};
@@ -12,7 +8,6 @@ use super::{nullable, refuse, text};
 use crate::curriculum::spine;
 use crate::errors::Refusal;
 
-/// `LearnHub.featuredSlot`.
 pub fn featured_slot<C: postgres::GenericClient>(c: &mut C) -> Result<Json, Refusal> {
     let row = first(
         c,
@@ -83,7 +78,6 @@ pub fn slot(pool: &Store) -> Result<Json, Refusal> {
     sql::client(pool, featured_slot)
 }
 
-/// `LearnHub.featureLesson`: a lesson live to learners in a draft or published course fills the slot.
 pub fn feature_lesson(
     pool: &Store,
     input: &Value,
@@ -149,7 +143,6 @@ const CLEAR: &str = "WITH gone AS (DELETE FROM academy.featured_items WHERE slot
      INSERT INTO academy.featured_events (slot, action, item_slug, course_item_id, reason, actor, at) \
      SELECT 'hub', 'cleared', item_slug, course_item_id, $1::text, $2::text::uuid, $3::text::timestamptz FROM gone";
 
-/// `LearnHub.clearFeatured`.
 pub fn clear_featured(
     pool: &Store,
     input: &Value,
@@ -163,7 +156,6 @@ pub fn clear_featured(
     slot(pool)
 }
 
-/// `FeaturedSlot.choose`: the reason first; `itemSlug: null` clears the slot, a slug must be on the spine.
 pub fn set_featured(
     pool: &Store,
     input: &Value,
@@ -209,7 +201,6 @@ pub fn set_featured(
     ]))
 }
 
-/// `LearnHub.topics`: the owner's limit before anything is read.
 pub fn topics(pool: &Store, limit: Option<i64>) -> Result<Json, Refusal> {
     let Some(limit) = limit else {
         return refuse(
@@ -236,7 +227,6 @@ pub fn topics(pool: &Store, limit: Option<i64>) -> Result<Json, Refusal> {
     ]))
 }
 
-/// `LearnHub.createTopic`: keyed by its address; a repeat with the same name answers with it.
 pub fn create_topic(
     pool: &Store,
     input: &Value,

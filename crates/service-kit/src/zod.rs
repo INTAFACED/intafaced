@@ -1,14 +1,6 @@
-//! The checks zod 4 runs on a service's inputs, with zod's own issues: same codes, same fields in the same order, same
-//! messages. A refused input's wire message is `JSON.stringify(issues, null, 2)`, so every byte counts.
-//!
-//! These are zod's primitives; each service's own schemas are built from them in the service (svc-tax's in its
-//! `inputs.rs`, from `packages/contracts/src/tax-procedures.ts` and `tax-lot-book.ts`). Only the pieces those schemas
-//! use are here so far; `crates/svc-tax/tests/input_parity.rs` holds each against zod's own verdicts.
-
 use crate::json::Json;
 use crate::time;
 
-/// One zod issue: its fields in zod's order, `path` and `message` last.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Issue {
     fields: Vec<(&'static str, Json)>,
@@ -40,10 +32,8 @@ impl Issue {
     }
 }
 
-/// An array element's place in a path, as zod prints it: a number, not a string (`index`).
 const INDEX_MARK: char = '\u{1}';
 
-/// `path` and then the array element `i`: zod prints an element's index as a number (`["quotes", 0, "feeBps"]`).
 pub fn index(path: &[String], i: usize) -> Vec<String> {
     let mut p = path.to_vec();
     p.push(format!("{INDEX_MARK}{i}"));
@@ -60,17 +50,14 @@ fn path_element(p: &str) -> Json {
     }
 }
 
-/// The message tRPC sends for a refused input: zod's `error.message`, the issues as pretty JSON.
 pub fn message(issues: &[Issue]) -> String {
     Json::Array(issues.iter().map(Issue::json).collect()).pretty()
 }
 
-/// The issues so far, and where the value being checked sits.
 pub struct Ctx {
     pub issues: Vec<Issue>,
 }
 
-/// zod's name for what it received.
 fn received(v: Option<&Json>) -> &'static str {
     match v {
         None => "undefined",
@@ -100,7 +87,6 @@ impl Ctx {
         ));
     }
 
-    /// `z.string()`: the string, or an issue.
     pub fn string<'a>(&mut self, v: Option<&'a Json>, path: &[String]) -> Option<&'a str> {
         match v {
             Some(Json::String(s)) => Some(s),
@@ -111,7 +97,6 @@ impl Ctx {
         }
     }
 
-    /// `z.boolean()`.
     pub fn boolean(&mut self, v: Option<&Json>, path: &[String]) -> Option<bool> {
         match v {
             Some(Json::Bool(b)) => Some(*b),
@@ -122,7 +107,6 @@ impl Ctx {
         }
     }
 
-    /// `.min(n)` / `.max(n)` on a string: zod 4.6 counts Unicode code points, not UTF-16 units (an emoji is one).
     pub fn length(&mut self, s: &str, min: Option<i64>, max: Option<i64>, path: &[String]) {
         let len = i64::try_from(s.chars().count()).unwrap_or(i64::MAX);
         if let Some(min) = min.filter(|m| len < *m) {
@@ -151,7 +135,6 @@ impl Ctx {
         }
     }
 
-    /// `.regex(pattern)`, where `matches` is the pattern's test and `pattern` its source as zod prints it.
     pub fn regex(&mut self, ok: bool, pattern: &str, path: &[String]) {
         if !ok {
             self.issues.push(Issue::new(
@@ -167,7 +150,6 @@ impl Ctx {
         }
     }
 
-    /// `.regex(pattern, message)`: the regex check with the schema's own message.
     pub fn regex_message(&mut self, ok: bool, pattern: &str, message: &str, path: &[String]) {
         if !ok {
             self.issues.push(Issue::new(
@@ -183,7 +165,6 @@ impl Ctx {
         }
     }
 
-    /// `z.array(...)`: the elements, or an issue.
     pub fn array<'a>(&mut self, v: Option<&'a Json>, path: &[String]) -> Option<&'a [Json]> {
         match v {
             Some(Json::Array(items)) => Some(items),
@@ -194,8 +175,6 @@ impl Ctx {
         }
     }
 
-    /// A union none of whose options took the value, each having refused it with a type issue (`invalid_union`):
-    /// every option's issues, in the options' order, each path relative to the union's value.
     pub fn union_failed(&mut self, options: Vec<Vec<Issue>>, path: &[String]) {
         let errors = options
             .iter()
@@ -211,7 +190,6 @@ impl Ctx {
         ));
     }
 
-    /// `.superRefine` adding `{ code: 'custom', path, message }`.
     pub fn custom(&mut self, ok: bool, path: &[String], message: String) {
         if !ok {
             self.issues.push(Issue::new(
@@ -222,7 +200,6 @@ impl Ctx {
         }
     }
 
-    /// `.refine(...)` with no message.
     pub fn refine(&mut self, ok: bool, path: &[String]) {
         if !ok {
             self.issues.push(Issue::new(
@@ -233,7 +210,6 @@ impl Ctx {
         }
     }
 
-    /// `z.string().datetime({ offset: true })`: the moment, or an issue.
     pub fn datetime(&mut self, s: &str, path: &[String]) -> Option<time::Instant> {
         let at = time::zod_datetime(s, true);
         if at.is_none() {
@@ -251,7 +227,6 @@ impl Ctx {
         at
     }
 
-    /// `z.enum(values)`: the value, or an issue naming every option.
     pub fn one_of<'a>(
         &mut self,
         v: Option<&'a Json>,
@@ -282,8 +257,6 @@ impl Ctx {
         None
     }
 
-    /// `z.number().int()`'s own checks: the type, a fraction, the safe range. `Some` for any integral number (one past
-    /// the safe range is named and still handed on for the bounds).
     fn int_base(&mut self, v: Option<&Json>, path: &[String]) -> Option<f64> {
         let n = match v {
             Some(Json::Number(n)) if n.is_finite() => *n,
@@ -354,8 +327,6 @@ impl Ctx {
         Some(n)
     }
 
-    /// `z.number().int().min(min).max(max)`: the integer, or issues. A non-finite number is refused as a type, a
-    /// fraction as `int` (and nothing more is checked); a number past the safe range is named and still bounds-checked.
     pub fn int_between(
         &mut self,
         v: Option<&Json>,
@@ -393,7 +364,6 @@ impl Ctx {
                 format!("Too big: expected number to be <={max}"),
             ));
         }
-        // In range, so the cast is exact.
         #[expect(
             clippy::cast_possible_truncation,
             reason = "an integral value checked to lie within min..=max"
@@ -402,7 +372,6 @@ impl Ctx {
         (n >= lo && n <= hi).then_some(out)
     }
 
-    /// `z.number().int().positive()`: the integer, or issues, as `int_between` checks it with an exclusive zero floor.
     pub fn int_positive(&mut self, v: Option<&Json>, path: &[String]) -> Option<i64> {
         let n = self.int_base(v, path)?;
         if n <= 0.0 {
@@ -419,7 +388,6 @@ impl Ctx {
             return None;
         }
         const SAFE: f64 = 9_007_199_254_740_991.0;
-        // In the safe range, so the cast is exact.
         #[expect(
             clippy::cast_possible_truncation,
             reason = "an integral value checked to lie within the safe range"
@@ -428,7 +396,6 @@ impl Ctx {
         (n <= SAFE).then_some(out)
     }
 
-    /// An object's own checks: anything but a plain object is refused as a type.
     pub fn object<'a>(
         &mut self,
         v: Option<&'a Json>,
@@ -443,7 +410,6 @@ impl Ctx {
         }
     }
 
-    /// `.strict()`: the keys the shape does not name, in the object's own order, after every field's issues.
     pub fn strict(&mut self, fields: &[(String, Json)], known: &[&str], path: &[String]) {
         let extra: Vec<&str> = fields
             .iter()
@@ -483,5 +449,4 @@ impl Default for Ctx {
     }
 }
 
-/// zod's source for `z.string().datetime({ offset: true })`, as it prints it in an issue.
 pub const DATETIME_OFFSET_PATTERN: &str = r"/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$/";

@@ -1,7 +1,3 @@
-//! The team slice's eleven calls (`team/routes.ts`). The door has already checked the caller, the scope, the region,
-//! `executeProcedure`'s person-only rule, the input and the team's `assertPerson`; each handler here runs inside the
-//! team router's `guard`, building the store or the runs as `storeOf` and `runsOf` do.
-
 use service_kit::json::Json;
 use service_kit::schema::{Value, js_trim};
 use service_kit::trpc::TrpcError;
@@ -15,7 +11,6 @@ use crate::gateway::desk::GatewaySlice;
 use crate::metering::Metering;
 use crate::runtime::{Rt, Runtime};
 
-/// What the slice reads besides the call.
 pub struct Deps<'a> {
     pub store: &'a Store,
     pub gateway: &'a GatewaySlice,
@@ -29,7 +24,6 @@ fn text<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
 }
 
 fn whole(v: &Value, key: &str) -> i64 {
-    // The input is a checked integer within its bounds.
     #[allow(clippy::cast_possible_truncation, reason = "a checked integer")]
     v.get(key).as_number().map_or(0, |n| n as i64)
 }
@@ -41,7 +35,6 @@ fn strs<'a>(v: &'a Value, key: &str) -> Vec<&'a str> {
         .unwrap_or_default()
 }
 
-/// The database: a door built without one answers as `deps.sql` absent does.
 fn database(store: &Store) -> Result<&service_kit::pg::Pool, TeamFail> {
     match store {
         Store::Pool(p) => Ok(p),
@@ -51,7 +44,6 @@ fn database(store: &Store) -> Result<&service_kit::pg::Pool, TeamFail> {
     }
 }
 
-/// `storeOf`.
 fn store_of<'a>(d: &'a Deps<'a>) -> Result<TeamStore<'a>, TeamFail> {
     let pool = database(d.store)?;
     let Some(membership) = d.team.membership.as_deref() else {
@@ -68,7 +60,6 @@ fn store_of<'a>(d: &'a Deps<'a>) -> Result<TeamStore<'a>, TeamFail> {
     })
 }
 
-/// `runsOf`.
 fn runs_of<'a>(ctx: &Ctx<'_>, d: &'a Deps<'a>) -> Result<TeamRuns<'a>, TeamFail> {
     let pool = database(d.store).map_err(|_| {
         TeamFail::from(team_error(
@@ -100,7 +91,6 @@ fn runs_of<'a>(ctx: &Ctx<'_>, d: &'a Deps<'a>) -> Result<TeamRuns<'a>, TeamFail>
     })
 }
 
-/// Answers one call of the slice.
 pub fn handle(ctx: &Ctx<'_>, d: &Deps<'_>) -> Result<Option<Json>, TrpcError> {
     answer(ctx, d).map(Some).map_err(guard)
 }

@@ -45,7 +45,7 @@ function LessonBlock({ block, title }: { block: AcademyLessonBlock; title: strin
 }
 
 /** The dates a lesson has: when learners first saw it, and its update only once a later publish changed it. */
-export function LessonDates({ publishedAt, updatedAt }: { publishedAt: string; updatedAt: string | null }) {
+function LessonDates({ publishedAt, updatedAt }: { publishedAt: string; updatedAt: string | null }) {
   const { Copy } = copy.useCopy();
   const { language } = usePreferences();
   return (

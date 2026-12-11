@@ -1,19 +1,12 @@
-//! The pure rules of the Navigator's on-chain calls (`onchain.ts`, `onchain-trade.ts` and `agents-onchain.ts`): which
-//! chain it may hold a key on, the cap and the grant a person prepares, which asks are trades or move money out, and
-//! how a trade ask is read.
-
 use std::sync::LazyLock;
 
 use service_kit::jsregex::{Regex, is_js_space};
 
 use super::abi::FORBIDDEN_SELECTORS;
 
-/// `NAVIGATOR_ONCHAIN_TEST_CHAIN_ID`.
 pub const TEST_CHAIN_ID: i64 = 84_532;
-/// `NAVIGATOR_ONCHAIN_MAINNET_CHAIN_IDS`.
 pub const MAINNET_CHAIN_IDS: [i64; 1] = [8_453];
 
-/// `NavigatorOnchainError`: a refusal whose code is the message the route answers with.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Refused(pub &'static str);
 
@@ -36,7 +29,6 @@ pub const ACCOUNT_UNPROVEN: &str = "agents.navigator_account_unproven";
 pub const RAIL_CRYPTO: &str = "rail.crypto";
 pub const AUDIT_EXTERNAL: &str = "audit.external";
 
-/// `HTTP`: the tRPC code each refusal answers with.
 pub fn http_code(code: &str) -> &'static str {
     match code {
         CAP_UNSET | EXPIRY_UNSET | CHAIN_UNSUPPORTED | TRADE_UNPARSED | TRADE_CAP_UNIT => {
@@ -50,8 +42,6 @@ pub fn http_code(code: &str) -> &'static str {
     }
 }
 
-/// `navigatorSigner`: the test network is the one chain the Navigator may hold a key on; a mainnet refuses
-/// `audit.external`, any other chain is unsupported, and with no signer every chain refuses `rail.crypto`.
 pub fn navigator_signer(chain_id: i64, configured: Option<&str>) -> Result<String, Refused> {
     if MAINNET_CHAIN_IDS.contains(&chain_id) {
         return Err(Refused(AUDIT_EXTERNAL));
@@ -65,7 +55,6 @@ pub fn navigator_signer(chain_id: i64, configured: Option<&str>) -> Result<Strin
     }
 }
 
-/// `capWei`: one to 39 digits, at most uint128; anything else refuses `agents.session_key_cap_unset`.
 pub fn cap_wei(raw: Option<&str>) -> Result<u128, Refused> {
     let text = service_kit::schema::js_trim(raw.unwrap_or(""));
     if text.is_empty() || text.len() > 39 || !text.bytes().all(|b| b.is_ascii_digit()) {
@@ -74,7 +63,6 @@ pub fn cap_wei(raw: Option<&str>) -> Result<u128, Refused> {
     text.parse::<u128>().map_err(|_| Refused(CAP_UNSET))
 }
 
-/// `bindKey`.
 pub fn bind_key(chain_id: i64, account: &str, session_key: &str) -> String {
     format!(
         "agents:onchain:navigator:{chain_id}:{}:{}",
@@ -83,7 +71,6 @@ pub fn bind_key(chain_id: i64, account: &str, session_key: &str) -> String {
     )
 }
 
-/// `preparedGrant`: the cap, the expiry, and no selector that could move tokens out.
 pub fn prepared_grant(
     spend_limit_wei: Option<&str>,
     valid_until: Option<i64>,
@@ -102,15 +89,12 @@ pub fn prepared_grant(
     Ok((cap, until))
 }
 
-/// A pattern this file names, written for text whose ASCII letters are lower-cased: that is what the TypeScript's `i`
-/// flag does to these patterns, whose letters are all ASCII (outside `u` mode no other character folds to one).
 fn rule(literal: &str) -> Option<Regex> {
     Regex::new(literal).ok()
 }
 
 static TRADE_RULE: LazyLock<Option<Regex>> =
     LazyLock::new(|| rule(r"/\b(?:swap|buy|sell|trade|order)\b/"));
-// `[^]` is written `[\s\S]`: the same set, every code unit.
 static MONEY_OUT_RULE: LazyLock<Option<Regex>> = LazyLock::new(|| {
     rule(r"/\bwithdraw(?:al)?\b|\b(?:send|transfer|pay)\b[\s\S]*\b0x[0-9a-f]{40}\b/")
 });
@@ -126,19 +110,16 @@ fn is_request(folded: &str) -> bool {
     !test(&QUESTION, folded) || test(&REQUEST_AS_QUESTION, folded)
 }
 
-/// `navigatorAskIsTrade`.
 pub fn ask_is_trade(text: &str) -> bool {
     let folded = text.to_ascii_lowercase();
     test(&TRADE_RULE, &folded) && is_request(&folded)
 }
 
-/// `navigatorAskMovesMoneyOut`.
 pub fn ask_moves_money_out(text: &str) -> bool {
     let folded = text.to_ascii_lowercase();
     test(&MONEY_OUT_RULE, &folded) && is_request(&folded)
 }
 
-/// What `parseTradeAsk` reads from a trade ask.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TradeAsk {
     pub amount: String,
@@ -150,12 +131,10 @@ fn js_space(c: char) -> bool {
     u16::try_from(u32::from(c)).is_ok_and(is_js_space)
 }
 
-/// What `.` refuses: the four line terminators.
 fn line_end(c: char) -> bool {
     matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}')
 }
 
-/// The word at `at`, ASCII letters in either case (the `i` flag); the end of the word, or none.
 fn word(c: &[char], at: usize, w: &str) -> Option<usize> {
     let mut i = at;
     for wc in w.chars() {
@@ -184,7 +163,6 @@ fn digits(c: &[char], at: usize) -> usize {
     i
 }
 
-/// `(?:\s+on-chain)?\s*[.!]?\s*$` from `at`: whether it matches at all (it captures nothing).
 fn tail(c: &[char], at: usize) -> bool {
     let rest = |from: usize| {
         let i = spaces(c, from);
@@ -197,7 +175,6 @@ fn tail(c: &[char], at: usize) -> bool {
     (s > at && word(c, s, "on-chain").is_some_and(rest)) || rest(at)
 }
 
-/// `\s+(?:for|into)\s+(.+?)` and the tail, from `at`: the token out, as the backtracking matcher finds it.
 fn token_out(c: &[char], at: usize) -> Option<(usize, usize)> {
     let s = spaces(c, at);
     if s == at {
@@ -205,7 +182,6 @@ fn token_out(c: &[char], at: usize) -> Option<(usize, usize)> {
     }
     let after = word(c, s, "for").or_else(|| word(c, s, "into"))?;
     let end_spaces = spaces(c, after);
-    // `\s+` gives back one space at a time, longest first; `.+?` then takes the fewest characters the tail allows.
     for start in (after + 1..=end_spaces).rev() {
         let mut end = start;
         while let Some(&ch) = c.get(end) {
@@ -221,9 +197,6 @@ fn token_out(c: &[char], at: usize) -> Option<(usize, usize)> {
     None
 }
 
-/// `parseTradeAsk`: "swap <amount> <token> for <token>" (also sell or trade, for or into), after an optional `TEST:`
-/// label, matched as `ASK` matches it in JavaScript. Written by hand: the pattern's lazy groups are read here in the
-/// order a backtracking matcher tries them.
 pub fn parse_trade_ask(text: &str) -> Option<TradeAsk> {
     let c: Vec<char> = text.chars().collect();
     let mut i = spaces(&c, 0);
@@ -279,16 +252,13 @@ pub fn parse_trade_ask(text: &str) -> Option<TradeAsk> {
     None
 }
 
-/// `toUnits`'s answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Units {
     Exact(u128),
-    /// A valid amount past what uint128 holds: above any cap a key can carry.
     PastCap,
     Invalid,
 }
 
-/// `toUnits(text, decimals)`: an exact decimal in the token's smallest unit, never a float.
 pub fn to_units(text: &str, decimals: u32) -> Units {
     let (whole, frac) = text
         .split_once('.')
@@ -306,7 +276,6 @@ pub fn to_units(text: &str, decimals: u32) -> Units {
         return Units::Invalid;
     }
     let Some(scale) = 10u128.checked_pow(decimals) else {
-        // Past uint128 unless the amount is zero.
         return if whole.bytes().chain(frac.bytes()).all(|b| b == b'0') {
             Units::Exact(0)
         } else {
@@ -333,7 +302,6 @@ pub fn to_units(text: &str, decimals: u32) -> Units {
     }
 }
 
-/// `quoted * (10000 - slippageBps) / 10000`, exact without overflow: `quoted = a * 10000 + b`.
 pub fn min_out(quoted: u128, slippage_bps: u32) -> u128 {
     let keep = u128::from(10_000u32.saturating_sub(slippage_bps));
     let (a, b) = (quoted / 10_000, quoted % 10_000);
@@ -370,7 +338,6 @@ mod tests {
             parse_trade_ask("swap 1 WETH for USDC on-chain"),
             ask("1", "WETH", "USDC")
         );
-        // `.+?` takes a space when nothing else is left: the token out is then blank.
         assert_eq!(parse_trade_ask("swap 1 a for  "), ask("1", "a", ""));
         assert_eq!(parse_trade_ask("buy 1 WETH for USDC"), None);
         assert_eq!(parse_trade_ask("swap 1. a for b"), None);
@@ -424,8 +391,6 @@ mod tests {
         );
         assert_eq!(min_out(1_000, 50), 995);
     }
-
-    // Ported case for case from `navigator/onchain.test.ts`.
 
     const SIGNER: &str = "0x00000000000000000000000000000000005e0019";
 

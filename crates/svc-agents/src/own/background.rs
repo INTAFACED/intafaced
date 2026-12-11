@@ -1,9 +1,3 @@
-//! A test run of a person's own agent that goes on in the background, one step at a time (`own/background.ts`,
-//! AG-control-02). Before each step the run re-reads the agent's switches: a quarantine or a kind kill set while it runs
-//! stops it at that step, as `stopped` with `agents.agent.quarantined` (or `agents.agent.disabled_by_kind`), and it
-//! never takes another. It runs on the test engine: mode test, cost 0, labelled TEST, with no session, reservation,
-//! usage row or ledger call.
-
 use postgres::IsolationLevel;
 use service_kit::json::Json;
 use service_kit::pg::Pool;
@@ -13,16 +7,12 @@ use super::OwnError;
 use crate::db::{self, StoreError};
 use crate::runtime::ms;
 
-/// The owner's values for background test runs. Each none is blank and refuses a new run.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Settings {
-    /// `AGENTS_BACKGROUND_TEST_STEPS`: how many steps one background test run takes.
     pub steps: Option<i64>,
-    /// `AGENTS_BACKGROUND_STEP_MS`: how long one step takes; the ticker's period.
     pub step_ms: Option<i64>,
 }
 
-/// `STOP_CODE`.
 fn stop_code(switch: &str) -> &'static str {
     if switch == "quarantined" {
         "agents.agent.quarantined"
@@ -39,7 +29,6 @@ fn columns() -> String {
     )
 }
 
-/// `ownBackgroundRunSchema`, in its order.
 fn view(r: &postgres::Row) -> Result<Json, StoreError> {
     Ok(Json::obj([
         ("id", Json::String(r.try_get(0)?)),
@@ -60,7 +49,6 @@ fn view(r: &postgres::Row) -> Result<Json, StoreError> {
     ]))
 }
 
-/// `start`: one run; the same request key again is that run. The caller has already checked the agent is switched on.
 pub fn start(
     pool: &Pool,
     owner_id: &str,
@@ -101,7 +89,6 @@ pub fn start(
     }
 }
 
-/// `list`: the agent's background runs, newest first.
 pub fn list(pool: &Pool, owner_id: &str, agent_id: &str, limit: i64) -> Result<Json, OwnError> {
     let rows = db::with_client(pool, |c| {
         Ok(c.query(
@@ -120,9 +107,6 @@ pub fn list(pool: &Pool, owner_id: &str, agent_id: &str, limit: i64) -> Result<J
     ))
 }
 
-/// `advanceBackgroundRuns`: one boundary for every running run: each re-reads its agent's switches, then either stops
-/// there or takes one step. A run another ticker holds is skipped, so two instances never take the same step twice.
-/// Returns how many it touched.
 pub fn advance(pool: &Pool, batch: i64) -> Result<usize, StoreError> {
     db::transaction(pool, IsolationLevel::ReadCommitted, |tx| {
         let running = tx.query(

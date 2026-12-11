@@ -1,11 +1,3 @@
-//! Tool calls a rule held for the person, and the decisions on them (`own/guardrails.ts`, `OwnApprovalRequestStore`,
-//! AG-approvals-01). One request per `agents:approve:<session>:<request id>`, so a retried call is the same request,
-//! never a second one. A request waits until its expiry and then reads expired; a decision on a request that is not
-//! waiting refuses with its state's code, so nothing decided is decided again and an expired request is never approved.
-//!
-//! The tool call and its run hold and approve; the person's calls (`own.approval.*`, `own.inbox`, `own.approvals`,
-//! the held calls of `own.runs`) read, reject and edit (`super::runs`).
-
 use postgres::GenericClient;
 use postgres::IsolationLevel;
 use service_kit::json::{self, Json};
@@ -17,8 +9,6 @@ use super::{OwnError, OwnRefusal};
 use crate::db::{self, StoreError};
 use crate::runtime::ms;
 
-/// `approvalTtl`: how long a held call waits, in whole seconds (`AGENTS_APPROVAL_TTL_SECONDS`); blank refuses holding
-/// any call `agents.approval.ttl_unset`.
 pub fn approval_ttl(seconds: Option<i64>) -> Result<i64, OwnRefusal> {
     match seconds {
         Some(s) if s != 0 => Ok(s),
@@ -26,16 +16,13 @@ pub fn approval_ttl(seconds: Option<i64>) -> Result<i64, OwnRefusal> {
     }
 }
 
-/// `OwnApprovalRequestView`, with the agent it belongs to.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Request {
     pub id: String,
     pub agent_id: String,
     pub session_id: String,
     pub tool: String,
-    /// In the order the database keeps it.
     pub input: Vec<(String, String)>,
-    /// As read: a waiting request past its expiry reads `expired`.
     pub status: String,
     pub failure_code: Option<String>,
     pub rule_id: Option<String>,
@@ -48,7 +35,6 @@ pub struct Request {
     pub ran_at: Option<Instant>,
 }
 
-/// `REFUSAL_OF`: the typed refusal each closed state answers the agent's call with.
 pub fn refusal_of(status: &str) -> Option<&'static str> {
     match status {
         "rejected" => Some("agents.approval.rejected"),
@@ -59,7 +45,6 @@ pub fn refusal_of(status: &str) -> Option<&'static str> {
     }
 }
 
-/// `refusalFor`: why a decision on a request in this state is refused.
 fn refusal_for(status: &str) -> &'static str {
     if status == "approved" {
         "agents.approval.decided"
@@ -80,7 +65,6 @@ impl Request {
         refusal_of(&self.status)
     }
 
-    /// `ownAgentApprovalRequestSchema`, in its order.
     pub fn to_json(&self) -> Json {
         Json::obj([
             ("id", Json::str(self.id.clone())),
@@ -166,7 +150,6 @@ fn first(rows: &[postgres::Row]) -> Result<Option<Request>, StoreError> {
     rows.first().map(request_of).transpose()
 }
 
-/// `sameInput`: the same fields with the same values, whatever their order.
 pub fn same_input(a: &[(String, String)], b: &[(String, String)]) -> bool {
     let sorted = |x: &[(String, String)]| {
         let mut v = x.to_vec();
@@ -176,7 +159,6 @@ pub fn same_input(a: &[(String, String)], b: &[(String, String)]) -> bool {
     sorted(a) == sorted(b)
 }
 
-/// `dataClassOf`.
 pub fn data_class_of(tool: &str) -> Result<&'static str, OwnRefusal> {
     own_tool(tool)
         .and_then(|t| t.data_class)
@@ -192,7 +174,6 @@ fn as_json(args: &[(String, String)]) -> String {
     .compact()
 }
 
-/// What one held call is.
 pub struct Hold<'a> {
     pub owner_id: &'a str,
     pub agent_id: &'a str,
@@ -202,16 +183,13 @@ pub struct Hold<'a> {
     pub args: &'a [(String, String)],
     pub rule_id: Option<&'a str>,
     pub ttl_seconds: i64,
-    /// False when the automatic reviewer decides it: stored as already announced.
     pub notify_person: bool,
 }
 
-/// The business key of a call's request.
 pub fn request_key(session_id: &str, request_id: &str) -> String {
     format!("agents:approve:{session_id}:{request_id}")
 }
 
-/// `hold`: the request, once per key; the same key for another tool or input refuses `agents.request_id_replay`.
 pub fn hold(pool: &Pool, h: &Hold<'_>) -> Result<Request, OwnError> {
     let key = request_key(h.session_id, h.request_id);
     let input = as_json(h.args);
@@ -272,15 +250,12 @@ fn get_on(c: &mut impl GenericClient, owner_id: &str, id: &str) -> Result<Reques
     first(&rows)?.ok_or_else(|| OwnRefusal::new("agents.approval.not_found").into())
 }
 
-/// `get`: one request of the person's, as it reads now; another person's, or none, refuses as not found.
 pub fn get(pool: &Pool, owner_id: &str, id: &str) -> Result<Request, OwnError> {
     let mut conn = pool.get().map_err(StoreError::from)?;
     let c = conn.client().map_err(StoreError::from)?;
     get_on(c, owner_id, id)
 }
 
-/// `find`: the request a call's key already holds, with its class; the same key for another call refuses
-/// `agents.request_id_replay`.
 pub fn find(
     pool: &Pool,
     owner_id: &str,
@@ -310,7 +285,6 @@ fn update(
     })?)
 }
 
-/// `settle`: a request past its expiry is stored as expired, so it reads the same however it is read.
 fn settle(pool: &Pool, owner_id: &str, id: &str) -> Result<Request, OwnError> {
     update(
         pool,
@@ -322,8 +296,6 @@ fn settle(pool: &Pool, owner_id: &str, id: &str) -> Result<Request, OwnError> {
     get(pool, owner_id, id)
 }
 
-/// `approve(owner, id, by)`: the approved request and whether it already was. One rejected, expired, replaced or
-/// failed refuses with its state's code.
 pub fn approve(
     pool: &Pool,
     owner_id: &str,
@@ -354,8 +326,6 @@ pub fn approve(
     Ok((stored, true))
 }
 
-/// `claimRun`: the one run of an approved request with no result yet, for exactly one caller at a time; a claim left
-/// by a run that crashed lapses after two minutes.
 pub fn claim_run(pool: &Pool, owner_id: &str, id: &str) -> Result<bool, OwnError> {
     let rows = update(
         pool,
@@ -369,7 +339,6 @@ pub fn claim_run(pool: &Pool, owner_id: &str, id: &str) -> Result<bool, OwnError
     Ok(rows.len() == 1)
 }
 
-/// `announceAgain`: a waiting request marked not yet announced, so the person is told of it.
 pub fn announce_again(pool: &Pool, owner_id: &str, id: &str) -> Result<(), OwnError> {
     update(
         pool,
@@ -381,7 +350,6 @@ pub fn announce_again(pool: &Pool, owner_id: &str, id: &str) -> Result<(), OwnEr
     Ok(())
 }
 
-/// `releaseRun`: the run may be claimed again at once.
 pub fn release_run(pool: &Pool, owner_id: &str, id: &str) -> Result<(), OwnError> {
     update(
         pool,
@@ -393,7 +361,6 @@ pub fn release_run(pool: &Pool, owner_id: &str, id: &str) -> Result<(), OwnError
     Ok(())
 }
 
-/// `recordResult`: the first result is kept; a later one never replaces it.
 pub fn record_result(
     pool: &Pool,
     owner_id: &str,
@@ -413,7 +380,6 @@ pub fn record_result(
     get(pool, owner_id, id)
 }
 
-/// `fail`: an approved request its door refused for good reads failed with the door's code.
 pub fn fail(pool: &Pool, owner_id: &str, id: &str, code: &str) -> Result<Request, OwnError> {
     db::with_client(pool, |c| {
         c.execute(
@@ -427,7 +393,6 @@ pub fn fail(pool: &Pool, owner_id: &str, id: &str, code: &str) -> Result<Request
     get(pool, owner_id, id)
 }
 
-/// `latest`: a request the person replaced by an edit, followed to its replacement (at most 20 hops).
 pub fn latest(pool: &Pool, owner_id: &str, request: Request) -> Result<Request, OwnError> {
     let mut current = request;
     for _ in 0..20 {
@@ -440,7 +405,6 @@ pub fn latest(pool: &Pool, owner_id: &str, request: Request) -> Result<Request, 
     Ok(current)
 }
 
-/// `reject`: a waiting request rejected; rejecting it again returns it. Any other state refuses with its code.
 pub fn reject(pool: &Pool, owner_id: &str, id: &str) -> Result<Request, OwnError> {
     let rows = update(
         pool,
@@ -464,8 +428,6 @@ pub fn reject(pool: &Pool, owner_id: &str, id: &str) -> Result<Request, OwnError
     Err(OwnRefusal::new(refusal_for(&stored.status)).into())
 }
 
-/// `edit`: a waiting request replaced by a new one for the edited input, in one transaction; the same edit again
-/// returns the same new request, another one refuses as already replaced. Returns (replaced, new).
 pub fn edit(
     pool: &Pool,
     owner_id: &str,
@@ -537,7 +499,6 @@ pub fn edit(
     Ok((replaced, fresh))
 }
 
-/// `list`: one agent's requests, newest first.
 pub fn list(
     pool: &Pool,
     owner_id: &str,
@@ -559,8 +520,6 @@ pub fn list(
     Ok(rows.iter().map(request_of).collect::<Result<_, _>>()?)
 }
 
-/// `inbox`: the person's requests across all their own agents, the ones still waiting first, then newest first, each
-/// with its agent's name.
 pub fn inbox(pool: &Pool, owner_id: &str, limit: i64) -> Result<Vec<(Request, String)>, OwnError> {
     let rows = db::with_client(pool, |c| {
         Ok(c.query(
@@ -584,7 +543,6 @@ pub fn inbox(pool: &Pool, owner_id: &str, limit: i64) -> Result<Vec<(Request, St
         .collect::<Result<_, StoreError>>()?)
 }
 
-/// `waiting`: one agent's requests still waiting for the person (not expired), newest first.
 pub fn waiting(
     pool: &Pool,
     owner_id: &str,

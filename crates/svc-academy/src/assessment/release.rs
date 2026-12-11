@@ -1,8 +1,3 @@
-//! `assertItemOpen` (`curriculum/course-release.ts`): a learner's quiz or assignment stays closed while its section has
-//! not opened for them (`academy.not_released_yet`, naming the instant) and while an assignment or quiz it requires is
-//! not yet handed in, finished or answered (`academy.prerequisite_unmet`, naming the items). Work the learner already
-//! began on the item stays theirs. Writes nothing.
-
 use postgres::GenericClient;
 
 use super::{cell, first, iso, ms, refuse};
@@ -10,7 +5,6 @@ use crate::errors::Refusal;
 
 const DAY_MS: i64 = 86_400_000;
 
-/// `doneBy(item, userId, begun)`.
 fn done_by(item: &str, begun: bool) -> String {
     let (sub, att) = if begun {
         ("", "")
@@ -58,7 +52,6 @@ pub fn assert_item_open<C: GenericClient>(
     let release_at: Option<i64> = cell(&row, "release_at")?;
     let after_days: Option<i32> = cell(&row, "after_days")?;
     let enrolled_at: Option<i64> = cell(&row, "enrolled_at")?;
-    // `ruleOf` then `opensAt`: an instant, or the enrolment plus the days.
     let rule = match (release_at, after_days) {
         (Some(at), _) => Some(Some(at)),
         (None, Some(days)) => Some(enrolled_at.map(|e| e + i64::from(days) * DAY_MS)),

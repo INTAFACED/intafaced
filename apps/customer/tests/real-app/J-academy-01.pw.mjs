@@ -141,7 +141,10 @@ test(`${J} #4 signed out, Learning shows the published catalogue with no progres
 }) => {
   const all = await published({ limit: 50 });
   expect(all.length).toBeGreaterThan(1);
-  await page.goto('/academy/learning');
+  // Learning, opened as a visitor does: from the Academy hub's tab strip.
+  await page.goto('/academy');
+  await pressed(page, 'Learning').click();
+  await expect(page).toHaveURL('/academy/learning');
   const cards = page.getByRole('list', { name: 'Published courses', exact: true }).getByRole('listitem');
   await expect(cards).toHaveCount(all.length);
   await expect(cards.first().getByRole('link')).toHaveText(all[0].title);
