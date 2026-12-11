@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decimalSchema, parseAmount, signedDecimalSchema } from './money';
+import { decimalSchema, displayMoney, parseAmount, signedDecimalSchema } from './money';
 
 /** What parseAmount itself says of a string: its value, or null when it refuses. */
 const parsed = (value: string): bigint | null => {
@@ -54,5 +54,15 @@ describe('the wire amount schemas are parseAmount', () => {
   it('keeps the string as it came and refuses a number', () => {
     expect(decimalSchema.parse(' 2.25 ')).toBe(' 2.25 ');
     expect(signedDecimalSchema.safeParse(1).success).toBe(false);
+  });
+});
+
+describe('displayMoney (#14972)', () => {
+  it('rounds an amount half-up to cents and groups it', () => {
+    expect(displayMoney('-193.04160512')).toBe('-193.04');
+    expect(displayMoney('19.7098')).toBe('19.71');
+    expect(displayMoney('1234.5')).toBe('1,234.50');
+    expect(displayMoney('-0.004')).toBe('0.00');
+    expect(displayMoney(null)).toBe('—');
   });
 });

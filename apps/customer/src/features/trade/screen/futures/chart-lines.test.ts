@@ -146,6 +146,15 @@ describe('a held position’s protections', () => {
 });
 
 describe('the position’s lines', () => {
+  it('#14972: labels a stop or target with its result in cents', () => {
+    expect(chartLineOf({ kind: 'stop', price: '46239', result: '-193.04160512' }, t, position()).title).toBe(
+      'Line stop:{"result":"-193.04"}',
+    );
+    expect(chartLineOf({ kind: 'target', price: '99000', result: '1234.5' }, t, position()).title).toBe(
+      'Line target:{"result":"+1,234.50"}',
+    );
+  });
+
   it('writes the open P&L as an amount, or as a percent of the entry value', () => {
     const [entry] = positionLines(position(), []);
     expect(chartLineOf(entry!, t, position(), 'amount').title).toBe('Line entry:{"side":"side_long","size":"0.5","result":"+500.00"}');
