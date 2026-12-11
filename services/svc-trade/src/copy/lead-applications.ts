@@ -230,6 +230,12 @@ function displayNameOf(value: string): string {
   return name;
 }
 
+async function latestApplication(sql: Sql | TransactionSql, userId: string): Promise<ApplicationRow | undefined> {
+  const [row] = await sql<ApplicationRow[]>`
+    SELECT * FROM trade.copy_lead_applications WHERE user_id = ${userId} ORDER BY created_at DESC, id DESC LIMIT 1`;
+  return row;
+}
+
 const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
 export class LeadDesk {
@@ -273,10 +279,8 @@ export class LeadDesk {
   async missions(principal: Principal): Promise<LeadMissionsView> {
     const application = await this.mine(principal);
     const min = this.deps.missionMinUsdc ?? null;
-    let fund: LeadMission;
-    if (min === null) {
-      fund = { id: 'fund', done: false, detail: 'Not set by the platform' };
-    } else {
+    let fund: LeadMission = { id: 'fund', done: false, detail: 'Not set by the platform' };
+    if (min !== null) {
       let read: LeadVenueRead | null;
       try {
         read = await this.deps.venueUsdc(principal.userId);
@@ -316,22 +320,19 @@ export class LeadDesk {
   }
 
   async mine(principal: Principal): Promise<MyLeadApplication | null> {
-    const [row] = await this.deps.sql<ApplicationRow[]>`
-      SELECT * FROM trade.copy_lead_applications WHERE user_id = ${principal.userId} ORDER BY created_at DESC, id DESC LIMIT 1`;
+    const row = await latestApplication(this.deps.sql, principal.userId);
     return row ? mine(row, this.waitSeconds) : null;
   }
 
   async apply(principal: Principal, input: { displayName: string }): Promise<MyLeadApplication> {
     const displayName = displayNameOf(input.displayName);
     const userId = principal.userId;
-    const [before] = await this.deps.sql<Array<{ status: LeadApplicationStatus }>>`
-      SELECT status FROM trade.copy_lead_applications WHERE user_id = ${userId} ORDER BY created_at DESC, id DESC LIMIT 1`;
+    const before = await latestApplication(this.deps.sql, userId);
     const fresh = !before || before.status === 'rejected';
     if (fresh) await this.refuseUnlessEligible(userId);
     return this.deps.sql.begin(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(hashtext(${`copy-lead-apply:${userId}`}))`;
-      const [latest] = await tx<ApplicationRow[]>`
-        SELECT * FROM trade.copy_lead_applications WHERE user_id = ${userId} ORDER BY created_at DESC, id DESC LIMIT 1`;
+      const latest = await latestApplication(tx, userId);
       if (latest && (latest.status === 'pending' || latest.status === 'awaiting_second')) {
         if (latest.display_name !== displayName) {
           throw new CopyError('An application is already waiting under another name', 'trade.copy_lead_application_open');

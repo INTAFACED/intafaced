@@ -15,7 +15,7 @@ const instrument: TestInstrument = {
     lotSize: parseAmount('0.0001'),
     makerFeeBps: { known: true, value: parseAmount('1.5') },
     takerFeeBps: { known: true, value: parseAmount('4.5') },
-    // External: TEST: the venue's own cap on a builder fee, 0.1% on perpetuals (the figure Hyperliquid publishes for its builder codes).
+    // External: Hyperliquid caps a builder fee at 0.1% on perpetuals.
     builderFeeCapBps: { known: true, value: parseAmount('10') },
     maintenanceMarginRate: parseAmount('0.005'),
     markPrice: parseAmount('60000'),

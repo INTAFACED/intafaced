@@ -1,49 +1,9 @@
 import type { MarketDataAdapter } from '@intafaced/venue-contracts';
 import { depthRequirement } from '../futures/mark-from-depth.js';
 import { midFromVenueBook, parseVenueMarkSymbols, readObservedAt, type MaintainedVenueBookPort } from '../futures/mark-from-venue.js';
-import { createConfigOtcMidSource, type OtcMidSource, type OtcQuotedMid } from './mid-source.js';
+import { createConfigOtcMidSource, type OtcMidSource } from './mid-source.js';
 
-function createVenueOtcMidSource(input: {
-  adapter: Pick<MarketDataAdapter, 'snapshotBook'>;
-  resolveSymbol: (pairKey: string) => string | null;
-  bookForSymbol?: (symbol: string) => MaintainedVenueBookPort | null;
-  depthLimit?: number;
-}): OtcMidSource {
-  const limit = input.depthLimit ?? 5;
-  const requirement = depthRequirement(null);
-  return async (pairKey): Promise<OtcQuotedMid | null> => {
-    const symbol = input.resolveSymbol(pairKey);
-    if (symbol == null || symbol.trim() === '') return null;
-    try {
-      if (input.bookForSymbol) {
-        const book = input.bookForSymbol(symbol);
-        if (book == null || !book.servable) return null;
-        const observedAt = book.observedAt();
-        if (observedAt == null) return null;
-        const top = book.top();
-        if (top == null) return null;
-        const mid = midFromVenueBook(
-          {
-            bids: top.bestBid != null && top.bestBidQty != null ? [[top.bestBid, top.bestBidQty]] : [],
-            asks: top.bestAsk != null && top.bestAskQty != null ? [[top.bestAsk, top.bestAskQty]] : [],
-          },
-          requirement,
-        );
-        if (mid == null || String(mid).trim() === '') return null;
-        return { mid, asOf: observedAt };
-      }
-
-      const snap = await input.adapter.snapshotBook(symbol, limit);
-      const observedAt = readObservedAt(snap);
-      if (observedAt == null) return null;
-      const mid = midFromVenueBook(snap, requirement);
-      if (mid == null || String(mid).trim() === '') return null;
-      return { mid, asOf: observedAt };
-    } catch {
-      return null;
-    }
-  };
-}
+const quoted = (mid: string | null, asOf: Date) => (mid == null || String(mid).trim() === '' ? null : { mid, asOf });
 
 export function createOtcMidSourceFromConfig(input: {
   midsEnv: string;
@@ -52,15 +12,29 @@ export function createOtcMidSourceFromConfig(input: {
   venueSymbols: string;
   bookForSymbol?: (symbol: string) => MaintainedVenueBookPort | null;
 }): { source: OtcMidSource; liveObservationFeed: boolean } {
-  const config = createConfigOtcMidSource(input.midsEnv);
-  if (!input.midFromVenue || input.venueAdapter == null) {
-    return { source: config, liveObservationFeed: false };
-  }
+  const { venueAdapter, bookForSymbol } = input;
+  if (!input.midFromVenue || venueAdapter == null) return { source: createConfigOtcMidSource(input.midsEnv), liveObservationFeed: false };
   const map = parseVenueMarkSymbols(input.venueSymbols);
-  const venue = createVenueOtcMidSource({
-    adapter: input.venueAdapter,
-    resolveSymbol: (pairKey) => map.get(pairKey) ?? null,
-    ...(input.bookForSymbol ? { bookForSymbol: input.bookForSymbol } : {}),
-  });
-  return { source: venue, liveObservationFeed: true };
+  const requirement = depthRequirement(null);
+  const source: OtcMidSource = async (pairKey) => {
+    const symbol = map.get(pairKey) ?? null;
+    if (symbol == null || symbol.trim() === '') return null;
+    try {
+      if (bookForSymbol) {
+        const book = bookForSymbol(symbol);
+        const observedAt = book?.servable ? book.observedAt() : null;
+        const top = observedAt == null ? null : book?.top();
+        if (top == null || observedAt == null) return null;
+        const bids = top.bestBid != null && top.bestBidQty != null ? [[top.bestBid, top.bestBidQty] as const] : [];
+        const asks = top.bestAsk != null && top.bestAskQty != null ? [[top.bestAsk, top.bestAskQty] as const] : [];
+        return quoted(midFromVenueBook({ bids, asks }, requirement), observedAt);
+      }
+      const snap = await venueAdapter.snapshotBook(symbol, 5);
+      const observedAt = readObservedAt(snap);
+      return observedAt == null ? null : quoted(midFromVenueBook(snap, requirement), observedAt);
+    } catch {
+      return null;
+    }
+  };
+  return { source, liveObservationFeed: true };
 }

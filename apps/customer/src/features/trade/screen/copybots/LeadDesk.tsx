@@ -76,7 +76,7 @@ export function LeadDesk({ api }: { api: RoomApi }) {
           columns={columns}
           rows={data?.items ?? []}
           getRowId={(r) => `${r.followId}:${r.fillId}`}
-          status={earnings.status === 'loading' ? 'loading' : earnings.status === 'error' ? 'error' : 'ready'}
+          status={earnings.status}
           onRetry={earnings.reload}
           scroll
           emptyState={

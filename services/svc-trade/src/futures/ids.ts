@@ -1,14 +1,6 @@
 import { createHash } from 'node:crypto';
 
-/**
- * External: Derived futures position ids (same shape as spot `orderIdFor`).
- *
- * §5 money paths: never `crypto.randomUUID()` for a retryable open. A timeout
- * + retry must find the original margin lock and position row, not lock a
- * second pot under a fresh id.
- *
- * Version nibble 8 = RFC 9562 custom (not random).
- */
+/** External: version nibble 8 = RFC 9562 custom (not random). */
 function derive(namespace: string, name: string): string {
   const digest = createHash('sha256').update(namespace).update('').update(name).digest();
   const bytes = Uint8Array.prototype.slice.call(digest, 0, 16);

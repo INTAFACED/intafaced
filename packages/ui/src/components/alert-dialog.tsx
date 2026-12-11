@@ -4,7 +4,6 @@
  * Structure adapted from shadcn/ui (Base UI flavour) `alert-dialog.tsx`.
  * Source: https://github.com/shadcn-ui/ui/blob/30a58d4498f270af1c1e981a7d78a15cf5740841/apps/v4/registry/bases/base/ui/alert-dialog.tsx
  * Commit: 30a58d4498f270af1c1e981a7d78a15cf5740841 · Licence: MIT · Copied: 2026-10-13
- * Changed: cn-* placeholder classes replaced with INTAFACED token classes (UI-SPEC 2); same look as Dialog; no close icon, the person must choose.
  */
 import * as React from 'react';
 import { AlertDialog as AlertDialogPrimitive } from '@base-ui/react/alert-dialog';

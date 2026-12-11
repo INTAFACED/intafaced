@@ -93,7 +93,7 @@ export function createCopyClosePort(
   }
 
   async function latest(followId: string, closeKey: string): Promise<CopyCloseLatest | null> {
-    const rows = await sql<CloseRow[]>`
+    const [row] = await sql<CloseRow[]>`
       SELECT c.close_key, c.follow_id, c.leader_fill_id, c.follower_order_id, c.client_order_id,
              m.symbol, m.id::text AS market_id, c.qty::text AS qty, c.price::text AS price,
              o.status::text AS order_status, count(*) OVER ()::int AS attempts
@@ -106,7 +106,6 @@ export function createCopyClosePort(
          AND (c.close_key = ${closeKey} OR starts_with(c.close_key, ${closeKey + '#'}))
        ORDER BY c.created_at DESC, length(c.close_key) DESC, c.close_key DESC
     `;
-    const [row] = rows;
     if (!row) return null;
     return {
       record: recordOf(row),

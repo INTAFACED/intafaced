@@ -260,9 +260,7 @@ export async function enrollPasskey(
     throw new EnrollPasskeyError('WebAuthn challenge expired or already used', 'auth.webauthn_invalid');
   }
 
-  // External: The library verifies ML-DSA only through WebCrypto, which Node 22 lacks, so an ML-DSA-65 key is checked by
-  // webauthn.ts (attestation `none`, the same origin, RP, challenge and user-verification checks). Every other key goes
-  // to the library, which accepts ES256 alone.
+  // External: The library verifies ML-DSA only through WebCrypto, which Node 22 lacks, and accepts ES256 alone.
   const stored: StoredPasskey =
     attestedKeyAlgorithm(response.response.attestationObject) === ML_DSA_65
       ? mlDsaPasskey({ rpId, origins, challenge: held.challenge, response })

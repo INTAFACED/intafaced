@@ -5,6 +5,15 @@ import type { RefusalCopy } from '../../../../data';
 
 type Words = { title: string; body: string };
 
+const AUTO_COPY_OFF: Words = {
+  title: 'Automatic copying is switched off',
+  body: 'Copied orders aren’t placed for you. Your limits and permission are kept.',
+};
+const FLATTEN_OFF: Words = {
+  title: 'Closing copied positions isn’t available',
+  body: 'Nothing was closed and you are still following. Close positions yourself on the spot desk.',
+};
+
 const COPY: Readonly<Record<string, Words>> = {
   ...LEAD_ORDER_REFUSALS,
   'trade.copy_jurisdiction_blank': {
@@ -62,14 +71,8 @@ const COPY: Readonly<Record<string, Words>> = {
     body: 'A settlement reconcile needs a time window. Nothing was read.',
   },
   'trade.copy_leader_fill_not_found': { title: 'That leader trade wasn’t found', body: 'It may be too old, or it isn’t one you can copy.' },
-  'trade.copy_auto_mirror_place_socket': {
-    title: 'Automatic copying is switched off',
-    body: 'Copied orders aren’t placed for you. Your limits and permission are kept.',
-  },
-  'trade.copy_place_disabled': {
-    title: 'Automatic copying is switched off',
-    body: 'Copied orders aren’t placed for you. Your limits and permission are kept.',
-  },
+  'trade.copy_auto_mirror_place_socket': AUTO_COPY_OFF,
+  'trade.copy_place_disabled': AUTO_COPY_OFF,
   'trade.copy_paper_live_forbidden': {
     title: 'Paper and live can’t be mixed',
     body: 'A paper leader can’t be copied with live money, or the other way round.',
@@ -85,10 +88,7 @@ const COPY: Readonly<Record<string, Words>> = {
   'trade.copy_detached': { title: 'You have left this leader', body: 'Your positions are yours to manage.' },
   'trade.copy_leader_resume_forbidden': { title: 'Only you can resume this', body: 'A leader can’t restart your copying.' },
   'trade.copy_state_invalid': { title: 'That isn’t possible in this state', body: 'Refresh the list and check the follow’s state.' },
-  'trade.copy_flatten_refused': {
-    title: 'Closing copied positions isn’t available',
-    body: 'Nothing was closed and you are still following. Close positions yourself on the spot desk.',
-  },
+  'trade.copy_flatten_refused': FLATTEN_OFF,
   'trade.copy_flatten_drift': {
     title: 'Your positions changed while closing',
     body: 'Nothing was closed. Refresh the follow and check your positions.',
@@ -98,10 +98,7 @@ const COPY: Readonly<Record<string, Words>> = {
     body: 'Part of your copied positions was closed and the rest is still open. Refresh the follow, then close what remains yourself on the spot desk.',
   },
   'trade.copy_request_key_invalid': { title: 'This request can’t be sent', body: 'Refresh the page and try again. Nothing was closed.' },
-  'trade.copy_flatten_unavailable': {
-    title: 'Closing copied positions isn’t available',
-    body: 'Nothing was closed and you are still following. Close positions yourself on the spot desk.',
-  },
+  'trade.copy_flatten_unavailable': FLATTEN_OFF,
   'trade.copy_leaders_limit_unset': {
     title: 'Say how many leaders to show',
     body: 'A page size is required. Nothing was listed.',

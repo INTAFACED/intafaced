@@ -143,10 +143,7 @@ function readNonNegativeInt(raw: string | undefined, name: string): number | nul
 }
 
 /**
- * External: A confirmed miss, and nothing else.
- * Binance says "order does not exist". Bybit's realtime list comes back empty
- * for an id that is not open — that is not proof the order was never accepted.
- * A timeout is neither of these.
+ * External: Bybit's realtime order list comes back empty for an id that is not open; Binance says "order does not exist".
  */
 function isBybitRealtimeMiss(error: unknown): boolean {
   return error instanceof VenueUnavailableError && error.reason === 'unreachable' && /realtime list is empty/i.test(error.message);
