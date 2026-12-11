@@ -13,6 +13,12 @@ const recording = (file: string) => parseRecording(JSON.parse(fs.readFileSync(ne
 const desk = recording('frozen-2026-12-04-J-derivatives-01.json');
 const OTHER = '0x116d8f7751e72306d499dd61ae826e46a726c632';
 const perpMargin = parseRecording(JSON.parse(fs.readFileSync(new URL('./fixtures/perp-margin-account.json', import.meta.url), 'utf8')));
+const standardAccount =
+  (fetch: FetchLike): FetchLike =>
+  async (input, init) =>
+    (JSON.parse(String(init?.body)) as { type?: string }).type === 'userAbstraction'
+      ? { ok: true, status: 200, text: async () => JSON.stringify('default') }
+      : fetch(input, init);
 const run = recording('frozen-2026-12-04-J-derivatives-03.json').calls;
 const closing = run.findLastIndex((c) => (c.request as { action?: { type?: string } }).action?.type === 'order');
 const opened = run.slice(0, closing);
@@ -33,8 +39,8 @@ describe('HyperliquidWalletReads (the browser reader)', () => {
       [TRADER, desk],
       [OTHER, perpMargin],
     ] as const) {
-      const server = new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: replayRecording(from, { trader: TRADER }) });
-      const reads = asked(replayRecording(from, { trader: TRADER }));
+      const server = new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: standardAccount(replayRecording(from, { trader: TRADER })) });
+      const reads = asked(standardAccount(replayRecording(from, { trader: TRADER })));
       const browser = new HyperliquidWalletReads({ fetch: reads.fetch, warn: () => {} });
       const account = { venueId: 'hyperliquid-testnet', owner, subAccount: null };
       expect((await browser.balances(account)).value, owner).toEqual((await server.balances(account)).value);

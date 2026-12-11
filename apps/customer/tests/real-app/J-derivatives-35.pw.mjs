@@ -904,3 +904,107 @@ test(`${J} #8 turns on "Trade limit" with at most TEST 3 opening orders an hour 
   expect(await venueOpeningOrders(owner, stop.countsFrom)).toHaveLength(4);
   await ledgerUntouched(state());
 });
+
+/** Checks a waiting loosening on svc-trade's record and on the page: 24 hours from when it was asked, the old terms in force. */
+async function waitsADay(pending, record, askedAt) {
+  expect(record.pending).not.toBeNull();
+  const at = Date.parse(record.pending.effectiveAt);
+  expect(at - askedAt).toBeGreaterThanOrEqual(DAY_MS - 1_000);
+  expect(at - Date.now()).toBeLessThanOrEqual(DAY_MS);
+  await expect(pending).toHaveAttribute('data-effective-at', record.pending.effectiveAt);
+  await expect(pending).toContainText('Waiting 24 hours');
+}
+
+test(`${J} #9 loosens either rule (a shorter cool-down, a higher limit, or off), then tightens it: the loosening waits 24 hours, shown with the time it takes effect, as in #5; the tightening takes effect at once`, async ({
+  page,
+  stepPicture,
+}) => {
+  test.setTimeout(480_000);
+  await openRules(page);
+
+  // The trade limit as #8 left it: stop new trades past 3 an hour or 10 a day.
+  const limit = page.getByTestId('trade-limit');
+  const limitState = limit.getByTestId('trade-limit-state');
+  const limitPending = limit.getByTestId('trade-limit-pending');
+  const limitSaved = page.getByTestId('trade-limit-saved');
+  const f = page.getByTestId('trade-limit-form');
+  const kept = { mode: 'blocking', perHour: 3, perDay: 10 };
+  expect(await tradeLimitView()).toMatchObject({ active: kept, pending: null });
+  await expect(limitState).toHaveText('On: stop new trades past 3 opening orders an hour or 10 opening orders a day', { timeout: 20_000 });
+
+  // A higher limit (5 an hour) waits 24 hours, shown with its time; 3 an hour still holds.
+  const askedHigher = Date.now();
+  await f.getByRole('textbox', { name: 'Opening orders an hour', exact: true }).fill('5');
+  await f.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(limitSaved).toContainText('Saved. It loosens your trade limit, so it waits 24 hours, until', { timeout: 15_000 });
+  await expect(limitPending).toContainText(
+    'Asked: stop new trades past 5 opening orders an hour or 10 opening orders a day. Takes effect at',
+  );
+  const higher = await tradeLimitView();
+  expect(higher).toMatchObject({ active: kept, pending: { terms: { mode: 'blocking', perHour: 5, perDay: 10 } } });
+  await waitsADay(limitPending, higher, askedHigher);
+  await expect(limitPending).toContainText(
+    'Until then stop new trades past 3 opening orders an hour or 10 opening orders a day still holds.',
+  );
+  await expect(limitState).toHaveAttribute('data-per-hour', '3');
+
+  // Off waits 24 hours too, in place of the raise; the limit in force is still 3 an hour, so a fifth opening order in the
+  // hour is still refused and nothing is sent.
+  const askedOff = Date.now();
+  await f.getByRole('button', { name: 'Turn off', exact: true }).click();
+  await expect(limitPending).toContainText('Asked: turn the trade limit off. Takes effect at', { timeout: 15_000 });
+  await expect(limitSaved).toContainText('Saved. It loosens your trade limit, so it waits 24 hours, until');
+  const off = await tradeLimitView();
+  expect(off).toMatchObject({ active: kept, pending: { terms: null } });
+  await waitsADay(limitPending, off, askedOff);
+  await expect(limitState).toHaveAttribute('data-mode', 'blocking');
+  expect(off.counted.reached).toBe('hour');
+  const wallet = await openDesk(page);
+  const signedBefore = signatures(wallet);
+  const sent = submits(page);
+  const held = await reviewLong(page, '0.1', '2000');
+  await tickEarlierRules(held);
+  await held.getByRole('button', { name: 'Open long', exact: true }).click();
+  await expect(held.getByTestId('trade-limit-refused')).toBeVisible({ timeout: 15_000 });
+  await expect(held.getByTestId('venue-outcome').last()).toHaveAttribute('data-code', 'trade.trade_limit_reached');
+  expect(signatures(wallet)).toBe(signedBefore);
+  expect(sent).toHaveLength(0);
+  await held.getByRole('button', { name: 'Back', exact: true }).click();
+
+  // The cool-down as #7 left it: warn me for 30 minutes. A shorter one (10 minutes) waits 24 hours; 30 still holds.
+  await openRules(page);
+  const cool = cooldown(page);
+  const coolState = cool.getByTestId('loss-cooldown-state');
+  const coolPending = cool.getByTestId('loss-cooldown-pending');
+  expect(await coolView()).toMatchObject({ active: { mode: 'advisory', minutes: 30 }, pending: null });
+  await expect(coolState).toHaveText('On: warn me for 30 minutes after a losing close', { timeout: 20_000 });
+  const askedShorter = Date.now();
+  await expect(await saveCooldown(page, { mode: 'Warn me', minutes: '10' })).toContainText(
+    'Saved. It loosens your cool-down, so it waits 24 hours, until',
+  );
+  await expect(coolPending).toContainText('Asked: warn me for 10 minutes. Takes effect at');
+  const shorter = await coolView();
+  expect(shorter).toMatchObject({ active: { mode: 'advisory', minutes: 30 }, pending: { terms: { mode: 'advisory', minutes: 10 } } });
+  await waitsADay(coolPending, shorter, askedShorter);
+  await expect(coolPending).toContainText('Until then warn me for 30 minutes still holds.');
+  await expect(coolState).toHaveAttribute('data-minutes', '30');
+
+  // Then tightened (45 minutes): at once, and the waiting change is gone.
+  await expect(await saveCooldown(page, { mode: 'Warn me', minutes: '45' })).toHaveText('Saved. It applies now.');
+  await expect(coolState).toHaveText('On: warn me for 45 minutes after a losing close');
+  await expect(coolPending).toHaveCount(0);
+  expect(await coolView()).toMatchObject({ active: { mode: 'advisory', minutes: 45 }, pending: null });
+  // The picture: the trade limit's loosening waiting with its time beside the cool-down's tightening applied now.
+  await expect(limitPending).toContainText('Asked: turn the trade limit off. Takes effect at');
+  await stepPicture();
+
+  // The trade limit tightened (2 an hour): at once, and its waiting off is gone.
+  await f.getByRole('textbox', { name: 'Opening orders an hour', exact: true }).fill('2');
+  await f.getByRole('textbox', { name: 'Opening orders a day', exact: true }).fill('10');
+  await f.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(limitSaved).toHaveText('Saved. It applies now.', { timeout: 15_000 });
+  await expect(limitState).toHaveText('On: stop new trades past 2 opening orders an hour or 10 opening orders a day');
+  await expect(limitPending).toHaveCount(0);
+  expect(await tradeLimitView()).toMatchObject({ active: { mode: 'blocking', perHour: 2, perDay: 10 }, pending: null });
+  await ledgerUntouched(state());
+});

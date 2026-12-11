@@ -46,6 +46,11 @@ export const NUMBERS = {
     dist: 'apps/customer/dist',
     fix: "cut what the Customer app's first open loads (index.html's scripts, preloads and styles, and their static imports): load it later or delete it",
   },
+  'CI time': {
+    run: 'project-state#4566',
+    measured: 'tooling/ci/ci-time.mjs',
+    fix: "find which gate grew (the Doctrine gates step's per-gate times in its log): make it faster, or run it off CI's critical path",
+  },
   'phone desk cold frame': {
     run: 'project-state#4570',
     measured: 'tooling/ci/phone-cold.mjs',

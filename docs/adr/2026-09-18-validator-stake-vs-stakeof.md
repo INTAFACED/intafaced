@@ -6,7 +6,7 @@
 
 `token.stakeOf(userId)` (fiat product gate) and validator security stake (chain bond) are different numbers and must not become one silently.
 
-- `svc-chain` must not read `stakeOf` or `accessTierFor` for admission or voting power; no `ACCESS_TIERS` minimums in genesis; product stake is not labelled as securing the chain.
+- `svc-chain` must not read `stakeOf` or `accessTierFor` for admission or voting power; no `ACCESS_TIERS` minimums in genesis; product stake is not labelled as securing the chain. Governance ballot weight (`stakeOf`) is a product ballot, not validator admission.
 - A mapping needs an owner ADR naming the source of truth for each side and how a move is refused or mirrored (never a cache). Default: never. Do not add "validator" to the `staking.ts` consumers.
 - Invent no slash %, min bond or schedule; T0 operators are labelled permissioned until the owner publishes dates.
 
