@@ -2,7 +2,6 @@ import { z } from 'zod';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import type { Fetcher } from '../../../data/poll';
 import { rulebookCurrentSchema, rulebookHistorySchema } from '@intafaced/contracts/customer-public-rulebook-rulebook-data';
-export { rulebookCurrentSchema, rulebookHistorySchema } from '@intafaced/contracts/customer-public-rulebook-rulebook-data';
 import { localeDateTime } from '@intafaced/i18n/display';
 
 type RulebookCurrent = z.infer<typeof rulebookCurrentSchema>;

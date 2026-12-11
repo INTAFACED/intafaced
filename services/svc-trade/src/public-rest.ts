@@ -204,7 +204,7 @@ export const OPEN_POSITION_GATES_NOTE =
 
 export type ListingStatus = 'open' | 'upcoming' | 'delisting' | 'delisted' | 'halted';
 
-export function listingStatusOf(market: Pick<Market, 'status' | 'delistsAt'>): ListingStatus {
+function listingStatusOf(market: Pick<Market, 'status' | 'delistsAt'>): ListingStatus {
   switch (market.status) {
     case 'active':
       return 'open';
@@ -217,7 +217,7 @@ export function listingStatusOf(market: Pick<Market, 'status' | 'delistsAt'>): L
   }
 }
 
-export function openingWindowEndsAtOf(market: Pick<Market, 'openingWindowEndsAt'>, nowMs: number): string | null {
+function openingWindowEndsAtOf(market: Pick<Market, 'openingWindowEndsAt'>, nowMs: number): string | null {
   const ends = market.openingWindowEndsAt;
   return ends instanceof Date && !Number.isNaN(ends.getTime()) && ends.getTime() > nowMs ? ends.toISOString() : null;
 }

@@ -10,7 +10,7 @@ import { readTradeJournal, type TradeJournalDeps } from './trade-journal.js';
 const MINUTE_MS = 60_000;
 const DAY_MS = 86_400_000;
 
-export function afterLoss(journal: TradeJournal): JournalAfterLoss {
+function afterLoss(journal: TradeJournal): JournalAfterLoss {
   const trades = [...journal.trades].sort((a, b) => Date.parse(a.openedAt) - Date.parse(b.openedAt));
   const closes = [...journal.trades].sort((a, b) => Date.parse(a.closedAt) - Date.parse(b.closedAt));
   const lost = (net: string | null) => net !== null && isNegative(parseAmount(net));

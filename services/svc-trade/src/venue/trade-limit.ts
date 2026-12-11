@@ -46,7 +46,7 @@ export type TradeLimitWarning =
 
 const capLoosens = (from: number | null, to: number | null) => from !== null && (to === null || to > from);
 
-export function tradeLimitLoosens(from: TradeLimitTerms | null, to: TradeLimitTerms | null): boolean {
+function tradeLimitLoosens(from: TradeLimitTerms | null, to: TradeLimitTerms | null): boolean {
   if (from === null) return false;
   if (to === null) return true;
   return capLoosens(from.perHour, to.perHour) || capLoosens(from.perDay, to.perDay) || (from.mode === 'blocking' && to.mode === 'advisory');

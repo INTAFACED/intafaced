@@ -12,7 +12,7 @@ const TH = 240;
 
 const plot = (v: DecimalString): number => parseFloat(v);
 
-export function timeLinePlaces(points: readonly TimePoint[]) {
+function timeLinePlaces(points: readonly TimePoint[]) {
   const first = points[0];
   const last = points[points.length - 1];
   if (!first || !last) return null;
@@ -40,7 +40,7 @@ export function timeLinePlaces(points: readonly TimePoint[]) {
   return { runs, xs, zeroY: bottom <= 0 && top >= 0 ? y(0) : null, t0, span };
 }
 
-export function nearestPoint(points: readonly TimePoint[], share: number): number {
+function nearestPoint(points: readonly TimePoint[], share: number): number {
   const t0 = Date.parse(points[0]?.at ?? '');
   const at = t0 + share * (Date.parse(points[points.length - 1]?.at ?? '') - t0);
   let best = 0;
@@ -52,7 +52,7 @@ export function nearestPoint(points: readonly TimePoint[], share: number): numbe
   return best;
 }
 
-export function stepPoint(key: string, current: number | null, count: number): number | null | undefined {
+function stepPoint(key: string, current: number | null, count: number): number | null | undefined {
   const last = count - 1;
   if (key === 'Escape') return null;
   if (key === 'Home') return 0;

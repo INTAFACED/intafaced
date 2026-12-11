@@ -1,6 +1,6 @@
 import type * as React from 'react';
 
-export function arrowTarget({ key, at, count, rtl = false }: { key: string; at: number; count: number; rtl?: boolean }): number | null {
+function arrowTarget({ key, at, count, rtl = false }: { key: string; at: number; count: number; rtl?: boolean }): number | null {
   if (count < 1 || at < 0 || at >= count) return null;
   const forward = rtl ? 'ArrowLeft' : 'ArrowRight';
   const back = rtl ? 'ArrowRight' : 'ArrowLeft';
@@ -11,7 +11,7 @@ export function arrowTarget({ key, at, count, rtl = false }: { key: string; at: 
   return null;
 }
 
-export function arrowFocusIn({
+function arrowFocusIn({
   buttons,
   from,
   key,
