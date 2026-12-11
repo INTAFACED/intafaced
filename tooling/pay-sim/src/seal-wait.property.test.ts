@@ -32,6 +32,9 @@ const poll = fc.record({
 });
 
 describe("the seal's wait for its inputs", () => {
+  // Catches: a change to the seal's wait that bounds it by poll count alone again, so slow or budget-spent GitHub
+  // reads stretch it past its hour and the required check stays pending; the example cases fix each read's duration
+  // and miss the mixes of slow reads and 5xx answers a property generates.
   it('starts no further wait once its hour has passed, however long GitHub takes to answer, and then fails closed', async () => {
     await fc.assert(
       fc.asyncProperty(fc.array(poll, { minLength: WAIT_POLLS, maxLength: WAIT_POLLS }), async (polls) => {
