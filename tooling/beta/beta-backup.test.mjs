@@ -107,6 +107,13 @@ test('a copy that comes back changed fails the night and says which file', () =>
   assert.equal(backupLimit(r, NIGHT).state, 'warn');
 });
 
+test('a dump that comes back changed fails the night', () => {
+  const w = world({ corrupt: 'db-intafaced_local_test.dump' });
+  const r = runBackup({ root: w.root, state: w.state, now: NIGHT, env: w.env, exec: w.exec, scratch: w.scratch });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /db-intafaced_local_test\.dump fails its checksum/);
+});
+
 test('a restore that holds fewer tables than the live database fails the night', () => {
   const w = world({ restoredTables: 41 });
   const r = runBackup({ root: w.root, state: w.state, now: NIGHT, env: w.env, exec: w.exec, scratch: w.scratch });
