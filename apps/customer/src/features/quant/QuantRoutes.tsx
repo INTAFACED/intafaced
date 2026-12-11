@@ -42,8 +42,7 @@ export function quantRoute(pathname: string, paper: boolean, userId: string | nu
     let strategyId = strategy[1]!;
     try {
       strategyId = decodeURIComponent(strategyId);
-    } catch {
-    }
+    } catch {}
     return {
       title: strategyPageCopy.t('roomTitle'),
       description: strategyPageCopy.t('description'),
@@ -64,8 +63,7 @@ export function quantRoute(pathname: string, paper: boolean, userId: string | nu
     let strategyId = shared[1]!;
     try {
       strategyId = decodeURIComponent(strategyId);
-    } catch {
-    }
+    } catch {}
     return {
       title: teamCopy.t('sharedTitle'),
       description: teamCopy.t('sharedIntro'),
@@ -86,8 +84,7 @@ export function quantRoute(pathname: string, paper: boolean, userId: string | nu
     let listingId = listing[1]!;
     try {
       listingId = decodeURIComponent(listingId);
-    } catch {
-    }
+    } catch {}
     return {
       title: libraryCopy.t('libraryTitle'),
       description: libraryCopy.t('libraryIntro'),

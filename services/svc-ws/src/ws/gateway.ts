@@ -168,8 +168,7 @@ export function createWebSocketGateway(options: WebSocketGatewayOptions): WebSoc
   const dropRaw = (socket: Duplex): void => {
     try {
       socket.destroy();
-    } catch {
-    }
+    } catch {}
   };
 
   const refuseNativeL3AtCapacity = (request: IncomingMessage, socket: Duplex, head: Buffer): void => {
@@ -181,8 +180,7 @@ export function createWebSocketGateway(options: WebSocketGatewayOptions): WebSoc
       if (closed) {
         try {
           ws.terminate();
-        } catch {
-        }
+        } catch {}
         return;
       }
       try {
@@ -190,8 +188,7 @@ export function createWebSocketGateway(options: WebSocketGatewayOptions): WebSoc
       } catch {
         try {
           ws.terminate();
-        } catch {
-        }
+        } catch {}
       }
     });
   };
@@ -258,16 +255,14 @@ export function createWebSocketGateway(options: WebSocketGatewayOptions): WebSoc
             if (closed) {
               try {
                 ws.terminate();
-              } catch {
-              }
+              } catch {}
               return;
             }
             const detach = nativeL3.attach(marketId, sinkFor(ws));
             if (!detach) {
               try {
                 ws.terminate();
-              } catch {
-              }
+              } catch {}
               return;
             }
             alive.add(ws);
@@ -302,8 +297,7 @@ export function createWebSocketGateway(options: WebSocketGatewayOptions): WebSoc
           consumer?.remove();
           try {
             ws.terminate();
-          } catch {
-          }
+          } catch {}
           return;
         }
         alive.add(ws);
@@ -329,8 +323,7 @@ export function createWebSocketGateway(options: WebSocketGatewayOptions): WebSoc
       if (!detach) {
         try {
           ws.terminate();
-        } catch {
-        }
+        } catch {}
         return;
       }
 

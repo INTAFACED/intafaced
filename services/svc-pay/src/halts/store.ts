@@ -439,8 +439,7 @@ export class PayHaltStore {
     } catch (error) {
       try {
         await conn`ROLLBACK`;
-      } catch {
-      }
+      } catch {}
       throw error;
     }
   }
@@ -463,8 +462,7 @@ export class PayHaltStore {
     } catch (error) {
       try {
         await conn`ROLLBACK`;
-      } catch {
-      }
+      } catch {}
       throw error;
     }
   }

@@ -949,10 +949,7 @@ export class PayService {
     return methods.length === 1 ? methods[0] : undefined;
   }
 
-  private selectCheckoutRail(
-    input: { geoCountry?: string; method?: string; riskBand?: string },
-    onlyRails?: readonly string[],
-  ) {
+  private selectCheckoutRail(input: { geoCountry?: string; method?: string; riskBand?: string }, onlyRails?: readonly string[]) {
     if (this.checkoutRails.length === 0) {
       throw new PublicCheckoutUnavailable(null, 'none-configured');
     }
@@ -2199,10 +2196,7 @@ export class PayService {
     return settlement.prepareSettlement(this.internal, input);
   }
 
-  async releasePendingSettlement(input: {
-    settlementId: string;
-    reason: string;
-  }): Promise<SettlementRecord> {
+  async releasePendingSettlement(input: { settlementId: string; reason: string }): Promise<SettlementRecord> {
     return settlement.releasePendingSettlement(this.internal, input);
   }
 

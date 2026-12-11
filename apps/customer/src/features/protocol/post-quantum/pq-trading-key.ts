@@ -45,8 +45,7 @@ export function freshTradingKey(): { address: string; privateKey: `0x${string}` 
 export function keepTrip(trip: PqTrip, store: Storage | null = session()): void {
   try {
     store?.setItem(TRIP_KEY, JSON.stringify(trip));
-  } catch {
-  }
+  } catch {}
 }
 
 export function readTrip(store: Storage | null = session()): PqTrip | null {
@@ -62,8 +61,7 @@ export function readTrip(store: Storage | null = session()): PqTrip | null {
 export function dropTrip(store: Storage | null = session()): void {
   try {
     store?.removeItem(TRIP_KEY);
-  } catch {
-  }
+  } catch {}
 }
 
 export function liveTradingKey(userId: string, account: string, store: KeyStore = tabKeyStore()): PqLiveKey | null {

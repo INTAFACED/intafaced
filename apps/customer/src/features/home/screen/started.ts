@@ -86,8 +86,7 @@ export function writeDismissed(userId: string | null, storage: Pick<Storage, 'se
   if (!userId || !storage) return;
   try {
     storage.setItem(dismissKey(userId), 'dismissed');
-  } catch {
-  }
+  } catch {}
 }
 
 export const lastOpenKey = (userId: string): string => `intafaced.customer.home.started.open.v1:${userId}`;
@@ -105,8 +104,7 @@ export function writeLastOpen(userId: string | null, open: boolean, storage: Pic
   if (!userId || !storage) return;
   try {
     storage.setItem(lastOpenKey(userId), open ? 'open' : 'closed');
-  } catch {
-  }
+  } catch {}
 }
 
 function safeStorage(): Storage | null {

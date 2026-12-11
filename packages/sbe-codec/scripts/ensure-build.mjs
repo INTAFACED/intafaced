@@ -60,8 +60,7 @@ function describeHolder() {
   let pid = NaN;
   try {
     pid = Number(readFileSync(join(LOCK_DIR, 'pid'), 'utf8').trim());
-  } catch {
-  }
+  } catch {}
   if (!Number.isInteger(pid) || pid <= 0) return `held by an unknown process (no pid file); if no build is running, delete ${LOCK_DIR}`;
   return pidIsAlive(pid) ? `held by live pid ${pid}; wait for it to finish` : `held by dead pid ${pid}: delete ${LOCK_DIR}`;
 }

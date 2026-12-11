@@ -137,6 +137,11 @@ export const ENFORCED = {
     must: /suites-wired: 0 Playwright suites, 0 workflow runs of one: nothing was checked, refused\./,
     note: 'with no suite or no workflow run to read it refuses by name instead of reporting every suite wired.',
   },
+  'app-values': {
+    kind: 'guard',
+    must: /APP VALUES FAILED — no APP system file .* NOTHING WAS SCANNED\./,
+    note: 'with no APP tokens or parts to read it refuses by name instead of reporting no finding over nothing.',
+  },
   'lint-ratchet': {
     kind: 'guard',
     must: /✖ lint-ratchet: (?:no merge base|cannot fetch main)/,

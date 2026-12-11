@@ -554,18 +554,16 @@ const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 const ISO_TIME = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})/g;
 
 function stable(body: string, ids: Map<string, string>, today: string): string {
-  return (
-    body
-      .replace(/"stack":"(?:[^"\\]|\\.)*"/g, '"stack":"<stack>"')
-      .replace(/"(nextCursor|cursor)":"(?:[^"\\]|\\.)*"/g, '"$1":"<cursor>"')
-      .replace(UUID, (id) => {
-        if (FIXED_IDS.has(id)) return id;
-        if (!ids.has(id)) ids.set(id, `<uuid-${ids.size + 1}>`);
-        return ids.get(id)!;
-      })
-      .replace(ISO_TIME, '<time>')
-      .replaceAll(`"${today}"`, '"<today>"')
-  );
+  return body
+    .replace(/"stack":"(?:[^"\\]|\\.)*"/g, '"stack":"<stack>"')
+    .replace(/"(nextCursor|cursor)":"(?:[^"\\]|\\.)*"/g, '"$1":"<cursor>"')
+    .replace(UUID, (id) => {
+      if (FIXED_IDS.has(id)) return id;
+      if (!ids.has(id)) ids.set(id, `<uuid-${ids.size + 1}>`);
+      return ids.get(id)!;
+    })
+    .replace(ISO_TIME, '<time>')
+    .replaceAll(`"${today}"`, '"<today>"');
 }
 
 function shardOf(call: string, depth: number): string {

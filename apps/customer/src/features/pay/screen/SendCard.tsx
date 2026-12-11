@@ -87,11 +87,7 @@ const payee = (userId: string, handle: string | null, more: Partial<Omit<Payee, 
   member: more.member ?? false,
 });
 
-type Recipient =
-  | { kind: 'idle' }
-  | { kind: 'checking' }
-  | ({ kind: 'found' } & Payee)
-  | { kind: 'problem'; text: string; retry?: boolean };
+type Recipient = { kind: 'idle' } | { kind: 'checking' } | ({ kind: 'found' } & Payee) | { kind: 'problem'; text: string; retry?: boolean };
 
 type Review = {
   input: z.infer<typeof sendInput>;

@@ -191,15 +191,7 @@ function TotalLabel({ hidden }: { hidden: boolean }) {
   );
 }
 
-function Summary({
-  portfolio,
-  hidden,
-  launch,
-}: {
-  portfolio: Loadable<HomePortfolio>;
-  hidden: boolean;
-  launch: VenueUp | null;
-}) {
+function Summary({ portfolio, hidden, launch }: { portfolio: Loadable<HomePortfolio>; hidden: boolean; launch: VenueUp | null }) {
   const { t } = homeCopy.useCopy();
   const { t: tp } = proCopy.useCopy();
   const { timeZone, displayCurrency } = usePreferences();
@@ -349,8 +341,7 @@ function Assets({ portfolio, hidden }: { portfolio: Loadable<HomePortfolio>; hid
         </thead>
         <tbody>
           {loading
-            ?
-              Array.from({ length: GHOST_ROWS }, (_, ghost) => (
+            ? Array.from({ length: GHOST_ROWS }, (_, ghost) => (
                 <tr data-testid="hp-assets__row" key={ghost} aria-hidden="true">
                   {head.map((words) => (
                     <td key={words} data-label={words}>

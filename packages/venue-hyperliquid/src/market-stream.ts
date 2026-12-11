@@ -511,8 +511,7 @@ export class HyperliquidMarketStream {
       socket.ws.onopen = socket.ws.onmessage = socket.ws.onclose = socket.ws.onerror = null;
       try {
         socket.ws.close();
-      } catch {
-      }
+      } catch {}
     }
     if (notify) this.notifyAllWatchers(reason);
     if (!this.closed && this.hasAnyWatchers()) this.scheduleReconnect(this.closedAtMs);

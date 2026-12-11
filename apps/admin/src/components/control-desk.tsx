@@ -143,8 +143,7 @@ export function ControlDesk({
   async function copyPacket() {
     try {
       await navigator.clipboard.writeText(packetText);
-    } catch {
-    }
+    } catch {}
   }
 
   return (

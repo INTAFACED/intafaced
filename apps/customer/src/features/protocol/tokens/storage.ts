@@ -27,8 +27,7 @@ export function readWindow(): TokenWindow {
 export function saveWindow(value: TokenWindow): void {
   try {
     store()?.setItem(WINDOW_KEY, value);
-  } catch {
-  }
+  } catch {}
 }
 
 export function readWatchlist(): string[] | null {

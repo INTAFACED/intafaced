@@ -25,15 +25,7 @@ export function Freshness({ asOf, refused = false, now }: { asOf: number | null;
   return <FreshnessChip asOf={asOf} refused={refused} staleAfterMs={STALE_AFTER_MS} now={now} showAsOf={asOf !== null} />;
 }
 
-export function WriteNotice({
-  writer,
-  onCheck,
-  done,
-}: {
-  writer: RoomWriter;
-  onCheck?: (id: string) => void;
-  done?: ReactNode;
-}) {
+export function WriteNotice({ writer, onCheck, done }: { writer: RoomWriter; onCheck?: (id: string) => void; done?: ReactNode }) {
   const { outcome, note } = writer;
   const pendingId = note.state === 'pending' ? note.pending.id : outcome.kind === 'uncertain' ? outcome.id : null;
   return (

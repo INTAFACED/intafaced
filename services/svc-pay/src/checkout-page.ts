@@ -705,8 +705,7 @@ export async function registerCheckoutRoutes(app: FastifyInstance, pay: Checkout
         for (const [key, value] of new URLSearchParams(typeof body === 'string' ? body : '')) {
           if (!(key in out)) out[key] = value;
         }
-      } catch {
-      }
+      } catch {}
       done(null, out);
     });
 

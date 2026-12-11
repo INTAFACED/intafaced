@@ -286,8 +286,7 @@ describe('Export CSV on every list read', () => {
                       ? ['a']
                       : c.kind === 'assetAmounts'
                         ? [{ assetId: 'USDC', amount: '1' }]
-                        :
-                          c.words
+                        : c.words
                           ? Object.keys(c.words)[0]
                           : 'x';
         }

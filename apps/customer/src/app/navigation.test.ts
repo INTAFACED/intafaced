@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
+  opensInPlace,
   coinHref,
   customerRoomHref,
   inboxRoomHref,
@@ -235,6 +236,15 @@ describe('route table', () => {
       ['/reg', '/register'],
     ];
     for (const [from, to] of expected) expect(follow(from), from).toBe(to);
+  });
+  // Catches: an in-place room losing its alias target or resolving to the wrong room, so a deleted address draws nothing or the old page; the room table is plain data and no type ties inPlace to a reachable alias.
+  it("opens a deleted address's target in place, keeping its own address (beta blueprint, issue 15059)", () => {
+    expect(opensInPlace('/platform')).toBe('/home');
+    expect(opensInPlace('/uc/trade')).toBe('/view');
+    expect(opensInPlace('/uc/trade?tab=display')).toBe('/view?tab=display');
+    expect(opensInPlace('/ops')).toBeUndefined();
+    expect(opensInPlace('/view')).toBeUndefined();
+    for (const room of rooms.filter((candidate) => candidate.inPlace)) expect(room.alias, room.path).toBeDefined();
   });
   it('points every alias at a real, non-alias room and only uses :param names its own path has', () => {
     for (const room of rooms.filter((candidate) => candidate.alias)) {

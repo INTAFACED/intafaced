@@ -6,11 +6,7 @@ import type { Payment } from '../features/pay/schemas';
 const PAYMENT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type PaymentState =
-  | { status: 'idle' }
-  | { status: 'loading' }
-  | { status: 'ready'; payment: Payment }
-  | { status: 'none' }
-  | { status: 'failed' };
+  { status: 'idle' } | { status: 'loading' } | { status: 'ready'; payment: Payment } | { status: 'none' } | { status: 'failed' };
 
 export const paymentId = (query: string): string | null => {
   const q = query.trim();

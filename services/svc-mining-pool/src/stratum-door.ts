@@ -200,8 +200,7 @@ export function startStratumDoor(deps: StratumDoorDeps, host: string): Server {
           queue = queue.then(() => {
             try {
               handle.renew();
-            } catch {
-            }
+            } catch {}
           });
           atNextWindow();
         },

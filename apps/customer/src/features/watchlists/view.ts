@@ -40,8 +40,7 @@ export function writeWatchlistView(
 ): void {
   try {
     storage?.setItem(key(userId), JSON.stringify(view));
-  } catch {
-  }
+  } catch {}
 }
 
 function safeStorage(): Storage | null {
