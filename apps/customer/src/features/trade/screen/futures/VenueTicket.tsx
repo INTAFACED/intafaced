@@ -537,7 +537,9 @@ export function Ticket({
         return setProblem(riskRefusal(sized, side));
       }
     }
+    if (value === null && notAboveZero(size)) return setProblem(v('Amount not above zero'));
     if (value === null && !onStep(size, market.lotSize)) return setProblem(v('Not a step', { field: v('Amount'), step: market.lotSize }));
+    if (notAboveZero(typed)) return setProblem(v('Price not above zero'));
     if (!onStep(typed, priceStepOf(market, typed)))
       return setProblem(v('Not a step', { field: v('Price'), step: priceStepOf(market, typed) }));
 
@@ -1893,4 +1895,13 @@ function TicketFields({ children }: { children: React.ReactNode }) {
       {children}
     </div>
   );
+}
+
+/** A well-formed number at or below zero; a malformed one is left to the step check that names it. */
+function notAboveZero(value: string): boolean {
+  try {
+    return parseAmount(value) <= 0n;
+  } catch {
+    return false;
+  }
 }
