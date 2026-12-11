@@ -148,7 +148,7 @@ test(`${J} starts: signed in to the admin app at /more-ops/market; two TEST list
   const shown = await publicIds();
   expect(shown).not.toContain(listings.approve.id);
   expect(shown).not.toContain(listings.reject.id);
-  const { page, room } = await deskOf(founders, 'a');
+  const { room } = await deskOf(founders, 'a');
   await expect(room.getByRole('heading', { name: 'Market desk: listing review', exact: true })).toBeVisible();
 });
 
