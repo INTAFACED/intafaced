@@ -9,7 +9,16 @@ import { useResource } from '../../../shared/resource';
 import { displayAmount } from '../../../shared/money';
 import { useSession } from '../../session';
 import { usePolled } from '../../protocol';
-import { TestMark, useAsOfText, useTradingAddress, useVenueApi, useVenueMode, type VenueBalance, type VenueUp } from '../../trade';
+import {
+  TestMark,
+  useAsOfText,
+  useTradingAddress,
+  useVenueApi,
+  useVenueMode,
+  VenueReconnecting,
+  type VenueBalance,
+  type VenueUp,
+} from '../../trade';
 import { accountOverviewCopy } from './overview-copy';
 import { ringDegrees, shareOf } from './overview-math';
 import './overview.css';
@@ -70,7 +79,13 @@ function Body() {
   const { t } = accountOverviewCopy.useCopy();
   const mode = useVenueMode();
   const owner = useTradingAddress();
-  if (mode.mode === 'checking') return <StateBlock kind="loading" rows={4} label={t('loadingAccount')} testId="account-overview-loading" />;
+  if (mode.mode === 'checking')
+    return (
+      <>
+        <StateBlock kind="loading" rows={4} label={t('loadingAccount')} testId="account-overview-loading" />
+        <VenueReconnecting mode={mode} />
+      </>
+    );
   if (mode.mode === 'off')
     return <StateBlock kind="refused" title={t('venueOffTitle')} body={t('venueOffBody')} testId="account-overview-off" />;
   if (!mode.status.available)
