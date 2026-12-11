@@ -37,6 +37,7 @@
     "garden/restart-through-helper": "error",
     "garden/no-history-comment": "error",
     "garden/no-low-value-comment": "error",
+    "garden/no-comment": "error",
     "garden/no-copied-journey-function": "error",
     "garden/no-class-selector": "error",
     "garden/switch-needs-default": "error",
