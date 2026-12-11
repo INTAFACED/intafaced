@@ -203,6 +203,7 @@ export function CooldownConfirm({
       aria-label={t('confirmHeading')}
       data-testid="loss-cooldown-confirm"
       data-ends-at={view.cooling.endsAt}
+      data-loss-at={view.cooling.lossAt}
       className="lt-callout lt-stack-tight"
     >
       <h3 className="lt-strong">{t('confirmHeading')}</h3>
@@ -227,6 +228,7 @@ export function CooldownRefused({ view, code }: { view: CoolDownView | null; cod
       data-testid="loss-cooldown-refused"
       data-code={code}
       data-ends-at={view.cooling?.endsAt ?? ''}
+      data-loss-at={view.cooling?.lossAt ?? ''}
       className="lt-callout lt-stack-tight"
     >
       <h3 className="lt-strong">{t('refusedHeading')}</h3>

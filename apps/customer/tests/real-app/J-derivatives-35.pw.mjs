@@ -635,6 +635,7 @@ test(`${J} #7 turns on "Cool down after a loss" with TEST 30 minutes and "Stop n
   await expect(refused).toBeVisible({ timeout: 15_000 });
   await expect(sheet.getByTestId('venue-outcome').last()).toHaveAttribute('data-code', 'trade.cool_down_active');
   await expect(refused).toHaveAttribute('data-ends-at', cooling.endsAt);
+  await expect(refused).toHaveAttribute('data-loss-at', cooling.lossAt);
   await expect(refused).toContainText('A close at');
   await expect(refused).toContainText(
     'lost money, so this opening order was refused under your cool-down of 30 minutes. Nothing was sent. The cool-down ends at',
@@ -642,6 +643,9 @@ test(`${J} #7 turns on "Cool down after a loss" with TEST 30 minutes and "Stop n
   await expect(sheet.getByTestId('venue-outcome').last()).toContainText(
     `your cool-down after a loss holds new opening orders for 30 minutes: ${SYMBOL} closed at a loss at ${cooling.lossAt}, so it ends at ${cooling.endsAt}`,
   );
+  // The picture waits for the close's notices to go, so none covers the refusal.
+  await expect(page.locator('[data-slot="toast"]')).toHaveCount(0, { timeout: 20_000 });
+  await refused.scrollIntoViewIfNeeded();
   await stepPicture();
   expect(signatures(wallet)).toBe(signedBefore);
   expect(sent).toHaveLength(0);
@@ -720,6 +724,7 @@ test(`${J} #7 turns on "Cool down after a loss" with TEST 30 minutes and "Stop n
   const confirm = warned.getByTestId('loss-cooldown-confirm');
   await expect(confirm).toBeVisible({ timeout: 15_000 });
   await expect(confirm).toHaveAttribute('data-ends-at', warn.cooling.endsAt);
+  await expect(confirm).toHaveAttribute('data-loss-at', warn.cooling.lossAt);
   await expect(confirm).toContainText('A close at');
   await expect(confirm).toContainText('lost money; your cool-down of 30 minutes runs until');
   const open = warned.getByRole('button', { name: 'Open long', exact: true });
