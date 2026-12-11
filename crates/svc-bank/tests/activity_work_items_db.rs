@@ -1,18 +1,3 @@
-//! Part `work_items` of slice `activity` against the Rust door on a real Postgres: the checks of the TypeScript's
-//! `home/work-items.db.test.ts`, each test named after the TypeScript test's words. `workItems.list` is called through
-//! the door as the signed person; loans, margin calls and cards are TEST fixtures written straight to the bank's tables,
-//! with the TypeScript's own inserts.
-//!
-//! Not ported:
-//! - "basis points read as the contract's ratio" is a pure check: it is `bps_ratio`'s unit test in
-//!   `src/activity/work_items.rs`.
-//! - the contract's own parse (`workItemsOutputSchema.safeParse`, `ownsAll`) runs the TypeScript contract's zod schema;
-//!   here each item's fields are held to their exact values instead, which the contract's rules (kind owned by `bank`,
-//!   id `<kind>:<record>`, link under `/bank`) follow from.
-//! - `home/margin-warning-level.test.ts` (`readMarginWarningLevel`) is the environment's check, held by `src/env.rs`
-//!   and `tests/env_parity.rs`, not by this call.
-//!
-//! Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

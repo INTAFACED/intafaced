@@ -1,15 +1,3 @@
-//! What slice `transfers` asks of svc-identity and hands to the bus, each as the TypeScript does:
-//!
-//! - [`RecipientState`] (`recipient-state.ts`): whether a person may receive, `GET /internal/account/:id`.
-//! - [`SecurityLock`] (`security-lock.ts`): the owner's security lock and self-freeze, `GET /internal/security-lock/:id`
-//!   and `GET /internal/self-freeze/:id`.
-//! - [`PartyHandles`] (`transfers/party-handles.ts`): a person's handle, `GET /internal/handle/:id`.
-//! - [`ExtraControls`] (`safety/extra-controls.ts`): the person's own extra checks, `GET /internal/extra-controls/:id`.
-//! - [`Bus`]: the publish side of `JetStreamEventBus` for the slice's notices.
-//!
-//! Each identity read is signed as svc-bank for svc-identity, 3 s, with no retry. With no `IDENTITY_URL` each refuses as
-//! unset ([`NoIdentity`]). [`MemoryIdentity`] and [`MemoryBus`] are the TypeScript's memory ports, for the tests.
-
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
@@ -51,7 +39,6 @@ pub struct AccountOf {
     pub kyc_tier: String,
 }
 
-/// `RecipientStateUnavailableError`: `unset` when no identity is wired, else `unavailable`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecipientUnavailable {
     pub message: String,
@@ -112,7 +99,6 @@ pub fn assert_security_lock_open(
     Ok(lock)
 }
 
-/// `PartyHandleUnavailableError`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HandleUnavailable(pub String);
 
@@ -142,7 +128,6 @@ impl Bus for NoBus {
     }
 }
 
-/// The bus over NATS JetStream, into the bank's own stream.
 pub struct JetStreamBus(pub std::sync::Arc<service_kit::nats::JetStream>);
 
 impl Bus for JetStreamBus {
@@ -166,7 +151,6 @@ impl Bus for MemoryBus {
             return Err(e);
         }
         let mut sent = self.sent.lock().map_err(|e| e.to_string())?;
-        // JetStream's duplicate window: one message per id.
         if !sent.iter().any(|(_, id, _)| id == msg_id) {
             sent.push((subject.to_owned(), msg_id.to_owned(), envelope.clone()));
         }
@@ -174,7 +158,6 @@ impl Bus for MemoryBus {
     }
 }
 
-/// `IncomingCredit`: a posted payment from another person, as `bank.personal_transfers` holds it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IncomingCredit {
     pub transfer_id: String,
@@ -190,7 +173,6 @@ pub trait CreditPosted: Send + Sync {
     fn credit_posted(&self, d: &super::Deps<'_>, credit: &IncomingCredit) -> Result<(), Refusal>;
 }
 
-/// svc-identity over HTTP, signed as svc-bank.
 pub struct IdentityHttp {
     base: String,
     signer: CallSigner,
@@ -619,7 +601,6 @@ impl ExtraControls for IdentityHttp {
     }
 }
 
-/// No `IDENTITY_URL`: every read refuses as unset, as the TypeScript's `unconfigured*` ports do.
 pub struct NoIdentity;
 
 impl RecipientState for NoIdentity {

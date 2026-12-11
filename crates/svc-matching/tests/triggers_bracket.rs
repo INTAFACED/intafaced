@@ -185,7 +185,6 @@ fn stop_qty(book: &OrderBook, order_id: &str) -> Option<String> {
     find(stops(book), order_id).and_then(|row| st(&row, "qty"))
 }
 
-/// `toState().asks.flatMap(...).find((row) => row.orderId === id)?.remaining`.
 fn ask_remaining(book: &OrderBook, order_id: &str) -> Option<String> {
     find(rests(book, "asks"), order_id).and_then(|row| st(&row, "remaining"))
 }

@@ -1,6 +1,3 @@
-//! What the svc-ledger Postgres suites share: a fresh database per test on the server `TEST_DATABASE_URL_LEDGER` or
-//! `TEST_DATABASE_URL` names (its admin database's name must end in `_test`). Without a URL a suite skips; with
-//! `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     dead_code,
     clippy::unwrap_used,

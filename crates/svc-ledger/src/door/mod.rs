@@ -1,24 +1,3 @@
-//! svc-ledger's served doors, as `index.ts` registers them on its Fastify app: the service doors
-//! (`registerS2sHttp`, `s2s-http.ts`), the operator doors (`registerOperatorHttp`, `operator-http.ts`) and the status
-//! doors (`registerLedgerStatusHttp`). The door decides, in the TypeScript's order:
-//!
-//! 1. the route (Fastify's 404 for any other);
-//! 2. the body (`retainRawBody`'s JSON parser, keeping the exact bytes; Fastify's own text parser and its 415);
-//! 3. who is calling: a service's signature (`verifyServiceRequest`: its key, or the shared secret while the mode
-//!    allows it) and the door's caller list for a proven key; an operator's access token and the door's scopes;
-//! 4. the door's first input check, where the handler parses its body, path or query with one schema before it
-//!    reaches the ledger (`schemas.json`).
-//!
-//! Past those the call is its slice's: [`Outcome::Owed`] names which, until the slice is ported. Ported so far:
-//! `/health` and `/ready` (the `store` slice, `crate::status`), the freeze doors (the `freeze` slice, `freeze.rs`), the
-//! asset registry's doors (the `assets` slice, `assets.rs`), the history doors (the `history` slice, `history.rs`),
-//! `/operator/reconcile` (the `reconcile` slice, `reconcile.rs`), the account and transaction reads (the `balances`
-//! slice, `crate::balances`), the five report doors (the `reports` slice, `crate::reports`), the ledger desk's reads
-//! and account metadata writes (the `desk` slice, `desk.rs` over `crate::desk`), svc-ops' five reads (the
-//! `ops-reads` slice, `crate::ops_reads`), `post` (the `posting` slice, `crate::posting`), `postRecipe` (the
-//! `post-recipe` slice, `crate::posting::recipe_door`) and the reconciliation control doors (the `controls` slice,
-//! `controls.rs` over `crate::controls`).
-
 mod assets;
 mod callers;
 mod controls;
@@ -96,10 +75,8 @@ impl Slice {
     }
 }
 
-/// Who may call an operator door (`registerOperatorHttp`'s `authorize`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Authority {
-    /// `requireScope(principal, 'admin:treasury')`, which needs a second factor.
     Treasury,
     Lookup,
     ControlList,
@@ -109,16 +86,12 @@ pub enum Authority {
 pub enum Input {
     None,
     Body(&'static str),
-    /// An operator write: `schema.parse(body ?? {})`; a refusal is `guarded`'s 400 with the error's message.
     BodyOrEmpty(&'static str),
     ControlBody(&'static str),
-    /// An operator write: `schema.parse(body)`, an absent body included; a refusal as [`Input::BodyOrEmpty`]'s.
     OperatorBody(&'static str),
-    /// An operator lookup: `schema.safeParse(<from the path or query>)`; a refusal is 400 with the door's sentence.
     Lookup(&'static str, LookupFrom, &'static str),
 }
 
-/// What an operator lookup's input is made of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LookupFrom {
     Param(&'static str),
@@ -362,7 +335,6 @@ pub const ROUTES: [Route; 44] = [
         Input::None,
         Assets,
     ),
-    // The control doors (`operator-http.ts`): each parses its body, or `{}` when it is absent.
     op(
         "GET",
         "/operator/reconciliation/controls",
@@ -400,15 +372,12 @@ pub const ROUTES: [Route; 44] = [
     ),
 ];
 
-pub const RUST_ROUTES: [Route; 1] = [
-    // An operator's corrective reversal, built by the ledger from the stored original (`crate::reversal`).
-    s2s(
-        "operatorReverse",
-        "/trpc/operatorReverse",
-        Input::Body("operatorReverse"),
-        Posting,
-    ),
-];
+pub const RUST_ROUTES: [Route; 1] = [s2s(
+    "operatorReverse",
+    "/trpc/operatorReverse",
+    Input::Body("operatorReverse"),
+    Posting,
+)];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
@@ -423,7 +392,6 @@ pub struct Keys {
 
 pub struct DoorConfig {
     pub internal_secret: String,
-    /// `INTERNAL_SERVICE_BODY_BIND`, as `index.ts` passes it.
     pub body_bind: BodyBind,
     pub keys: Option<Keys>,
     pub tokens: TokenConfig,
@@ -431,7 +399,6 @@ pub struct DoorConfig {
     pub store: crate::db::Store,
     pub service_name: String,
     pub bus: Arc<dyn Bus>,
-    /// The identity approvals the operator writes spend (`IDENTITY_URL`, or none).
     pub approvals: Box<dyn Approvals>,
     pub clock_skew_bound_ms: Option<i64>,
     pub now_ms: fn() -> i64,
@@ -520,8 +487,6 @@ fn poisoned(v: &Json) -> bool {
     }
 }
 
-/// The parsed body and the bytes the S2S verifier may check (only `application/json` bodies are kept), or Fastify's
-/// refusal.
 fn read_body(req: &Request<'_>) -> Result<(Body, Option<Vec<u8>>), Response> {
     if req.method == "GET" || req.method == "HEAD" {
         return Ok((Body::Absent, None));

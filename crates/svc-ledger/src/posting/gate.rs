@@ -60,7 +60,6 @@ fn two(r: &PostRequest) -> Option<(&Entry, &Entry)> {
     }
 }
 
-/// `matchesFeeCharge`: a person's available credited, house fees debited; module and reason are the caller's.
 fn matches_fee_charge(r: &PostRequest) -> bool {
     two(r).is_some_and(|(a, b)| {
         a.direction == Direction::Credit
@@ -82,7 +81,6 @@ fn matches_fee_sweep(r: &PostRequest) -> bool {
         })
 }
 
-/// `matchesRewardPay`: the rewards engine to a person's available, module `token`; the reason is the caller's.
 fn matches_reward_pay(r: &PostRequest) -> bool {
     r.module == "token"
         && two(r).is_some_and(|(a, b)| {

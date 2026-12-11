@@ -376,7 +376,6 @@ pub fn bulk_score_export_round_trip_ok(r: &BulkScoreResult) -> bool {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, reason = "tests")]
 mod tests {
     use super::*;
     use service_kit::time::js_date;

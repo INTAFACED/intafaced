@@ -1,9 +1,3 @@
-//! Recovery claims through the Rust door against a real Postgres: the checks of the TypeScript's
-//! `recovery/recovery-claims.db.test.ts`, each test named after its words. The heir lists the accounts identity says
-//! they may claim, opens a claim and executes it; identity's verdict decides. svc-ledger is a memory book that posts a
-//! `bankTransfer` once per business key, as `MemoryLedger` does. The Rust bank has no ledger post door yet, so the
-//! door built from the environment answers a sweep "not ported"; these hand in a ledger that posts. TEST data only.
-//! Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -51,7 +45,6 @@ fn amt(s: &str) -> Amount {
 
 #[derive(Default)]
 struct Faults {
-    /// Post, then lose the answer (`ledger.writes_blocked_store_unavailable`), this many times.
     fail_next: usize,
     refuse: bool,
     drain: Option<(String, String)>,

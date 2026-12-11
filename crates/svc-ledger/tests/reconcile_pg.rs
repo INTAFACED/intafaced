@@ -1,16 +1,3 @@
-//! The `reconcile` slice against a real Postgres, each test in its own throwaway database (`support`). Without a URL it
-//! skips; with `REQUIRE_POSTGRES=1` it fails.
-//!
-//! The TypeScript proofs it ports, case for case: `reconcile-snapshot.test.ts`, `reconcile-proof-failure.test.ts`,
-//! `reconcile-timeout-regression.test.ts`, `snapshot-anchor.test.ts`, the real-book half of
-//! `scheduled-reconcile-tick.test.ts`, the reconcile cases of `postgres-ledger.test.ts`, `tx-hash-bind.test.ts`,
-//! `service.freeze.test.ts` ("reconciliation freezes durably") and `operator-http.test.ts` ("reconcile is
-//! reachable"). The tick's cases with no book are `reconcile_tick.rs`.
-//!
-//! Posting is the `posting` slice's, so the book is written here as `PostgresLedger.post` writes a deposit: the rail
-//! leg and the user leg, their balances, the chain hash, the posted-key claim and the tip, in one transaction, and
-//! refused while posting is frozen. Where a TypeScript case swaps a driver method mid-run, the case here plants the same
-//! failure in the database instead, and says so.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -552,7 +539,6 @@ fn a_run_is_skipped_writing_nothing_while_another_holds_the_lock() {
     );
     assert_eq!(b.count("reconcile_runs"), 0);
     assert_eq!(b.count("balance_snapshots"), 0);
-    // The operator door says so instead of reporting a verdict.
     assert_eq!(
         b.ledger().reconcile().unwrap_err().code.as_deref(),
         Some(RECONCILE_IN_PROGRESS)
@@ -1765,8 +1751,6 @@ fn a_chain_break_with_no_drift_freezes_and_pages_no_invented_zero_drift() {
     assert_eq!(b.status().frozen_by.as_deref(), Some("reconciliation"));
     assert!(b.bus.emitted(DRIFT_SUBJECT).is_empty());
 }
-
-// ── operator-http.test.ts, "reconcile is reachable" ─────────────────────────────────────────────────────────────────
 
 fn operator_door(b: &Book) -> LedgerDoor {
     LedgerDoor::new(door_config(

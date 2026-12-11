@@ -1,13 +1,3 @@
-//! The ramp service's on-ramp half (`ramps/ramp-service.ts`): the programme, the live and fiat-settle probes, the
-//! customer's on- and off-ramp lists, the operator's credit and the attempts health reads.
-//!
-//! IF THE PROCESS DIES EXACTLY HERE (`creditOnramp`: claim, then deposit)
-//!
-//! - After the claim, before the post: value is still outside the book. The pending row is the resumable marker; a
-//!   re-drive with the same rail reference finishes the credit under `deposit:<rail>:<railRef>`.
-//! - After the post, before `settled`: the person has the funds and the row is one status behind. The same re-drive posts
-//!   the same key, which svc-ledger answers with the transaction it already booked, and the row catches up.
-
 use postgres::Row;
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, js_trim, parse_amount};
@@ -31,7 +21,6 @@ pub fn fiat_settle(o: &Onramp<'_>) -> Result<Json, Refusal> {
     Err(rails::live_ramp_unset())
 }
 
-/// One operator credit (`OnrampRecord`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Credit {
     pub id: String,
@@ -163,7 +152,6 @@ pub fn offramps_of(d: &Deps<'_>, user_id: &str, limit: Option<f64>) -> Result<Ve
     })
 }
 
-/// What the operator credits.
 pub struct CreditAsk<'a> {
     pub user_id: &'a str,
     pub asset_id: &'a str,
@@ -239,8 +227,6 @@ fn claim(d: &Deps<'_>, ask: &CreditAsk<'_>, rail: &str) -> Result<Credit, Refusa
     })
 }
 
-/// `deposit` on svc-ledger's recipe door under `deposit:<rail>:<railRef>`; with the custodial layer off it refuses
-/// `bank.no_partner_bank` before svc-ledger is asked (`custodyGuardedLedger`: a deposit moves a customer balance).
 pub fn post_deposit(
     d: &Deps<'_>,
     user_id: &str,
@@ -268,7 +254,6 @@ pub fn post_deposit(
         .map_err(|f| crate::transfers::moves::post_refusal(&f))
 }
 
-/// `creditOnramp`: the operator's credit from the crypto ledger rail. Kind fiat refuses before any row or post.
 pub fn credit_onramp(d: &Deps<'_>, o: &Onramp<'_>, ask: &CreditAsk<'_>) -> Result<Credit, Refusal> {
     if ask.kind == "fiat" {
         return Err(refuse_fiat());

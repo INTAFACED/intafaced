@@ -565,7 +565,6 @@ fn bank_books_one_of_each_recipe_once_under_its_business_key_and_the_balances_mo
     assert_eq!(k.bal(&available(PAYER)), "87.5");
     assert_eq!(k.bal(&available(PAYEE)), "12.5");
 
-    // Held, then released whole: the pot fills and empties, the recipient's available comes back.
     let held = booked(bank(&k, &received("payReceivedHold", HOLD, &[])));
     assert_eq!(s(&held, "idempotencyKey"), format!("pay.recv.hold:{HOLD}"));
     assert_eq!(k.bal(&available(PAYEE)), "0");
@@ -774,7 +773,6 @@ fn bank_earn_funds_a_pool_opens_a_position_pays_a_day_and_closes_it_each_once_un
     assert_eq!(k.bal(&bank_fees()), "0");
     assert_eq!(k.bal(&reserve()), "10");
 
-    // A position: PAYER's available into PAYER's own stake pot for it.
     let deposit = booked(bank(&k, &position("earnDeposit", "40")));
     assert_eq!(
         s(&deposit, "idempotencyKey"),
@@ -822,7 +820,6 @@ fn bank_earn_funds_a_pool_opens_a_position_pays_a_day_and_closes_it_each_once_un
     assert_eq!(k.rows(&format!("bank.interest:{POOL}:2026-11-23")), 0);
     assert_eq!(k.bal(&reserve()), "9.25");
 
-    // The position closes: the principal back to available, the pot empty.
     let withdraw = booked(bank(&k, &position("earnWithdraw", "40")));
     assert_eq!(
         s(&withdraw, "idempotencyKey"),
@@ -1158,7 +1155,6 @@ fn p2p_door(custody_on: bool) -> Option<(TestDb, Kit)> {
     Some((db, k))
 }
 
-/// A USDT account: `available`, or the trade's own `escrow` pot when `purpose` names it.
 fn usdt(owner_type: &str, owner_id: &str, purpose: &str) -> Json {
     let mut fields = vec![
         ("ownerType", Json::str(owner_type)),
@@ -1794,7 +1790,6 @@ const MM_ORDER: &str = "1a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d";
 const MM_ORDER_2: &str = "3a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d";
 const QUOTE_FILL: &str = "2a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d";
 
-/// An account in any asset: `available`, or a `hold` for one order when `order` names it.
 fn quote_account(owner_type: &str, owner_id: &str, asset_id: &str, order: &str) -> Json {
     let mut fields = vec![
         ("ownerType", Json::str(owner_type)),
@@ -2102,7 +2097,6 @@ fn trade_a_convert_release_with_the_custody_layer_off_is_refused() {
     assert_eq!(k.rows(&format!("order.release:{TAKER_ORDER}:0")), 0);
 }
 
-/// `futuresInsuranceTopup` of `amount` USDT under the operator's request id `topup-1`.
 fn insurance_topup(amount: &str) -> Json {
     call(
         "futuresInsuranceTopup",
@@ -2580,7 +2574,6 @@ fn trade_a_futures_margin_with_the_custody_layer_off_is_refused() {
 const FUNDING_PAYEE_POSITION: &str = "5b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e";
 const FUNDING_ID: &str = "BTC-PERP:2026-09-03T00:00:00.000Z:3a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d:5b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e";
 
-/// `futuresFundingPay` of `amount` USDT from `CLOSE_POSITION`'s pot (`TRADE_USER`) to `USER`'s available.
 fn futures_funding(amount: &str) -> Json {
     call(
         "futuresFundingPay",
@@ -3289,13 +3282,11 @@ fn pay_a_deposit_and_a_withdrawal_with_its_fee_book_once_each_and_a_settle_namin
     let user = usdc_account("user", PAY_USER, "available", None);
     let rail = usdc_account("treasury", "rail:crypto-native", "available", None);
     let fees = usdc_account("house", "fees:pay", "available", None);
-    // The deposit: 40 from the rail into the person's available, once.
     let first = booked(pay(&k, &pay_deposit(CHAIN_OUT, "40")));
     let again = booked(pay(&k, &pay_deposit(CHAIN_OUT, "40")));
     assert_eq!(s(&first, "txId"), s(&again, "txId"));
     assert_eq!(k.rows(&format!("deposit:crypto-native:{CHAIN_OUT}")), 1);
     assert_eq!(k.bal(&user), "40");
-    // The hold: 25 and its 0.5 fee leave available for this attempt's own hold, once.
     let attempt = format!("{PAY_WITHDRAWAL}:0");
     let held = usdc_account(
         "user",
@@ -3328,7 +3319,6 @@ fn pay_a_deposit_and_a_withdrawal_with_its_fee_book_once_each_and_a_settle_namin
         (k.bal(&held), k.bal(&fees), k.bal(&rail)),
         ("0".to_owned(), "0.5".to_owned(), "-15".to_owned())
     );
-    // A second attempt held and then reversed: the amount and the fee both go back to available, once.
     let second = format!("{PAY_WITHDRAWAL}:1");
     booked(pay(&k, &pay_withdraw("withdrawHold", &second, "10", "1")));
     let reverse = pay_withdraw("withdrawReverse", &second, "10", "1");

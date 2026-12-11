@@ -1,19 +1,3 @@
-//! svc-matching's served doors, as `index.ts` mounts them on its Fastify app: `/metrics` (`registerMetrics`),
-//! `/health` (`registerHealth`), `/ready`, and every door of `registerRoutes` (`router.ts`). The door decides, in the
-//! TypeScript's order:
-//!
-//! 1. the route (Fastify's 404 for any other, and its 414 for a path parameter over 100 characters);
-//! 2. the body (`retainRawBody`'s JSON parser, keeping the exact bytes the signature binds);
-//! 3. who is calling: a service's signature (`verifyServiceRequest`: its key, or the shared secret while the mode
-//!    allows it) and the door's caller list (`requireTradingService`, `requireBasketChildService`); or, on the founder
-//!    doors, the edge-signed principal and its scope (`founderPrincipal`);
-//! 4. the door's input checks before it reaches the engine: its body schema (`door-inputs.ts`, `schemas.json`), the
-//!    lifecycle proof's binding to the route and the order, the post-only rule, a list's published window, the
-//!    position read's account, and the founder doors' idempotency key and market.
-//!
-//! Past those the call is its slice's module's (`book`, `liquidity`, `venue`, `spreads`, `rulebook`, `operator`), and
-//! the serve slice's own `/health` and `/ready`. Nothing here reads or moves a book.
-
 pub mod book;
 pub mod liquidity;
 pub mod operator;
@@ -80,7 +64,6 @@ pub enum Scope {
 pub enum Guard {
     Open,
     Service(&'static [&'static str]),
-    /// An edge-signed founder principal with this scope.
     Founder(Scope),
 }
 
@@ -352,13 +335,11 @@ pub struct Keys {
 
 pub struct DoorConfig {
     pub internal_secret: String,
-    /// `index.ts` passes `require` whatever `INTERNAL_SERVICE_BODY_BIND` says: order writes are money instructions.
     pub body_bind: BodyBind,
     pub keys: Option<Keys>,
     pub edge_secret: Option<String>,
     pub edge_key: Option<EdgeKey>,
     pub clock: fn() -> i64,
-    /// svc-identity's two-person approvals (`IDENTITY_URL`; unwired without it).
     pub approvals: Box<dyn Approvals>,
     pub operator_ids: Vec<String>,
 }
@@ -800,7 +781,6 @@ impl MatchingDoor {
         }
     }
 
-    /// `founderPrincipal(req, scope)`: the edge principal, believed, with the door's scope; its user id.
     fn founder(&self, req: &Request<'_>, scope: Scope) -> Result<String, Response> {
         if self.cfg.edge_secret.is_none() && self.cfg.edge_key.is_none() {
             return Err(errors::operator_auth_unconfigured());

@@ -1,13 +1,3 @@
-//! Slice `transfers`'s terms, fee schedule and limit requests against the Rust door on a real Postgres. Ports the checks
-//! of the TypeScript's `transfers/fee-schedule.db.test.ts`, `transfers/transfer-terms.db.test.ts` and
-//! `transfers/limit-requests.db.test.ts`, each test named after the TypeScript test's words.
-//!
-//! The slice's own calls (`fees.schedule.get`, `limits.requestIncrease`, `limits.myRequests`) enter through the door.
-//! What the TypeScript drives through another part's call is driven here through the store functions that call will
-//! use: compliance's publish, queue and decision (`ops.publishTransferTerms`, `ops.limitRequests`,
-//! `ops.decideLimitRequest`, slice `ops-desk`) through `terms::publish`, `limits::queue` and `limits::decide`; a send's
-//! quote and its terms check (`transfers.quote`, `transfers.toUser`, the personal sends) through `terms::quote` and
-//! `terms::assert_within_terms`. Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

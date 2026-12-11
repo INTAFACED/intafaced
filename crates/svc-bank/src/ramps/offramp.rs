@@ -1,13 +1,3 @@
-//! The customer's off-ramp and withdrawal address (`ramp-service.ts`: `offramp`, `setWithdrawDestination`; the router's
-//! `ramps.offramp` and `ramps.setWithdrawDestination`).
-//!
-//! An off-ramp is a withdrawal: `withdrawHold` (available into the hold for this off-ramp id), then `withdrawSettle`
-//! (the hold out to the crypto ledger rail), both through svc-ledger's recipe door under `withdraw.hold:<id>` and
-//! `withdraw.settle:<id>`. Nothing is broadcast to a chain. If the process dies after the hold and before the settle,
-//! the money sits in the person's own hold account for this id and a replay under the same id settles it; with the
-//! custodial layer off each post refuses `bank.no_partner_bank` before svc-ledger is asked, and the claimed row stays
-//! pending, holding nothing.
-
 use postgres::GenericClient;
 use postgres::error::SqlState;
 use service_kit::json::Json;
@@ -116,7 +106,6 @@ pub fn assert_crypto_ramp(ramp_mode: Option<&str>) -> Result<&'static str, Refus
     ))
 }
 
-/// `assertRampAssetId`: a non-empty symbol with no surrounding whitespace.
 pub fn assert_ramp_asset_id(asset_id: &str) -> Result<(), Refusal> {
     let t = js_trim(asset_id);
     if t.is_empty() || t != asset_id {
@@ -132,7 +121,6 @@ fn conflict(message: impl Into<String>) -> Refusal {
     refuse("bank.ramp_conflict", message)
 }
 
-/// `custodyGuardedLedger`: with the custodial layer off no customer balance is posted from here.
 fn custody_guard(d: &Deps<'_>) -> Result<(), Refusal> {
     if d.partner.custody_layer == "on" {
         return Ok(());

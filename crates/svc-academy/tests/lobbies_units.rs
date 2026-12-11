@@ -1347,11 +1347,3 @@ fn the_read_fingerprint_is_the_token_the_write_checks() {
         Write::Ok { .. }
     ));
 }
-
-#[allow(dead_code, reason = "kept to show the port's shape in one place")]
-struct NoStake;
-impl Stake for NoStake {
-    fn stake_of(&self, _: &str) -> Result<Amount, Refusal> {
-        panic!("not asked")
-    }
-}
