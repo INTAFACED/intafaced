@@ -9,10 +9,10 @@ import { useVenueMode } from '../../use-venue-mode';
 import { VenueFrame } from '../../venue/VenueKit';
 import type { ApiResult } from '../../../../shared/api';
 import { displayAmount } from '../../../../shared/money';
-import { createRoomApi, type GridBot, type GridRequest } from './api';
+import { createRoomApi, type GridBot, type GridRequest, type RoomApi } from './api';
 import { roomCopy } from './copy';
 import { Badge, EmptyState, KeyValue, Page, PageSection, Table, type BadgeTone, type TableColumn } from './kit';
-import { useWriteGuard } from './guard';
+import { newRequestKey, useWriteGuard, type WriteGuard } from './guard';
 import { GridExits, GridIdleYield, GridSettings, GridTopUp } from './GridManage';
 import { GridWithdraw } from './GridWithdraw';
 import { GridWallet, VenueGridFacts, VenueGridWithdraw, WALLET_CODES, useVenueGrid, venueFeeItems } from './GridVenue';
@@ -39,8 +39,6 @@ export const GRID_TONE: Record<GridBot['status'], BadgeTone> = {
 
 const STOP_WORD: Readonly<Record<string, string>> = { price_exit: 'Price exit', owner_stop: 'You stopped it' };
 
-const newRequestKey = () => `grid-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-
 type Level = GridBot['levels'][number];
 type Order = GridBot['orders'][number];
 
@@ -65,6 +63,7 @@ export function GridRoom({ path }: { path: string }) {
   const markets = useLive((signal) => tradeApi.markets(signal), 'grid-markets', 300_000);
   const spot = (markets.data ?? []).filter((m) => m.spot && m.active && !m.paper && m.orderable);
 
+  const onCreated = (bot: GridBot) => navigate(`/trade/bots/grid?bot=${encodeURIComponent(bot.botId)}`, true);
   const check = async () => {
     const pending = guard.pending;
     if (!pending) return;
@@ -79,24 +78,19 @@ export function GridRoom({ path }: { path: string }) {
       setVerdict(t('We could not check right now. Try again in a moment.'));
       return;
     }
-    const found = pending.operation
-      ? listed.data.find((b) => b.botId === pending.id)
-      : listed.data.find((b) => b.clientRequestId === pending.id);
-    if (pending.operation)
-      setVerdict(
-        found ? t('That bot is now {state}.', { state: t(GRID_WORD[found.status] as 'Stopped') }) : t('We couldn’t find that grid bot'),
-      );
-    else
-      setVerdict(
-        found
+    const found = listed.data.find((b) => (pending.operation ? b.botId : b.clientRequestId) === pending.id);
+    setVerdict(
+      pending.operation
+        ? found
+          ? t('That bot is now {state}.', { state: t(GRID_WORD[found.status] as 'Stopped') })
+          : t('We couldn’t find that grid bot')
+        : found
           ? t('The bot was created. It is in My bots.')
           : t('No bot exists with that request, so it did not go through. You can set it up again.'),
-      );
+    );
     guard.settle(pending);
-    if (found && !pending.operation) navigate(`/trade/bots/grid?bot=${encodeURIComponent(found.botId)}`, true);
+    if (found && !pending.operation) onCreated(found);
   };
-
-  const onCreated = (bot: GridBot) => navigate(`/trade/bots/grid?bot=${encodeURIComponent(bot.botId)}`, true);
   const body = !session ? (
     <EmptyState
       variant="refused"
@@ -162,8 +156,8 @@ export function GridRoom({ path }: { path: string }) {
 }
 
 type WizardProps = {
-  api: ReturnType<typeof createRoomApi>;
-  guard: ReturnType<typeof useWriteGuard>;
+  api: RoomApi;
+  guard: WriteGuard;
   range: { min: number; max: number } | null;
   band: number | null;
   onCreated: (bot: GridBot) => void;
@@ -202,7 +196,7 @@ function GridWizard({
   const [grids, setGrids] = useState('');
   const [lower, setLower] = useState('');
   const [upper, setUpper] = useState('');
-  const [requestKey, setRequestKey] = useState(newRequestKey);
+  const [requestKey, setRequestKey] = useState(() => newRequestKey('grid'));
   const presets = useLive((signal) => api.gridPresets(signal), 'grid-presets', 300_000);
   const market = markets.find((m) => m.symbol === symbol) ?? null;
   const ticker = useTicker(symbol, { intervalMs: 15_000 });
@@ -226,7 +220,7 @@ function GridWizard({
   if (failureSeen !== failure) {
     setFailureSeen(failure);
     if (failure && failure.reason !== 'uncertain' && failure.reason !== 'aborted' && !WALLET_CODES.has(failure.code ?? ''))
-      setRequestKey(newRequestKey());
+      setRequestKey(newRequestKey('grid'));
   }
 
   return (
@@ -319,17 +313,7 @@ function GridWizard({
   );
 }
 
-function GridDetail({
-  botId,
-  api,
-  guard,
-  venue,
-}: {
-  botId: string;
-  api: ReturnType<typeof createRoomApi>;
-  guard: ReturnType<typeof useWriteGuard>;
-  venue: boolean;
-}) {
+function GridDetail({ botId, api, guard, venue }: { botId: string; api: RoomApi; guard: WriteGuard; venue: boolean }) {
   const { t } = roomCopy.useCopy();
   const [tab, setTab] = useState('levels');
   const tabsId = useId();
@@ -337,6 +321,7 @@ function GridDetail({
   const data = bot.data;
   if (!data) return bot.failure ? <RefusalNote failure={bot.failure} retry={bot.reload} /> : <InfoNote>{t('Checking')}</InfoNote>;
 
+  const exitPrice = (price: string | null) => (price ? `${displayAmount(price)} ${data.quoteAsset}` : t('Not set'));
   const stop = () => {
     if (guard.busy || guard.locked) return;
     void guard.run({ kind: 'grid', id: data.botId, symbol: data.symbol, operation: 'stop' }, () => api.gridStop(data.botId), bot.reload);
@@ -391,14 +376,8 @@ function GridDetail({
           },
           ...(data.exits
             ? [
-                {
-                  label: t('Stop when the price falls to'),
-                  value: data.exits.stopBelow ? `${displayAmount(data.exits.stopBelow)} ${data.quoteAsset}` : t('Not set'),
-                },
-                {
-                  label: t('Stop when the price rises to'),
-                  value: data.exits.stopAbove ? `${displayAmount(data.exits.stopAbove)} ${data.quoteAsset}` : t('Not set'),
-                },
+                { label: t('Stop when the price falls to'), value: exitPrice(data.exits.stopBelow) },
+                { label: t('Stop when the price rises to'), value: exitPrice(data.exits.stopAbove) },
                 { label: t('RSI exit'), value: t('Not set') },
               ]
             : []),

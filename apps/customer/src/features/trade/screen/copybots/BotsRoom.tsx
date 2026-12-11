@@ -9,9 +9,8 @@ import { createTradeApi } from '../../trade-api';
 import { displayAmount } from '../../../../shared/money';
 import { BOT_LIST_MAX, BOT_LIST_PAGE, createRoomApi, type BotListRow, type StudioStrategy } from './api';
 import { BOT_TONE, BOT_WORD, BotDetail, percentFilled, type Algo, type Progress } from './BotDetail';
-import { botName } from './bot-name';
 import { roomCopy } from './copy';
-import { Badge, EmptyState, KeyValue, Page, PageSection, Table, type BadgeTone, type TableColumn } from './kit';
+import { Badge, EmptyState, KeyValue, liveRows, Page, PageSection, Table, type BadgeTone, type TableColumn } from './kit';
 import { algoServiceId, useWriteGuard, type Failure } from './guard';
 import { useLive } from './live';
 import { AccountBadge, Freshness, InfoNote, ModeNav, PendingBanner, RefusalNote } from './parts';
@@ -82,9 +81,9 @@ const TYPE_LINK: Record<CatalogueRow['id'], { name: string; href: string }> = {
   studio: { name: 'Strategy from Quant Studio', href: '/trade/bots?tab=paper' },
 };
 
-type OpenBot = { algo: Algo | null; progress: Progress | null; failure: Failure | null };
+const KIND_NAME: Record<string, string> = { twap: 'TWAP', vwap: 'VWAP', pov: 'POV', dca: 'DCA' };
 
-const UNKNOWN_KIND = { title: 'Trading bots', reason: 'No bot type has that address.' };
+type OpenBot = { algo: Algo | null; progress: Progress | null; failure: Failure | null };
 
 export function BotsRoom({ path }: { path: string }) {
   const pathname = new URL(path, 'http://x').pathname.replace(/\/+$/, '');
@@ -93,18 +92,18 @@ export function BotsRoom({ path }: { path: string }) {
   if (pathname === '/trade/bots/webhooks') return <WebhooksRoom />;
   if (pathname === '/trade/bots/new') return <LiveDeployWizard path={path} />;
   if (pathname === '/trade/bots/signals' || pathname.startsWith('/trade/bots/signals/')) return <SignalsRoom path={path} />;
-  if (pathname.startsWith('/trade/bots/')) return <ParkedBotRoom title={UNKNOWN_KIND.title} reason={UNKNOWN_KIND.reason} />;
+  if (pathname.startsWith('/trade/bots/')) return <ParkedBotRoom />;
   return <BotsHub path={path} />;
 }
 
-function ParkedBotRoom({ title, reason }: { title: string; reason: string }) {
+function ParkedBotRoom() {
   const { t } = roomCopy.useCopy();
   return (
-    <Page section={<ModeNav />} title={t(title as 'Spot grid')} description={t('This bot can’t be set up here.')}>
+    <Page section={<ModeNav />} title={t('Trading bots')} description={t('This bot can’t be set up here.')}>
       <EmptyState
         variant="refused"
         title={t('Not available')}
-        reason={t(reason as 'Spot grid')}
+        reason={t('No bot type has that address.')}
         action={{ label: t('Back to Bots'), href: '/trade/bots' }}
       />
     </Page>
@@ -250,16 +249,13 @@ function BotsHub({ path }: { path: string }) {
     }
     if (row.id === 'studio')
       return { tone: 'warn', word: 'Paper only', reason: 'A strategy can’t trade live. It runs on paper.', ready: true };
-    if (row.id === 'grid') {
-      if (!session) return { tone: 'neutral', word: 'Sign in', reason: 'Sign in to set up a bot.', ready: false };
-      if (gridSetup.failure && !gridSetup.data) {
-        const words = roomRefusal(gridSetup.failure);
-        return { tone: 'warn', word: words.title, reason: words.title, ready: false, worded: true };
-      }
-      return { tone: 'lime', word: gridSetup.data ? 'Ready' : 'Checking', reason: null, ready: true };
-    }
     if (!session) return { tone: 'neutral', word: 'Sign in', reason: 'Sign in to set up a bot.', ready: false };
-    return { tone: 'lime', word: 'Ready', reason: null, ready: true };
+    if (row.id !== 'grid') return { tone: 'lime', word: 'Ready', reason: null, ready: true };
+    if (gridSetup.failure && !gridSetup.data) {
+      const words = roomRefusal(gridSetup.failure);
+      return { tone: 'warn', word: words.title, reason: words.title, ready: false, worded: true };
+    }
+    return { tone: 'lime', word: gridSetup.data ? 'Ready' : 'Checking', reason: null, ready: true };
   };
 
   const setupStatus = setupKind ? catalogueStatus(CATALOGUE.find((row) => row.id === setupKind)!) : null;
@@ -313,14 +309,8 @@ function BotsHub({ path }: { path: string }) {
               {t('Set up')}
             </Button>
           );
-        if (r.id === 'grid')
-          return (
-            <Button tone="primary" size="sm" onClick={() => navigate(TYPE_LINK.grid.href)}>
-              {t('Set up')}
-            </Button>
-          );
         return (
-          <Button tone="primary" size="sm" onClick={() => navigate(TYPE_LINK.dca.href)}>
+          <Button tone="primary" size="sm" onClick={() => navigate(TYPE_LINK[r.id === 'grid' ? 'grid' : 'dca'].href)}>
             {t('Set up')}
           </Button>
         );
@@ -328,7 +318,7 @@ function BotsHub({ path }: { path: string }) {
     },
   ];
 
-  const nameOf = (r: BotListRow) => botName(r.kind, r.market, t);
+  const nameOf = (r: BotListRow) => `${r.kind === 'grid' ? t('Spot grid') : (KIND_NAME[r.kind] ?? r.kind.toUpperCase())} ${r.market}`;
   const mineColumns: TableColumn<BotListRow>[] = [
     {
       id: 'id',
@@ -491,13 +481,11 @@ function BotsHub({ path }: { path: string }) {
           <>
             {mine.status === 'ready' && mine.failure ? <RefusalNote failure={mine.failure} retry={mine.reload} /> : null}
             <Table
+              {...liveRows(mine)}
               label={t('My bots')}
               columns={mineColumns}
               rows={mine.data?.rows ?? []}
               getRowId={(r) => r.id}
-              status={mine.status}
-              onRetry={mine.reload}
-              errorState={mine.failure ? <RefusalNote failure={mine.failure} retry={mine.reload} /> : undefined}
               refreshing={mine.refreshing && mine.data !== null}
               onRowActivate={(r) => setOpenId(r.id)}
               scroll
@@ -585,13 +573,11 @@ function BotsHub({ path }: { path: string }) {
             {t('Paper strategies use pretend money. Their results are not live performance and are never shown as such.')}
           </InfoNote>
           <Table
+            {...liveRows(studio)}
             label={t('Paper strategies')}
             columns={paperColumns}
             rows={studio.data?.strategies ?? []}
             getRowId={(r) => r.id}
-            status={studio.status === 'loading' ? 'loading' : studio.status === 'error' ? 'error' : 'ready'}
-            onRetry={studio.reload}
-            errorState={studio.failure ? <RefusalNote failure={studio.failure} retry={studio.reload} /> : undefined}
             scroll
             emptyState={
               <EmptyState

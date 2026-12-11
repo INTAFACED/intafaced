@@ -87,14 +87,23 @@ import {
   postCopyFeeShareSettle,
   presentFeeShareAttribution,
   refusePnlLinkedCopyFee,
+  type FeeShareAttribution,
 } from './fee-share.js';
-import { parseLeaderFillObservation, planMirror, presentMirrorPlan, refuseCopyLeaderRanking, type MirrorSide } from './mirror.js';
+import {
+  canonicalLeaderFillId,
+  parseLeaderFillObservation,
+  planMirror,
+  presentMirrorPlan,
+  refuseCopyLeaderRanking,
+  type MirrorSide,
+} from './mirror.js';
 import {
   MemoryCopyFollowStore,
   isPendingFeeShareClaim,
   rethrowCopyFollowUnique,
   stampedPendingFeeShareReserve,
   type CopyFollowStore,
+  type StoredSettledFeeShare,
 } from './follow-store.js';
 import { generateCopySessionKey, requireUnrevokedCopySessionKey } from './session-key.js';
 import { captureAlgoPlaceGrant, principalFromAlgoGrant } from '../algo/durable-principal.js';
@@ -225,6 +234,16 @@ export type ListLeaderFillsSincePort = (
 ) => Promise<ReadonlyArray<{ readonly fillId: string; readonly marketId: string; readonly at: Date }>>;
 
 const LEADER_FILL_MISSING = 'Leader fill not found — refuse rather than invent observation from caller qty/notional';
+
+const placeDisabled = () =>
+  new CopyError(
+    'copy.placeMirror is refuse-closed until TRADE_COPY_PLACE_MIRROR is on',
+    'trade.copy_place_disabled',
+    COPY_PLACE_DISABLED_RESIDUAL,
+  );
+
+const drawdownStop = () =>
+  new CopyError('Drawdown from the peak result is at the cap — new mirrors stop and existing positions stay', 'trade.copy_drawdown_stop');
 
 export interface CopyServiceOptions {
   feeShareLaw?: CopyFeeShareLaw;
@@ -411,11 +430,25 @@ export class CopyService {
     return presentCopyOpsStatus(this.deskFacts());
   }
 
-  private blankLawRefusal(err: unknown): never {
-    if (err instanceof CopyError && (err.code === 'trade.copy_fee_share_blank' || err.code === 'trade.copy_jurisdiction_blank')) {
-      throw new CopyError(err.message, err.code, err.residual, err.orderIds, this.deskStatus().blockers);
+  private allowedRegion(region: string): string {
+    try {
+      return assertCopyRegionAllowed(this.jurisdictionLaw, region);
+    } catch (err) {
+      if (err instanceof CopyError && (err.code === 'trade.copy_fee_share_blank' || err.code === 'trade.copy_jurisdiction_blank')) {
+        throw new CopyError(err.message, err.code, err.residual, err.orderIds, this.deskStatus().blockers);
+      }
+      throw err;
     }
-    throw err;
+  }
+
+  private async admitFollowStart(principal: Principal, input: Parameters<CopyService['follow']>[1] & { readonly clientRequestId: string }) {
+    const region = this.allowedRegion(input.region);
+    assertMayFollow(principal, this.minTier);
+    const leaderId = await this.directory.resolveLeaderId(input.leaderId, input.leaderRef);
+    const followId = copyFollowIdFor(principal.userId, leaderId, input.clientRequestId);
+    const already = await this.store.getFollow(followId);
+    if (already && already.followerId !== principal.userId) throw new CopyError('Follow not found', 'trade.copy_not_following');
+    return { region, leaderId, followId, already };
   }
 
   async placeMirrorForFollow(principal: Principal, input: { followId: string; fillId: string; leaderPaper: boolean }) {
@@ -425,23 +458,10 @@ export class CopyService {
         try {
           follow = await this.requireOwnedFollow(store, principal, input.followId);
         } catch (err) {
-          if (!this.placeMirrorEnabled && err instanceof CopyError && err.code === 'trade.copy_not_following') {
-            throw new CopyError(
-              'copy.placeMirror is refuse-closed until TRADE_COPY_PLACE_MIRROR is on',
-              'trade.copy_place_disabled',
-              COPY_PLACE_DISABLED_RESIDUAL,
-            );
-          }
-          throw err;
+          throw !this.placeMirrorEnabled && err instanceof CopyError && err.code === 'trade.copy_not_following' ? placeDisabled() : err;
         }
         await this.directory.refuseNewMirror(follow.leaderId);
-        if (!this.placeMirrorEnabled) {
-          throw new CopyError(
-            'copy.placeMirror is refuse-closed until TRADE_COPY_PLACE_MIRROR is on',
-            'trade.copy_place_disabled',
-            COPY_PLACE_DISABLED_RESIDUAL,
-          );
-        }
+        if (!this.placeMirrorEnabled) throw placeDisabled();
         requirePublishedCopyFeeShareLaw(this.feeShareLaw);
 
         await this.refuseIfFollowRegionClosed(store, follow);
@@ -505,21 +525,9 @@ export class CopyService {
             assertCopyConcurrency(await this.countOpenCopies(store, follow), follow.envelope.maxConcurrent);
           }
           if (!closeOnly && follow.envelope.maxDrawdown !== undefined) {
-            const reading = await this.currentResultFigure(follow);
-            if (reading.figure === null) {
-              throw new CopyError(
-                `Drawdown cannot be evaluated: ${reading.missing ?? 'followResult'} is missing`,
-                'trade.copy_limit_unevaluable',
-              );
-            }
+            const figure = await this.drawdownFigure(follow);
             const latest = await store.getFollow(follow.followId);
-            const decision = drawdownDecision(latest?.peakResult ?? null, reading.figure, follow.envelope.maxDrawdown);
-            if (decision.stop) {
-              throw new CopyError(
-                'Drawdown from the peak result is at the cap — new mirrors stop and existing positions stay',
-                'trade.copy_drawdown_stop',
-              );
-            }
+            if (drawdownDecision(latest?.peakResult ?? null, figure, follow.envelope.maxDrawdown).stop) throw drawdownStop();
           }
           const clientOrderId = copyMirrorClientOrderId(follow.followId, prior.fillId);
           const placed = await this.placeFollowerOrder!(principal, {
@@ -596,20 +604,8 @@ export class CopyService {
   }
 
   async startFollow(principal: Principal, input: Parameters<CopyService['follow']>[1] & { readonly clientRequestId: string }) {
-    let region: string;
-    try {
-      region = assertCopyRegionAllowed(this.jurisdictionLaw, input.region);
-    } catch (err) {
-      this.blankLawRefusal(err);
-    }
-    assertMayFollow(principal, this.minTier);
-    const leaderId = await this.directory.resolveLeaderId(input.leaderId, input.leaderRef);
-    const followId = copyFollowIdFor(principal.userId, leaderId, input.clientRequestId);
-    const already = await this.store.getFollow(followId);
-    if (already) {
-      if (already.followerId !== principal.userId) throw new CopyError('Follow not found', 'trade.copy_not_following');
-      return this.presentFollow(already);
-    }
+    const { region, leaderId, followId, already } = await this.admitFollowStart(principal, input);
+    if (already) return this.presentFollow(already);
 
     const asset = copyQuoteAsset(input.permittedMarkets);
     let amount: Amount;
@@ -649,20 +645,8 @@ export class CopyService {
     input: Parameters<CopyService['follow']>[1] & { readonly clientRequestId: string; readonly agentAccountId: string },
   ) {
     if (!this.venueFollows) throw new CopyError('Copy trading on the venue is not connected here', 'trade.copy_unavailable');
-    let region: string;
-    try {
-      region = assertCopyRegionAllowed(this.jurisdictionLaw, input.region);
-    } catch (err) {
-      this.blankLawRefusal(err);
-    }
-    assertMayFollow(principal, this.minTier);
-    const leaderId = await this.directory.resolveLeaderId(input.leaderId, input.leaderRef);
-    const followId = copyFollowIdFor(principal.userId, leaderId, input.clientRequestId);
-    const already = await this.store.getFollow(followId);
-    if (already) {
-      if (already.followerId !== principal.userId) throw new CopyError('Follow not found', 'trade.copy_not_following');
-      return this.presentFollow(already);
-    }
+    const { region, leaderId, followId, already } = await this.admitFollowStart(principal, input);
+    if (already) return this.presentFollow(already);
     const asset = copyQuoteAsset(input.permittedMarkets);
     const venueFollows = this.venueFollows;
     try {
@@ -754,19 +738,8 @@ export class CopyService {
     input: Parameters<CopyService['follow']>[1] & { readonly clientRequestId: string },
   ): Promise<CheckVenueFollowAnswer> {
     if (!this.venueFollows) throw new CopyError('Copy trading on the venue is not connected here', 'trade.copy_unavailable');
-    try {
-      assertCopyRegionAllowed(this.jurisdictionLaw, input.region);
-    } catch (err) {
-      this.blankLawRefusal(err);
-    }
-    assertMayFollow(principal, this.minTier);
-    const leaderId = await this.directory.resolveLeaderId(input.leaderId, input.leaderRef);
-    const followId = copyFollowIdFor(principal.userId, leaderId, input.clientRequestId);
-    const already = await this.store.getFollow(followId);
-    if (already) {
-      if (already.followerId !== principal.userId) throw new CopyError('Follow not found', 'trade.copy_not_following');
-      return { followId, follow: await this.presentFollow(already) };
-    }
+    const { leaderId, followId, already } = await this.admitFollowStart(principal, input);
+    if (already) return { followId, follow: await this.presentFollow(already) };
     const envelope = await this.vetFollowTerms(principal, input, leaderId);
     return {
       followId,
@@ -805,18 +778,8 @@ export class CopyService {
       readonly beforeSave: (store: CopyFollowStore, follow: CopyFollow) => Promise<void>;
     },
   ) {
-    let leaderId: string;
-    let region: string;
-    if (admitted) {
-      ({ leaderId, region } = admitted);
-    } else {
-      try {
-        region = assertCopyRegionAllowed(this.jurisdictionLaw, input.region);
-      } catch (err) {
-        this.blankLawRefusal(err);
-      }
-      leaderId = await this.directory.resolveLeaderId(input.leaderId, input.leaderRef);
-    }
+    const region = admitted ? admitted.region : this.allowedRegion(input.region);
+    const leaderId = admitted ? admitted.leaderId : await this.directory.resolveLeaderId(input.leaderId, input.leaderRef);
     const envelope = await this.vetFollowTerms(principal, input, leaderId);
 
     const follow: CopyFollow = {
@@ -1029,8 +992,7 @@ export class CopyService {
   }
 
   async closePosition(principal: Principal, input: { followId: string; positionId: string; qty?: string }) {
-    return this.store.runFollowExclusive(requireCopyFollowId(input.followId), async (store) => {
-      const follow = await this.requireOwnedFollow(store, principal, input.followId);
+    return this.withOwnedFollow(principal, input.followId, async (store, follow) => {
       if (!this.placeMirrorEnabled || !this.placeFollowerOrder || !this.copyClose) {
         throw new CopyCloseError('Closing a copied position needs the follower place port', 'trade.copy_close_unavailable');
       }
@@ -1169,16 +1131,14 @@ export class CopyService {
   }
 
   async unfollow(principal: Principal, input: FollowRef) {
-    return this.store.runFollowExclusive(requireCopyFollowId(input.followId), async (store) => {
-      const follow = await this.requireOwnedFollow(store, principal, input.followId);
+    return this.withOwnedFollow(principal, input.followId, async (store, follow) => {
       await store.deleteFollow(follow.followId);
       return { followId: follow.followId, revoked: true as const };
     });
   }
 
   async grantSessionKey(principal: Principal, input: FollowRef) {
-    return this.store.runFollowExclusive(requireCopyFollowId(input.followId), async (store) => {
-      const follow = await this.requireOwnedFollow(store, principal, input.followId);
+    return this.withOwnedFollow(principal, input.followId, async (store, follow) => {
       await this.refuseIfFollowRegionClosed(store, follow);
       const generated = generateCopySessionKey();
       const { placeGrant: _earlier, ...rest } = follow;
@@ -1201,13 +1161,11 @@ export class CopyService {
   }
 
   async killSessionKey(principal: Principal, input: FollowRef) {
-    return this.store.runFollowExclusive(requireCopyFollowId(input.followId), async (store) => {
-      const follow = await this.requireOwnedFollow(store, principal, input.followId);
+    return this.withOwnedFollow(principal, input.followId, async (store, follow) => {
       const { placeGrant: _revoked, ...rest } = follow;
       const next: CopyFollow = { ...rest, sessionKeyRevoked: true };
       await store.saveFollow(next);
-      const currentExposure = await store.getExposure(follow.followId);
-      return this.presentFollow(next, currentExposure);
+      return this.presentFollow(next, await store.getExposure(follow.followId));
     });
   }
 
@@ -1215,8 +1173,7 @@ export class CopyService {
     principal: Principal,
     input: FollowRef & { sizingMode?: CopySizingModeInput | null; maxPerMarket?: string | null; maxPerDay?: string | null },
   ) {
-    return this.store.runFollowExclusive(requireCopyFollowId(input.followId), async (store) => {
-      const follow = await this.requireOwnedFollow(store, principal, input.followId);
+    return this.withOwnedFollow(principal, input.followId, async (store, follow) => {
       if (followRelationshipState(follow) === 'DETACHED') {
         throw new CopyError('This follow has ended, so its limits can’t change.', 'trade.copy_detached');
       }
@@ -1246,8 +1203,7 @@ export class CopyService {
   }
 
   async pause(principal: Principal, input: FollowRef) {
-    return this.store.runFollowExclusive(requireCopyFollowId(input.followId), async (store) => {
-      const follow = await this.requireOwnedFollow(store, principal, input.followId);
+    return this.withOwnedFollow(principal, input.followId, async (store, follow) => {
       const next = applyCopyPause(follow);
       await store.saveFollow(next);
       return presentCopyControlAck(next, 'PAUSE_NEW');
@@ -1267,8 +1223,7 @@ export class CopyService {
 
   async stop(principal: Principal, input: FollowRef & { closeOnly?: boolean }) {
     const closeOnly = input.closeOnly === true;
-    const next = await this.store.runFollowExclusive(requireCopyFollowId(input.followId), async (store) => {
-      const follow = await this.requireOwnedFollow(store, principal, input.followId);
+    const next = await this.withOwnedFollow(principal, input.followId, async (store, follow) => {
       const stopped = closeOnly ? applyCopyStopCloseOnly(follow) : applyCopyStop(follow);
       await this.flushPausedSkips(store, follow);
       await store.saveFollow(stopped);
@@ -1286,8 +1241,7 @@ export class CopyService {
   }
 
   async detach(principal: Principal, input: FollowRef) {
-    return this.store.runFollowExclusive(requireCopyFollowId(input.followId), async (store) => {
-      const follow = await this.requireOwnedFollow(store, principal, input.followId);
+    return this.withOwnedFollow(principal, input.followId, async (store, follow) => {
       const next = applyCopyLeave(follow);
       await store.saveFollow(next);
       return presentCopyControlAck(next, 'DETACH_KEEP');
@@ -1318,8 +1272,7 @@ export class CopyService {
       fields: { followId, requestId },
       requestId: stepUpRequestId,
     });
-    return this.store.runFollowExclusive(followId, async (store) => {
-      const follow = await this.requireOwnedFollow(store, principal, input.followId);
+    return this.withOwnedFollow(principal, input.followId, async (store, follow) => {
       if (followRelationshipState(follow) === 'DETACHED') {
         if (approved.replayed && this.flattenCopyPosition) {
           const answered = await this.flattenCopyPosition(principal, {
@@ -1348,12 +1301,10 @@ export class CopyService {
   }
 
   async killFeeShare(principal: Principal, input: FollowRef) {
-    return this.store.runFollowExclusive(requireCopyFollowId(input.followId), async (store) => {
-      const follow = await this.requireOwnedFollow(store, principal, input.followId);
+    return this.withOwnedFollow(principal, input.followId, async (store, follow) => {
       const next: CopyFollow = { ...follow, feeShareKilled: true };
       await store.saveFollow(next);
-      const currentExposure = await store.getExposure(follow.followId);
-      return this.presentFollow(next, currentExposure);
+      return this.presentFollow(next, await store.getExposure(follow.followId));
     });
   }
 
@@ -1404,7 +1355,7 @@ export class CopyService {
       throw new CopyError('Follower loss limit is required — refuse rather than inherit a leader cap', 'trade.copy_limit_missing');
     }
 
-    const fillId = this.canonicalMirrorFillId(input.fillId);
+    const fillId = canonicalLeaderFillId(input.fillId);
     const prior = await store.getMirroredFill(follow.followId, fillId);
     if (prior) {
       return presentMirrorPlan({ ...prior, reason: 'within_envelope' });
@@ -1457,17 +1408,10 @@ export class CopyService {
       });
     }
 
-    let drawdown: { current: Amount; cap: Amount } | undefined;
-    if (!closeOnly && gated.envelope.maxDrawdown !== undefined) {
-      const reading = await this.currentResultFigure(follow);
-      if (reading.figure === null) {
-        throw new CopyError(
-          `Drawdown cannot be evaluated: ${reading.missing ?? 'followResult'} is missing`,
-          'trade.copy_limit_unevaluable',
-        );
-      }
-      drawdown = { current: reading.figure, cap: gated.envelope.maxDrawdown };
-    }
+    const drawdown =
+      !closeOnly && gated.envelope.maxDrawdown !== undefined
+        ? { current: await this.drawdownFigure(follow), cap: gated.envelope.maxDrawdown }
+        : undefined;
 
     const claimed = await store.claimMirrorFill({
       followId: follow.followId,
@@ -1487,15 +1431,7 @@ export class CopyService {
       ...(drawdown ? { drawdown } : {}),
     });
 
-    if (claimed.status === 'drawdown_stop') {
-      throw new CopyError(
-        'Drawdown from the peak result is at the cap — new mirrors stop and existing positions stay',
-        'trade.copy_drawdown_stop',
-      );
-    }
-    if (claimed.status === 'duplicate') {
-      return presentMirrorPlan({ ...claimed.plan, reason: 'within_envelope' });
-    }
+    if (claimed.status === 'drawdown_stop') throw drawdownStop();
     if (claimed.status === 'cap_exceeded') {
       throw new CopyError(
         `Mirror would exceed aggregate exposure cap ${formatAmount(gated.envelope.maxAggregateExposure)}`,
@@ -1512,22 +1448,8 @@ export class CopyService {
     return { ...planned, qty: sellable, notional: (planned.notional * sellable) / planned.qty };
   }
 
-  private canonicalMirrorFillId(fillId: string): string {
-    const trimmed = fillId.trim();
-    if (!trimmed) {
-      throw new CopyError('Leader fill id required — without it a redelivered fill would mirror twice', 'trade.copy_envelope_invalid');
-    }
-    if (trimmed.length > 128) {
-      throw new CopyError('Leader fill id exceeds 128 chars', 'trade.copy_envelope_invalid');
-    }
-    return canonicalizeCopyFillId(trimmed);
-  }
-
   private async observationFromLeaderFill(follow: CopyFollow, fillId: string) {
-    if (!this.lookupLeaderFill) {
-      throw new CopyError(LEADER_FILL_MISSING, 'trade.copy_leader_fill_not_found');
-    }
-    const fill = await this.lookupLeaderFill(fillId, follow.leaderId);
+    const fill = this.lookupLeaderFill ? await this.lookupLeaderFill(fillId, follow.leaderId) : null;
     if (!fill) {
       throw new CopyError(LEADER_FILL_MISSING, 'trade.copy_leader_fill_not_found');
     }
@@ -1552,6 +1474,14 @@ export class CopyService {
       }),
       leaderPrice: fill.price ?? null,
     };
+  }
+
+  private async drawdownFigure(follow: CopyFollow): Promise<Amount> {
+    const reading = await this.currentResultFigure(follow);
+    if (reading.figure === null) {
+      throw new CopyError(`Drawdown cannot be evaluated: ${reading.missing ?? 'followResult'} is missing`, 'trade.copy_limit_unevaluable');
+    }
+    return reading.figure;
   }
 
   private async readFollowResultFor(follow: CopyFollow): Promise<FollowResult | null> {
@@ -1579,10 +1509,7 @@ export class CopyService {
   }
 
   private async resolveSettledProtocolFee(follow: CopyFollow, fillId: string, assetId: string): Promise<Amount> {
-    if (!this.lookupFollowerFillFee) {
-      throw new CopyError('Follower fill not found — refuse rather than invent protocolFee from notional×bps', 'trade.copy_settle_refused');
-    }
-    const fill = await this.lookupFollowerFillFee(fillId);
+    const fill = this.lookupFollowerFillFee ? await this.lookupFollowerFillFee(fillId) : null;
     if (!fill) {
       throw new CopyError('Follower fill not found — refuse rather than invent protocolFee from notional×bps', 'trade.copy_settle_refused');
     }
@@ -1603,9 +1530,7 @@ export class CopyService {
   }
 
   async settleFeeShare(principal: Principal, input: SettleFeeShareInput) {
-    return this.store.runFollowExclusive(requireCopyFollowId(input.followId), (store) =>
-      this.settleFeeShareExclusive(store, principal, input),
-    );
+    return this.withOwnedFollow(principal, input.followId, (store, follow) => this.settleFeeShareExclusive(store, follow, input));
   }
 
   private async persistClosedRegionFollow(store: CopyFollowStore, follow: CopyFollow): Promise<CopyFollow> {
@@ -1620,6 +1545,16 @@ export class CopyService {
     if (!closed) return;
     await this.persistClosedRegionFollow(store, follow);
     throw closed;
+  }
+
+  private withOwnedFollow<T>(
+    principal: Principal,
+    followId: string,
+    run: (store: CopyFollowStore, follow: CopyFollow) => Promise<T>,
+  ): Promise<T> {
+    return this.store.runFollowExclusive(requireCopyFollowId(followId), async (store) =>
+      run(store, await this.requireOwnedFollow(store, principal, followId)),
+    );
   }
 
   private async requireOwnedFollow(
@@ -1642,8 +1577,7 @@ export class CopyService {
     return follow;
   }
 
-  private async settleFeeShareExclusive(store: CopyFollowStore, principal: Principal, input: SettleFeeShareInput) {
-    const follow = await this.requireOwnedFollow(store, principal, input.followId);
+  private async settleFeeShareExclusive(store: CopyFollowStore, follow: CopyFollow, input: SettleFeeShareInput) {
     const poster = this.feeSharePoster;
     await this.refuseIfFollowRegionClosed(store, follow);
     if (follow.envelope.expiresAt.getTime() <= this.now().getTime()) {
@@ -1653,6 +1587,19 @@ export class CopyService {
     const fillId = canonicalizeCopyFillId(input.fillId);
     const followerFillId = input.followerFillId?.trim() ? canonicalizeCopyFillId(input.followerFillId) : fillId;
     const assetId = input.assetId.trim();
+    const stored = (a: FeeShareAttribution, settled: boolean): StoredSettledFeeShare => ({
+      fillId: a.fillId,
+      followId: follow.followId,
+      leaderId: a.leaderId,
+      followerId: a.followerId,
+      assetId: a.assetId,
+      protocolFee: a.protocolFee,
+      appliedShareBps: a.appliedShareBps,
+      grossLeaderShare: a.grossLeaderShare,
+      cappedLeaderShare: a.cappedLeaderShare,
+      skippedReason: a.skippedReason,
+      settled,
+    });
     const once = await store.runFeeShareSettleOnce(follow.followId, fillId, async (ctx) => {
       const key = `${follow.leaderId}:${follow.followerId}`;
       const period = await store.getPeriodStats(key);
@@ -1716,66 +1663,18 @@ export class CopyService {
             );
           }
         }
-        const skipped =
-          attribution.skippedReason !== null
-            ? attribution
-            : {
-                ...attribution,
-                cappedLeaderShare: 0n,
-                skippedReason: 'cap_reached' as const,
-              };
-        return {
-          fillId: skipped.fillId,
-          followId: follow.followId,
-          leaderId: skipped.leaderId,
-          followerId: skipped.followerId,
-          assetId: skipped.assetId,
-          protocolFee: skipped.protocolFee,
-          appliedShareBps: skipped.appliedShareBps,
-          grossLeaderShare: skipped.grossLeaderShare,
-          cappedLeaderShare: skipped.cappedLeaderShare,
-          skippedReason: skipped.skippedReason,
-          settled: false as const,
-        };
+        return stored(
+          attribution.skippedReason !== null ? attribution : { ...attribution, cappedLeaderShare: 0n, skippedReason: 'cap_reached' },
+          false,
+        );
       }
 
-      const finalAttribution = {
-        ...attribution,
-        cappedLeaderShare: reservedAmount,
-        skippedReason: null as null,
-      };
-      const plan = planCopyFeeShareSettle(finalAttribution);
-      await postCopyFeeShareSettle(poster, plan);
-      return {
-        fillId: finalAttribution.fillId,
-        followId: follow.followId,
-        leaderId: finalAttribution.leaderId,
-        followerId: finalAttribution.followerId,
-        assetId: finalAttribution.assetId,
-        protocolFee: finalAttribution.protocolFee,
-        appliedShareBps: finalAttribution.appliedShareBps,
-        grossLeaderShare: finalAttribution.grossLeaderShare,
-        cappedLeaderShare: finalAttribution.cappedLeaderShare,
-        skippedReason: null as null,
-        settled: true as const,
-      };
+      const finalAttribution = { ...attribution, cappedLeaderShare: reservedAmount, skippedReason: null };
+      await postCopyFeeShareSettle(poster, planCopyFeeShareSettle(finalAttribution));
+      return stored(finalAttribution, true);
     });
 
-    const record = once.record;
-    return {
-      ...presentFeeShareAttribution({
-        fillId: record.fillId,
-        leaderId: record.leaderId,
-        followerId: record.followerId,
-        assetId: record.assetId,
-        protocolFee: record.protocolFee,
-        appliedShareBps: record.appliedShareBps,
-        grossLeaderShare: record.grossLeaderShare,
-        cappedLeaderShare: record.cappedLeaderShare,
-        skippedReason: record.skippedReason,
-      }),
-      settled: record.settled,
-    };
+    return { ...presentFeeShareAttribution(once.record), settled: once.record.settled };
   }
 
   async result(principal: Principal, followId: string): Promise<FollowResult> {
