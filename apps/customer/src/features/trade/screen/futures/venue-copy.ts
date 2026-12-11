@@ -339,7 +339,6 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Close review note': 'Nothing is sent until you confirm. The venue fills what it can no worse than this price and cancels the rest.',
   'Close confirm': 'Confirm close',
   'Close refused': 'The close was not sent: {detail}',
-  'Close reading': 'Reading the venue’s prices for the close review. Nothing is sent until you confirm.',
   'Close waiting': {
     one: 'Waiting {count} second for the venue’s request limit. The review opens by itself; nothing is sent until you confirm.',
     other: 'Waiting {count} seconds for the venue’s request limit. The review opens by itself; nothing is sent until you confirm.',

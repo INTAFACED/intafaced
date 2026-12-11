@@ -581,7 +581,6 @@ const POSITION_SORT: DeskColumnKeys<VenuePosition> = {
 };
 
 const CLOSE_HOLD_WAIT_MAX_MS = 15_000;
-const CLOSE_BEST_PRICES_MAX_MS = 3_000;
 
 function closePart(percent: string): number | null {
   if (!/^\d+$/.test(percent.trim())) return null;
@@ -621,7 +620,6 @@ function CloseControl({
   } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [waiting, setWaiting] = useState<number | null>(null);
-  const [reading, setReading] = useState(false);
   const waitStop = useRef<AbortController | null>(null);
   const leaves = useCallback((el: HTMLDivElement | null) => {
     if (el === null) waitStop.current?.abort();
@@ -633,20 +631,8 @@ function CloseControl({
   const unknown = read && read.clientOrderId !== settledId ? read : null;
 
   async function reviewClose() {
-    if (unknown || !market || part === null || reading) return;
+    if (unknown || !market || part === null) return;
     setProblem(null);
-    setReading(true);
-    try {
-      await readReview(market, part);
-    } catch (e) {
-      draft.current = null;
-      setProblem(t('Close refused', { detail: e instanceof Error ? e.message : String(e) }));
-    } finally {
-      setReading(false);
-    }
-  }
-
-  async function readReview(market: VenueMarket, part: number) {
     const type = market.orderTypes.includes('market') ? 'market' : 'limit';
     if (!draft.current || draft.current.percent !== percent || draft.current.size !== position.size)
       draft.current = {
@@ -655,7 +641,7 @@ function CloseControl({
         id: draftId(),
         price:
           type === 'market'
-            ? venue.bestPrices(position.symbol, AbortSignal.timeout(CLOSE_BEST_PRICES_MAX_MS)).then(
+            ? venue.bestPrices(position.symbol).then(
                 (best) => closeMarketPrice(position, market.tickSize, best.ok ? best.data : null, closeSlippageBps),
                 () => closeMarketPrice(position, market.tickSize, null, closeSlippageBps),
               )
@@ -713,16 +699,11 @@ function CloseControl({
       />
       <Button
         tone="secondary"
-        disabled={unknown !== null || market === null || part === null || waiting !== null || reading}
+        disabled={unknown !== null || market === null || part === null || waiting !== null}
         onClick={() => void reviewClose()}
       >
         {part === null ? t('Close button no percent') : t('Close button', { percent: String(part) })}
       </Button>
-      {reading && waiting === null ? (
-        <p className="lt-quiet" role="status" data-testid="venue-close-reading">
-          {t('Close reading')}
-        </p>
-      ) : null}
       {waiting !== null ? (
         <p className="lt-quiet" role="status" data-testid="venue-close-waiting">
           {t('Close waiting', { count: String(waiting) })}
