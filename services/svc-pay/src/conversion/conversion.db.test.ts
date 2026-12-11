@@ -21,7 +21,6 @@ import {
   type PostRequest,
 } from '@intafaced/ledger-client';
 
-/** A funds refusal of a post the client retried: an earlier attempt may still commit, so it proves nothing. */
 function retriedRefusal(): InsufficientFundsError {
   const err = new InsufficientFundsError('merchant-clearing', 'USD', '100', '0');
   stampPostAttempts(err, 2);
@@ -460,7 +459,6 @@ describe('W6 USD to USDT conversion', () => {
     const afterCrashUsdt = (await ledger.balance(userAvailable(who.userId, 'USDT'))).amount;
     expect(afterCrashUsdt, 'merchant userAvailable must stay at pre-fill balance after crash').toBe(startingUsdt);
 
-    // Merchant spends their entire available USDT while the conversion is un-marked.
     await ledger.post(
       recipes.withdrawHold({
         withdrawalId: `crash-spend-${randomUUID()}`,
@@ -472,7 +470,6 @@ describe('W6 USD to USDT conversion', () => {
     );
     expect((await ledger.balance(userAvailable(who.userId, 'USDT'))).amount).toBe(0n);
 
-    // Reconcile retries booking and finishes cleanly as reversed without touching userAvailable.
     const recovered = await svc.execute(who.caller, { requestId, quoteId: quote.quoteId });
     expect(recovered.status).toBe('reversed');
     expect(recovered.failureCode).toBe('pay.conversion_below_minimum');
@@ -639,7 +636,7 @@ describe('W6 USD to USDT conversion', () => {
     ledger.post = async (request: PostRequest) => {
       if (!retried && request.reason === 'pay.conversion.held') {
         retried = true;
-        await realPost(request); // the earlier attempt commits; its reply is lost
+        await realPost(request);
         throw retriedRefusal();
       }
       return realPost(request);
@@ -1513,8 +1510,6 @@ describe('W6 USD to USDT conversion', () => {
       }),
     ).rejects.toMatchObject({ code: 'pay.conversion_resolve_absent_unproven' });
     expect((await ledger.balance(merchantClearing(who.merchantId, 'USD'))).amount).toBe(0n);
-    // The pre-claim lookup has no placing_at yet, so it is anchored on created_at.
-    // Reconcile and confirm are the ones that must sit on placing_at, not on now.
     const onClaim = venue
       .closedWindows()
       .filter((window) => Math.abs((window?.startTimeMs ?? 0) - (claim - CONVERSION_VENUE_WINDOW_LEAD_MS)) <= 5);
@@ -2345,7 +2340,7 @@ describe('W6 USD to USDT conversion', () => {
     let inFlight: PostRequest | null = null;
     absent.ledger.post = async (request: PostRequest) => {
       if (!inFlight && request.idempotencyKey.startsWith('pay.conversion.late:')) {
-        inFlight = request; // the earlier attempt is still on its way to the ledger
+        inFlight = request;
         throw retriedRefusal();
       }
       return realPost(request);
@@ -2358,7 +2353,6 @@ describe('W6 USD to USDT conversion', () => {
         expectedChangeHash: proposed.changeHash!,
       });
     await expect(confirm()).rejects.toBeInstanceOf(InsufficientFundsError);
-    // The earlier attempt lands after the refusal: the merchant pays, as first decided.
     await realPost(inFlight!);
     expect(await confirm()).toMatchObject({ status: 'confirmed', funding: 'merchant' });
     expect((await absent.ledger.balance(merchantClearing(absent.who.merchantId, 'USD'))).amount).toBe(0n);

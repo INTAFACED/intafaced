@@ -18,14 +18,6 @@ import { PAY_HALT_SCOPES } from './types.js';
 import { dualControlRefuse } from '../dual-control.js';
 import type { PayHaltAutoTripConfig } from './config.js';
 
-/**
- * THE HALT STORE (W5). Postgres is the only copy of a halt, so every svc-pay
- * replica sees the same switch the moment it commits. There is no in-process
- * cache: the guards read one indexed row per call. A read that fails is the
- * caller's problem to treat as HALTED (see guards.ts); this class never invents
- * "not halted" from an error.
- */
-
 export class PayHaltError extends Error {
   constructor(
     readonly code: PayHaltErrorCode,
@@ -36,12 +28,9 @@ export class PayHaltError extends Error {
   }
 }
 
-/** A proposed clear that nobody confirmed within this long is dead; a fresh proposal is needed. */
 const CLEAR_PROPOSAL_TTL_MS = 60 * 60 * 1000;
 
-/** One user's withdrawal exit. Not one row per merchant that user owns. */
 export const userHaltKey = (userId: string): string => `user:${userId.toLowerCase()}`;
-/** One rail, counted and halted across every merchant. */
 export const railHaltKey = (railId: string): string => `rail:${railId}`;
 
 export const targetKey = (target: PayHaltTarget): string => {
@@ -93,7 +82,6 @@ const neverHalted = (scope: PayHaltScope, target: PayHaltTarget): PayHaltState =
   changedAt: null,
 });
 
-/** What a merchant may see: on/off and since when. No reason, no actor, no source. */
 const merchantSafe = (state: PayHaltState): PayHaltMerchantState => ({
   scope: state.scope,
   target: state.target,
@@ -101,20 +89,13 @@ const merchantSafe = (state: PayHaltState): PayHaltMerchantState => ({
   changedAt: state.changedAt,
 });
 
-/** Stable streak key for one payout rail. Two rails do not share a count. */
 export const payoutRailSourceKey = (railId: string): string => `rail:${railId}`;
 
-/** The scope+target of a halt that is ON and covers this work. */
 export interface BlockingHalt {
   readonly scope: PayHaltScope;
   readonly target: string;
 }
 
-/**
- * Is `scope` halted, globally, for `merchantId`, or for `railId`? Reads through
- * `conn` so a guard running inside a money transaction asks on its own connection.
- * THROWS if the store cannot be read; the caller must treat that as halted.
- */
 export async function findBlockingHalt(
   conn: Queryable,
   scope: PayHaltScope,
@@ -126,10 +107,6 @@ export async function findBlockingHalt(
   return findBlockingHaltForTargets(conn, scope, targets);
 }
 
-/**
- * First halted switch for `scope` among the global switch and `targets` (lower-cased merchant ids).
- * The one query behind `findBlockingHalt` and the user-money guard, so the two cannot drift.
- */
 export async function findBlockingHaltForTargets(
   conn: Queryable,
   scope: PayHaltScope,
@@ -143,7 +120,6 @@ export async function findBlockingHaltForTargets(
   return rows[0] ?? null;
 }
 
-/** Enough of a rail registry for a founder halt to name a rail this process can send on. */
 export interface PayHaltRailLookup {
   has(railId: string): boolean;
 }
@@ -152,10 +128,6 @@ export class PayHaltStore {
   constructor(
     private readonly sql: Sql,
     private readonly autoTrip: PayHaltAutoTripConfig,
-    /**
-     * Registered rails. Omitted means every rail target is unknown: a founder
-     * halt must not name a rail this process cannot match on a send.
-     */
     private readonly rails: PayHaltRailLookup = { has: () => false },
   ) {}
 
@@ -165,7 +137,6 @@ export class PayHaltStore {
       : { enabled: true, consecutiveFailures: this.autoTrip.failures };
   }
 
-  /** Merchant-safe effective status: per scope, the global switch and (when given) that merchant's switch. */
   async status(merchantId?: string): Promise<PayHaltStatus> {
     try {
       const merchant = merchantId?.toLowerCase();
@@ -189,7 +160,6 @@ export class PayHaltStore {
       }
       return { readable: true, states: states.map(merchantSafe) };
     } catch {
-      // Unreadable = halted. The shape says so; every scope is reported halted.
       return {
         readable: false,
         states: PAY_HALT_SCOPES.map((scope) => ({ scope, target: { level: 'global' as const }, halted: true, changedAt: null })),
@@ -197,11 +167,6 @@ export class PayHaltStore {
     }
   }
 
-  /**
-   * Operator view of the switches that cover one merchant: the global switch and that merchant's switch,
-   * per scope. Other merchants' rows are not included. A missing row is "never set" (`halted: false`,
-   * version `0`), the same as `operatorStatus`. A failed read is `readable: false`, not "nothing is halted".
-   */
   async operatorStatusForMerchant(merchantId: string): Promise<PayHaltOperatorStatus> {
     const autoTrip = this.autoTripPosture();
     const merchant = merchantId.toLowerCase();
@@ -222,7 +187,6 @@ export class PayHaltStore {
     }
   }
 
-  /** Operator view: every halt row that exists, plus the global switch of each scope even when never set. */
   async operatorStatus(): Promise<PayHaltOperatorStatus> {
     const autoTrip = this.autoTripPosture();
     try {
@@ -250,14 +214,6 @@ export class PayHaltStore {
     return rows.map((row) => ({ ...stateOf(row), confirmedByUserId: row.confirmed_by_user_id }));
   }
 
-  /**
-   * Clears a founder has proposed that a different founder has not confirmed, still inside the
-   * confirm window, and whose expected_version still equals the current halt version. A proposal
-   * left behind after the halt moved is omitted.
-   *
-   * Ordered by request id. That cursor can skip a row inserted behind it: request ids are random
-   * UUIDs, so a new id that sorts before the cursor never appears on a later page.
-   */
   async pendingClears(input: PayHaltPendingClearListInput): Promise<{ proposals: PayHaltPendingClear[]; nextCursor: string | null }> {
     const cursor = input.cursor ?? null;
     const oldest = new Date(Date.now() - CLEAR_PROPOSAL_TTL_MS);
@@ -297,21 +253,9 @@ export class PayHaltStore {
     };
   }
 
-  /**
-   * Operator set or clear.
-   *   SET   one founder, immediate (the fast stop).
-   *   CLEAR two distinct founders: the first call records a proposal and answers
-   *         `pending_confirmation`; a DIFFERENT founder repeating the call (same
-   *         requestId, same scope/target/expectedVersion) applies it.
-   * `expectedVersion` is checked on every path that writes; a stale one is `conflict`.
-   */
   async set(actorUserId: string, input: PayHaltSetInput): Promise<PayHaltSetResult> {
     const actor = actorUserId.toLowerCase();
     const key = targetKey(input.target);
-    // Before any write, including a clear. Guards enforce a user or rail halt on
-    // payout only, so another scope is refused here. A clear skips the rail
-    // registry check: the existing row and expectedVersion already prove the
-    // target. Auto-trip writes through recordFailure, not set().
     this.assertOperatorTarget(input);
     if (input.target.level === 'merchant') {
       const found = await this.sql`SELECT 1 FROM pay.merchants WHERE id = ${key}`;
@@ -320,9 +264,6 @@ export class PayHaltStore {
     return transaction(
       this.sql,
       async (tx) => {
-        // A clear shares the auto-trip lock with accounting and must take it
-        // before this target, then the window row. An emergency halt takes only
-        // this target, so a stop does not wait behind a count change.
         if (!input.halted) await this.lockAutoTrip(tx);
         await tx`SELECT pg_advisory_xact_lock(hashtext(${`pay.halt:${input.scope}:${key}`}))`;
         const requestId = input.requestId.toLowerCase();
@@ -364,14 +305,6 @@ export class PayHaltStore {
     );
   }
 
-  /**
-   * Founder targets only. A user or rail halt is enforced on payout alone, so any
-   * other scope is refused rather than stored. svc-pay does not own the user
-   * table, so a user id is checked for uuid shape and not for a row. A new rail
-   * halt must name a rail this process has registered. A clear skips that check:
-   * the existing row and expectedVersion already prove the target, including a
-   * rail this process no longer registers.
-   */
   private assertOperatorTarget(input: PayHaltSetInput): void {
     const target = input.target;
     if ((target.level === 'user' || target.level === 'rail') && input.scope !== 'payout') {
@@ -422,7 +355,6 @@ export class PayHaltStore {
       .digest('hex');
     if (theirs !== fingerprint || proposal.status !== 'pending') return done('conflict', state);
     if (Date.now() - new Date(proposal.requested_at).getTime() > CLEAR_PROPOSAL_TTL_MS) return done('conflict', state);
-    // Two distinct founders, or it does not happen. Same actor repeating = still waiting.
     if (dualControlRefuse(proposal.requested_by_user_id, actor)) return done('pending_confirmation', state);
     const next = await this.write(tx, {
       scope: input.scope,
@@ -435,9 +367,7 @@ export class PayHaltStore {
       requestId,
     });
     await tx`UPDATE pay.halt_clear_requests SET status = 'applied' WHERE request_id = ${requestId}`;
-    // Window after the advisory locks taken in `set`, same order as a count change.
     await this.lockWindow(tx);
-    // A cleared halt starts counting failures from zero, or it would re-trip on the old streak.
     await tx`DELETE FROM pay.halt_failure_streaks WHERE scope = ${input.scope} AND target = ${key}`;
     return done('changed', next);
   }
@@ -447,7 +377,6 @@ export class PayHaltStore {
     return rows[0] ? stateOf(rows[0]) : neverHalted(scope, target);
   }
 
-  /** The one writer of `pay.halts` + `pay.halt_events`. The caller holds the advisory lock for (scope, key). */
   private async write(
     tx: Queryable,
     w: {
@@ -477,11 +406,6 @@ export class PayHaltStore {
     return stateOf(row);
   }
 
-  /**
-   * Mark a count that this process does not have as disarmed, when a window
-   * row already exists. Boot calls this so a later re-arm opens a fresh window.
-   * A missing row stays missing: nothing was ever armed.
-   */
   async adoptConfig(): Promise<void> {
     await transaction(
       this.sql,
@@ -493,29 +417,6 @@ export class PayHaltStore {
     );
   }
 
-  /**
-   * AUTO-TRIP, failure side. A merchant payout counts on that merchant and rail.
-   * A user withdrawal counts on ONE user key. A payout whose source is `rail:*`
-   * also counts toward that rail across every merchant, when the rail count is
-   * configured. Reaching a count halts that target (`source: auto_trip`).
-   *
-   * Both counts unset: return before any query or lock. A window armed earlier
-   * is disarmed at boot (`adoptConfig`), not on the send. One count unset still
-   * disarms that side inside the accounting transaction. A global target does
-   * not count: one caller cannot aim the platform switch by passing `global`.
-   * The per-rail halt is a `rail:` target.
-   *
-   * Failures before the configured count's effective time do not add. The same
-   * count keeps that time. A different count, or a re-arm after disarm, starts
-   * a new window and drops the old streak.
-   *
-   * `eventKey`, when passed, counts this outcome once. A crash retry of the
-   * same refusal finds the key and does not add again.
-   *
-   * `conn`, when passed, must be idle (not already in a transaction). The write
-   * then uses that connection so a caller holding the pool's only connection
-   * does not wait on itself. Omit it to take a connection from the pool.
-   */
   async recordFailure(
     scope: PayHaltScope,
     target: PayHaltTarget,
@@ -539,18 +440,11 @@ export class PayHaltStore {
       try {
         await conn`ROLLBACK`;
       } catch {
-        // The connection is already out of the transaction.
       }
       throw error;
     }
   }
 
-  /**
-   * A success ends the streak for that target and source. One unset count
-   * disarms that side instead of resetting a streak that must not come back.
-   * Both counts unset: return before any query or lock. A global target writes
-   * nothing.
-   */
   async recordSuccess(scope: PayHaltScope, target: PayHaltTarget, sourceKey: string, conn?: Sql): Promise<void> {
     if (target.level !== 'merchant' && target.level !== 'user') return;
     if (this.autoTripOff()) return;
@@ -570,28 +464,15 @@ export class PayHaltStore {
       try {
         await conn`ROLLBACK`;
       } catch {
-        // The connection is already out of the transaction.
       }
       throw error;
     }
   }
 
-  /**
-   * Lock order, every count change and every clear:
-   *   1. advisory `pay.halt:autotrip`
-   *   2. advisory `pay.halt:<scope>:<target>`, names sorted
-   *   3. the window row
-   *   4. streak rows
-   * A count change that takes the window before the advisory lock deadlocks a clear.
-   * An emergency halt does not take step 1.
-   *
-   * Both configured counts null: a send must not touch the auto-trip lock or the window row.
-   */
   private autoTripOff(): boolean {
     return this.autoTrip.failures === null && this.autoTrip.railFailures === null;
   }
 
-  /** Accounting waits at most a second for the auto-trip lock, then the caller logs it and keeps the money result. */
   private async boundAccountingLock(tx: Queryable): Promise<void> {
     await tx`SET LOCAL lock_timeout = '1s'`;
   }
@@ -645,7 +526,6 @@ export class PayHaltStore {
     `;
   }
 
-  /** Same count keeps the stored time. A new count, or a re-arm after disarm, opens a fresh window. */
   private async armSide(tx: Queryable, side: 'merchant' | 'rail', limit: number): Promise<void> {
     await this.lockWindow(tx);
     if (side === 'merchant') {
@@ -781,8 +661,6 @@ export class PayHaltStore {
     limit: number,
     side: 'merchant' | 'rail',
   ): Promise<{ tripped: boolean; consecutiveFailures: number }> {
-    // Compare against the stored timestamp in SQL. A JS Date would drop
-    // microseconds and could count a failure that is still before the window.
     const rows =
       side === 'rail'
         ? await tx<Array<{ consecutive_failures: string | number }>>`

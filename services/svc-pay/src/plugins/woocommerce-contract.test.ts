@@ -1,10 +1,3 @@
-/**
- * WooCommerce adapter contract — fail if public REST / HMAC pins drift.
- *
- * Reads plugins/woocommerce-intafaced-pay (PHP) against frozen vectors in
- * webhook-vectors.ts and PAY_PUBLIC_API_BASE from the TypeScript reference client.
- * Does not re-declare HMAC header names.
- */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, extname, join } from 'node:path';
@@ -17,9 +10,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, '..', '..', '..', '..');
 const wooRoot = join(repoRoot, 'plugins', 'woocommerce-intafaced-pay');
 
-/** One php -r of the contract helper; hung php must not pin the worker. */
 const PHP_SPAWN_TIMEOUT_MS = 8_000;
-/** Many sequential spawnSync calls; vitest 5s default is below CI php cold-start. */
 const PHP_HELPER_TEST_TIMEOUT_MS = 30_000;
 
 function spawnPhp(code: string) {

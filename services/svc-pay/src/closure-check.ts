@@ -1,12 +1,3 @@
-/**
- * Read-only account-closure check for svc-pay (RC-wallet-03). Pay answers for its own tables only: a withdrawal still
- * in flight, a screening case that still needs a person, a deposit the rail took that the book has not booked. It
- * reads no ledger balance (svc-bank reports `balance_remaining`) and moves nothing. Identity asks, and only identity.
- *
- * A failed read is 503. An empty blocker list means this service read its own tables and saw nothing open; it does
- * not mean the other services are clear. The wire shape is the one svc-bank's check answers, so identity parses both
- * the same way.
- */
 import type { FastifyInstance } from 'fastify';
 import type { ServiceAuthMode, ServiceVerifier } from '@intafaced/contracts';
 import { retainRawBody } from '@intafaced/contracts/raw-body';
@@ -18,7 +9,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 export type ClosureBlocker = { code: string; count: number };
 export type ClosureCheckBody = { userId: string };
 
-/** Strict: a user id and nothing else. Anything more is not this contract. */
 function parseClosureCheckBody(body: unknown): ClosureCheckBody | null {
   if (body === null || typeof body !== 'object' || Array.isArray(body)) return null;
   const row = body as { userId?: unknown };
@@ -30,13 +20,6 @@ function parseClosureCheckBody(body: unknown): ClosureCheckBody | null {
 
 const count = (rows: Array<{ n: number }>): number => rows[0]?.n ?? 0;
 
-/**
- * - `open_withdrawal_hold`: a withdrawal of the user's that is neither sent nor failed (`pending`, or `held` with the
- *   funds out of the balance), so closing would strand or race it.
- * - `open_screening_case`: a withdrawal screening case of the user that still needs a person (undecided review or
- *   unavailable), or a release that was granted and not yet spent or expired.
- * - `open_deposit_hold`: a deposit the rail took that is still `pending` (not booked to the ledger).
- */
 export async function runPayClosureCheck(sql: Sql, input: ClosureCheckBody): Promise<{ asOf: string; blockers: ClosureBlocker[] }> {
   const userId = input.userId;
   const withdrawals = count(
@@ -63,7 +46,6 @@ export async function runPayClosureCheck(sql: Sql, input: ClosureCheckBody): Pro
 
 export interface ClosureCheckRouteDeps {
   readonly internalSecret: string;
-  /** Per-service keys (S2S v3). Unset: the shared secret alone, as before. */
   readonly s2s?: { readonly verifier: ServiceVerifier; readonly mode: ServiceAuthMode };
   readonly installRawBody?: boolean;
   readonly check: (input: ClosureCheckBody) => Promise<{ asOf: string; blockers: ClosureBlocker[] }>;
@@ -82,7 +64,6 @@ export function registerClosureCheckRoute(app: FastifyInstance, deps: ClosureChe
     if (verified.service === null) {
       return reply.code(401).send({ error: 'pay.unauthenticated', code: 'pay.unauthenticated' });
     }
-    // Only the identity service asks this question; any other signed service is refused.
     if (verified.service !== 'svc-identity') {
       return reply.code(403).send({ error: 'closure check is for the identity service only', code: 'pay.closure_check_forbidden' });
     }
@@ -93,7 +74,6 @@ export function registerClosureCheckRoute(app: FastifyInstance, deps: ClosureChe
     try {
       return await deps.check(input);
     } catch {
-      // Never an empty list when a read failed.
       return reply.code(503).send({ error: 'closure check unavailable', code: 'pay.closure_check_unavailable' });
     }
   });

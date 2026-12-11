@@ -1,19 +1,5 @@
 import { PayGuardRefusal } from '../seams/guards.js';
 
-/**
- * W1 ERRORS.
- *
- * Two shapes, one vocabulary:
- *  - `ControlRefusal` is thrown from a GUARD (seams/guards.ts). It IS a
- *    `PayGuardRefusal`, so `composeGuards` keeps it as is and the router maps it
- *    to FORBIDDEN / SERVICE_UNAVAILABLE. Its `code` is the control-room code
- *    (`pay.caps_unconfigured`), not a `pay.guard_*` one, so a client can branch
- *    on what actually happened.
- *  - `ControlError` is thrown by the services behind the procedures; the
- *    namespaces map it to a tRPC code.
- */
-
-/** Codes a guard refuses with. Every "unconfigured" one means: an owner has not set the number, so nothing moves. */
 const CONTROL_REFUSAL_CODES = [
   'pay.tier_unassigned',
   'pay.caps_unconfigured',
@@ -33,7 +19,6 @@ export class ControlRefusal extends PayGuardRefusal {
   readonly detail?: Record<string, string>;
   constructor(code: ControlRefusalCode, kind: 'refused' | 'unavailable' = 'refused', detail?: Record<string, string>) {
     super(`pay.guard_${code.slice('pay.'.length)}` as `pay.guard_${string}`, kind);
-    // The control-room code is what reaches the client (`error.data.cause.code`).
     Object.defineProperty(this, 'code', { value: code, enumerable: true });
     this.message = code;
     this.name = 'ControlRefusal';
@@ -120,7 +105,6 @@ const CLASS_OF: Record<ControlErrorCode, ControlErrorClass> = {
 
 export class ControlError extends Error {
   readonly errorClass: ControlErrorClass;
-  /** Exact decimal still approvable today. Set on `pay.payout_daily_limit_exceeded`. */
   readonly remaining?: string;
   constructor(
     readonly code: ControlErrorCode,

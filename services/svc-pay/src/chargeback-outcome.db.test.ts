@@ -30,21 +30,12 @@ import { RailRegistry } from './rails/registry.js';
 import { signPayload } from './rails/webhook-signature.js';
 import { payLedgerOver } from './ledger-client.js';
 
-/** A refusal from the ledger on a first, single attempt, stamped as the HTTP client and the memory ledger stamp it. */
 function firstAttempt<E extends Error>(err: E): E {
   stampPostAttempts(err, 1);
   return err;
 }
 
-/**
- * Lost, won, and shortfall outcomes against the real pay tables and MemoryLedger.
- * These fail on main: a lost dispute did not debit the merchant, a won dispute
- * did not restore it, and a short pot refused instead of posting the shortfall.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
-// Main loads every up migration. That includes 0009_pay_submerchant_tree.sql,
-// which createMerchant needs for parent_merchant_id.
 const drizzleDir = join(here, '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
@@ -59,10 +50,6 @@ async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> 
   if (envUrl) {
     const parsed = new URL(envUrl);
     const name = decodeURIComponent(parsed.pathname.replace(/^\//, ''));
-    // createTestDatabase refuses an admin connection whose database does not
-    // end in _test. The shared lead Postgres (test-db.env) is named "test";
-    // the same server already has intafaced_test, and the per-run database
-    // is created from that admin connection.
     if (!name.endsWith('_test')) parsed.pathname = '/intafaced_test';
     return { url: parsed.toString(), stop: async () => undefined };
   }
@@ -229,7 +216,6 @@ describe('chargeback outcomes book the ledger', { timeout: 30_000 }, () => {
     await deliver(payment, 'dispute.opened', disputeId, 'evt-statement-open', '40');
     const opening = await ledger.getTxByKey(`pay.chargeback.open:${disputeId}`);
     const openedAt = opening!.postedAt.getTime();
-    // The win posts two minutes later on the app's clock; only Date is faked, so Postgres I/O keeps real timers.
     vi.useFakeTimers({ toFake: ['Date'] });
     try {
       vi.setSystemTime(openedAt + 120_000);
@@ -257,10 +243,8 @@ describe('chargeback outcomes book the ledger', { timeout: 30_000 }, () => {
         windowNet: '40',
       }),
     );
-    // The opening posted before the window stays out of it.
     expect(page.items.some((line) => line.ledgerTxId === opening!.id)).toBe(false);
 
-    // A window after every posting of the dispute lists none of its lines.
     const later = new Date(won!.postedAt.getTime() + 30 * 60_000);
     const after = await pay.listStatement({
       merchantId,
@@ -273,7 +257,6 @@ describe('chargeback outcomes book the ledger', { timeout: 30_000 }, () => {
 
   it('a short merchant pot posts the house shortfall and a later win recovers it', async () => {
     const { merchantId, payment } = await settled();
-    // The house fund covers a shortfall only when the partner's terms say INTAFACED does (the TEST acquirer's switch).
     card.setPartnerTerms(merchantId, { shortfallCover: { known: true, who: 'house' } });
     await ledger.post({
       idempotencyKey: `test.insurance:${payment.id}`,
@@ -355,7 +338,6 @@ describe('chargeback outcomes book the ledger', { timeout: 30_000 }, () => {
 
   it('an empty fund with short pots records a refused dispute and a later lost books once the fund can cover', async () => {
     const { merchantId, payment } = await settled();
-    // The house fund covers a shortfall only when the partner's terms say INTAFACED does (the TEST acquirer's switch).
     card.setPartnerTerms(merchantId, { shortfallCover: { known: true, who: 'house' } });
     await ledger.post({
       idempotencyKey: `test.drain:${payment.id}`,
@@ -397,9 +379,6 @@ describe('chargeback outcomes book the ledger', { timeout: 30_000 }, () => {
   });
 
   it('who covers a shortfall not known (the TEST acquirer default): the ledger never covers it, open or lost', async () => {
-    // J-merchant-18 #5, CUSTODY-DELTA §1.3: a funded house fund and a short merchant pot, and the partner has not said who
-    // covers the rest. The opening takes back what the merchant holds and nothing more; the house fund is untouched,
-    // and the rest stays "not yet taken" on the case, through a lost outcome too.
     const { merchantId, payment } = await settled();
     expect(card.partnerTerms(merchantId).shortfallCover).toEqual({ known: false });
     await ledger.post({
@@ -431,7 +410,6 @@ describe('chargeback outcomes book the ledger', { timeout: 30_000 }, () => {
     expect(ledger.journal().filter((tx) => tx.reason === 'pay.chargeback.shortfall.covered')).toHaveLength(0);
     expect(ledger.reconcile()).toEqual({ ok: true });
 
-    // The partner's terms changing after the plan was made do not move this dispute: the plan is frozen.
     card.setPartnerTerms(merchantId, { shortfallCover: { known: true, who: 'house' } });
     const lost = await deliver(payment, 'dispute.lost', disputeId, 'evt-cover-lost', '100');
     expect(lost.applied).toBe(true);
@@ -676,7 +654,6 @@ describe('chargeback outcomes book the ledger', { timeout: 30_000 }, () => {
 
   it('a lost delivery with no amount books the recorded dispute amount after a refused open', async () => {
     const { merchantId, payment } = await settled();
-    // The house fund covers a shortfall only when the partner's terms say INTAFACED does (the TEST acquirer's switch).
     card.setPartnerTerms(merchantId, { shortfallCover: { known: true, who: 'house' } });
     await ledger.post({
       idempotencyKey: `test.drain:${payment.id}`,
@@ -728,7 +705,6 @@ describe('chargeback outcomes book the ledger', { timeout: 30_000 }, () => {
 
   it('records the opening when the shortfall post is refused for funds', async () => {
     const { merchantId, payment } = await settled();
-    // The house fund covers a shortfall only when the partner's terms say INTAFACED does (the TEST acquirer's switch).
     card.setPartnerTerms(merchantId, { shortfallCover: { known: true, who: 'house' } });
     await ledger.post({
       idempotencyKey: `test.drain:${payment.id}`,

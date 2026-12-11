@@ -1,23 +1,8 @@
 import type { Queryable } from '@intafaced/db';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 
-/**
- * THE ONE DEFINITION OF EVERY PROJECTED FIGURE.
- *
- * `computeFromSource` is the only code that turns payments, payment events,
- * settlements and checkout sessions into projection rows. The refresher, the
- * rebuild job and the reconcile check all call it, so "what the projection should
- * say" has one answer. Nothing here adds or subtracts incrementally: a merchant-day
- * is always recomputed whole, which is why it cannot drift.
- *
- * Money is `numeric(38,18)` in Postgres, scaled bigint (10^18) here, decimal
- * strings on the wire. There is no `number` anywhere near an amount; the only
- * `number`s are row counts.
- */
-
 export interface MetricsKey {
   readonly merchantId: string;
-  /** UTC calendar day, `YYYY-MM-DD`. */
   readonly day: string;
 }
 
@@ -53,7 +38,6 @@ const emptyProjection = (): DayProjection => ({ days: [], statuses: [], links: [
 
 const keyArrays = (keys: readonly MetricsKey[]) => ({ ids: keys.map((k) => k.merchantId), days: keys.map((k) => k.day) });
 
-/** Rows exactly as `computeFromSource` / `readProjection` select them. */
 interface DayRaw {
   merchant_id: string;
   day: string;
@@ -99,20 +83,6 @@ const linkRow = (r: { merchant_id: string; day: string; link_id: string; payment
   payments: Number(r.payments),
 });
 
-/**
- * Recompute the projection rows for `keys` from the source tables.
- *
- * Bucketing (UTC days, half-open):
- *   payments_created, status mix, link usage, unsettled_net -> payments.created_at
- *   captured, captured_count, largest_captured              -> the `captured` event's ts
- *   refunded, refunded_count                                -> the day the payment was FIRST
- *                                                              captured (refund cohort, so a
- *                                                              window's net is never negative)
- *   settle_*                                                -> settlements.created_at, only
- *                                                              status posted | paid_out
- * `captured` / `refunded` amounts are the `payload.amount` decimal strings the
- * payment service writes, summed as exact `numeric`.
- */
 export async function computeFromSource(sql: Queryable, keys: readonly MetricsKey[]): Promise<DayProjection> {
   if (keys.length === 0) return emptyProjection();
   const { ids, days } = keyArrays(keys);
@@ -225,7 +195,6 @@ export async function computeFromSource(sql: Queryable, keys: readonly MetricsKe
   return { days: dayRows.map(dayRow), statuses: statusRows.map(statusRow), links: linkRows.map(linkRow) };
 }
 
-/** What the projection tables currently say for `keys`. */
 export async function readProjection(sql: Queryable, keys: readonly MetricsKey[]): Promise<DayProjection> {
   if (keys.length === 0) return emptyProjection();
   const { ids, days } = keyArrays(keys);
@@ -253,7 +222,6 @@ export async function readProjection(sql: Queryable, keys: readonly MetricsKey[]
   return { days: dayRows.map(dayRow), statuses: statusRows.map(statusRow), links: linkRows.map(linkRow) };
 }
 
-/** Replace one merchant-day's projection rows with `next`. Call inside the key's transaction. */
 export async function replaceProjection(tx: Queryable, key: MetricsKey, next: DayProjection): Promise<void> {
   await tx`DELETE FROM pay.metrics_merchant_day WHERE merchant_id = ${key.merchantId} AND day = ${key.day}::date`;
   await tx`DELETE FROM pay.metrics_merchant_day_status WHERE merchant_id = ${key.merchantId} AND day = ${key.day}::date`;
@@ -282,7 +250,6 @@ export async function replaceProjection(tx: Queryable, key: MetricsKey, next: Da
   }
 }
 
-/** Every merchant-day a source row can contribute to. A superset is harmless: an empty recompute writes nothing. */
 export async function listSourceKeys(sql: Queryable, merchantId?: string): Promise<MetricsKey[]> {
   const only = merchantId ? sql`AND merchant_id = ${merchantId}` : sql``;
   const rows = await sql<Array<{ merchant_id: string; day: string }>>`
@@ -299,7 +266,6 @@ export async function listSourceKeys(sql: Queryable, merchantId?: string): Promi
   return rows.map((r) => ({ merchantId: r.merchant_id, day: r.day }));
 }
 
-/** Every merchant-day the projection tables hold a row for. */
 export async function listProjectionKeys(sql: Queryable, merchantId?: string): Promise<MetricsKey[]> {
   const only = merchantId ? sql`WHERE merchant_id = ${merchantId}` : sql``;
   const rows = await sql<Array<{ merchant_id: string; day: string }>>`

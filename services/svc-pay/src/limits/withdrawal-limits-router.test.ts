@@ -10,7 +10,6 @@ import { PayGuardRefusal } from '../seams/guards.js';
 import type { UserMoneyService } from '../user-money-service.js';
 import { GUARD_WITHDRAWAL_LIMIT_UNSET } from './guards.js';
 
-/** `withdrawal.limits`: the caller's own remaining allowance, through the real router. */
 const SECRET = 'a-pay-limits-test-edge-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-pay' });
@@ -39,7 +38,6 @@ function signed(scopes: string[]) {
   });
 }
 
-// TEST figures, illustrative only.
 const VIEW = {
   tier: 'basic',
   assetId: asAssetId('USDT'),
@@ -85,7 +83,6 @@ describe('withdrawal.limits', () => {
 });
 
 describe('withdrawal.tierLimits', () => {
-  // TEST figures, illustrative only.
   const PUBLISHED = { enforced: true, limits: [{ tier: 'basic', assetId: 'USDT', perTx: '10', rolling24h: '15' }] };
   const caller = (scopes = ['trade:read']) => {
     const money = { withdrawalTierLimits: async () => PUBLISHED } as UserMoneyService;

@@ -2,7 +2,6 @@ import { bigint, bigserial, integer, jsonb, text, uuid, index, uniqueIndex } fro
 import { sql } from 'drizzle-orm';
 import { amount, createdAt, tstz } from '@intafaced/db';
 import { pay, merchants, settlements } from './schema.js';
-/** Pay-owned control/intent declarations; SQL enforces append-only records. Amount is an original instruction, never a balance. */
 export const accountControlAudit = pay.table(
   'account_control_audit',
   {

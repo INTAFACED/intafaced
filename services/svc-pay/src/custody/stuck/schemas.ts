@@ -1,9 +1,5 @@
 import { z } from 'zod';
 
-/**
- * Wire shapes for `founderAdmin.custody.queue.*` and `.stuck.*` (W-custody-ops-12). Every input object is `.strict()`.
- * A fee ceiling is a decimal string with its unit, never a number. A threshold is never defaulted: blank refuses.
- */
 const id = z.string().guid();
 const walletId = id;
 const networkId = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/);
@@ -31,7 +27,6 @@ export const thresholdSetInputSchema = z.object({ networkId, seconds: z.number()
 export const thresholdKeyInputSchema = z.object({ networkId }).strict();
 export const thresholdViewSchema = z.object({
   networkId: z.string(),
-  /** Null while the owner has set none: diagnosis then refuses and a transaction is never called stuck. */
   seconds: z.number().int().nullable(),
   setBy: z.string().nullable(),
   setAt: z.string().datetime({ offset: true }).nullable(),
@@ -42,9 +37,7 @@ const queueItemSchema = z.object({
   withdrawalId: id,
   nonce: z.number().int().nullable(),
   ageSeconds: z.number().int(),
-  /** Null while no threshold is set for the network. */
   stuck: z.boolean().nullable(),
-  /** True for the lowest known nonce while others wait behind it. */
   headOfLine: z.boolean(),
 });
 export const queueViewSchema = z.object({
@@ -71,7 +64,6 @@ export const diagnosisSchema = z.object({
 export const actionInputSchema = z
   .object({
     kind: z.enum(STUCK_KINDS),
-    /** Your own business key for this action. The same key is the same action; it never reaches the chain twice. */
     actionKey: z.string().regex(/^[A-Za-z0-9:_.-]{1,128}$/, 'the action key is your own business key'),
     withdrawalId: id,
     originalTxHash: txHash,
@@ -94,7 +86,6 @@ export const actionViewSchema = z.object({
   actionKey: z.string(),
   kind: z.enum(STUCK_KINDS),
   withdrawalId: id,
-  /** The withdrawal's attempt number when the action was taken. */
   attempt: z.number().int(),
   originalTxHash: z.string(),
   nonce: z.number().int(),
@@ -103,7 +94,6 @@ export const actionViewSchema = z.object({
   reason: z.string(),
   requestedBy: z.string(),
   at: z.string().datetime({ offset: true }),
-  /** `intent`: written, no answer yet; the same key resumes it. */
   status: z.enum(ACTION_STATUSES),
   submittedTxHash: z.string().nullable(),
   failureCode: z.string().nullable(),
@@ -122,7 +112,6 @@ export const reverseViewSchema = z.object({
   id,
   withdrawalId: id,
   actionId: id,
-  /** The withdrawal attempt the evidence is about; the ledger reverse refuses any other. */
   attempt: z.number().int(),
   evidenceTxHash: z.string(),
   evidenceNonce: z.number().int(),
@@ -130,7 +119,6 @@ export const reverseViewSchema = z.object({
   requestedBy: z.string(),
   at: z.string().datetime({ offset: true }),
   approvers: z.array(z.string()),
-  /** Approved by someone other than the requester. */
   approved: z.boolean(),
   executed: z.boolean(),
 });
