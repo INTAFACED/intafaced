@@ -124,7 +124,7 @@ describe('bridge transfers: concurrent starts against the waiting cap', () => {
           });
         },
       ),
-      { numRuns: 200 },
+      { numRuns: 200, includeErrorInReport: true },
     );
   });
 });
