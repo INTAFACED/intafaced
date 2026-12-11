@@ -175,7 +175,6 @@ function usd(value: string | null, copy: Copy, signed = false): string {
   return value === null ? copy.t('Not known') : fmtUsd(value, { showPlus: signed });
 }
 
-/** A figure's sign as the app shows it: lime for a gain, red for a loss, plain for nothing or unknown. */
 function trendOf(value: string | null): string {
   if (value === null) return '';
   if (value.startsWith('-') || value.startsWith('−')) return ' app-down';
@@ -209,7 +208,6 @@ function FigureText({ figure, hidden, copy }: { figure: PnlFigure; hidden: boole
 
 type Tip = 'realised' | 'unrealised' | null;
 
-/** The rule behind a figure, opened under the figures by its key. */
 function TipKey({ tip, open, label, onToggle }: { tip: Exclude<Tip, null>; open: Tip; label: string; onToggle: (tip: Tip) => void }) {
   return (
     <Key
@@ -224,7 +222,6 @@ function TipKey({ tip, open, label, onToggle }: { tip: Exclude<Tip, null>; open:
   );
 }
 
-/** The screen's one result: the figure for the view chosen, realised and unrealised, and the notes that explain them. */
 function ResultHero({
   figures,
   view,

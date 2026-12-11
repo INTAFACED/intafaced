@@ -9,14 +9,12 @@ const P2P_ROOMS = [
   { href: '/p2p/access', key: 'tradingAccess' },
 ] as const;
 
-/** The room a path is in: its own address, or one of the addresses it answers for. */
 function roomOf(path: string): string | undefined {
   return P2P_ROOMS.find((room) => room.href === path || ('match' in room && (room.match as readonly string[]).includes(path)))?.href;
 }
 
 export function P2PTabs({ current, order = false, look = 'lit' }: { current?: string; order?: boolean; look?: 'lit' | 'app' }) {
   if (look === 'app') {
-    // The APP look: the rooms as chips that scroll sideways on a phone; the room you are in is the chosen chip.
     const lit = current ?? (typeof location === 'undefined' ? undefined : roomOf(location.pathname));
     return (
       <nav

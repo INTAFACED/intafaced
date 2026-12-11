@@ -1,14 +1,11 @@
 import { useId, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react';
 
-/** The class the input, select or textarea inside a Field carries. */
 export const FIELD_INPUT = 'app-field__in';
 
-/** Fields one under another; two side by side (two: always, twoLaptop: on a laptop only). */
 export function Fields({ children, two = false, twoLaptop = false }: { children: ReactNode; two?: boolean; twoLaptop?: boolean }) {
   return <div className={`app-fields${two ? ' app-fields--two' : ''}${twoLaptop ? ' app-fields--two-l' : ''}`}>{children}</div>;
 }
 
-/** A field: its name over a sunk box as tall as a key, and a hint under it. The input slot carries FIELD_INPUT. */
 export function Field({
   label,
   htmlFor,
@@ -33,7 +30,6 @@ export function Field({
   );
 }
 
-/** A typed field: its name over the sunk box. name, when given, is what a screen reader says in place of label. */
 export function TextField({
   label,
   name,
@@ -52,7 +48,6 @@ export function TextField({
   );
 }
 
-/** Words of more than a line: its name over a tall sunk box. */
 export function TextAreaField({
   label,
   name,
@@ -71,7 +66,6 @@ export function TextAreaField({
   );
 }
 
-/** A choice from a short list: its name over the sunk box. name, when given, is what a screen reader says. */
 export function ChooseField({
   label,
   name,

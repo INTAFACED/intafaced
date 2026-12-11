@@ -3,7 +3,6 @@ import type { ReactNode } from 'react';
 export type TableColumn<C extends string> = { id: C; label: ReactNode; start?: boolean };
 export type TableRow<C extends string> = { id: string; cells: Record<C, ReactNode>; onPress?: () => void; chosen?: boolean };
 
-/** A laptop table: heads at 40, rows at 52, figures at the end, the first column at the start. */
 export function Table<C extends string>({
   columns,
   rows,
@@ -52,7 +51,6 @@ export function Table<C extends string>({
   );
 }
 
-/** A table's first cell: a mark and a name. */
 export function TableMark({ mark, children }: { mark?: ReactNode; children: ReactNode }) {
   return (
     <span className="app-table__mk">

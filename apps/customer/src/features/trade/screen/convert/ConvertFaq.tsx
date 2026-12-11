@@ -8,7 +8,6 @@ const QUESTIONS = [
   ['Q where', 'A where'],
 ] as const;
 
-/** Convert's questions: a panel of rows, each opening its answer in place. */
 export function ConvertFaq() {
   const { t } = convertCopy.useCopy();
   const id = useId();

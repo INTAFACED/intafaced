@@ -12,7 +12,6 @@ const ACTIVITY_HREF = '/money/activity?tab=all';
 
 const TONE = { settled: 'done', accepted: 'waiting', refused: 'plain', unknown: 'waiting', quoted: 'plain', expired: 'plain' } as const;
 
-/** Recent conversions: the panel beside the sheet, rows on a phone and a table on a laptop. */
 export function RecentConversions() {
   const { t } = convertCopy.useCopy();
   const { timeZone } = usePreferences();

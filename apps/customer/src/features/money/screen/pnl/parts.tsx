@@ -16,7 +16,6 @@ export function Amount({ value, hidden }: { value: string; hidden: boolean }) {
   );
 }
 
-/** A choice of a few: the app's chips, the chosen one pressed. */
 export function Pressed<T extends string>({
   label,
   options,
@@ -46,7 +45,6 @@ export function Pressed<T extends string>({
   );
 }
 
-/** One panel of the screen: its name, an optional count and link, then what it holds. */
 export function Card({
   label,
   title,
@@ -76,7 +74,6 @@ export function Card({
   );
 }
 
-/** A table inside a panel: it scrolls sideways on a phone, never past the screen. */
 export function TableBox({ children }: { children: ReactNode }) {
   return <div className="app-pnl-scroll">{children}</div>;
 }
@@ -125,7 +122,6 @@ export function RefusedNote({ words }: { words: Pick<RefusalCopy, 'title' | 'bod
   );
 }
 
-/** Nothing to measure yet: a quiet zero line under the words, and the one way forward. */
 export function EmptyNote({ title, body, action }: { title: string; body?: string; action?: { label: string; href: string } }) {
   return (
     <div data-testid="money-state" data-kind="empty">

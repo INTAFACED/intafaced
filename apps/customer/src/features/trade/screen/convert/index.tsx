@@ -1,8 +1,4 @@
 // volt-room: /trade/convert
-/*
- * Convert in the APP system's Trade sheet (/trade/convert): the sheet raised in the page beside its own lists, its review a
- * sheet over the page. The quote, accept and recheck flows are unchanged; only the markup is the system's.
- */
 import { useMemo, useRef, useState } from 'react';
 import { Door, Held, Icon, Key, Seg, SheetFootEnd, TextField, What } from '@intafaced/ui/app';
 import type { ScreenProps } from '../../../../app/screen-types';
@@ -100,7 +96,6 @@ function readSearch(search: string) {
   return { asset: clean('asset'), from: clean('from'), to: clean('to') };
 }
 
-/** The sheet in the place its form would be, holding one designed message (loading, empty, failed or refused). */
 function CardState({ testId = 'cvt-card', busy, children }: { testId?: string; busy?: boolean; children: React.ReactNode }) {
   const { t } = convertCopy.useCopy();
   const bt = buyCopy.useCopy().t;

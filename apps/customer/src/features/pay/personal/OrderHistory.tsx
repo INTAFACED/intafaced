@@ -1,5 +1,3 @@
-// Your P2P orders and their export, in the APP look (packages/ui/src/app): the tabs with their counts from svc-p2p's
-// order page, the orders as rows (on /p2p) or a table (on /uc/order), and the CSV export of a date range.
 import { useState } from 'react';
 import {
   ArrivalCard,
@@ -44,7 +42,6 @@ const TAB: Record<Exclude<OrderFilter, 'all'>, OrderTab> = {
 };
 type Row = OrderPage['trades'][number];
 
-/** The whole order list (/uc/order): the console's to-do list, every order in a table, and the export. */
 export function OrderHistory({ pay, userId }: { pay: PersonalPayApi; userId: string | null }) {
   return (
     <>
@@ -55,10 +52,6 @@ export function OrderHistory({ pay, userId }: { pay: PersonalPayApi; userId: str
   );
 }
 
-/**
- * "Your orders": the tabs with their counts and the orders under them. compact is the board's column (/p2p): the four
- * tabs from Active, the open order's progress, and rows; otherwise All too, and a table.
- */
 export function YourOrders({ pay, userId, compact = false }: { pay: PersonalPayApi; userId: string | null; compact?: boolean }) {
   const [filter, setFilter] = useState<OrderFilter>(compact ? 'active' : 'all');
   const tab = filter === 'all' ? undefined : TAB[filter];
@@ -186,7 +179,6 @@ const TONE = { in_progress: 'waiting', in_dispute: 'waiting', completed: 'done',
 const orderHref = (trade: Row) => `/uc/order?tradeId=${encodeURIComponent(trade.id)}`;
 const side = (trade: Row, userId: string | null) => (trade.buyerId === userId ? payCopy.t('buy') : payCopy.t('sell'));
 
-/** The open order on the board's column: where it is, from svc-p2p's own status, and what it holds. */
 function OpenOrder({ row, userId }: { row: Row; userId: string | null }) {
   const { t } = orderHistoryCopy.useCopy();
   const depth = p2pDepth.useCopy();
@@ -212,7 +204,6 @@ function OpenOrder({ row, userId }: { row: Row; userId: string | null }) {
   );
 }
 
-/** The orders as rows: what, when, and its status; each opens its order. */
 function OrderList({ userId, rows, unread }: { userId: string | null; rows: Row[]; unread: Record<string, UnreadCount> }) {
   const { t } = orderHistoryCopy.useCopy();
   return (
@@ -245,7 +236,6 @@ function OrderList({ userId, rows, unread }: { userId: string | null; rows: Row[
   );
 }
 
-/** The orders as a table (/uc/order): order, side, quantity, payment, status and settlement, and a door to each. */
 function OrderTable({ userId, rows, unread }: { userId: string | null; rows: Row[]; unread: Record<string, UnreadCount> }) {
   const { t } = orderHistoryCopy.useCopy();
   const headers = [payCopy.t('order'), payCopy.t('you'), payCopy.t('assetQuantity'), payCopy.t('externalPayment'), t('statusColumn'), ''];
@@ -323,7 +313,6 @@ export function historyRefusal(
   return null;
 }
 
-/** "Export order history": a CSV of the orders opened between two dates, with its totals. */
 export function ExportOrders({ pay }: { pay: PersonalPayApi }) {
   const { t } = orderHistoryCopy.useCopy();
   const [from, setFrom] = useState(() => isoDay(Date.now() - 29 * DAY_MS));

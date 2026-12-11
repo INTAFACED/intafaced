@@ -1,8 +1,3 @@
-/*
- * The Person-to-person screens' own parts in the APP design system (packages/ui/src/app), for what the system's parts
- * do not cover: a read's waiting, failed and empty states with the service's own words, an exact amount that copies in
- * full, label and value lines, and a seller's record as figures.
- */
 import type { ReactNode } from 'react';
 import { Fail, Figures, Key, Note, Skel } from '@intafaced/ui/app';
 import { numberFormatter } from '@intafaced/i18n/display';
@@ -19,7 +14,6 @@ import { makerSummary, splitDuration } from '../personal/p2p-model';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
-/** A refused or failed read or action: the service's reason and words, and one way on (sign in, or try again). */
 export function AppFailure({ result, retry }: { result: Failed; retry?: () => void }) {
   const { requestedLocale } = payCopy.useCopy();
   const { t, languageFor, requestedLocale: uiLocale } = uiCopy.useCopy();
@@ -51,7 +45,6 @@ export function AppFailure({ result, retry }: { result: Failed; retry?: () => vo
   );
 }
 
-/** A read's three states in the APP look: rows held while it loads, its failure with a retry, or one empty note. */
 export function AppState<T>({
   resource,
   retry,
@@ -72,7 +65,6 @@ export function AppState<T>({
   return <>{children(resource.data)}</>;
 }
 
-/** An exact amount: shown grouped, copied in full. */
 export function ExactAmount({ value, unit }: { value: string; unit: string }) {
   const displayed = displayAmount(value);
   return (
@@ -96,7 +88,6 @@ export function ExactAmount({ value, unit }: { value: string; unit: string }) {
   );
 }
 
-/** Label and value lines in a sunk box, as the service returned them. */
 export function DetailLines({ values }: { values: [string, ReactNode, string?][] }) {
   return (
     <div className="app-box">
@@ -112,7 +103,6 @@ export function DetailLines({ values }: { values: [string, ReactNode, string?][]
   );
 }
 
-/** A seller's record as three figures: orders, completion rate and average release, from svc-p2p's reputation record. */
 export function SellerFigures({ record }: { record: ApiResult<Reputation> | null | undefined }) {
   const depth = p2pDepth.useCopy();
   const { t, requestedLocale } = counterpartyCopy.useCopy();

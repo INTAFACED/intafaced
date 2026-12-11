@@ -1,5 +1,3 @@
-// "How an order works": the three steps of a P2P order as the product runs them (svc-p2p's held quote, the buyer's
-// paid mark after which only a dispute undoes the order, and the seller's release from escrow).
 import { Icon, Panel, Row, Rows } from '@intafaced/ui/app';
 import { p2pDepth } from '../personal/p2p-depth-copy';
 

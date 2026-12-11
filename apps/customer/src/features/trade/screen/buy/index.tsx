@@ -14,7 +14,6 @@ function readSearch(search: string): { asset: string | null; side: 'buy' | 'sell
   return { asset: /^[A-Z0-9]{2,12}$/.test(asset) ? asset : null, side: query.get('side') === 'sell' ? 'sell' : 'buy' };
 }
 
-/** Buy and sell in the APP system's Trade sheet (families/money.md, "Trade sheet"): the sheet beside Your orders. */
 export default function TradeBuyScreen({ search }: ScreenProps) {
   const { t } = buyCopy.useCopy();
   const { asset, side: initialSide } = readSearch(search);

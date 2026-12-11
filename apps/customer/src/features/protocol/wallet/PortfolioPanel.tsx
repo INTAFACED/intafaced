@@ -61,7 +61,6 @@ export function ReadState({
 type Portfolio = ReturnType<typeof usePortfolio>;
 type PortfolioFailure = NonNullable<Portfolio['failure']>;
 
-/** The wallet home's portfolio, in the APP system: the total, then Holdings, Profit and loss or Positions. */
 export function PortfolioPanel({ portfolio, positions }: { portfolio: Portfolio; positions?: ReactNode }) {
   const { language } = usePreferences();
   const { t } = portfolioCopy.forLocale(language);
@@ -100,7 +99,6 @@ export function PortfolioPanel({ portfolio, positions }: { portfolio: Portfolio;
   );
 }
 
-/** Waiting, a price setting that is not published, or a read that failed: the panel's one message. */
 function PortfolioRead({ failure, retry, t }: { failure: PortfolioFailure | null; retry: () => void; t: PortfolioTranslate }) {
   if (!failure) return <Skel rows={2} label={t('portfolioTitle')} />;
   if (failure.code === PRICE_SETTINGS_UNSET)

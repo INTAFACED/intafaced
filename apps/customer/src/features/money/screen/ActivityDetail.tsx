@@ -1,4 +1,3 @@
-// app-room: /money/activity/:id (the APP design system, packages/ui/src/app)
 import { useRef, useState } from 'react';
 import { useWhenSet } from '../../../shared/outside';
 import type { ReactNode } from 'react';

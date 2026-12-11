@@ -1,7 +1,3 @@
-/*
- * Buy and sell in the APP system's Trade sheet (/trade/buy): the form, its review, its receipt and its states. The state
- * and the order flow are useBuyForm's (BuyCard.tsx), unchanged; only the markup is the system's.
- */
 import { ChooseField, Door, Icon, Key, SheetFootEnd, StatusWord, What } from '@intafaced/ui/app';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import { classifyRefusal, fmtAmount, fmtPct, fmtPrice, fmtUsd, type MarketRow } from '../../../../data';
@@ -36,7 +32,6 @@ import type { CoinOption } from './order-plan';
 import type { Receipt } from './receipt';
 import { fractionDigits } from './trade-math';
 
-/** One of the card's states inside the sheet: its head and the state's designed message. */
 export function SheetStateFrame({ head, ...state }: KitStateProps & { head: string }) {
   return (
     <>
@@ -336,7 +331,6 @@ export function BuyTicket(props: BuyFormProps) {
   );
 }
 
-/** Review: the last step before an order is sent, a sheet over the page whose one wide lime key confirms. */
 function BuyReviewSheet({
   review,
   market,
@@ -448,7 +442,6 @@ function BuyReviewSheet({
   );
 }
 
-/** The receipt in the sheet: what happened, its lines at 40 and one grey key back (rule 15). */
 export function BuyReceiptSheet({ receipt, coin, onDone }: { receipt: Receipt; coin: CoinOption; onDone: () => void }) {
   const { t } = buyCopy.useCopy();
   const selling = receipt.side === 'sell';
@@ -512,7 +505,6 @@ export function BuyReceiptSheet({ receipt, coin, onDone }: { receipt: Receipt; c
   );
 }
 
-/** No coin here but coins on the venue's spot desk: one door to each desk. */
 export function VenueSpotSheet({ markets }: { markets: MarketRow[] }) {
   const { t } = buyCopy.useCopy();
   return (

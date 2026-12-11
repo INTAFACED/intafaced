@@ -40,7 +40,6 @@ type Wallet = ReturnType<typeof useWallet>;
 const SECTIONS = walletSections();
 const has = (id: WalletSection) => SECTIONS.includes(id);
 
-/** The wallet's sections, as chips: each opens its own page. */
 export function WalletSections({ t }: { t: WalletT }) {
   return (
     <ChipGroup
@@ -53,7 +52,6 @@ export function WalletSections({ t }: { t: WalletT }) {
   );
 }
 
-/** No wallet connected: get your own, or connect the one in this browser. */
 export function WalletChoice({ wallet, t }: { wallet: Wallet; t: WalletT }) {
   const { t: te } = embeddedWalletCopy.useCopy();
   return (
@@ -114,7 +112,6 @@ function RemoteNote({ t }: { t: WalletT }) {
   );
 }
 
-/** The connected wallet as a metal card: its portfolio total, read from the chain. */
 export function WalletCard({ wallet, portfolio, t }: { wallet: Wallet; portfolio: ReturnType<typeof usePortfolio>; t: WalletT }) {
   const name = wallet.connected?.info.name ?? t('walletName');
   const address = wallet.address ?? '';
@@ -144,7 +141,6 @@ export function WalletCard({ wallet, portfolio, t }: { wallet: Wallet; portfolio
   );
 }
 
-/** Receive: the connected address, its code to scan, and the network it lives on. */
 export function ReceivePanel({ address, t }: { address: string; t: WalletT }) {
   const [copied, setCopied] = useState<'idle' | 'copied' | 'failed'>('idle');
   const network = networkLabel(APP_CHAIN_ID).name;
@@ -177,7 +173,6 @@ export function ReceivePanel({ address, t }: { address: string; t: WalletT }) {
   );
 }
 
-/** The code to scan, drawn as the modules of a QR code; one that cannot be drawn says so. */
 function AddressCode({
   value,
   label,
@@ -205,7 +200,6 @@ function AddressCode({
   );
 }
 
-/** Protection: the wallet's safety pages and the account's own freeze, in Security. */
 export function ProtectionPanel({ t }: { t: WalletT }) {
   const rows = (['safety', 'approvals', 'sessionKeys'] as const).filter(has);
   return (
@@ -224,7 +218,6 @@ export function ProtectionPanel({ t }: { t: WalletT }) {
   );
 }
 
-/** Keys and trading: what this wallet can and cannot do here, each with what blocks it. */
 export function KeysPanel({ snapshot, t, tp }: { snapshot: ProtocolSnapshot; t: WalletT; tp: ProtocolT }) {
   const found = blockersFor('smartAccount', snapshot);
   const first = found[0];
@@ -260,7 +253,6 @@ export function KeysPanel({ snapshot, t, tp }: { snapshot: ProtocolSnapshot; t: 
   );
 }
 
-/** The browser wallet that is connected: its address, network, idle limit and Disconnect. */
 export function ConnectionPanel({ wallet, t }: { wallet: Wallet; t: WalletT }) {
   const label = networkLabel(APP_CHAIN_ID);
   const ok = wallet.guard?.ok !== false;
@@ -313,7 +305,6 @@ export function ConnectionPanel({ wallet, t }: { wallet: Wallet; t: WalletT }) {
   );
 }
 
-/** My wallet: the person's own passkey wallet, and the venue account it trades through. */
 export function OwnWalletPanel({ t }: { t: WalletT }) {
   return (
     <Panel title={t('section_embedded')}>

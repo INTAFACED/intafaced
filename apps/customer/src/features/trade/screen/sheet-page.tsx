@@ -1,8 +1,3 @@
-/*
- * The trade page around the Trade sheet (/trade/buy, /trade/convert), in the APP system: the system's page head (its title
- * and its words; on a laptop one line, the way back to Trade and one quiet link at its end), then the sheet and its own
- * lists (app-tradepage, parts-money.css).
- */
 import type { ReactNode } from 'react';
 
 export function TradePageHead({

@@ -1,8 +1,3 @@
-/*
- * The Activity screen's own pieces in the APP design system (packages/ui/src/app): the scope it sits in, its one
- * designed message, its kind tabs, an amount cell and its two-column frame. Built only from the system's parts and
- * their app- classes; the words and the testids the journeys read stay exactly as they were.
- */
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon, Key, Note, Seg, Switch, type IconName } from '@intafaced/ui/app';
@@ -10,7 +5,6 @@ import { AppScope } from '../../../shared/app-system';
 
 const InApp = createContext(false);
 
-/** The APP scope once: a part drawn inside the Activity screen reuses its scope, one drawn elsewhere brings its own. */
 export function AppFrame({ children }: { children: ReactNode }) {
   const inside = useContext(InApp);
   if (inside) return <>{children}</>;
@@ -23,10 +17,6 @@ export function AppFrame({ children }: { children: ReactNode }) {
 
 const DISC: Record<'empty' | 'error' | 'refused', IconName> = { empty: 'clock', error: 'alert', refused: 'lock' };
 
-/**
- * The page's one designed message where the rows would be: empty, failed or refused. It keeps the state-block marks
- * (data-slot, data-kind) the journeys read, at most one key, and a reference for a refusal.
- */
 export function StateNote({
   kind,
   testId,
@@ -46,7 +36,6 @@ export function StateNote({
   action?: { label: string; href: string };
   onRetry?: () => void;
   retryLabel?: string;
-  /** the way forward of an empty screen: the page's one next step, so its key is the lime key */
   lead?: boolean;
 }) {
   const key = action ? (
@@ -83,7 +72,6 @@ export function StateNote({
   );
 }
 
-/** The kinds of activity as tabs: the system's segments, one chosen. */
 export function ChipTabs<Id extends string>({
   items,
   value,
@@ -100,7 +88,6 @@ export function ChipTabs<Id extends string>({
   );
 }
 
-/** A chip-sized key that removes the coin filter: it shows the coin and is named for what it does. */
 export function RemoveFilter({ children, label, onRemove }: { children: ReactNode; label: string; onRemove: () => void }) {
   return (
     <Key variant="quiet" aria-label={label} onClick={onRemove}>
@@ -110,7 +97,6 @@ export function RemoveFilter({ children, label, onRemove }: { children: ReactNod
   );
 }
 
-/** An amount as a row's figure: money in reads as a gain, a hidden balance as dots. */
 export function AmountText({
   value,
   hidden,
@@ -129,7 +115,6 @@ export function AmountText({
   );
 }
 
-/** A switch with its words, read by its name: pressing the words flips it too. */
 export function TickLine({ checked, onChange, children }: { checked: boolean; onChange: (next: boolean) => void; children: string }) {
   return (
     <label className="app-tickrow app-acttick">
@@ -141,11 +126,6 @@ export function TickLine({ checked, onChange, children }: { checked: boolean; on
 
 const SideSlot = createContext<HTMLElement | null>(null);
 
-/**
- * The list's panel on the left (8 of 12 on a laptop) and its side panels on the right (4 of 12; under the list on a
- * phone). The panel and its head stay put while what is under them changes, so a field being typed in keeps its focus;
- * what goes beside the list is handed to <Side>.
- */
 export function ActivityFrame({ title, head, children }: { title: string; head?: ReactNode; children: ReactNode }) {
   const [side, setSide] = useState<HTMLDivElement | null>(null);
   return (
@@ -164,13 +144,11 @@ export function ActivityFrame({ title, head, children }: { title: string; head?:
   );
 }
 
-/** What goes beside the list: statements and exports, the tax effect. */
 export function Side({ children }: { children: ReactNode }) {
   const at = useContext(SideSlot);
   return at ? createPortal(children, at) : null;
 }
 
-/** A side panel: its head and what it holds. */
 export function SidePanel({ title, label, children }: { title: ReactNode; label?: string; children: ReactNode }) {
   return (
     <section className="app-panel" aria-label={label}>
@@ -182,7 +160,6 @@ export function SidePanel({ title, label, children }: { title: ReactNode; label?
   );
 }
 
-/** The list's figures and words at a row's start, as the system's table draws them. */
 export function KindMark({ icon }: { icon: IconName }) {
   return (
     <span className="app-row__lead" aria-hidden="true">

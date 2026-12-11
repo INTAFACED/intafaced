@@ -74,7 +74,6 @@ export function RangePicker({ search, offset, copy }: { search: string; offset: 
 
 type TimePoint = { at: string; value: string | null };
 
-/** Where each known moment sits on a 1000 by 240 plot, by its time; a moment with no figure breaks the line. */
 function places(points: readonly TimePoint[]) {
   const first = points[0];
   const last = points[points.length - 1];
@@ -126,10 +125,6 @@ function step(key: string, current: number | null, count: number): number | null
   return undefined;
 }
 
-/**
- * A line over time in the app's P&L chart: the zero dotted, a gain lime, a loss red, a worth grey. Scrub it with the
- * pointer, or with the arrow keys once it has focus; the moment read is said in the pill.
- */
 function AppTimeLine({
   label,
   points,

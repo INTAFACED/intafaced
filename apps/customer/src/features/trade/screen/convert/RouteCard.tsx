@@ -8,7 +8,6 @@ import { AmountEntry, CoinMark, PickRow, SheetBody, SheetFrame, SheetHead, Sheet
 import { convertCopy } from './copy';
 import { useConvertRoute } from './use-pairs';
 
-/** A pair asked for by its address that no market joins: the sheet says why, nothing is priced. */
 export function RouteCard({ from, to }: { from: string; to: string }) {
   const { t } = convertCopy.useCopy();
   const bt = buyCopy.useCopy().t;

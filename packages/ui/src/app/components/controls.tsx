@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import { Icon } from './icon.js';
 
-/** A switch: on is white, off is grey; a choice, never lime. */
 export function Switch({
   checked,
   onChange,
@@ -26,7 +25,6 @@ export function Switch({
   );
 }
 
-/** A tick box: white when ticked. */
 export function Tick({ checked, onChange, label }: { checked: boolean; onChange: (next: boolean) => void; label: string }) {
   return (
     <button type="button" className="app-tick" role="checkbox" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)}>
@@ -35,7 +33,6 @@ export function Tick({ checked, onChange, label }: { checked: boolean; onChange:
   );
 }
 
-/** A tick with its words; the whole line ticks. */
 export function TickRow({ checked, onChange, children }: { checked: boolean; onChange: (next: boolean) => void; children: ReactNode }) {
   return (
     <button type="button" className="app-tickrow" role="checkbox" aria-checked={checked} onClick={() => onChange(!checked)}>
@@ -47,7 +44,6 @@ export function TickRow({ checked, onChange, children }: { checked: boolean; onC
   );
 }
 
-/** A checklist or step mark: done is filled white, to do a grey ring; n numbers a step. */
 export function Mark({ done = false, n }: { done?: boolean; n?: number }) {
   const cls = `app-mark${done ? ' app-mark--done' : ''}${n !== undefined ? ' app-mark--n' : ''}`;
   return (
@@ -57,7 +53,6 @@ export function Mark({ done = false, n }: { done?: boolean; n?: number }) {
   );
 }
 
-/** Segments of two to four in a page or a form: one tab chosen on raised grey. */
 export function Seg<Id extends string>({
   options,
   chosen,

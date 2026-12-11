@@ -1,7 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { Icon, type IconName } from './icon.js';
 
-/** A field-like key that opens a list (a filter, From, To): its name and the chosen value. */
 export function Pick({ label, value, onPress, icon }: { label?: ReactNode; value: ReactNode; onPress: () => void; icon?: IconName }) {
   return (
     <button type="button" className="app-pick" onClick={onPress} aria-haspopup="dialog">
@@ -13,7 +12,6 @@ export function Pick({ label, value, onPress, icon }: { label?: ReactNode; value
   );
 }
 
-/** A panel's line of pickers and search. */
 export function Filters({ children, label = 'Filters' }: { children: ReactNode; label?: string }) {
   return (
     <div className="app-filters" role="group" aria-label={label}>
@@ -22,7 +20,6 @@ export function Filters({ children, label = 'Filters' }: { children: ReactNode; 
   );
 }
 
-/** A chip that removes its filter. */
 export function RemoveChip({ children, onRemove }: { children: ReactNode; onRemove: () => void }) {
   return (
     <button type="button" className="app-chip app-chip--x" onClick={onRemove}>
@@ -32,7 +29,6 @@ export function RemoveChip({ children, onRemove }: { children: ReactNode; onRemo
   );
 }
 
-/** A day's or a group's label inside a list; the li sits in Rows. */
 export function DayLabel({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
   return (
     <li className="app-daylabel">
@@ -42,7 +38,6 @@ export function DayLabel({ children, aside }: { children: ReactNode; aside?: Rea
   );
 }
 
-/** A failed line under a list's last row: its words and one key. */
 export function ErrLine({ children, action, center = false }: { children: ReactNode; action?: ReactNode; center?: boolean }) {
   return (
     <div className={center ? 'app-errline app-errline--center' : 'app-errline'} role="alert">
@@ -53,20 +48,18 @@ export function ErrLine({ children, action, center = false }: { children: ReactN
   );
 }
 
-/** A held price: a thin bar that runs down. left is the share of the hold still left, 0 to 1. */
 export function Held({ left, children }: { left: number; children?: ReactNode }) {
   const pct = Math.max(0, Math.min(1, left)) * 100;
   return (
     <div className="app-held">
       {children !== undefined && <div className="app-heldrow app-label app-t2">{children}</div>}
       <div className="app-held__bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}>
-        <i style={{ '--app-left': `${pct}%` } as CSSProperties} />
+        <i style={barLeft(pct)} />
       </div>
     </div>
   );
 }
 
-/** A code to scan beside its address and keys. code is the drawn code (an svg of rects). */
 export function QrBox({ code, address, label, keys }: { code: ReactNode; address: string; label?: ReactNode; keys?: ReactNode }) {
   return (
     <div className="app-qrbox">
@@ -80,7 +73,6 @@ export function QrBox({ code, address, label, keys }: { code: ReactNode; address
   );
 }
 
-/** A coin mark: one grey disc, its symbol in text 1. */
 export function Coin({ children, label }: { children: ReactNode; label?: string }) {
   return (
     <span className="app-coin" role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
@@ -91,7 +83,6 @@ export function Coin({ children, label }: { children: ReactNode; label?: string 
 
 export type PnlPoint = { at: number; value: number };
 
-/** The P&L line: the zero dotted, a gain's line lime, a loss's red, nothing gained grey. */
 export function PnlChart({ points, label }: { points: readonly PnlPoint[]; label: string }) {
   const values = points.map((p) => p.value);
   const lo = Math.min(0, ...values);
@@ -110,4 +101,8 @@ export function PnlChart({ points, label }: { points: readonly PnlPoint[]; label
       </svg>
     </div>
   );
+}
+
+function barLeft(pct: number): CSSProperties & { '--app-left': string } {
+  return { '--app-left': `${pct}%` };
 }

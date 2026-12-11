@@ -1,4 +1,3 @@
-// app-room: /money/activity (the APP design system, packages/ui/src/app)
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRestart } from '../../../shared/chart-binding';
 import { useWhenSet } from '../../../shared/outside';

@@ -69,9 +69,7 @@ export function SourceActivity({
   source?: SourceKind | null;
   includeOrders?: boolean;
   recent?: number;
-  /** the tabs and the filters, drawn at the top of the list's panel */
   head?: ReactNode;
-  /** the list panel's title */
   title?: string;
 }) {
   const chainId = status.chainId ?? APP_CHAIN_ID;

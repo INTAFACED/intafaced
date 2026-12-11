@@ -15,7 +15,6 @@ export function ChipGroup<Id extends string>({
   label: string;
   spread?: boolean;
   quick?: boolean;
-  /** chips that scroll sideways on a phone and never wrap */
   scroll?: boolean;
 }) {
   const cls = `app-chips${spread ? ' app-chips--spread' : ''}${quick ? ' app-chips--quick' : ''}${scroll ? ' app-chips--scroll' : ''}`;

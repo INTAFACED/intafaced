@@ -71,7 +71,6 @@ export interface BuyCardProps {
   lockAsset?: boolean;
   onAssetChange?: (base: string) => void;
   onSideChange?: (side: 'buy' | 'sell') => void;
-  /** 'app': the APP system's Trade sheet (/trade/buy, inside AppScope); the kit's card otherwise (the coin page). */
   look?: 'lit' | 'app';
 }
 
@@ -272,8 +271,6 @@ export type BuyFormProps = {
   onReceipt: (receipt: Receipt) => void;
 };
 
-/** The Buy and sell form's state and order flow, shared by the kit's card (the coin page) and the APP system's Trade sheet
- *  (/trade/buy): only the markup differs between them. */
 export function useBuyForm({ coin, coins, side, onSide, lockAsset, onPickCoin, onReceipt }: BuyFormProps) {
   const copy = buyCopy.useCopy();
   const { t } = copy;

@@ -10,7 +10,6 @@ export interface PickerItem {
   disabled?: boolean;
 }
 
-/** The Trade sheet's From, To and coin pickers: a sheet over the page with a search and one row per asset. */
 export function AssetPicker({
   open,
   onOpenChange,

@@ -20,7 +20,6 @@ const ORDERS_STALE_AFTER_MS = 30_000;
 
 type Notice = { text: string; tone: 'ok' | 'warn'; recheck?: { order: Order; pendingId: string } };
 
-/** Your orders beside the Trade sheet: open first, then the latest finished ones (a panel of the APP system). */
 export function YourOrders() {
   const { session } = useSession();
   return session ? <OrdersPanel /> : null;

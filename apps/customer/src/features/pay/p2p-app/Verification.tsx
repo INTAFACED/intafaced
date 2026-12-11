@@ -1,4 +1,3 @@
-// The APP look of "Before you trade": what a person needs before taking an ad, read from svc-p2p's eligibility record.
 import { Door, Panel, PLine, Row, Rows, StatusWord } from '@intafaced/ui/app';
 import { useResource } from '../../../shared/resource';
 import type { PersonalPayApi } from '../pay-api';

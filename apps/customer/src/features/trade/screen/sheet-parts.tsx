@@ -1,9 +1,3 @@
-/*
- * The Trade sheet's own parts (/trade/buy, /trade/convert), drawn in the APP system's Trade sheet. Built from the system's
- * parts and their app- classes only, every control one of the system's (Key, Seg, ChipGroup, Row, TextField); the sheet's
- * own layout facts are in packages/ui/src/app/components/parts-money.css ("Trade sheet"). Every test hook the screens'
- * tests and journeys read (data-kind, data-refusal, data-slot, roles, names) is kept here.
- */
 import { useId, useRef, type ReactNode } from 'react';
 import { ChipGroup, Coin, Fail, Icon, Key, Note, Row, Seg, Skel, TextField, type IconName } from '@intafaced/ui/app';
 import { navigate } from '../../../app/location';
@@ -14,7 +8,6 @@ import type { KitAction } from './kit-parts';
 
 type Marks = Record<`data-${string}`, string | undefined>;
 
-/** The drawn icons the system's set lacks, on the same 24 grid (money.js MI). */
 const DRAWN = {
   flip: 'M8 4v16M8 20l-3.5-3.5M8 20l3.5-3.5M16 20V4M16 4l-3.5 3.5M16 4l3.5 3.5',
   history: 'M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5V12l3 2',
@@ -28,12 +21,10 @@ export function DrawnIcon({ name }: { name: keyof typeof DRAWN }) {
   );
 }
 
-/** A coin's mark: the system's grey disc with the ticker's first letter. */
 export function CoinMark({ asset }: { asset: string }) {
   return <Coin>{asset.slice(0, 1)}</Coin>;
 }
 
-/** The sheet as it sits in the page: the system's sheet, raised in place (the drawing's laptop sheet beside its orders). */
 export function SheetFrame({
   testId,
   label,
@@ -69,8 +60,6 @@ export function SheetBody({ children }: { children: ReactNode }) {
 
 export type TradeTab = 'buy' | 'sell' | 'convert';
 
-/** Buy, Sell and Convert in one sheet: the segmented tabs at its top. Buy and Sell switch the side in place when onSide is
- *  given; else, and for Convert, they open that route. A route the registry hides has no tab. */
 export function TradeTabs({
   chosen,
   label,
@@ -98,7 +87,6 @@ export function TradeTabs({
   );
 }
 
-/** A key for a KitAction: a link or a button, never lime (the screen's one lime key is its main action). */
 function ActionKey({ action }: { action: KitAction }) {
   return action.href ? (
     <Key variant="line" href={action.href}>
@@ -118,7 +106,6 @@ export type SheetStateProps = { testId?: string } & (
   | { kind: 'refused'; title: string; body: ReactNode; code?: string | null; action?: KitAction }
 );
 
-/** The sheet's one designed message where its form would be: waiting, empty, failed or refused (the kit's KitState hooks). */
 export function SheetState(props: SheetStateProps) {
   if (props.kind === 'loading')
     return (
@@ -157,7 +144,6 @@ export function SheetState(props: SheetStateProps) {
   );
 }
 
-/** A message inside the sheet: a refusal, a note or a status, its words and at most a few keys, on the sunk box. */
 export function SheetNotice({
   role,
   testId,
@@ -192,7 +178,6 @@ export type SheetLine = {
   laptop?: boolean;
 };
 
-/** Lines at 40 in the sunk box: each a key-value row (data-slot, as the kit's KeyValue, which the tests read). */
 export function SheetLines({ lines, label, marks }: { lines: readonly (SheetLine | null | false)[]; label?: string; marks?: Marks }) {
   return (
     <dl className="app-lines" aria-label={label} {...marks}>
@@ -216,8 +201,6 @@ export function SheetLines({ lines, label, marks }: { lines: readonly (SheetLine
   );
 }
 
-/** A sheet over the page (review, pickers): the system's sheet in a modal dialog, so focus, Escape and the veil are the
- *  browser's. alert: an alertdialog with no close key (a money step is left with its own keys). */
 export function SheetDialog({
   title,
   description,
@@ -287,8 +270,6 @@ export function SheetDialog({
   );
 }
 
-/** The amount you type, at 56: the system's typed field drawn as the sheet's figure, its unit, its name under it and its
- *  message. hint is the input's description (aria-describedby). */
 export function AmountEntry({
   label,
   unit,
@@ -348,7 +329,6 @@ export function AmountEntry({
 
 const PAD = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'back'] as const;
 
-/** The phone's keypad under the sheet's lines (the laptop types): each key types through onKey. */
 export function AmountPad({
   onKey,
   label,
@@ -376,7 +356,6 @@ export function AmountPad({
 
 export type QuickKeyItem = { id: string; label: string; onPress: () => void; disabled?: boolean };
 
-/** Quick keys under the amount (Max, the unit switch): the system's quick chips. A key that can't go does nothing. */
 export function QuickKeys({ label, keys }: { label: string; keys: readonly (QuickKeyItem | null | false)[] }) {
   const shown = keys.filter((k): k is QuickKeyItem => Boolean(k));
   if (shown.length === 0) return null;
@@ -394,8 +373,6 @@ export function QuickKeys({ label, keys }: { label: string; keys: readonly (Quic
   );
 }
 
-/** A row inside the sheet's sunk box that opens a picker (the system's key, laid out as its row, so it carries its own
- *  name), or the system's plain row when nothing can be picked. */
 export function PickRow({
   lead,
   sub,
@@ -445,7 +422,6 @@ export function PickRow({
   );
 }
 
-/** A plain row of the system's list, its hooks on the item around it. */
 export function ListRow({ testId, marks, ...row }: { testId?: string; marks?: Marks } & Parameters<typeof Row>[0]) {
   return (
     <li {...marks} data-testid={testId}>
@@ -454,7 +430,6 @@ export function ListRow({ testId, marks, ...row }: { testId?: string; marks?: Ma
   );
 }
 
-/** A grey line of words under the sheet's parts. */
 export function SheetLine({
   children,
   testId,

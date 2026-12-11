@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import { Icon, type IconName } from './icon.js';
 
-/** One designed message where a panel's rows would be: empty, failed or refused. */
 export function Note({
   name,
   sub,
@@ -32,7 +31,6 @@ export function Note({
   );
 }
 
-/** Failed: one line where the panel's rows were, its reason and one key. */
 export function Fail({ name, sub, action, icon = 'alert' }: { name: ReactNode; sub?: ReactNode; action?: ReactNode; icon?: IconName }) {
   return (
     <div className="app-fail" role="alert">
@@ -48,7 +46,6 @@ export function Fail({ name, sub, action, icon = 'alert' }: { name: ReactNode; s
   );
 }
 
-/** Waiting: the panel's rows held as quiet bars that pulse. */
 export function Skel({ rows = 3, label = 'Loading' }: { rows?: number; label?: string }) {
   return (
     <ul className="app-skel" aria-busy="true" aria-label={label}>
@@ -66,7 +63,6 @@ export function Skel({ rows = 3, label = 'Loading' }: { rows?: number; label?: s
   );
 }
 
-/** A state across the page: frozen, refused, secured. A white rim, never amber. */
 export function Banner({ icon, title, words, actions }: { icon: IconName; title: ReactNode; words?: ReactNode; actions?: ReactNode }) {
   return (
     <section className="app-banner" role="status">
@@ -82,7 +78,6 @@ export function Banner({ icon, title, words, actions }: { icon: IconName; title:
   );
 }
 
-/** An empty panel: a dimmed preview of what will be there, one line and at most one key over it. */
 export function EmptyPreview({ preview, words, action }: { preview: ReactNode; words: ReactNode; action?: ReactNode }) {
   return (
     <div className="app-preview">
