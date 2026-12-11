@@ -54,7 +54,8 @@
       "project": ["**/*.{ts,tsx,mjs,js,cjs}"],
     },
     "packages/ui": {
-      // Run by hand, named by the files they write (tokens.css, lit.css); the templates gallery's page loads its main.tsx.
+      // Run by hand, named by the files they write (tokens.css, lit.css, app.css); the templates gallery's page and the APP
+      // system's built screens (app-screens/index.html) load their main.tsx.
       "entry": [
         "**/*.{test,spec,node-test}.{ts,tsx,mjs,js,cjs}",
         "**/*.pw.{mjs,ts}",
@@ -62,8 +63,9 @@
         "**/harness/main.tsx",
         "src/{index,main,server,worker}.{ts,tsx}",
         "src/db/schema.ts",
-        "src/{theme,lit}/generate.ts",
+        "src/{theme,lit,app}/generate.ts",
         "src/lit/templates/__gallery__/main.tsx",
+        "app-screens/main.tsx",
       ],
       "project": ["**/*.{ts,tsx,mjs,js,cjs}"],
     },

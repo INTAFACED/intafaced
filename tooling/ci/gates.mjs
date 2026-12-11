@@ -255,6 +255,17 @@ export const GATES = [
       'while run by hand (intafaced#13710, #14157, #12178, #11952, #6467). Under a second.',
   },
   {
+    id: 'app-values',
+    script: 'tooling/ci/app-values.mjs',
+    doctrine: 'the APP design system: every value from its tokens (intafaced#15046)',
+    why:
+      'the everyday screens (Home, Money, Account, the coin page, Move money, receipts) take every colour, font size, ' +
+      'height, radius, shadow and duration from the APP tokens (packages/ui/src/app/app.css) or a lit role, and lime only on ' +
+      'the lime key, the chosen tab or chip, and gains. Judges whole files: the APP system, its built screens and every ' +
+      'Customer file that imports @intafaced/ui/app, with the stylesheets it imports. Its tests plant a #A6D94E and a ' +
+      'font-size: 14px. Under a second.',
+  },
+  {
     id: 'lint-ratchet',
     script: 'tooling/ci/lint-ratchet.mjs',
     doctrine: 'one linter, as a count that can only fall',
