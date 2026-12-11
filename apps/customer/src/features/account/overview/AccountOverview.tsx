@@ -327,7 +327,7 @@ function Perps({ count }: { count: number | null }) {
       title={t('perpsTitle')}
       state={state}
       body={t('perpsBody')}
-      action={{ label: t('perpsAction'), href: '/trade/perps' }}
+      action={{ label: t('perpsAction'), href: '/trade/futures' }}
     />
   );
 }
