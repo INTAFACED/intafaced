@@ -4,18 +4,20 @@ import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
-import { parseAmount } from '@intafaced/ledger-client/money';
+import { add, formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 import { VenueRefusalError, type PlaceUserOrderIntent, type PreparedVenueAction } from '@intafaced/venue-contracts';
 import { startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { HttpUserVenue } from './http-user-venue.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
-import { InMemoryPreparedActionStore } from './prepared-action-store.js';
+import { InMemoryPreparedActionStore, type PreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor } from './user-venue-door.js';
 import { readOwnVenueActivity } from './own-activity.js';
+import { ownVenueActivityRouter } from './own-activity-router.js';
 
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111c1';
+const OTHER_USER = '11111111-1111-4111-8111-1111111111c2';
 const principal = (userId: string) =>
   ({
     sub: userId,
@@ -97,10 +99,130 @@ describe('venue.ownActivity against the TEST simulator', () => {
 
   const read = (userId: string) => readOwnVenueActivity({ venue: () => door.venue(), store, userId });
 
+  it('before the person signs anything, no venue account is theirs, though one can be read by address', async () => {
+    await door.account(stranger);
+    expect(await read(USER)).toEqual({ state: 'read', test: true, accounts: [] });
+  });
 
+  it("after a buy and a sale the person's wallet signed, lists the account with the venue's own fills, fees and balances", async () => {
+    expect(
+      await trade(
+        { kind: 'approve_builder_fee', builder: '0x00000000000000000000000000000000000000b1', maxFeeBps: a('1') },
+        `approve-builder:${USER}:1`,
+      ),
+    ).toMatchObject({
+      accepted: true,
+    });
+    expect(await trade(order(1))).toMatchObject({ accepted: true });
+    expect(await trade(order(2, { side: 'sell', amount: a('0.05'), price: a('59000') }))).toMatchObject({ accepted: true });
 
+    const answer = await read(USER);
+    expect(answer.state).toBe('read');
+    if (answer.state !== 'read') return;
+    expect(answer.accounts).toHaveLength(1);
+    const account = answer.accounts[0]!;
+    expect(account).toMatchObject({ venueId: sim.venue.id, owner, subAccount: null });
 
+    const venue = await door.venue();
+    const own = { venueId: sim.venue.id, owner, subAccount: null };
+    const fills = (await venue.fills(own, new Date(0))).value;
+    const balances = (await venue.balances(own)).value;
+    expect(account.fills.map((f) => f.fillId).sort()).toEqual(fills.map((f) => f.fillId).sort());
+    for (const f of fills) {
+      const shown = account.fills.find((x) => x.fillId === f.fillId)!;
+      expect(shown).toEqual({
+        fillId: f.fillId,
+        symbol: 'BTC-USDC',
+        base: 'BTC',
+        quote: 'USDC',
+        side: f.side,
+        price: formatAmount(f.price),
+        amount: formatAmount(f.amount),
+        fee: formatAmount(add(f.venueFee, f.builderFee)),
+        feeAsset: f.feeAsset,
+        filledAt: f.filledAt.toISOString(),
+      });
+    }
+    expect(account.fills.some((f) => f.side === 'sell' && f.feeAsset === 'USDC')).toBe(true);
+    expect(account.fills.some((f) => f.side === 'buy' && f.feeAsset === 'BTC')).toBe(true);
+    expect(account.balances).toEqual(balances.map((b) => ({ asset: b.asset, total: formatAmount(b.total) })));
+    const times = account.fills.map((f) => Date.parse(f.filledAt));
+    expect([...times].sort((x, y) => x - y)).toEqual(times);
+    expect(Number.isNaN(Date.parse(account.asOf))).toBe(false);
+    const arrivals = (await venue.arrivals!(own)).value;
+    expect(arrivals).toHaveLength(1);
+    expect(account.arrivals).toEqual([
+      {
+        arrivalId: 'deposit:own-activity:1',
+        kind: 'deposit',
+        asset: 'USDC',
+        amount: '20000',
+        arrivedAt: arrivals[0]!.arrivedAt.toISOString(),
+      },
+    ]);
+  });
 
+  it("another person never sees this person's venue account", async () => {
+    expect(await read(OTHER_USER)).toEqual({ state: 'read', test: true, accounts: [] });
+  });
+
+  it('an action signed by an agent, or never signed, names no account', async () => {
+    const base = (await store.ownerSignedAccounts(USER, sim.venue.id))[0]!;
+    expect(base).toEqual({ owner, subAccount: null });
+    const memory: PreparedActionStore = new InMemoryPreparedActionStore();
+    const prepared = (over: Partial<PreparedVenueAction>): PreparedVenueAction => ({
+      venueId: sim.venue.id,
+      account: { venueId: sim.venue.id, owner: stranger, subAccount: null },
+      signer: { role: 'agent', address: owner },
+      intent: { kind: 'revoke_agent', agentAddress: owner },
+      nonce: '1',
+      venueClientOrderId: null,
+      typedData: {},
+      digest: '0xabc',
+      builderFee: null,
+      preparedAt: new Date(),
+      ...over,
+    });
+    await memory.insertOnce(USER, 'k:agent', prepared({}), new Date());
+    await memory.signOnce(USER, 'k:agent', { digest: '0xabc', signature: '0x00', signedBy: owner }, new Date());
+    await memory.insertOnce(USER, 'k:unsigned', prepared({ signer: { role: 'owner', address: stranger } }), new Date());
+    await memory.insertOnce(USER, 'k:mismatch', prepared({ signer: { role: 'owner', address: owner } }), new Date());
+    await memory.signOnce(USER, 'k:mismatch', { digest: '0xabc', signature: '0x00', signedBy: owner }, new Date());
+    expect(await memory.ownerSignedAccounts(USER, sim.venue.id)).toEqual([]);
+    await memory.insertOnce(USER, 'k:owner', prepared({ signer: { role: 'owner', address: stranger } }), new Date());
+    await memory.signOnce(USER, 'k:owner', { digest: '0xabc', signature: '0x00', signedBy: stranger }, new Date());
+    expect(await memory.ownerSignedAccounts(USER, sim.venue.id)).toEqual([{ owner: stranger, subAccount: null }]);
+    expect(await memory.ownerSignedAccounts(USER, 'another-venue')).toEqual([]);
+    expect(await memory.ownerSignedAccounts(OTHER_USER, sim.venue.id)).toEqual([]);
+  });
+
+  it('through the router: svc-tax only, the door off answers off, and the venue down is an error, never "no trades"', async () => {
+    const asTax = { service: 'svc-tax' } as never;
+    const live = ownVenueActivityRouter({ venue: () => door.venue(), store }).createCaller(asTax);
+    const answer = await live.ownActivity({ userId: USER });
+    expect(answer.state === 'read' && answer.accounts.length).toBe(1);
+    await expect(
+      ownVenueActivityRouter({ venue: () => door.venue(), store })
+        .createCaller({ service: 'svc-bank' } as never)
+        .ownActivity({ userId: USER }),
+    ).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    });
+    expect(await ownVenueActivityRouter({ venue: null, store }).createCaller(asTax).ownActivity({ userId: USER })).toEqual({
+      state: 'off',
+    });
+    expect(await ownVenueActivityRouter().createCaller(asTax).ownActivity({ userId: USER })).toEqual({ state: 'off' });
+    const down = ownVenueActivityRouter({
+      venue: async () => {
+        throw new VenueRefusalError({ venueId: 'x', code: 'venue_down', detail: 'down' });
+      },
+      store,
+    }).createCaller(asTax);
+    await expect(down.ownActivity({ userId: USER })).rejects.toMatchObject({
+      code: 'SERVICE_UNAVAILABLE',
+      message: expect.stringContaining('trade.venue.venue_down'),
+    });
+  });
 
   it("J-portfolio-04 #2: a move into the person's own sub-account is listed on the main account as the venue recorded it, and the sub-account it reached is theirs", async () => {
     const name = 'TEST own activity';

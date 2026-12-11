@@ -52,6 +52,12 @@ const entries = Object.entries(catalogs).flatMap(([namespace, messages]) =>
   Object.entries(messages).map(([key, text]) => [`${namespace}.${key}`, text] as const),
 );
 
+describe('merchant portal copy', () => {
+  it('reads every portal namespace', () => {
+    expect(Object.keys(catalogs).length).toBeGreaterThanOrEqual(9);
+    expect(entries.length).toBeGreaterThan(900);
+  });
+});
 
 describe('unused portal copy', () => {
   const root = fileURLToPath(new URL('.', import.meta.url));

@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { ALERTS_HONEST_GAPS, alertsMountVsTrackerBoardCard, alertsTrackerBackendDoneBarMet } from './alerts-mount-vs-tracker.js';
+import { FEATURES } from '../../../tooling/tracker/features.mjs';
+import {
+  ALERTS_HONEST_GAPS,
+  ALERTS_TRACKER_ID,
+  alertsMountVsTrackerBoardCard,
+  alertsTrackerBackendDoneBarMet,
+} from './alerts-mount-vs-tracker.js';
 
+function trackerStatus(featureId: string): string | null {
+  return FEATURES.find((feature) => feature.id === featureId)?.status ?? null;
+}
 
 describe('v22.alerts tracker status pin', () => {
   it('sourced-mark watches shipped; intelligence/mobile/gateway gaps remain', () => {
@@ -9,4 +18,8 @@ describe('v22.alerts tracker status pin', () => {
     expect(alertsMountVsTrackerBoardCard().gaps).toBe(3);
   });
 
+  it('features.mjs marks v22.alerts done when backend done bar met', () => {
+    expect(ALERTS_TRACKER_ID).toBe('v22.alerts');
+    expect(trackerStatus('v22.alerts')).toBe('done');
+  });
 });

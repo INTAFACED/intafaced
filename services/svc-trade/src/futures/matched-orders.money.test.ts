@@ -5,7 +5,19 @@ import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { InsufficientFundsError, MemoryLedger, futuresOrderMarginAccount, parseAmount, positionCollateralAccount, recipes, stampPostAttempts, userAvailable, type MemoryLedgerBook, type PostRequest } from '@intafaced/ledger-client';
+import {
+  InsufficientFundsError,
+  MemoryLedger,
+  formatAmount,
+  futuresOrderMarginAccount,
+  parseAmount,
+  positionCollateralAccount,
+  recipes,
+  stampPostAttempts,
+  userAvailable,
+  type MemoryLedgerBook,
+  type PostRequest,
+} from '@intafaced/ledger-client';
 import type { Principal } from '@intafaced/auth';
 import type { EngineCancelResult, EngineSubmitRequest, EngineSubmitResult, MatchingClient } from '../spot/matching-client.js';
 import type { LifecycleAdmissionProof } from '../lifecycle-proof.js';
@@ -15,7 +27,7 @@ import type { FeeRates } from './matched-order-plan.js';
 import { PositionService } from './position-service.js';
 import { memoryMarkBook } from './mark-source.js';
 import { matchedOrderIdFor } from './ids.js';
-import { orderFeeReserve, orderHoldAmount } from './matched-order-plan.js';
+import { orderFeeReserve, orderHoldAmount, marginNeed } from './matched-order-plan.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -270,17 +282,123 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
   }
 
   describe('refusals before anything is locked', () => {
+    it('the switch off refuses a new order and touches no ledger and no engine', async () => {
+      const svc = build({ enabled: false });
+      await expect(
+        svc.place(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('1'), clientOrderId: 'off-1' })),
+      ).rejects.toMatchObject({ code: 'trade.futures_matching_disabled' });
+      expect(engine.submits).toHaveLength(0);
+      expect(await bal(userAvailable(ALICE, USDT))).toBe(A('1000'));
+    });
 
+    it('an account that has not proved its email is refused before any hold, like every other new order', async () => {
+      const svc = build({ emailProof: { get: async () => 'missing' } });
+      await expect(
+        svc.place(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('1'), clientOrderId: 'no-email' })),
+      ).rejects.toMatchObject({ code: 'trade.email_proof_required' });
+      expect(engine.submits).toHaveLength(0);
+      expect(await bal(userAvailable(ALICE, USDT))).toBe(A('1000'));
+    });
 
+    it('an unset price band refuses with the typed code and invents no band', async () => {
+      const svc = build({ priceBand: null });
+      await expect(
+        svc.place(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('1'), clientOrderId: 'band-unset' })),
+      ).rejects.toMatchObject({ code: 'trade.futures_price_band_unset' });
+      expect(engine.submits).toHaveLength(0);
+    });
 
+    it('a limit outside the band around the mark refuses before any hold', async () => {
+      const svc = build();
+      await expect(
+        svc.place(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('1'), limitPrice: A('106'), clientOrderId: 'far' })),
+      ).rejects.toMatchObject({ code: 'trade.futures_price_outside_band' });
+      expect(engine.submits).toHaveLength(0);
+      expect(await bal(userAvailable(ALICE, USDT))).toBe(A('1000'));
+    });
 
+    it('a reduce-only order with no position to reduce is refused before anything is sent', async () => {
+      const svc = build();
+      await expect(
+        svc.place(principal(ALICE), order({ userId: ALICE, side: 'sell', qty: A('1'), reduceOnly: true, clientOrderId: 'ro' })),
+      ).rejects.toMatchObject({ code: 'trade.futures_reduce_only_no_position' });
+      expect(engine.submits).toHaveLength(0);
+    });
 
+    it('a market order that names a limit price is refused: the band edge is its only price', async () => {
+      const svc = build();
+      await expect(
+        svc.place(
+          principal(ALICE),
+          order({ userId: ALICE, side: 'buy', qty: A('1'), type: 'market', limitPrice: A('100'), clientOrderId: 'mk-px' }),
+        ),
+      ).rejects.toMatchObject({ code: 'trade.limit_price_on_market_order' });
+    });
 
+    it('a leverage with more than two decimals is refused: the row stores two', async () => {
+      const svc = build();
+      await expect(
+        svc.place(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('1'), leverage: A('10.005'), clientOrderId: 'lev-dp' })),
+      ).rejects.toMatchObject({ code: 'trade.leverage_invalid' });
+    });
 
+    it('an unset leverage cap refuses; nothing is invented', async () => {
+      const svc = build({ maxLeverage: null });
+      await expect(
+        svc.place(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('1'), clientOrderId: 'cap-unset' })),
+      ).rejects.toMatchObject({ code: 'trade.leverage_cap_unset' });
+    });
 
+    it('the derivatives gate refuses a new order before anything is locked, with the caller tier and region', async () => {
+      const gate = vi.fn(async () => {
+        throw Object.assign(new Error('identity level insufficient'), { code: 'trade.identity_level_insufficient' });
+      });
+      const svc = build({ assertDerivativesAccess: gate });
+      await expect(
+        svc.place(
+          { ...principal(ALICE), tier: 'full' } as Principal,
+          order({ userId: ALICE, side: 'buy', qty: A('1'), clientOrderId: 'gated' }),
+          {
+            region: 'DE',
+          },
+        ),
+      ).rejects.toMatchObject({ code: 'trade.identity_level_insufficient' });
+      expect(gate).toHaveBeenCalledWith({ userId: ALICE, tier: 'full', region: 'DE' });
+      expect(engine.submits).toHaveLength(0);
+      expect(await bal(userAvailable(ALICE, USDT))).toBe(A('1000'));
+    });
 
+    it('a retry of an order that was already accepted is not gated again', async () => {
+      const input = order({ userId: ALICE, side: 'buy', qty: A('1'), clientOrderId: 'gate-replay' });
+      const first = await build().place(principal(ALICE), input);
+      const gate = vi.fn(async () => {
+        throw Object.assign(new Error('identity level insufficient'), { code: 'trade.identity_level_insufficient' });
+      });
+      const again = await build({ assertDerivativesAccess: gate }).place(principal(ALICE), input);
+      expect(again.orderId).toBe(first.orderId);
+      expect(gate).not.toHaveBeenCalled();
+      expect(engine.submits).toHaveLength(1);
+    });
 
+    it('a caller cannot place an order for another account', async () => {
+      const svc = build();
+      await expect(
+        svc.place(principal(BOB), order({ userId: ALICE, side: 'buy', qty: A('1'), clientOrderId: 'other' })),
+      ).rejects.toMatchObject({ code: 'auth.credential_denied' });
+    });
 
+    it('an order whose hold the available balance cannot cover is refused, and never submitted', async () => {
+      await ledger.post(recipes.futuresOrderMarginHold({ orderId: 'drain', userId: CAROL, assetId: USDT, amount: A('999') }));
+      const svc = build();
+      await expect(
+        svc.place(principal(CAROL), order({ userId: CAROL, side: 'buy', qty: A('5'), clientOrderId: 'broke' })),
+      ).rejects.toMatchObject({ code: 'trade.futures_margin_insufficient' });
+      expect(engine.submits).toHaveLength(0);
+      const row = await sql<{ status: string; refusal_code: string }[]>`
+        SELECT status, refusal_code FROM trade.futures_orders WHERE id = ${matchedOrderIdFor(CAROL, MARKET, 'broke')}
+      `;
+      expect(row[0]).toEqual({ status: 'refused', refusal_code: 'trade.futures_margin_insufficient' });
+    });
     it('a retried hold refused after its earlier attempt booked: the order is never refused, and stays pending for recovery', async () => {
       let lostReply = true;
       const retrying: MemoryLedgerBook = {
@@ -321,8 +439,64 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
   }
 
   describe('placement', () => {
+    it('a hold post that fails after it lands is finished by the retry, with one hold on the books', async () => {
+      let lostOnce = true;
+      const lossy = {
+        ...ledger,
+        post: async (request: PostRequest) => {
+          const tx = await ledger.post(request);
+          if (request.reason === 'futures.order.margin.hold' && lostOnce) {
+            lostOnce = false;
+            throw new Error('reply lost after the hold posted');
+          }
+          return tx;
+        },
+        balance: (ref: Parameters<MemoryLedgerBook['balance']>[0]) => ledger.balance(ref),
+      } as MemoryLedgerBook;
+      const input = order({ userId: ALICE, side: 'buy', qty: A('1'), clientOrderId: 'lost-hold' });
+      await expect(build({}, lossy).place(principal(ALICE), input)).rejects.toThrow('reply lost after the hold posted');
+      const orderId = matchedOrderIdFor(ALICE, MARKET, 'lost-hold');
+      expect((await orderRow(orderId)).status).toBe('pending');
+      expect(engine.submits).toHaveLength(0);
 
+      const view = await build({}, lossy).place(principal(ALICE), input);
+      expect(view.status).toBe('open');
+      expect(engine.submits).toHaveLength(1);
+      expect(await bal(futuresOrderMarginAccount(ALICE, USDT, orderId))).toBe(A('10'));
+      expect(await bal(userAvailable(ALICE, USDT))).toBe(A('990'));
+    });
 
+    it('a market order is an IOC limit at the band edge, with the band as the engine collar', async () => {
+      const svc = build();
+      const view = await svc.place(
+        principal(ALICE),
+        order({ userId: ALICE, side: 'buy', qty: A('1'), type: 'market', clientOrderId: 'mkt' }),
+      );
+      expect(view.status).toBe('open');
+      const sent = engine.submits[0]!;
+      expect(sent.price).toBe('105');
+      expect(sent.tif).toBe('IOC');
+      expect(sent.collar).toBe(true);
+      expect(sent.min).toBe('95');
+      expect(sent.max).toBe('105');
+      expect(sent.reduceOnly).toBe(false);
+      expect(sent.accountId).toBe(ALICE);
+    });
+
+    it('a limit order locks the initial margin plus the adverse distance, before it is submitted', async () => {
+      const svc = build();
+      const view = await svc.place(
+        principal(ALICE),
+        order({ userId: ALICE, side: 'buy', qty: A('2'), limitPrice: A('104'), clientOrderId: 'lim' }),
+      );
+      const expected = orderHoldAmount({ side: 'buy', qty: A('2'), limit: A('104'), mark: mark, leverage: A('10') });
+      expect(view.holdAmount).toBe(formatAmount(expected));
+      expect(await bal(futuresOrderMarginAccount(ALICE, USDT, view.orderId))).toBe(expected);
+      expect(await bal(userAvailable(ALICE, USDT))).toBe(A('1000') - expected);
+      expect(engine.submits[0]!.tif).toBe('GTC');
+      expect(view.status).toBe('open');
+      await assertBooksAgree();
+    });
 
     it('the same clientOrderId sent twice at once places one order: no call fails on a duplicate key (#8877)', async () => {
       const svc = build();
@@ -344,11 +518,409 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
       await assertBooksAgree();
     }, 60_000);
 
+    it('a retry that names a different order refuses', async () => {
+      const svc = build();
+      await svc.place(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('1'), clientOrderId: 'same' }));
+      await expect(
+        svc.place(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('2'), clientOrderId: 'same' })),
+      ).rejects.toMatchObject({ code: 'trade.client_order_id_conflict' });
+    });
 
+    it('the engine rejecting the order releases the whole hold', async () => {
+      engine.script.push({
+        accepted: false,
+        sequence: null,
+        fills: [],
+        resting: null,
+        rejected: { code: 'market_halted', message: 'halted' },
+        cancellations: [],
+        triggered: [],
+      });
+      const svc = build();
+      const view = await svc.place(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('1'), clientOrderId: 'halt' }));
+      expect(view.status).toBe('rejected');
+      expect(view.refusalCode).toBe('market_halted');
+      expect(await bal(futuresOrderMarginAccount(ALICE, USDT, view.orderId))).toBe(0n);
+      expect(await bal(userAvailable(ALICE, USDT))).toBe(A('1000'));
+    });
 
+    it('an order whose submit started and never recorded an answer is never sent again', async () => {
+      const svc = build();
+      const input = order({ userId: ALICE, side: 'buy', qty: A('1'), clientOrderId: 'mid-submit' });
+      const view = await svc.place(principal(ALICE), input);
+      expect(view.status).toBe('open');
+      await sql`UPDATE trade.futures_orders SET status = 'submitting' WHERE id = ${view.orderId}`;
+      await expect(svc.place(principal(ALICE), input)).rejects.toMatchObject({ code: 'trade.futures_submit_unknown' });
+      expect(engine.submits).toHaveLength(1);
+      const cancelled = await svc.cancel(principal(ALICE), view.orderId);
+      expect(cancelled.status).toBe('cancelled');
+      expect(await bal(futuresOrderMarginAccount(ALICE, USDT, view.orderId))).toBe(0n);
+    });
 
+    it('an engine that does not answer leaves the hold in place, marks the order, and does not send it again', async () => {
+      engine.script.push(new Error('connection reset'));
+      const svc = build();
+      const input = order({ userId: ALICE, side: 'buy', qty: A('1'), clientOrderId: 'unknown' });
+      await expect(svc.place(principal(ALICE), input)).rejects.toMatchObject({ code: 'trade.futures_submit_unknown' });
+      const orderId = matchedOrderIdFor(ALICE, MARKET, 'unknown');
+      expect((await orderRow(orderId)).status).toBe('submit_unknown');
+      expect(await bal(futuresOrderMarginAccount(ALICE, USDT, orderId))).toBe(A('10'));
+      await expect(svc.place(principal(ALICE), input)).rejects.toMatchObject({ code: 'trade.futures_submit_unknown' });
+      expect(engine.submits).toHaveLength(1);
+    });
   });
 
+  describe('fills, release and replay', () => {
+    it('two orders match: both positions open, long equals short, and each hold is spent exactly', async () => {
+      const svc = build();
+      const buy = await svc.place(
+        principal(ALICE),
+        order({ userId: ALICE, side: 'buy', qty: A('2'), limitPrice: A('100'), clientOrderId: 'a-buy' }),
+      );
+      const sell = await svc.place(
+        principal(BOB),
+        order({ userId: BOB, side: 'sell', qty: A('2'), limitPrice: A('100'), clientOrderId: 'b-sell' }),
+      );
+      await svc.settleFill({
+        marketId: MARKET,
+        makerOrderId: buy.orderId,
+        takerOrderId: sell.orderId,
+        price: '100',
+        qty: '2',
+        sequence: 1,
+      });
+
+      const alice = await positionsOf(ALICE);
+      const bob = await positionsOf(BOB);
+      expect(alice).toHaveLength(1);
+      expect(bob).toHaveLength(1);
+      expect(alice[0]!.side).toBe('long');
+      expect(bob[0]!.side).toBe('short');
+      expect(alice[0]!.size).toBe(formatAmount(A('2')) === '2' ? alice[0]!.size : alice[0]!.size);
+      expect(parseAmount(alice[0]!.size)).toBe(A('2'));
+      expect(parseAmount(bob[0]!.size)).toBe(A('2'));
+      expect(parseAmount(alice[0]!.margin_current)).toBe(A('20'));
+      expect(parseAmount(bob[0]!.margin_current)).toBe(A('20'));
+      expect((await orderRow(buy.orderId)).status).toBe('filled');
+      expect((await orderRow(sell.orderId)).status).toBe('filled');
+      await assertBooksAgree();
+    });
+
+    it('a fill at a better price than the limit releases the unused part when the order is finished', async () => {
+      const svc = build();
+      const bobSell = await svc.place(
+        principal(BOB),
+        order({ userId: BOB, side: 'sell', qty: A('1'), limitPrice: A('102'), clientOrderId: 'bob-102' }),
+      );
+      engine.script.push({
+        accepted: true,
+        sequence: 2001,
+        fills: [
+          {
+            sequence: 2001,
+            makerOrderId: bobSell.orderId,
+            makerAccountId: BOB,
+            takerOrderId: matchedOrderIdFor(ALICE, MARKET, 'alice-105'),
+            takerAccountId: ALICE,
+            takerSide: 'buy',
+            price: '102',
+            qty: '1',
+          },
+        ],
+        resting: null,
+        rejected: null,
+        cancellations: [],
+        triggered: [],
+      });
+      const alice = await svc.place(
+        principal(ALICE),
+        order({ userId: ALICE, side: 'buy', qty: A('1'), limitPrice: A('105'), clientOrderId: 'alice-105' }),
+      );
+      expect(alice.holdAmount).toBe('15');
+      expect(alice.appliedAmount).toBe('12');
+      expect(alice.releasedAmount).toBe('3');
+      expect(alice.status).toBe('filled');
+      expect(await bal(futuresOrderMarginAccount(ALICE, USDT, alice.orderId))).toBe(0n);
+      expect(parseAmount((await positionsOf(ALICE))[0]!.margin_current)).toBe(A('12'));
+      expect(await bal(userAvailable(ALICE, USDT))).toBe(A('1000') - A('12'));
+      await assertBooksAgree();
+    });
+
+    it('a cancel after a partial fill releases exactly the hold the fill did not use', async () => {
+      const svc = build();
+      const alice = await svc.place(
+        principal(ALICE),
+        order({ userId: ALICE, side: 'buy', qty: A('4'), limitPrice: A('100'), clientOrderId: 'partial' }),
+      );
+      expect(alice.holdAmount).toBe('40');
+      const bob = await svc.place(
+        principal(BOB),
+        order({ userId: BOB, side: 'sell', qty: A('1'), limitPrice: A('100'), clientOrderId: 'bob-part' }),
+      );
+      await svc.settleFill({
+        marketId: MARKET,
+        makerOrderId: alice.orderId,
+        takerOrderId: bob.orderId,
+        price: '100',
+        qty: '1',
+        sequence: 7,
+      });
+      expect((await orderRow(alice.orderId)).status).toBe('open');
+      engine.remaining.set(alice.orderId, '3');
+      const cancelled = await svc.cancel(principal(ALICE), alice.orderId);
+      expect(cancelled.status).toBe('cancelled');
+      expect(cancelled.releasedAmount).toBe('30');
+      expect(await bal(futuresOrderMarginAccount(ALICE, USDT, alice.orderId))).toBe(0n);
+      expect(await bal(userAvailable(ALICE, USDT))).toBe(A('1000') - A('10'));
+      await assertBooksAgree();
+    });
+
+    it('an engine cancellation of a resting order releases its hold; a non-futures order is left to the spot path', async () => {
+      const svc = build();
+      const alice = await svc.place(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('1'), clientOrderId: 'engine-cancel' }));
+      expect(await svc.releaseEngineCancellation(alice.orderId, '1')).toBe(true);
+      expect((await orderRow(alice.orderId)).status).toBe('cancelled');
+      expect(await bal(futuresOrderMarginAccount(ALICE, USDT, alice.orderId))).toBe(0n);
+      expect(await svc.releaseEngineCancellation(randomUUID(), '1')).toBe(false);
+    });
+
+    it('a fill the engine printed before a cancel settles after it, and only then is the rest of the hold released', async () => {
+      const svc = build();
+      const alice = await svc.place(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('4'), clientOrderId: 'race-a' }));
+      const bob = await svc.place(principal(BOB), order({ userId: BOB, side: 'sell', qty: A('1'), clientOrderId: 'race-b' }));
+      engine.remaining.set(alice.orderId, '3');
+      const cancelled = await svc.cancel(principal(ALICE), alice.orderId);
+      expect(cancelled.status).toBe('cancelled');
+      expect(cancelled.releasedAmount).toBe('0');
+      expect(await bal(futuresOrderMarginAccount(ALICE, USDT, alice.orderId))).toBe(A('40'));
+
+      await svc.settleFill({
+        marketId: MARKET,
+        makerOrderId: alice.orderId,
+        takerOrderId: bob.orderId,
+        price: '100',
+        qty: '1',
+        sequence: 51,
+      });
+      const after = await orderRow(alice.orderId);
+      expect(after.status).toBe('cancelled');
+      expect(parseAmount(after.filled_qty)).toBe(A('1'));
+      expect(parseAmount(after.applied_amount)).toBe(A('10'));
+      expect(parseAmount(after.released_amount)).toBe(A('30'));
+      expect(parseAmount((await positionsOf(ALICE))[0]!.size)).toBe(A('1'));
+      expect(parseAmount((await positionsOf(BOB))[0]!.size)).toBe(A('1'));
+      expect(await bal(userAvailable(ALICE, USDT))).toBe(A('1000') - A('10'));
+      await assertBooksAgree();
+
+      const carol = await svc.place(principal(CAROL), order({ userId: CAROL, side: 'sell', qty: A('1'), clientOrderId: 'race-c' }));
+      await expect(
+        svc.settleFill({
+          marketId: MARKET,
+          makerOrderId: alice.orderId,
+          takerOrderId: carol.orderId,
+          price: '100',
+          qty: '1',
+          sequence: 52,
+        }),
+      ).rejects.toMatchObject({ code: 'trade.futures_hold_released' });
+    });
+
+    it('an engine cancellation event that overtakes a fill holds the rest of the hold until the fill settles', async () => {
+      const svc = build();
+      const alice = await svc.place(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('2'), clientOrderId: 'evt-a' }));
+      const bob = await svc.place(principal(BOB), order({ userId: BOB, side: 'sell', qty: A('1'), clientOrderId: 'evt-b' }));
+      expect(await svc.releaseEngineCancellation(alice.orderId, '1')).toBe(true);
+      expect(await svc.releaseEngineCancellation(alice.orderId, '2')).toBe(true);
+      expect(parseAmount((await orderRow(alice.orderId)).released_amount)).toBe(0n);
+      expect(await bal(futuresOrderMarginAccount(ALICE, USDT, alice.orderId))).toBe(A('20'));
+
+      await svc.settleFill({
+        marketId: MARKET,
+        makerOrderId: alice.orderId,
+        takerOrderId: bob.orderId,
+        price: '100',
+        qty: '1',
+        sequence: 61,
+      });
+      expect(parseAmount((await orderRow(alice.orderId)).released_amount)).toBe(A('10'));
+      expect(await bal(futuresOrderMarginAccount(ALICE, USDT, alice.orderId))).toBe(0n);
+      await assertBooksAgree();
+    });
+
+    it('a cancel the engine answers without a remainder waits for the cancellation event to release', async () => {
+      const svc = build();
+      const alice = await svc.place(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('1'), clientOrderId: 'no-rem' }));
+      engine.cancel = async (_marketId: string, orderId: string) => ({ cancelled: true, orderId, sequence: 1, cancellation: null });
+      const cancelled = await svc.cancel(principal(ALICE), alice.orderId);
+      expect(cancelled.status).toBe('cancelled');
+      expect(cancelled.releasedAmount).toBe('0');
+      expect(await svc.releaseEngineCancellation(alice.orderId, '1')).toBe(true);
+      expect(parseAmount((await orderRow(alice.orderId)).released_amount)).toBe(A('10'));
+      expect(await bal(futuresOrderMarginAccount(ALICE, USDT, alice.orderId))).toBe(0n);
+    });
+
+    it('a replayed fill posts nothing twice and moves no row twice', async () => {
+      const svc = build();
+      const alice = await svc.place(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('2'), clientOrderId: 'replay-a' }));
+      const bob = await svc.place(principal(BOB), order({ userId: BOB, side: 'sell', qty: A('2'), clientOrderId: 'replay-b' }));
+      const fill = { marketId: MARKET, makerOrderId: alice.orderId, takerOrderId: bob.orderId, price: '100', qty: '2', sequence: 11 };
+      const counted = countingLedger(ledger);
+      const replaySvc = build({}, counted.ledger);
+      await replaySvc.settleFill(fill);
+      const firstPosts = counted.applies();
+      expect(firstPosts).toBe(2);
+      const before = {
+        alice: await bal(positionCollateralAccount(ALICE, USDT, (await positionsOf(ALICE))[0]!.id)),
+        rows: await positionsOf(ALICE),
+      };
+      await replaySvc.settleFill(fill);
+      await replaySvc.settleFill(fill);
+      expect(counted.applies()).toBe(firstPosts);
+      expect(await bal(positionCollateralAccount(ALICE, USDT, before.rows[0]!.id))).toBe(before.alice);
+      expect(await positionsOf(ALICE)).toEqual(before.rows);
+      await assertBooksAgree();
+    });
+
+    it('a crash between the ledger post and the row write: the retry finishes once, with the same amount', async () => {
+      let crashOnce = true;
+      const crashing: MemoryLedgerBook = {
+        ...ledger,
+        post: async (request: PostRequest) => {
+          const tx = await ledger.post(request);
+          if (request.reason === 'futures.order.margin.applied' && crashOnce) {
+            crashOnce = false;
+            throw new Error('simulated crash after the post');
+          }
+          return tx;
+        },
+        balance: (ref) => ledger.balance(ref),
+      } as MemoryLedgerBook;
+      const svc = build({}, crashing);
+      const alice = await svc.place(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('2'), clientOrderId: 'crash-a' }));
+      const bob = await svc.place(principal(BOB), order({ userId: BOB, side: 'sell', qty: A('2'), clientOrderId: 'crash-b' }));
+      const fill = { marketId: MARKET, makerOrderId: alice.orderId, takerOrderId: bob.orderId, price: '100', qty: '2', sequence: 21 };
+
+      await expect(svc.settleFill(fill)).rejects.toThrow('simulated crash after the post');
+      const pending = await sql<
+        { state: string }[]
+      >`SELECT state FROM trade.futures_order_fills WHERE engine_sequence = 21 AND order_id = ${bob.orderId}`;
+      expect(pending[0]?.state).toBe('pending');
+      expect(await positionsOf(BOB)).toHaveLength(0);
+
+      await svc.settleFill(fill);
+      const bobRows = await positionsOf(BOB);
+      expect(bobRows).toHaveLength(1);
+      expect(parseAmount(bobRows[0]!.margin_current)).toBe(A('20'));
+      expect(parseAmount(bobRows[0]!.size)).toBe(A('2'));
+      expect(await bal(positionCollateralAccount(BOB, USDT, bobRows[0]!.id))).toBe(A('20'));
+      await assertBooksAgree();
+    });
+
+    it('a fill that prices outside its own limit is refused before anything posts', async () => {
+      const svc = build();
+      const alice = await svc.place(
+        principal(ALICE),
+        order({ userId: ALICE, side: 'buy', qty: A('1'), limitPrice: A('100'), clientOrderId: 'out-a' }),
+      );
+      const bob = await svc.place(
+        principal(BOB),
+        order({ userId: BOB, side: 'sell', qty: A('1'), limitPrice: A('100'), clientOrderId: 'out-b' }),
+      );
+      await expect(
+        svc.settleFill({ marketId: MARKET, makerOrderId: alice.orderId, takerOrderId: bob.orderId, price: '101', qty: '1', sequence: 31 }),
+      ).rejects.toMatchObject({ code: 'trade.futures_fill_outside_limit' });
+      expect(await positionsOf(ALICE)).toHaveLength(0);
+      expect(await positionsOf(BOB)).toHaveLength(0);
+      expect(await sql`SELECT 1 FROM trade.futures_order_fills WHERE engine_sequence = 31`).toHaveLength(0);
+    });
+
+    it('a fill on an order whose hold was released is refused, not funded from anywhere else', async () => {
+      const svc = build();
+      const alice = await svc.place(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('1'), clientOrderId: 'late-a' }));
+      await svc.cancel(principal(ALICE), alice.orderId);
+      const bob = await svc.place(principal(BOB), order({ userId: BOB, side: 'sell', qty: A('1'), clientOrderId: 'late-b' }));
+      await expect(
+        svc.settleFill({ marketId: MARKET, makerOrderId: alice.orderId, takerOrderId: bob.orderId, price: '100', qty: '1', sequence: 41 }),
+      ).rejects.toMatchObject({ code: 'trade.futures_hold_released' });
+    });
+
+    it('a pending fill on an open position refuses its close until the fill is recorded', async () => {
+      const svc = build();
+      const a1 = await svc.place(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('1'), clientOrderId: 'g-a1' }));
+      const b1 = await svc.place(principal(BOB), order({ userId: BOB, side: 'sell', qty: A('1'), clientOrderId: 'g-b1' }));
+      await svc.settleFill({ marketId: MARKET, makerOrderId: a1.orderId, takerOrderId: b1.orderId, price: '100', qty: '1', sequence: 50 });
+      const [open] = await positionsOf(ALICE);
+      expect(open?.status).toBe('open');
+
+      const a2 = await svc.place(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('1'), clientOrderId: 'g-a2' }));
+      const b2 = await svc.place(principal(BOB), order({ userId: BOB, side: 'sell', qty: A('1'), clientOrderId: 'g-b2' }));
+      const crashing: MemoryLedgerBook = {
+        ...ledger,
+        post: async (request: PostRequest) => {
+          if (request.reason === 'futures.order.margin.applied') throw new Error('crash after intent');
+          return ledger.post(request);
+        },
+        balance: (ref) => ledger.balance(ref),
+      } as MemoryLedgerBook;
+      await expect(
+        build({}, crashing).settleFill({
+          marketId: MARKET,
+          makerOrderId: b2.orderId,
+          takerOrderId: a2.orderId,
+          price: '100',
+          qty: '1',
+          sequence: 51,
+        }),
+      ).rejects.toThrow('crash after intent');
+
+      const pending = await sql<
+        { n: number }[]
+      >`SELECT 1 AS n FROM trade.futures_order_fills WHERE position_id = ${open!.id} AND state = 'pending'`;
+      expect(pending).toHaveLength(1);
+
+      const positions = new PositionService(sql, tradeLedgerOver(ledger), {
+        marks: memoryMarkBook().source(),
+        profitSource: null,
+        maxLeverage: A('10'),
+        now: () => NOW,
+      });
+      await expect(positions.close(ALICE, open!.id)).rejects.toMatchObject({ code: 'trade.futures_fill_in_progress', status: 409 });
+      expect(await bal(positionCollateralAccount(ALICE, USDT, open!.id))).toBe(A('10'));
+
+      await svc.settleFill({ marketId: MARKET, makerOrderId: b2.orderId, takerOrderId: a2.orderId, price: '100', qty: '1', sequence: 51 });
+      const stillPending = await sql<
+        { n: number }[]
+      >`SELECT 1 AS n FROM trade.futures_order_fills WHERE position_id = ${open!.id} AND state = 'pending'`;
+      expect(stillPending).toHaveLength(0);
+      expect(parseAmount((await positionsOf(ALICE))[0]!.size)).toBe(A('2'));
+      await assertBooksAgree();
+    });
+
+    it('an insufficient balance on a fill cannot reach the rows: the intent stays pending, the position is not created', async () => {
+      const svc = build();
+      const alice = await svc.place(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('1'), clientOrderId: 'short-a' }));
+      const bob = await svc.place(principal(BOB), order({ userId: BOB, side: 'sell', qty: A('1'), clientOrderId: 'short-b' }));
+      const failing: MemoryLedgerBook = {
+        ...ledger,
+        post: async (request: PostRequest) => {
+          if (request.reason === 'futures.order.margin.applied') throw new InsufficientFundsError('test', 'USDT', '1000', '0');
+          return ledger.post(request);
+        },
+        balance: (ref) => ledger.balance(ref),
+      } as MemoryLedgerBook;
+      await expect(
+        build({}, failing).settleFill({
+          marketId: MARKET,
+          makerOrderId: alice.orderId,
+          takerOrderId: bob.orderId,
+          price: '100',
+          qty: '1',
+          sequence: 61,
+        }),
+      ).rejects.toBeInstanceOf(InsufficientFundsError);
+      expect(await positionsOf(ALICE)).toHaveLength(0);
+    });
+  });
 
   describe('busy positions, fill routing, the band on resting orders, the hold round trip', () => {
     async function rest(userId: string, side: 'buy' | 'sell', clientOrderId: string, limitPrice = A('100'), qty = A('1')) {
@@ -378,10 +950,135 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
       await sql`TRUNCATE trade.liquidation_rungs, trade.futures_adl_pairs, trade.liquidation_attempts RESTART IDENTITY CASCADE`;
     });
 
+    it('a fill on a position a live rung is closing refuses 409 and posts nothing; redelivered after the rung, it opens a new position', async () => {
+      const { svc, positionId, a2, c1 } = await aliceLongWithAnotherBuy();
+      await rung(positionId, 'planned');
+      const fill = { marketId: MARKET, makerOrderId: a2.orderId, takerOrderId: c1.orderId, price: '100', qty: '1', sequence: 2 };
 
+      await expect(svc.settleFill(fill)).rejects.toMatchObject({ code: 'trade.liquidation_in_progress', status: 409 });
+      expect(await sql`SELECT 1 FROM trade.futures_order_fills WHERE engine_sequence = 2`).toHaveLength(0);
+      expect(await positionsOf(CAROL)).toHaveLength(0);
+      expect(await bal(futuresOrderMarginAccount(ALICE, USDT, a2.orderId))).toBe(A('10'));
+      expect(await bal(futuresOrderMarginAccount(CAROL, USDT, c1.orderId))).toBe(A('10'));
 
+      await sql`UPDATE trade.liquidation_rungs SET state = 'applied' WHERE position_id = ${positionId}`;
+      await sql`UPDATE trade.positions SET status = 'liquidated' WHERE id = ${positionId}`;
+      await svc.settleFill(fill);
+      const open = (await positionsOf(ALICE)).filter((p) => p.status === 'open');
+      expect(open).toHaveLength(1);
+      expect(open[0]!.id).not.toBe(positionId);
+      expect(await bal(positionCollateralAccount(ALICE, USDT, open[0]!.id))).toBe(parseAmount(open[0]!.margin_current));
+      expect((await orderRow(a2.orderId)).status).toBe('filled');
+    });
 
+    it('a fill refused because its position is busy waits durably, past any redelivery, and settles exactly once', async () => {
+      const { svc, positionId, a2, c1 } = await aliceLongWithAnotherBuy();
+      await rung(positionId, 'planned');
+      const fill = { marketId: MARKET, makerOrderId: a2.orderId, takerOrderId: c1.orderId, price: '100', qty: '1', sequence: 8 };
 
+      expect(await svc.settleFillOrWait(fill)).toBe('waiting');
+      expect(await svc.settleFillOrWait(fill)).toBe('waiting');
+      const [waitRow] = await sql<{ attempts: number; reason: string; settled_at: Date | null }[]>`
+        SELECT attempts, reason, settled_at FROM trade.futures_fill_waits WHERE engine_sequence = 8
+      `;
+      expect(waitRow).toMatchObject({ attempts: 2, reason: 'trade.liquidation_in_progress', settled_at: null });
+      expect(await sql`SELECT 1 FROM trade.futures_order_fills WHERE engine_sequence = 8`).toHaveLength(0);
+
+      for (let tick = 0; tick < 3; tick += 1) {
+        expect(await svc.retryWaitingFills(50)).toEqual({ settled: 0, waiting: 1, failed: [] });
+      }
+      expect(await bal(futuresOrderMarginAccount(ALICE, USDT, a2.orderId))).toBe(A('10'));
+
+      await sql`UPDATE trade.liquidation_rungs SET state = 'applied' WHERE position_id = ${positionId}`;
+      await sql`UPDATE trade.positions SET status = 'liquidated' WHERE id = ${positionId}`;
+      expect(await svc.retryWaitingFills(50)).toEqual({ settled: 1, waiting: 0, failed: [] });
+      const carolPot = (await positionsOf(CAROL))[0]!;
+      expect(parseAmount(carolPot.size)).toBe(A('1'));
+      expect((await orderRow(a2.orderId)).status).toBe('filled');
+      expect((await orderRow(c1.orderId)).status).toBe('filled');
+      const alicePosition = (await positionsOf(ALICE)).find((p) => p.status === 'open')!;
+      const aliceMargin = await bal(positionCollateralAccount(ALICE, USDT, alicePosition.id));
+
+      expect(await svc.retryWaitingFills(50)).toEqual({ settled: 0, waiting: 0, failed: [] });
+      expect(await svc.settleFillOrWait(fill)).toBe('settled');
+      expect(await bal(positionCollateralAccount(ALICE, USDT, alicePosition.id))).toBe(aliceMargin);
+      expect(await sql`SELECT 1 FROM trade.futures_order_fills WHERE engine_sequence = 8`).toHaveLength(2);
+    });
+
+    it('a fill stuck on a parked position does not starve a newer waiting fill whose position is free', async () => {
+      const DAVE = '44444444-4444-4444-8444-444444444444';
+      await ledger.post(recipes.deposit({ userId: DAVE, assetId: USDT, amount: A('1000'), rail: 'test', railRef: 'fund-dave-starve' }));
+      const { svc, positionId, bobPosition, a2, c1 } = await aliceLongWithAnotherBuy();
+      await rung(positionId, 'abandoned');
+      const stuck = { marketId: MARKET, makerOrderId: a2.orderId, takerOrderId: c1.orderId, price: '100', qty: '1', sequence: 20 };
+      expect(await svc.settleFillOrWait(stuck)).toBe('waiting');
+
+      const b2 = await rest(BOB, 'sell', 'starve-b2');
+      const d1 = await rest(DAVE, 'buy', 'starve-d1');
+      await rung(bobPosition, 'planned');
+      const free = { marketId: MARKET, makerOrderId: d1.orderId, takerOrderId: b2.orderId, price: '100', qty: '1', sequence: 21 };
+      expect(await svc.settleFillOrWait(free)).toBe('waiting');
+      await sql`DELETE FROM trade.liquidation_rungs WHERE position_id = ${bobPosition}`;
+
+      expect(await svc.retryWaitingFills(1)).toEqual({ settled: 0, waiting: 1, failed: [] });
+      expect(await svc.retryWaitingFills(1)).toEqual({ settled: 1, waiting: 0, failed: [] });
+      expect((await orderRow(d1.orderId)).status).toBe('filled');
+      expect(await bal(futuresOrderMarginAccount(DAVE, USDT, d1.orderId))).toBe(0n);
+      expect(await svc.retryWaitingFills(1)).toEqual({ settled: 0, waiting: 1, failed: [] });
+      expect(await bal(futuresOrderMarginAccount(ALICE, USDT, a2.orderId))).toBe(A('10'));
+    });
+
+    it('a fill the engine prints while placing a taker into a busy position waits, and the placement still answers', async () => {
+      const { positionId, a2 } = await aliceLongWithAnotherBuy();
+      await rung(positionId, 'planned');
+      const takerId = matchedOrderIdFor(CAROL, MARKET, 'busy-taker');
+      engine.script.push({
+        accepted: true,
+        sequence: 3001,
+        fills: [
+          {
+            sequence: 3001,
+            makerOrderId: a2.orderId,
+            makerAccountId: ALICE,
+            takerOrderId: takerId,
+            takerAccountId: CAROL,
+            takerSide: 'sell',
+            price: '100',
+            qty: '1',
+          },
+        ],
+        resting: null,
+        rejected: null,
+        cancellations: [],
+        triggered: [],
+      });
+      const svc = build();
+      const view = await svc.place(principal(CAROL), order({ userId: CAROL, side: 'sell', qty: A('1'), clientOrderId: 'busy-taker' }));
+      expect(view.orderId).toBe(takerId);
+      expect(await sql`SELECT 1 FROM trade.futures_fill_waits WHERE engine_sequence = 3001 AND settled_at IS NULL`).toHaveLength(1);
+      expect(await bal(futuresOrderMarginAccount(CAROL, USDT, takerId))).toBe(A('10'));
+
+      await sql`UPDATE trade.liquidation_rungs SET state = 'applied' WHERE position_id = ${positionId}`;
+      await sql`UPDATE trade.positions SET status = 'liquidated' WHERE id = ${positionId}`;
+      expect(await svc.retryWaitingFills(50)).toEqual({ settled: 1, waiting: 0, failed: [] });
+      expect((await orderRow(takerId)).status).toBe('filled');
+      expect(await bal(futuresOrderMarginAccount(CAROL, USDT, takerId))).toBe(0n);
+    });
+
+    it('a refusal that is not about a busy position is still thrown, and nothing is kept', async () => {
+      const svc = build();
+      await expect(
+        svc.settleFillOrWait({
+          marketId: MARKET,
+          makerOrderId: randomUUID(),
+          takerOrderId: randomUUID(),
+          price: '100',
+          qty: '1',
+          sequence: 9,
+        }),
+      ).rejects.toMatchObject({ code: 'trade.futures_order_not_found' });
+      expect(await sql`SELECT 1 FROM trade.futures_fill_waits`).toHaveLength(0);
+    });
 
     it('the check also runs under the position lock when the intent is recorded', async () => {
       const { svc, positionId, a2, c1 } = await aliceLongWithAnotherBuy();
@@ -404,16 +1101,474 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
       expect(await bal(futuresOrderMarginAccount(ALICE, USDT, a2.orderId))).toBe(A('10'));
     });
 
+    it('a planned ADL pair on the position refuses the fill with 409', async () => {
+      const { svc, positionId, bobPosition, a2, c1 } = await aliceLongWithAnotherBuy();
+      await sql`
+        INSERT INTO trade.futures_adl_pairs (pair_id, ordinal, bankrupt_position_id, bankrupt_user_id, candidate_position_id, candidate_user_id,
+          asset_id, size, bankruptcy_price, bankrupt_margin_taken, bankrupt_initial_taken, candidate_margin_released,
+          candidate_initial_released, candidate_release_sequence, candidate_profit, disclosure_event_id)
+        VALUES (${`futures.adl:${positionId}:1:${bobPosition}`}, 1, ${positionId}, ${ALICE}, ${bobPosition}, ${BOB}, 'USDT', '1', '90',
+          '10', '10', '10', '10', 2, '10', 'evt-1')
+      `;
+      await expect(
+        svc.settleFill({ marketId: MARKET, makerOrderId: a2.orderId, takerOrderId: c1.orderId, price: '100', qty: '1', sequence: 4 }),
+      ).rejects.toMatchObject({ code: 'trade.liquidation_in_progress', status: 409 });
+      expect(await sql`SELECT 1 FROM trade.futures_order_fills WHERE engine_sequence = 4`).toHaveLength(0);
+    });
 
+    it('a position under review after an abandoned rung refuses the fill with 409', async () => {
+      const { svc, positionId, a2, c1 } = await aliceLongWithAnotherBuy();
+      await rung(positionId, 'abandoned');
+      await expect(
+        svc.settleFill({ marketId: MARKET, makerOrderId: a2.orderId, takerOrderId: c1.orderId, price: '100', qty: '1', sequence: 5 }),
+      ).rejects.toMatchObject({ code: 'trade.position_under_review', status: 409 });
+    });
 
+    it('a fill is routed by its orders: two matched orders are ours, two others are the spot path, one of each refuses', async () => {
+      const svc = build();
+      const a = await rest(ALICE, 'buy', 'route-a');
+      const b = await rest(BOB, 'sell', 'route-b');
+      expect(await svc.ownsFill({ makerOrderId: a.orderId, takerOrderId: b.orderId })).toBe(true);
+      expect(await svc.ownsFill({ makerOrderId: randomUUID(), takerOrderId: randomUUID() })).toBe(false);
+      await expect(svc.ownsFill({ makerOrderId: a.orderId, takerOrderId: randomUUID() })).rejects.toMatchObject({
+        code: 'trade.futures_fill_crosses_order_paths',
+      });
+    });
 
+    it('a spot OCO leg id (<parent>:tp, <parent>:sl) is not ours and does not reach the uuid column', async () => {
+      const svc = build();
+      const parent = randomUUID();
+      expect(await svc.ownsFill({ makerOrderId: `${parent}:tp`, takerOrderId: randomUUID() })).toBe(false);
+      expect(await svc.ownsFill({ makerOrderId: `${parent}:sl`, takerOrderId: `${randomUUID()}:tp` })).toBe(false);
+      expect(await svc.releaseEngineCancellation(`${parent}:sl`, '1')).toBe(false);
+    });
 
+    it('a resting order whose limit leaves the band around the new mark is cancelled and its hold returned', async () => {
+      const alice = await rest(ALICE, 'buy', 'band-a', A('104'));
+      const bob = await rest(BOB, 'sell', 'band-b', A('96'));
+      mark = A('98');
+      const sweep = await build().cancelOutsideBand();
+      expect(sweep).toEqual({ cancelled: [alice.orderId], skipped: [] });
+      expect(engine.cancels).toEqual([alice.orderId]);
+      expect(await orderRow(alice.orderId)).toMatchObject({ status: 'cancelled', refusal_code: 'trade.futures_price_outside_band' });
+      expect(await bal(futuresOrderMarginAccount(ALICE, USDT, alice.orderId))).toBe(0n);
+      expect(await bal(userAvailable(ALICE, USDT))).toBe(A('1000'));
+      expect((await orderRow(bob.orderId)).status).toBe('open');
+      await assertBooksAgree();
+    });
 
+    it('a market whose mark cannot be read is skipped and reported, and nothing is cancelled', async () => {
+      const alice = await rest(ALICE, 'buy', 'band-dark', A('104'));
+      const svc = build({
+        markFor: async () => {
+          throw Object.assign(new Error('no acceptable mark'), { code: 'trade.mark_stale' });
+        },
+      });
+      expect(await svc.cancelOutsideBand()).toEqual({ cancelled: [], skipped: [{ marketId: MARKET, reason: 'trade.mark_stale' }] });
+      expect(engine.cancels).toEqual([]);
+      expect((await orderRow(alice.orderId)).status).toBe('open');
+    });
 
+    it('a wider band in force takes a limit the static band refuses, sends that band as the collar, and a narrower band later does not cancel it (D-instruments-08)', async () => {
+      const wide = build({ priceBandFor: async () => A('0.2') });
+      await expect(
+        build().place(
+          principal(ALICE),
+          order({ userId: ALICE, side: 'buy', qty: A('1'), limitPrice: A('110'), clientOrderId: 'dyn-static' }),
+        ),
+      ).rejects.toMatchObject({ code: 'trade.futures_price_outside_band', message: expect.stringContaining('95 to 105') });
+      await expect(
+        wide.place(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('1'), limitPrice: A('125'), clientOrderId: 'dyn-out' })),
+      ).rejects.toMatchObject({ code: 'trade.futures_price_outside_band', message: expect.stringContaining('80 to 120') });
+      expect(engine.submits).toHaveLength(0);
+      const placed = await wide.place(
+        principal(ALICE),
+        order({ userId: ALICE, side: 'buy', qty: A('1'), limitPrice: A('110'), clientOrderId: 'dyn-in' }),
+      );
+      const [stored] = await sql<{ band_low: string; band_high: string }[]>`
+        SELECT band_low::numeric::text AS band_low, band_high::numeric::text AS band_high FROM trade.futures_orders WHERE id = ${placed.orderId}`;
+      expect([A(stored!.band_low), A(stored!.band_high)]).toEqual([A('80'), A('120')]);
+      expect(engine.submits[0]).toMatchObject({ price: '110', collar: true, min: '80', max: '120' });
+      const narrowed = build({ priceBandFor: async () => A('0.05') });
+      expect(await narrowed.cancelOutsideBand()).toEqual({ cancelled: [], skipped: [] });
+      expect((await orderRow(placed.orderId)).status).toBe('open');
+      mark = A('92');
+      expect((await narrowed.cancelOutsideBand()).cancelled).toEqual([]);
+      mark = A('91');
+      expect((await narrowed.cancelOutsideBand()).cancelled).toEqual([placed.orderId]);
+      await assertBooksAgree();
+    });
 
+    it.each([
+      ['buy', '0.0007', '7.77'],
+      ['sell', '0.0013', '3.33'],
+    ] as const)('a %s market order at the band edge holds exactly what its stored terms give back', async (side, qty, leverage) => {
+      mark = A('100.37');
+      const svc = build();
+      const view = await svc.place(
+        principal(ALICE),
+        order({ userId: ALICE, side, qty: A(qty), leverage: A(leverage), type: 'market', clientOrderId: `edge-${side}` }),
+      );
+      const sent = engine.submits.at(-1)!;
+      const posted = await bal(futuresOrderMarginAccount(ALICE, USDT, view.orderId));
+      expect(posted).toBe(orderHoldAmount({ side, qty: A(qty), limit: A(sent.price!), mark: A('100.37'), leverage: A(leverage) }));
+      const [row] = await sql<{ qty: string; limit_price: string; mark_price: string; leverage: string }[]>`
+        SELECT qty, limit_price, mark_price, leverage FROM trade.futures_orders WHERE id = ${view.orderId}
+      `;
+      expect(
+        orderHoldAmount({
+          side,
+          qty: parseAmount(row!.qty),
+          limit: parseAmount(row!.limit_price),
+          mark: parseAmount(row!.mark_price),
+          leverage: parseAmount(row!.leverage),
+        }),
+      ).toBe(posted);
+      expect(parseAmount(view.holdAmount)).toBe(posted);
+      engine.remaining.set(view.orderId, qty);
+      await svc.cancel(principal(ALICE), view.orderId);
+      expect(await bal(futuresOrderMarginAccount(ALICE, USDT, view.orderId))).toBe(0n);
+      expect(await bal(userAvailable(ALICE, USDT))).toBe(A('1000'));
+    });
   });
 
+  describe('invariants', () => {
+    it('after every fill across many accounts, long size equals short size and every pot and hold agrees with its row', async () => {
+      const svc = build();
+      const users = [ALICE, BOB, CAROL];
+      for (const u of users) {
+        await ledger.post(
+          recipes.deposit({ userId: u, assetId: USDT, amount: A('100000'), rail: 'test', railRef: `top-${u}-${randomUUID()}` }),
+        );
+      }
+      for (const u of users) {
+        await sql`
+          INSERT INTO trade.account_position_modes (user_id, mode, source, client_mode_id)
+          VALUES (${u}, 'hedge', 'test', ${`inv-${u}`})
+          ON CONFLICT (user_id) DO UPDATE SET mode = 'hedge'
+        `;
+      }
+      const placed: Array<{ userId: string; orderId: string; side: 'buy' | 'sell'; limit: bigint; remaining: bigint }> = [];
+      let seed = 97;
+      const next = (max: number) => {
+        seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+        return seed % max;
+      };
+      for (let i = 0; i < 18; i++) {
+        const userId = users[i % 3]!;
+        const side: 'buy' | 'sell' = i % 2 === 0 ? 'buy' : 'sell';
+        const limit = side === 'buy' ? A('100') + BigInt(next(5)) * A('0.5') : A('100') - BigInt(next(5)) * A('0.5');
+        const qty = A('1') + BigInt(next(4)) * A('0.5');
+        const view = await svc.place(principal(userId), order({ userId, side, qty, limitPrice: limit, clientOrderId: `inv-${i}` }));
+        placed.push({ userId, orderId: view.orderId, side, limit, remaining: qty });
+      }
 
+      let sequence = 5000;
+      for (let step = 0; step < 40; step++) {
+        const buys = placed.filter((p) => p.side === 'buy' && p.remaining > 0n);
+        const sells = placed.filter((p) => p.side === 'sell' && p.remaining > 0n);
+        if (buys.length === 0 || sells.length === 0) break;
+        const b = buys[next(buys.length)]!;
+        const s = sells[next(sells.length)]!;
+        if (b.userId === s.userId) continue;
+        if (s.limit > b.limit) continue;
+        const span = b.limit - s.limit;
+        const price = s.limit + (span === 0n ? 0n : BigInt(next(Number(span / A('0.01')) + 1)) * A('0.01'));
+        const qty = b.remaining < s.remaining ? b.remaining : s.remaining;
+        const fillQty = qty > A('1') ? A('1') : qty;
+        sequence += 1;
+        await svc.settleFill({
+          marketId: MARKET,
+          makerOrderId: b.orderId,
+          takerOrderId: s.orderId,
+          price: formatAmount(price),
+          qty: formatAmount(fillQty),
+          sequence,
+        });
+        b.remaining -= fillQty;
+        s.remaining -= fillQty;
+        await assertBooksAgree();
+      }
+      const open = await sql<{ n: string }[]>`SELECT count(*)::text AS n FROM trade.positions WHERE market_id = ${MARKET}`;
+      expect(Number(open[0]!.n)).toBeGreaterThan(0);
+    });
+
+    it('the marginNeed of the whole order equals the sum of what its fills posted', async () => {
+      const svc = build();
+      const alice = await svc.place(
+        principal(ALICE),
+        order({ userId: ALICE, side: 'buy', qty: A('3'), limitPrice: A('102'), clientOrderId: 'sum-a' }),
+      );
+      const bob = await svc.place(
+        principal(BOB),
+        order({ userId: BOB, side: 'sell', qty: A('3'), limitPrice: A('99'), clientOrderId: 'sum-b' }),
+      );
+      await svc.settleFill({
+        marketId: MARKET,
+        makerOrderId: bob.orderId,
+        takerOrderId: alice.orderId,
+        price: '99',
+        qty: '1',
+        sequence: 71,
+      });
+      await svc.settleFill({
+        marketId: MARKET,
+        makerOrderId: bob.orderId,
+        takerOrderId: alice.orderId,
+        price: '101',
+        qty: '2',
+        sequence: 72,
+      });
+      const applied = (await orderRow(alice.orderId)).applied_amount;
+      const expected = marginNeed({
+        filled: A('3'),
+        adverseNum: A('2') * (A('101') - mark) + A('1') * 0n,
+        mark,
+        leverage: A('10'),
+      });
+      expect(parseAmount(applied)).toBe(expected);
+      await assertBooksAgree();
+    });
+  });
+
+  describe('size and price controls (D-orders-06): slippage cap, price correction, split', () => {
+    const saved: Record<string, string | undefined> = {};
+    const ENV = ['TRADE_MAX_ORDER', 'TRADE_MAX_POSITION', 'TRADE_MAX_LOSS'] as const;
+    beforeEach(() => {
+      for (const key of ENV) {
+        saved[key] = process.env[key];
+        delete process.env[key];
+      }
+    });
+    afterEach(() => {
+      for (const key of ENV) {
+        if (saved[key] === undefined) delete process.env[key];
+        else process.env[key] = saved[key];
+      }
+    });
+
+    async function held(userId: string): Promise<bigint> {
+      return A('1000') - (await bal(userAvailable(userId, USDT)));
+    }
+
+    it('a blank slippage cap refuses a market open before any hold, and a limit open still places', async () => {
+      const svc = build({ slippageCapBps: async () => null });
+      await expect(
+        svc.place(principal(ALICE), order({ userId: ALICE, side: 'buy', type: 'market', qty: A('1'), clientOrderId: 'cap-blank' })),
+      ).rejects.toMatchObject({ code: 'trade.slippage_cap_unset', status: 503 });
+      expect(engine.submits).toHaveLength(0);
+      expect(await held(ALICE)).toBe(0n);
+      const odd = build({ slippageCapBps: async () => 0 });
+      await expect(
+        odd.place(principal(ALICE), order({ userId: ALICE, side: 'buy', type: 'market', qty: A('1'), clientOrderId: 'cap-zero' })),
+      ).rejects.toMatchObject({ code: 'trade.slippage_cap_unset' });
+      await svc.place(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('1'), clientOrderId: 'cap-blank-limit' }));
+      expect(engine.submits).toHaveLength(1);
+    });
+
+    it('a set cap tighter than the band sends and holds a market open at the cap, not the band edge', async () => {
+      const svc = build({ slippageCapBps: async () => 50 });
+      const buy = await svc.place(
+        principal(ALICE),
+        order({ userId: ALICE, side: 'buy', type: 'market', qty: A('1'), clientOrderId: 'cap-buy' }),
+      );
+      expect(buy.limitPrice).toBe('100.5');
+      expect(engine.submits[0]!.price).toBe('100.5');
+      const hold = orderHoldAmount({ side: 'buy', qty: A('1'), limit: A('100.5'), mark: A('100'), leverage: A('10') });
+      expect(buy.holdAmount).toBe(formatAmount(hold));
+      expect(await held(ALICE)).toBe(hold);
+      const sell = await svc.place(
+        principal(BOB),
+        order({ userId: BOB, side: 'sell', type: 'market', qty: A('1'), clientOrderId: 'cap-sell' }),
+      );
+      expect(sell.limitPrice).toBe('99.5');
+      await svc.place(principal(ALICE), order({ userId: ALICE, side: 'buy', type: 'market', qty: A('1'), clientOrderId: 'cap-buy' }));
+      expect(engine.submits).toHaveLength(2);
+      expect(await held(ALICE)).toBe(hold);
+    });
+
+    it('a limit outside the band refuses naming both edges; adjust moves it to the edge and a retry replays it', async () => {
+      const svc = build();
+      await expect(
+        svc.place(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('1'), limitPrice: A('120'), clientOrderId: 'pc-reject' })),
+      ).rejects.toMatchObject({ code: 'trade.futures_price_outside_band', message: expect.stringContaining('95 to 105') });
+      await expect(
+        svc.place(
+          principal(ALICE),
+          order({ userId: ALICE, side: 'buy', qty: A('1'), limitPrice: A('120'), priceCorrection: 'nudge', clientOrderId: 'pc-bad' }),
+        ),
+      ).rejects.toMatchObject({ code: 'trade.price_correction_invalid' });
+      expect(engine.submits).toHaveLength(0);
+      expect(await held(ALICE)).toBe(0n);
+
+      const asked = order({
+        userId: ALICE,
+        side: 'buy',
+        qty: A('1'),
+        limitPrice: A('120'),
+        priceCorrection: 'adjust',
+        clientOrderId: 'pc-adj',
+      });
+      const placed = await svc.place(principal(ALICE), asked);
+      expect(placed.limitPrice).toBe('105');
+      expect(engine.submits[0]!.price).toBe('105');
+      mark = A('102');
+      const again = await svc.place(principal(ALICE), asked);
+      expect(again.orderId).toBe(placed.orderId);
+      expect(engine.submits).toHaveLength(1);
+      const inside = await svc.place(
+        principal(BOB),
+        order({ userId: BOB, side: 'sell', qty: A('1'), limitPrice: A('101'), priceCorrection: 'adjust', clientOrderId: 'pc-in' }),
+      );
+      expect(inside.limitPrice).toBe('101');
+    });
+
+    it('an order above the max-order is placed as children keyed :1..N within the cap, and the same request never places twice', async () => {
+      process.env.TRADE_MAX_ORDER = '1050';
+      const svc = build();
+      const big = order({ userId: ALICE, side: 'buy', qty: A('25'), clientOrderId: 'split-a' });
+      await expect(svc.place(principal(ALICE), big)).rejects.toMatchObject({ code: 'trade.limit_max_order' });
+      expect(engine.submits).toHaveLength(0);
+
+      const out = await svc.placeSplit(principal(ALICE), big);
+      expect(out.parts).toBe(3);
+      expect(out.stopped).toBeNull();
+      const tag = splitRequestTag(big);
+      expect(tag).toMatch(/^[0-9a-f]{8}$/);
+      expect(out.orders.map((o) => [o.clientOrderId, o.qty])).toEqual([
+        [`split-a:1:${tag}`, '10'],
+        [`split-a:2:${tag}`, '10'],
+        [`split-a:3:${tag}`, '5'],
+      ]);
+      const hold = out.orders.reduce((sum, o) => sum + A(o.holdAmount), 0n);
+      expect(await held(ALICE)).toBe(hold);
+      await assertBooksAgree();
+
+      mark = A('125');
+      const again = await svc.placeSplit(principal(ALICE), big);
+      expect(again.orders.map((o) => o.orderId)).toEqual(out.orders.map((o) => o.orderId));
+      expect(engine.submits).toHaveLength(3);
+      expect(await held(ALICE)).toBe(hold);
+    });
+
+    it('the mark rising inside the band between the plan and a child does not refuse that child for size', async () => {
+      process.env.TRADE_MAX_ORDER = '1050';
+      let reads = 0;
+      const svc = build({ markFor: async () => (reads++ === 0 ? A('100') : A('104')) });
+      const out = await svc.placeSplit(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('20'), clientOrderId: 'drift' }));
+      expect(out.orders.map((o) => [o.qty, o.markPrice])).toEqual([
+        ['10', '104'],
+        ['10', '104'],
+      ]);
+    });
+
+    it('a crash after child 2 of 3: the same request places only child 3', async () => {
+      process.env.TRADE_MAX_ORDER = '1050';
+      const svc = build();
+      const whole = order({ userId: ALICE, side: 'buy', qty: A('25'), clientOrderId: 'crash' });
+      const tag = splitRequestTag(whole);
+      await svc.place(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('10'), clientOrderId: `crash:1:${tag}` }));
+      await svc.place(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('10'), clientOrderId: `crash:2:${tag}` }));
+      const out = await svc.placeSplit(principal(ALICE), whole);
+      expect(out.orders.map((o) => o.qty)).toEqual(['10', '10', '5']);
+      expect(engine.submits).toHaveLength(3);
+      expect(engine.submits[2]!.qty).toBe('5');
+      await assertBooksAgree();
+    });
+
+    it('children that would not all pass together place none: free balance, max-position', async () => {
+      process.env.TRADE_MAX_ORDER = '1050';
+      const svc = build();
+      await expect(
+        svc.placeSplit(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('120'), clientOrderId: 'too-much' })),
+      ).rejects.toMatchObject({ code: 'trade.futures_margin_insufficient' });
+      process.env.TRADE_MAX_POSITION = '5000';
+      await expect(
+        svc.placeSplit(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('60'), clientOrderId: 'too-big' })),
+      ).rejects.toMatchObject({ code: 'trade.limit_max_position' });
+      expect(engine.submits).toHaveLength(0);
+      expect(await held(ALICE)).toBe(0n);
+      expect(await sql`SELECT 1 FROM trade.futures_orders`).toHaveLength(0);
+    });
+
+    it('a split refuses what it cannot split: reduce-only, a lot over the cap, too many children, no key', async () => {
+      process.env.TRADE_MAX_ORDER = '1050';
+      const svc = build();
+      await expect(
+        svc.placeSplit(principal(ALICE), order({ userId: ALICE, side: 'sell', qty: A('25'), reduceOnly: true, clientOrderId: 'ro' })),
+      ).rejects.toMatchObject({ code: 'trade.split_opening_only' });
+      await expect(
+        svc.placeSplit(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('25'), clientOrderId: '  ' })),
+      ).rejects.toMatchObject({ code: 'trade.client_order_id_required' });
+      await expect(
+        svc.placeSplit(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('25'), leverage: A('0'), clientOrderId: 'lev0' })),
+      ).rejects.toMatchObject({ code: 'trade.leverage_invalid' });
+      await expect(
+        svc.placeSplit(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('260'), clientOrderId: 'many' })),
+      ).rejects.toMatchObject({ code: 'trade.limit_max_order', message: expect.stringContaining('26 orders') });
+      process.env.TRADE_MAX_ORDER = '0';
+      await expect(
+        svc.placeSplit(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('1'), clientOrderId: 'zero' })),
+      ).rejects.toMatchObject({ code: 'trade.limit_max_order', message: expect.stringContaining('one lot') });
+      expect(await held(ALICE)).toBe(0n);
+    });
+
+    it('an order within the max-order through the split door is one order under its own key', async () => {
+      process.env.TRADE_MAX_ORDER = '1050';
+      const svc = build();
+      const small = order({ userId: ALICE, side: 'buy', qty: A('5'), clientOrderId: 'small' });
+      const out = await svc.placeSplit(principal(ALICE), small);
+      expect(out).toMatchObject({ parts: 1, orders: [{ clientOrderId: `small:1:${splitRequestTag(small)}`, qty: '5' }], stopped: null });
+    });
+
+    it('a key names one request: another size, price or side under it, or a single order under it, refuses before anything', async () => {
+      process.env.TRADE_MAX_ORDER = '1050';
+      const svc = build();
+      const first = order({ userId: ALICE, side: 'buy', qty: A('25'), clientOrderId: 'k' });
+      await svc.place(
+        principal(ALICE),
+        order({ userId: ALICE, side: 'buy', qty: A('10'), clientOrderId: `k:1:${splitRequestTag(first)}` }),
+      );
+      for (const other of [
+        { ...first, qty: A('40') },
+        { ...first, limitPrice: A('99') },
+        { ...first, priceCorrection: 'adjust' },
+        { ...first, side: 'sell' as const },
+      ]) {
+        await expect(svc.placeSplit(principal(ALICE), other)).rejects.toMatchObject({
+          code: 'trade.client_order_id_conflict',
+          status: 409,
+        });
+      }
+      await svc.place(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('1'), clientOrderId: 'single' }));
+      await expect(
+        svc.placeSplit(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('25'), clientOrderId: 'single' })),
+      ).rejects.toMatchObject({ code: 'trade.client_order_id_conflict' });
+      expect(engine.submits).toHaveLength(2);
+      const prefixed = await svc.placeSplit(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('5'), clientOrderId: 'k:x' }));
+      expect(prefixed.orders).toHaveLength(1);
+      const done = await svc.placeSplit(principal(ALICE), first);
+      expect(done.orders.map((o) => o.qty)).toEqual(['10', '10', '5']);
+      expect(engine.submits).toHaveLength(5);
+    });
+
+    it('a whole order off the lot step refuses before any child; a child refused later names the children already live', async () => {
+      process.env.TRADE_MAX_ORDER = '1050';
+      const svc = build();
+      await expect(
+        svc.placeSplit(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('25.00005'), clientOrderId: 'off-lot' })),
+      ).rejects.toMatchObject({ code: 'trade.close_quantity_lot_step' });
+      expect(engine.submits).toHaveLength(0);
+
+      let reads = 0;
+      const drifting = build({ markFor: async () => (reads++ < 2 ? A('100') : A('110')) });
+      const out = await drifting.placeSplit(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('25'), clientOrderId: 'stops' }));
+      expect(out.orders.map((o) => o.qty)).toEqual(['10']);
+      expect(out.stopped).toMatchObject({ child: 2, code: expect.stringMatching(/^trade\./) });
+      expect(await held(ALICE)).toBe(A(out.orders[0]!.holdAmount));
+      await assertBooksAgree();
+    });
+  });
 
   describe('collateral (D-margin-02): what an opening order is posted from, and the owner’s haircut', () => {
     const saved: Record<string, string | undefined> = {};
@@ -457,8 +1612,60 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
         SELECT client_order_id, status, refusal_code FROM trade.futures_orders WHERE user_id = ${userId} ORDER BY client_order_id
       `;
 
+    it('a blank haircut refuses an opening order with trade.haircut_unset and holds nothing', async () => {
+      const svc = positions();
+      await expect(
+        svc.placeMatchedOrder(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('2'), clientOrderId: 'blank' })),
+      ).rejects.toMatchObject({ code: 'trade.haircut_unset' });
+      expect(await ordersOf(ALICE)).toEqual([{ client_order_id: 'blank', status: 'refused', refusal_code: 'trade.haircut_unset' }]);
+      expect(await bal(userAvailable(ALICE, USDT))).toBe(A('1000'));
+      const figures = await svc.collateralFigures(ALICE, USDT);
+      expect(figures).toMatchObject({ free: A('1000'), haircutBps: null, credit: null, buyingPower: null });
+    });
 
+    it('the hold must fit inside posted cash less the haircut, counting what is already committed', async () => {
+      process.env.TRADE_COLLATERAL_HAIRCUT_BPS = '1000';
+      const svc = positions();
+      const first = await svc.placeMatchedOrder(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('2'), clientOrderId: 'c1' }));
+      expect(first.holdAmount).toBe('20');
+      expect(await svc.collateralFigures(ALICE, USDT)).toEqual({
+        free: A('980'),
+        posted: A('1000'),
+        committed: A('20'),
+        haircutBps: 1000,
+        credit: A('900'),
+        buyingPower: A('880'),
+      });
+      await expect(
+        svc.placeMatchedOrder(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('89'), clientOrderId: 'c2' })),
+      ).rejects.toMatchObject({ code: 'trade.haircut_credit_short' });
+      expect((await ordersOf(ALICE)).map((o) => [o.client_order_id, o.status, o.refusal_code])).toEqual([
+        ['c1', 'open', null],
+        ['c2', 'refused', 'trade.haircut_credit_short'],
+      ]);
+      expect(await bal(userAvailable(ALICE, USDT))).toBe(A('980'));
+      const third = await svc.placeMatchedOrder(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('88'), clientOrderId: 'c3' }));
+      expect(third.holdAmount).toBe('880');
+      expect((await svc.collateralFigures(ALICE, USDT)).buyingPower).toBe(0n);
+      await assertBooksAgree();
+    });
 
+    it('two opens placed together cannot both pass on credit that covers only one', async () => {
+      process.env.TRADE_COLLATERAL_HAIRCUT_BPS = '1000';
+      const svc = positions();
+      const results = await Promise.allSettled(
+        ['p1', 'p2'].map((clientOrderId) =>
+          svc.placeMatchedOrder(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('50'), clientOrderId })),
+        ),
+      );
+      const refused = results.filter((r) => r.status === 'rejected');
+      expect(refused.length).toBeGreaterThanOrEqual(1);
+      for (const r of refused) expect((r as PromiseRejectedResult).reason).toMatchObject({ code: 'trade.haircut_credit_short' });
+      const figures = await svc.collateralFigures(ALICE, USDT);
+      expect(figures.committed <= figures.credit!).toBe(true);
+      expect(await bal(userAvailable(ALICE, USDT))).toBe(A('1000') - A('500') * BigInt(2 - refused.length));
+      await assertBooksAgree();
+    });
 
     it('a leverage change counts what live opening orders hold and commit, so it cannot spend credit they rely on', async () => {
       process.env.TRADE_COLLATERAL_HAIRCUT_BPS = '1000';
@@ -566,9 +1773,102 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
       });
     }
 
+    it('a hold that posts while the figures are read is counted once, never in free and in the hold both', async () => {
+      process.env.TRADE_COLLATERAL_HAIRCUT_BPS = '1000';
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      let posting!: () => void;
+      const reachedPost = new Promise<void>((resolve) => (posting = resolve));
+      const slowPost = withLedger({
+        post: async (req: Parameters<MemoryLedgerBook['post']>[0]) => {
+          posting();
+          await gate;
+          return ledger.post(req);
+        },
+      });
+      const placingB = positions(slowPost).placeMatchedOrder(
+        principal(ALICE),
+        order({ userId: ALICE, side: 'buy', qty: A('50'), clientOrderId: 'race-b' }),
+      );
+      await reachedPost;
+      const racing = withLedger({
+        balances: async (...args: Parameters<MemoryLedgerBook['balances']>) => {
+          const read = await ledger.balances(...args);
+          release();
+          await placingB;
+          return read;
+        },
+      });
+      const figures = await positions(racing).collateralFigures(ALICE, USDT);
+      expect(await bal(userAvailable(ALICE, USDT))).toBe(A('500'));
+      expect(figures).toMatchObject({ posted: A('1000'), committed: A('500'), credit: A('900'), buyingPower: A('400') });
+      await expect(
+        positions().placeMatchedOrder(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('50'), clientOrderId: 'race-a' })),
+      ).rejects.toMatchObject({ code: 'trade.haircut_credit_short' });
+      await assertBooksAgree();
+    });
 
+    it('a ledger that cannot be read refuses with trade.collateral_unreadable (503), holds nothing, and leaves the order to retry', async () => {
+      process.env.TRADE_COLLATERAL_HAIRCUT_BPS = '0';
+      const down = new Proxy(ledger, {
+        get(target, key) {
+          if (key === 'balance' || key === 'balances') return async () => Promise.reject(new Error('ledger read timed out'));
+          const value = Reflect.get(target, key) as unknown;
+          return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+        },
+      });
+      await expect(
+        positions(down).placeMatchedOrder(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('2'), clientOrderId: 'u1' })),
+      ).rejects.toMatchObject({ code: 'trade.collateral_unreadable', status: 503 });
+      expect(await ordersOf(ALICE)).toEqual([{ client_order_id: 'u1', status: 'pending', refusal_code: null }]);
+      expect(await bal(userAvailable(ALICE, USDT))).toBe(A('1000'));
+      const resumed = await positions().placeMatchedOrder(
+        principal(ALICE),
+        order({ userId: ALICE, side: 'buy', qty: A('2'), clientOrderId: 'u1' }),
+      );
+      expect(resumed.holdAmount).toBe('20');
+      expect(await bal(userAvailable(ALICE, USDT))).toBe(A('980'));
+    });
 
+    it('a filled position counts its initial margin as committed and its pot as posted', async () => {
+      process.env.TRADE_COLLATERAL_HAIRCUT_BPS = '0';
+      const svc = positions();
+      const buy = await svc.placeMatchedOrder(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('2'), clientOrderId: 'f1' }));
+      const sell = await svc.placeMatchedOrder(principal(BOB), order({ userId: BOB, side: 'sell', qty: A('2'), clientOrderId: 'f2' }));
+      await build().settleFill({
+        marketId: MARKET,
+        makerOrderId: buy.orderId,
+        takerOrderId: sell.orderId,
+        price: '100',
+        qty: '2',
+        sequence: 900,
+      });
+      expect(await svc.collateralFigures(ALICE, USDT)).toMatchObject({
+        free: A('980'),
+        posted: A('1000'),
+        committed: A('20'),
+        buyingPower: A('980'),
+      });
+    });
 
+    it('a non-cash class refuses an opening order on its code; omitted or cash is margin from cash', async () => {
+      process.env.TRADE_COLLATERAL_HAIRCUT_BPS = '0';
+      const svc = positions();
+      for (const collateralClass of ['yield_bearing', 'staked', 'lending_idle', 'bonds']) {
+        await expect(
+          svc.placeMatchedOrder(
+            principal(ALICE),
+            order({ userId: ALICE, side: 'buy', qty: A('1'), clientOrderId: `k-${collateralClass}`, collateralClass }),
+          ),
+        ).rejects.toMatchObject({ code: 'trade.unsupported_collateral_class' });
+      }
+      expect(await ordersOf(ALICE)).toHaveLength(0);
+      await svc.placeMatchedOrder(
+        principal(ALICE),
+        order({ userId: ALICE, side: 'buy', qty: A('1'), clientOrderId: 'k-cash', collateralClass: 'cash' }),
+      );
+      expect(await ordersOf(ALICE)).toHaveLength(1);
+    });
   });
 
   describe('the confirm step before a higher margin tier (D-orders-10, J-derivatives-02 #6)', () => {
@@ -1287,3 +2587,25 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
   });
 });
 
+describe('the at-mark open is retired while matched mode is on', () => {
+  it('a new at-mark open refuses before anything is read or locked when the matching switch is on', async () => {
+    const { PositionService: Positions } = await import('./position-service.js');
+    const fake = {} as MemoryLedgerBook;
+    const positions = new Positions({} as never, tradeLedgerOver(fake), {
+      marks: memoryMarkBook().source(),
+      profitSource: null,
+      maxLeverage: A('10'),
+      matchedOrders: { matching: null, enabled: true, priceBand: A('0.05'), lifecycleProof: null },
+    });
+    await expect(
+      positions.open({
+        userId: ALICE,
+        symbol: SYMBOL,
+        side: 'long',
+        size: A('1'),
+        leverage: A('10'),
+        clientOpenId: 'at-mark',
+      } as never),
+    ).rejects.toMatchObject({ code: 'trade.futures_open_at_mark_retired', status: 409 });
+  });
+});
