@@ -1,16 +1,7 @@
-// A guard whose one check runs inside the service's own error mapper:
-//   scopedProcedure('ops:read').use(async ({ ctx, next }) => mapped(async () => { await authority(ctx); return next({ ctx }); }))
-// (svc-ops' outreach staff guards). It is guard-check.mjs's one-check shape with the check and `next()` wrapped in a
-// function of the same file, so the record names the check (`access.check`) and the mount is handed the same check with
-// `next()` taken out: `(ctx) => mapped(async () => { await authority(ctx); })`, written at the mount. `scopedProcedure`
-// runs it last, as the `.use()` did, and passes its refusal on unchanged, so the wire is what the mapper sends today.
-// The check is written where the record mounts, so every name in it must mean there what it means at the guard; a
-// wrapper from another file, a check reading more than `ctx`, or anything after it but `return next()` stays, named.
 import { bindingOf } from './ast.mjs';
 
 const isFn = (n) => n?.type === 'ArrowFunctionExpression' || n?.type === 'FunctionExpression';
 
-/** `{ ctx, next }`, as two shorthand names. */
 function ctxNext(fn) {
   const [param] = fn.params;
   if (fn.params.length !== 1 || param.type !== 'ObjectPattern') return false;
@@ -18,14 +9,12 @@ function ctxNext(fn) {
   return names.length === 2 && names.includes('ctx') && names.includes('next');
 }
 
-/** The one expression a function returns: an expression body, or a block of one `return`. */
 function returnedExpr(fn) {
   if (fn.body.type !== 'BlockStatement') return fn.body;
   const [only] = fn.body.body;
   return fn.body.body.length === 1 && only.type === 'ReturnStatement' ? only.argument : undefined;
 }
 
-/** `return next();` or `return next({ ctx });`: the context goes on unchanged. */
 function returnsNext(stmt) {
   const ret = stmt?.type === 'ReturnStatement' ? stmt.argument : undefined;
   if (ret?.type !== 'CallExpression' || ret.callee.type !== 'Identifier' || ret.callee.name !== 'next') return false;
@@ -36,7 +25,6 @@ function returnsNext(stmt) {
   return prop.type === 'Property' && prop.shorthand && prop.key.name === 'ctx';
 }
 
-/** `check(ctx);` or `await check(ctx);`: the call, or undefined. */
 function checkCall(stmt) {
   let call = stmt?.type === 'ExpressionStatement' ? stmt.expression : undefined;
   if (call?.type === 'AwaitExpression') call = call.argument;
@@ -45,11 +33,6 @@ function checkCall(stmt) {
   return call;
 }
 
-/**
- * The `.use()` call `node` as its base guard and its one wrapped check, or undefined when it is not that shape:
- * `{ base, check: { name, file, exported: false, inline, names } }`, `inline` being the check as the mount is handed
- * it and `names` the bindings it reads (the wrapper and the check), each as the guard sees it and where.
- */
 export function wrappedUse(p, node) {
   if (node?.type !== 'CallExpression' || node.callee.type !== 'MemberExpression') return undefined;
   if (node.callee.computed || node.callee.property.name !== 'use' || node.arguments.length !== 1) return undefined;
@@ -62,7 +45,6 @@ export function wrappedUse(p, node) {
   const [first, last] = inner.body.body;
   const call = checkCall(first);
   if (!call || !returnsNext(last)) return undefined;
-  // The wrapper is the service's own, in this file: a function or a const, never an import or a parameter.
   const wrapper = bindingOf(p, wrap.callee, wrap.callee.name);
   if (wrapper.kind !== 'function' && wrapper.kind !== 'var') return undefined;
   const check = bindingOf(p, call.callee, call.callee.name);
@@ -84,7 +66,6 @@ export function wrappedUse(p, node) {
   };
 }
 
-/** The names a parameter pattern binds. */
 function bound(pattern) {
   if (!pattern) return [];
   if (pattern.type === 'Identifier') return [pattern.name];
@@ -96,20 +77,14 @@ function bound(pattern) {
   return [];
 }
 
-/** The nearest function around `node` whose parameters bind `name`. */
 function paramOwner(p, node, name) {
   for (let n = p.parents.get(node); n; n = p.parents.get(n))
     if (/Function/.test(n.type) && n.params.some((x) => bound(x).includes(name))) return n;
   return undefined;
 }
 
-/** The declaration a binding stands for: its declarator, declaration or import specifier, or a parameter's function. */
 const siteOf = (p, at, name, b) => (b.kind === 'param' ? paramOwner(p, at, name) : (b.declarator ?? b.declaration ?? b.specifier));
 
-/**
- * Whether a wrapped check written at `node` (the procedure the record mounts in place of) reads what it read at its
- * guard: the same file, and each name it reads bound to the same declaration there.
- */
 export function wrappedInScope(p, node, check) {
   return (
     check.file === p.file &&

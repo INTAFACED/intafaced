@@ -1,8 +1,4 @@
 #!/usr/bin/env node
-/** Print residual register as a table (priority order).
- *  Usage: node residual-print.mjs [open|partial|blocked|done|afk]
- *  afk = open|partial with afk_safe!==false only (default AFK campaign view).
- */
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,7 +7,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const reg = JSON.parse(readFileSync(join(ROOT, 'tooling/frontend/residual-register.json'), 'utf8'));
 const items = [...(reg.items || [])].sort((a, b) => (a.priority ?? 99) - (b.priority ?? 99));
 
-const want = process.argv[2]; // optional filter
+const want = process.argv[2];
 
 console.log(
   `residual-register  updated=${reg.updated}  items=${items.length}` +
@@ -31,7 +27,7 @@ for (const i of items) {
   } else if (want) {
     if (i.status !== want) continue;
   } else {
-    if (i.status === 'done' || i.priority >= 90) continue; // default: actionable
+    if (i.status === 'done' || i.priority >= 90) continue;
   }
   const row = [
     String(i.priority ?? '').padEnd(6),

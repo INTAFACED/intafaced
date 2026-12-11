@@ -13,7 +13,6 @@ import {
   testsAdded,
 } from './test-catches.mjs';
 
-// A held failure is this change's catch; one main already fails ("Excused") is not (run 47871 on #14581, 7 Dec).
 test('annotations: a held vitest failure counts, an excused one does not', () => {
   const ann = [
     { path: 'services/svc-market/scripts/migrate.down.test.ts', title: 'x', message: 'AssertionError' },
@@ -34,8 +33,6 @@ test('logs: node:test names the failed file by `test at`, runner paths made repo
   assert.deepEqual(failedInLog(log), ['tooling/board/four.test.mjs', 'tooling/ci/gates.test.mjs']);
 });
 
-// The tap reporter (project-state's light check before the dot reporter, job 129006281528, 9 Nov): a `not ok` names its
-// file only in its `location:`; a passing test's location is not a failure.
 test('logs: a TAP not ok names its file by its location', () => {
   const log = [
     '2026-11-09T06:10:00.1Z ok 1 - passes',
@@ -47,7 +44,6 @@ test('logs: a TAP not ok names its file by its location', () => {
   assert.deepEqual(failedInLog(log), ['tooling/truth/forecast.test.mjs']);
 });
 
-// A fix that only renames inside a test file did not add its regression test; one adding a case or a file did.
 test('regression: a fix adds a test file or a test case, not a changed line', () => {
   const patch = [
     'diff --git a/a/x.test.ts b/a/x.test.ts',
@@ -83,8 +79,6 @@ test('newest catch per file wins', () => {
   assert.deepEqual(l, { 'a.test.ts': '2026-11-01T00:00:00Z regression #2 bug #3' });
 });
 
-// A step named inside a title is a journey test too: grid-rest.test.ts's describe('the grid bot public API
-// (J-copy-bots-otc-19 #1, #4)') was freed by a regex that read only titles starting with the step (CI review, #14630).
 test('free: never a listed test, a journey file, a journey-step test or a skipped path', () => {
   const files = ['a.test.ts', 'b.test.ts', 'c.pw.mjs', 'd.test.ts', 'e.ts', 'f.test.ts', 'g.test.ts'];
   const text = {
@@ -157,8 +151,6 @@ test("cases per file: the union of the window's catches; any catch naming none k
     { 'a.test.ts': ['x', 'y'] },
   );
 });
-// A caught test that moved after its catch is still caught (customer's screens/ to features/ move, 9 Dec: 126 caught
-// files read as freed under their new names).
 test('a catch follows its file through each rename since, and an uncaught file stays freed', () => {
   const log =
     'R100\ta/screens/x.test.ts\ta/features/x.test.ts\nM\ta/y.ts\n\nR087\ta/features/x.test.ts\ta/features/z/x.test.ts\nR100\ta/old.test.ts\ta/new.test.ts\n';
@@ -175,8 +167,6 @@ test('a catch follows its file through each rename since, and an uncaught file s
   );
 });
 
-// A path git quotes (`"src/caf\303\251.test.ts"`) is read as the file's name, so its catch follows the rename (Sol's
-// read, ps#4594).
 test('free follows a rename from a name git would quote', async () => {
   const { mkdtempSync, writeFileSync, mkdirSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');

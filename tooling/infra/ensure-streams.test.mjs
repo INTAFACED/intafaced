@@ -8,7 +8,6 @@ import { ensureAll } from './ensure-streams.mjs';
 
 const natsError = (code, message) => Object.assign(new Error(message), { name: 'NatsError', code });
 
-/** A fake bus: `fail(call)` returns the error the n-th ensure call throws, or nothing. */
 function bus(fail) {
   const made = [];
   let calls = 0;
