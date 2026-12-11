@@ -1,16 +1,3 @@
-//! Card disputes as support works them (`ops/card-disputes.ts` and the support half of `cards/card-disputes.ts`;
-//! J-bank-27, BK-cdisp-02, BK-cdisp-03). Reads are `admin:read`; every step is `support:ops` and records the signed-in
-//! operator as its actor.
-//!
-//! The case is the one the cardholder files and works from their side (`cards::disputes`): its row, its timeline, its
-//! open, its evidence and its close are that module's functions, reached from here. This module adds support's own
-//! steps: the queue, the case with the owner's cap, the representment, arbitration (an explicit state, never implied),
-//! the partner's provisional credit, and the decision.
-//!
-//! The money is the partner's (OWNER 226): a provisional credit is the partner's credit to its own cardholder, recorded
-//! here with the amount and reference the partner answers with; nothing posts to the ledger and no figure here is summed
-//! into a balance. The dispute cap is the owner's (`BANK_CARD_DISPUTE_CAP_JSON`), per asset.
-
 use postgres::GenericClient;
 use service_kit::json::Json;
 use service_kit::time::Instant;
@@ -25,21 +12,14 @@ use crate::errors::Refusal;
 use crate::partner::refuse;
 use crate::spaces::space::{in_tx, pg, with};
 
-/// `LIST_LIMIT`.
 const LIST_LIMIT: i64 = 200;
 
-/// The card partner's side of a provisional credit (`CardIssuerAdapter`'s `programme`, `mutationRefuse` and
-/// `provisionalCredit`), so a partner that fails, refuses or answers another figure can be put in its place.
 pub trait CreditPartner {
-    /// `programme.id`: `none` when no card issuer is configured.
     fn programme_id(&self) -> &str;
-    /// `mutationRefuse`: set on the simulator in a live posture.
     fn mutation_refuse(&self) -> Option<&'static str>;
-    /// Whether the adapter takes a provisional credit at all (`provisionalCredit` is optional on the adapter).
     fn takes_credit(&self) -> bool {
         true
     }
-    /// `provisionalCredit`: `(partnerRef, amount)` as the partner answers, deduplicated on `request_id`.
     fn provisional_credit(
         &self,
         request_id: &str,
@@ -75,7 +55,6 @@ fn iso(t: Option<Instant>) -> Json {
     t.map_or(Json::Null, |t| Json::str(t.iso()))
 }
 
-/// `summary`: one case as support reads it, in the output's order.
 fn summary(r: &Case) -> Result<Vec<(String, Json)>, Refusal> {
     let credit_state = if r.credit_partner_ref.is_some() {
         "credited"
@@ -140,7 +119,6 @@ fn event_json(e: &Event) -> Json {
     ])
 }
 
-/// The owner's cap for one asset, as published, or `None` (not published).
 fn cap_of(d: &Deps<'_>, asset: &str) -> Option<String> {
     d.settings()
         .dispute_cap
@@ -150,7 +128,6 @@ fn cap_of(d: &Deps<'_>, asset: &str) -> Option<String> {
         .map(|(_, l)| l.clone())
 }
 
-/// `DisputeCase`: the case, the owner's cap for its asset, and its whole timeline.
 pub fn case_json(d: &Deps<'_>, found: &Dispute) -> Result<Json, Refusal> {
     let mut fields = summary(&found.case)?;
     fields.push((
@@ -169,7 +146,6 @@ fn read(d: &Deps<'_>, id: &str) -> Result<Json, Refusal> {
     case_json(d, &found)
 }
 
-/// `list`: the queue, newest first, optionally one state; `more` says it was cut at its limit.
 pub fn list(d: &Deps<'_>, state: Option<&str>) -> Result<Json, Refusal> {
     let rows = with(d.store(), |c| {
         let filter = if state.is_some() {
@@ -201,18 +177,15 @@ pub fn list(d: &Deps<'_>, state: Option<&str>) -> Result<Json, Refusal> {
     ]))
 }
 
-/// `get`: one case with its whole timeline and the owner's cap for its asset.
 pub fn get(d: &Deps<'_>, id: &str) -> Result<Json, Refusal> {
     read(d, id)
 }
 
-/// `open`: support files a case on the cardholder's word (`CardDisputeService.open`).
 pub fn open(d: &Deps<'_>, ask: &OpenAsk<'_>) -> Result<Json, Refusal> {
     let found = case::open(d, ask)?;
     case_json(d, &found)
 }
 
-/// `addEvidence`.
 pub fn add_evidence(
     d: &Deps<'_>,
     id: &str,
@@ -233,7 +206,6 @@ fn transition(tx: &mut impl GenericClient, id: &str, to: &str) -> Result<(), Ref
     Ok(())
 }
 
-/// `submitRepresentment`: from opened only, and only with evidence on the case.
 pub fn submit_representment(
     d: &Deps<'_>,
     id: &str,
@@ -277,7 +249,6 @@ pub fn submit_representment(
     read(d, id)
 }
 
-/// `escalateToArbitration`: an explicit state, only after a representment.
 pub fn escalate_to_arbitration(
     d: &Deps<'_>,
     id: &str,
@@ -310,10 +281,6 @@ fn partner_unset(message: &str) -> Refusal {
     refuse("bank.card_dispute_partner_unset", message)
 }
 
-/// `grantProvisionalCredit`: ask the partner for its provisional credit, once per case, under the cap. The ask is
-/// written first, under the case's lock and only while no decision is under way, so a crash leaves it and a retry asks
-/// again under the same key (`card-dispute-credit:<case id>`), which the partner deduplicates. The case records the
-/// amount and reference the partner answers with; another amount than asked is not recorded. Nothing posts.
 pub fn grant_provisional_credit(
     d: &Deps<'_>,
     id: &str,
@@ -325,7 +292,6 @@ pub fn grant_provisional_credit(
             "The card partner takes no provisional credit through this programme (bank.card_dispute_partner_unset)",
         ));
     }
-    // No partner, or the simulator in a live deployment, refuses by name before anything is written.
     if partner.programme_id() == "none" {
         return Err(refuse(
             "bank.no_card_issuer",
@@ -376,9 +342,6 @@ pub fn grant_provisional_credit(
     ) {
         Ok(answer) => answer,
         Err(e) => {
-            // A definite refusal by name means nothing was credited: the ask is taken back, so the case is not left
-            // waiting on an answer that will never come. Any other failure may have reached the partner, so the ask
-            // stays and a retry asks again under the same key.
             if matches!(e, Refusal::Bank(_)) {
                 with(d.store(), |c| {
                     c.execute(
@@ -397,8 +360,6 @@ pub fn grant_provisional_credit(
             "The card partner answered the credit in a shape this service cannot record (bank.card_dispute_partner_unset)",
         ));
     }
-    // The case asked for the disputed amount, under the cap. Another figure is not recorded as if it were that credit:
-    // the ask stays open and support reads the partner's answer.
     if amount(&credited)? != amount(&row.amount)? {
         return Err(refuse(
             "bank.card_dispute_partner_mismatch",
@@ -453,10 +414,6 @@ pub fn grant_provisional_credit(
     read(d, &row.id)
 }
 
-/// `decide`: close the case for the cardholder or the merchant (`close`, shared with the cardholder's withdrawal). For
-/// the cardholder it is under the cap and the partner's credit becomes final; for the merchant any credit is reversed
-/// by the partner. Who bears the fraud loss is read from the partner's terms now, or "not known". A closed case
-/// returns as it is.
 pub fn decide(
     d: &Deps<'_>,
     id: &str,

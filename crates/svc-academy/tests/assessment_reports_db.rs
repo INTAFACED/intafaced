@@ -1,10 +1,3 @@
-//! Time-stamped grade reports, against a real Postgres: the port of `curriculum/grade-reports.db.test.ts` and
-//! `curriculum/grade-reports-router.test.ts` (AC-assignments-04, report part), assertion for assertion. Every refusal
-//! has a test, a refusal writes nothing, and a download is the stored snapshot.
-//!
-//! The TypeScript test hands the reports a fixed gradebook; here the gradebook is the real one, read from rows that
-//! make the same book: one assignment "Size, a trade" under one type, L graded 8 of 10, M enrolled with nothing handed
-//! in, the policy set at T1. The course and the enrolments are another slice's calls, written as the rows they leave.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -38,7 +31,6 @@ fn t(iso: &str) -> i64 {
     service_kit::time::js_date(iso).unwrap().0
 }
 
-/// The TypeScript test's `book(courseId)`.
 fn book(course: &str) -> Json {
     jp(&format!(
         r#"{{"courseId":"{course}",
@@ -52,8 +44,6 @@ fn book(course: &str) -> Json {
                 "types":[{{"name":"Homework","average":null,"counted":[],"dropped":[]}}],"total":null}}]}}"#
     ))
 }
-
-// ── grade report CSV ────────────────────────────────────────────────────────────────────────────────────────────────
 
 #[test]
 fn the_csv_writes_decimal_fractions_not_attempted_never_zero_and_the_time_it_was_made() {
@@ -109,8 +99,6 @@ fn a_title_that_starts_like_a_formula_is_kept_as_text() {
     assert_eq!(csv_field(" =1+1"), "' =1+1");
 }
 
-// ── grade reports against the database ──────────────────────────────────────────────────────────────────────────────
-
 struct Course {
     db: TestDb,
     store: Store,
@@ -129,7 +117,6 @@ impl Course {
     }
 }
 
-/// A course whose gradebook is `book(courseId)`.
 fn course() -> Option<Course> {
     let db = TestDb::migrated()?;
     let mut c = db.client();
@@ -283,8 +270,6 @@ fn a_blank_row_limit_refuses_and_writes_nothing() {
 #[test]
 fn a_course_with_more_learners_than_one_report_holds_refuses_and_writes_nothing() {
     let c = need!(course());
-    // The TypeScript refusal also carries `details: { limit: '1' }`, which never reaches the wire (the formatter reads
-    // only retry, account-state and device details); the message names the limit instead.
     match c.make(Some(1), 1, T1_ISO) {
         Err(Refusal::Trpc(e)) => {
             assert_eq!(e.cause.as_deref(), Some("academy.report_too_large"));
@@ -326,8 +311,6 @@ fn two_makers_racing_for_the_same_number_get_one_report() {
     assert_eq!(c.stored(), 1);
 }
 
-// ── grade-reports-router.test.ts: the operator scope, and the refusal's code and status on the wire ───────────────
-
 const SECRET: &str = "an-academy-assessment-reports-edge-secret";
 
 fn door(store: Store, rows: Option<i64>) -> AcademyDoor {
@@ -337,7 +320,6 @@ fn door(store: Store, rows: Option<i64>) -> AcademyDoor {
     };
     AcademyDoor::new(DoorConfig {
         edge_secret: SECRET.to_owned(),
-        // The TypeScript test process's switches, as the wire replay sets them.
         env: [
             ("APP_ENV", "test"),
             ("INTAFACED_SCREENING_FAIL_CLOSED", "off"),

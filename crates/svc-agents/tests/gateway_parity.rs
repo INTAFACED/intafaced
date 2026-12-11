@@ -1,7 +1,3 @@
-//! The gateway slice held to what the TypeScript answers (`tests/fixtures/gateway-parity.golden.json`, written by
-//! `scripts/record-gateway.mjs`): `parseRoutingTable` on a set of tables, the mock's completions, embeddings and the
-//! request digest, the upstream adapter's requests and its answers through the gateway (results, refusals, health,
-//! the outage threshold), `/ready`'s body, and `routes.list`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -70,7 +66,6 @@ fn opt_str(v: &Json) -> Option<String> {
     }
 }
 
-/// The golden's view of a table (`tableView`).
 fn view(t: &RoutingTable) -> Json {
     Json::obj([
         (
@@ -112,7 +107,6 @@ fn view(t: &RoutingTable) -> Json {
     ])
 }
 
-/// A table from the golden's view of it.
 fn table_of(v: &Json) -> RoutingTable {
     RoutingTable {
         routes: arr(get(v, "routes"))
@@ -252,7 +246,6 @@ fn the_mock_answers_byte_for_byte_and_the_digest_is_the_typescripts() {
     }
 }
 
-/// `fetch`, replaced: records each request and gives the case's answer.
 struct Canned {
     answer: Json,
     sent: Mutex<Vec<HttpRequest>>,

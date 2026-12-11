@@ -1,14 +1,7 @@
-//! `svc-agents migrate [--down]` (`services/svc-agents/scripts/migrate.ts`): applies every `*.sql` in
-//! `crates/svc-agents/migrations` (the TypeScript service's `drizzle` files, byte for byte, by the same names) in name
-//! order, tracked in `agents.__migrations`, each file once; `--down` reverses them in reverse order. The `agents` schema
-//! comes from the database bootstrap. The files are built into the binary. The runner is the kit's
-//! (`service_kit::migrate`): the TypeScript runner's lines, and each file committed with its record under one lock.
-
 use std::io::Write;
 
 use service_kit::migrate::Migrations;
 
-/// Every migration file, by name, as built into the binary.
 pub const FILES: [(&str, &str); 94] = [
     (
         "0000_agents_init.down.sql",
@@ -388,17 +381,14 @@ pub const FILES: [(&str, &str); 94] = [
     ),
 ];
 
-/// The runner's default target when `DATABASE_URL` is unset, as the TypeScript runner's.
 pub const DEFAULT_URL: &str = "postgres://svc_agents:svc_agents@localhost:5433/intafaced";
 
-/// svc-agents' migrations, for the kit's runner.
 pub const MIGRATIONS: Migrations = Migrations {
     schema: "agents",
     files: &FILES,
     default_url: DEFAULT_URL,
 };
 
-/// Runs the migrations against `url`, writing the runner's lines to `out`.
 pub fn run(url: &str, down: bool, out: &mut impl Write) -> Result<(), String> {
     MIGRATIONS.run(url, down, out)
 }

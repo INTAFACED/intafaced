@@ -1,10 +1,3 @@
-//! svc-bank's client for svc-pay's withdrawal addresses (J-portfolio-03 #2):
-//! one bounded POST of `{userId, withdrawalIds}` to `/internal/withdrawals/addresses`, signed as svc-bank's other calls
-//! are (`CallSigner`: its key in dual or keypair mode, the shared secret otherwise; svc-pay's door refuses the secret
-//! alone in keypair mode, #9765). A missing or malformed URL, a shared secret under 32 characters when no key signs, a
-//! non-2xx reply, a reply that does not parse or names an id that was not asked, a timeout and a failed fetch all answer
-//! `None`: no address is assumed.
-
 use std::collections::BTreeMap;
 
 use service_kit::http::{Fetch, HttpRequest};
@@ -13,9 +6,7 @@ use service_kit::s2s::{CallSigner, js_length};
 
 use super::service::{PayAddresses, is_uuid};
 
-/// `PAY_WITHDRAWAL_ADDRESSES_PATH`.
 pub const PATH: &str = "/internal/withdrawals/addresses";
-/// `PAY_WITHDRAWAL_ADDRESSES_MAX`.
 pub const MAX: usize = 500;
 const TIMEOUT_MS: u64 = 3_000;
 
@@ -25,8 +16,6 @@ pub struct PayHttp {
     fetch: Box<dyn Fetch>,
 }
 
-/// `new URL(payUrl)`, refused unless http or https with no credentials, query or fragment; the href without its
-/// trailing slash.
 fn base_of(pay_url: Option<&str>) -> Option<String> {
     let url = url::Url::parse(pay_url?).ok()?;
     if !matches!(url.scheme(), "http" | "https")
@@ -51,7 +40,6 @@ impl PayHttp {
     }
 }
 
-/// `payWithdrawalAddressesReplySchema` (strict) and the asked ids: the answer, or `None`.
 fn read_reply(body: &str, asked: &[String]) -> Option<BTreeMap<String, String>> {
     let Json::Object(top) = json::parse(body).ok()? else {
         return None;
@@ -89,7 +77,6 @@ fn read_reply(body: &str, asked: &[String]) -> Option<BTreeMap<String, String>> 
         if !is_uuid(id) || !(1..=256).contains(&n) {
             return None;
         }
-        // Only ids that were asked: an answer naming any other is not trusted at all.
         if !asked.contains(id) {
             return None;
         }
