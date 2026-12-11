@@ -57,44 +57,8 @@ import { parseFormula } from './formula.js';
 import { evaluateEarning } from './points.js';
 import { checkRule, evaluateRule, tryRule, type RuleLimits } from './rules.js';
 
-/**
- * The campaign object, its type catalogue and lifecycle (CM-campaign-types-01, ENGINE LC-1 to LC-4, LC-6), with the time
- * frame, weekday and hour windows and the budget limit of CM-eligibility-rules-03 (LC-3, BU-1, BU-5).
- *
- * - Types are a closed list. Gift cards and the points programme are listed and parked: submitting or activating one
- *   refuses `owner.decision` until the owner answers.
- * - States: draft, pending_approval, approved, scheduled, active, paused, ended, closed, archived. A scheduled campaign is
- *   active from its start time, and an active or paused one ended from its end time; reads and moves both use that
- *   effective state, and a move writes it.
- * - The activation gate is one function (`gateOf`) called by the moves, never by a screen: a blank budget, rule set, time
- *   frame, platform time zone or reward each refuses by its own code, and a parked type `owner.decision`.
- * - One person submits, a different person approves that revision (`campaigns.second_person_required`, and a CHECK in
- *   the database), and activation needs the approval (`campaigns.approval_required`). Whoever wrote the draft does not
- *   approve it either. Each draft edit is a new revision, so a stale edit or move refuses `campaign.revision_conflict`.
- *   Past approval an edit is a change at revision n+1 beside the live row (`campaign_changes`, ENGINE LC-5), approved
- *   the same way; joins and rewards keep the revision they were made under, and `campaign_revisions` keeps each one.
- * - Customer reads show times in the platform time zone: while it is blank they refuse `campaigns.timezone_unset`.
- * - A budget is a limit, never a balance. What is left is the limit less the reward intents that reserve or spent it
- *   (`campaigns.campaign_rows`, every intent not failed, forfeited or withheld; CM-payouts-ledger-02). Joining writes one
- *   participation under `campaign:join:<campaign>:<account>` and moves nothing.
- * - A task campaign (CM-tasks-quests-01) carries its steps, claim window and verification gate; its progress, claims and
- *   rewards are `tasks.ts` and `payouts.ts`. A task campaign with steps and a blank claim window cannot go live.
- * - Who can take part (CM-eligibility-rules-01): every signed-in account, less the excluded account kinds and, for a
- *   `listed` campaign, the restricted regions. Identity is read per check (`ParticipantSource`), only for a campaign
- *   that has rules, and never copied. Under rules, an account that is not active, of an excluded kind, or from a
- *   restricted region (or with no region recorded) is refused with one generic reason per rule; identity not answering
- *   is `unread`, never eligible. A campaign without rules leaves account freezes to svc-identity and the edge. Market makers and staff have
- *   no mark in identity, so excluding them refuses `campaigns.eligibility_unwired`. A refused customer may ask for one
- *   review per campaign (`campaign:review:<campaign>:<account>`); the operator queue that answers it is J-campaigns-16.
- * - Every operator move and every join writes an audit row.
- */
-
 type Sql = postgres.Sql;
 
-/**
- * A jsonb column the code writes itself and reads as the contract type: the row must hold an object (or, for `earning`,
- * an array) there; its fields are the writer's, read as they were stored.
- */
 const jsonObject = <T>() => z.custom<T>((v) => typeof v === 'object' && v !== null && !Array.isArray(v));
 const jsonArray = <T>() => z.custom<T>((v) => Array.isArray(v));
 
@@ -116,26 +80,16 @@ const CampaignRow = z.object({
   reward_asset: z.string().nullable(),
   reward_amount: z.string().nullable(),
   tasks: jsonObject<CampaignTasks>().nullable(),
-  /** True while the founder has not picked the campaign's time zone; false reads the platform zone. */
   time_zone_blank: z.boolean(),
   earning: jsonArray<EarningRule[]>(),
-  /** A voucher campaign's claim-by and use-by, as ISO times; null for any other campaign. */
   vouchers: jsonObject<VoucherWindow>().nullable(),
-  /** The campaign's limits (CM-eligibility-rules-03); null while blank. */
   limits: jsonObject<CampaignLimits>().nullable(),
-  /** A referral campaign's programme (CM-referral-02); null for any other campaign. */
   referral: jsonObject<CampaignReferral>().nullable(),
-  /** A competition's terms (CM-promotions-events-01); null for any other campaign. */
   competition: jsonObject<CampaignCompetition>().nullable(),
-  /** A draw's terms (CM-promotions-events-02); null for any other campaign. */
   draw: jsonObject<CampaignDraw>().nullable(),
-  /** A distribution's terms (CM-airdrop-campaigns-01); null for any other campaign. */
   distribution: jsonObject<CampaignDistribution>().nullable(),
-  /** A reward pool's terms (CM-airdrop-campaigns-02); null for any other campaign. */
   pool: jsonObject<CampaignPool>().nullable(),
-  /** A trial pass's terms (CM-vip-tiers-01); null for any other campaign. */
   trial_pass: jsonObject<CampaignTrialPass>().nullable(),
-  /** What the campaign's reward intents reserve or spent, from `campaigns.campaign_rows`; absent on a RETURNING row. */
   budget_drawn: z.string().optional(),
   created_by: z.string(),
   submitted_by: z.string().nullable(),
@@ -146,7 +100,6 @@ const CampaignRow = z.object({
 });
 type CampaignRow = z.infer<typeof CampaignRow>;
 
-/** An open change of a live campaign (ENGINE LC-5): revision n+1, beside the live row until it is approved. */
 const ChangeRow = z.object({
   campaign_id: z.string(),
   revision: z.number(),
@@ -176,7 +129,6 @@ const toRuleEntry = (r: RuleRow): RuleLibraryEntry => ({
   createdAt: r.created_at.toISOString(),
 });
 
-/** States in which a campaign is past approval and still changed by a new revision rather than edited in place. */
 const REVISABLE: readonly CampaignState[] = ['approved', 'scheduled', 'active', 'paused'];
 
 const ParticipationRow = z.object({
@@ -189,7 +141,6 @@ type ParticipationRow = z.infer<typeof ParticipationRow>;
 const VoucherRow = z.object({
   id: z.string(),
   campaign_id: z.string(),
-  /** Null for a code made in a batch or imported (J-campaigns-17): only its hash and last four are stored. */
   code: z.string().nullable(),
   code_last4: z.string(),
   issue_key: z.string(),
@@ -241,10 +192,8 @@ const JoinedCampaignRow = CampaignRow.extend({ p_key: z.string(), p_revision: z.
 const DECIMAL = /^(0|[1-9]\d{0,19})(\.\d{1,18})?$/;
 const ASSET = /^[A-Z0-9]{2,12}$/;
 
-/** A numeric column as Postgres returns it, normalised (`1000.000000000000000000` reads `1000`). */
 const decimalOf = (raw: string) => (raw.includes('.') ? raw.replace(/0+$/, '').replace(/\.$/, '') : raw);
 
-/** An operator amount: a number refuses `campaigns.number_on_wire`; blank is absent; anything else must be a positive decimal. */
 function parseAmount(raw: unknown, unset: 'campaigns.budget_unset' | 'campaigns.reward_unset', what: string): string | null {
   if (typeof raw === 'number' || typeof raw === 'bigint') {
     throw new CampaignsError('campaigns.number_on_wire', `${what} must be a decimal string, not a number`);
@@ -262,7 +211,6 @@ function parseAsset(raw: string, unset: 'campaigns.budget_unset' | 'campaigns.re
   return value;
 }
 
-/** The platform time zone owner value: blank is null; a name the runtime does not know refuses at boot. */
 export function parseTimeZone(raw: string | undefined): string | null {
   const value = raw?.trim();
   if (!value) return null;
@@ -276,11 +224,6 @@ export function parseTimeZone(raw: string | undefined): string | null {
 
 const WEEKDAY: Record<string, number> = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 };
 
-/** The weekday (Monday 1) and HH:MM of an instant in a time zone. */
-/**
- * Whether a moment falls outside the campaign's weekdays or daily hours, read in the platform time zone. `to` is
- * exclusive; 24:00 runs to midnight. A window does not cross midnight.
- */
 export function outsideWindow(
   row: Pick<CampaignRow, 'weekdays' | 'hours_from' | 'hours_to'>,
   at: Date,
@@ -304,7 +247,6 @@ export function zonedClock(at: Date, timeZone: string): { weekday: number; hhmm:
   return { weekday: WEEKDAY[part('weekday')]!, hhmm: `${part('hour')}:${part('minute')}` };
 }
 
-/** The state a row is in at `now`: a scheduled campaign starts at its start time, a running one ends at its end time. */
 export function effectiveState(row: Pick<CampaignRow, 'state' | 'starts_at' | 'ends_at'>, now: Date): CampaignState {
   let state = row.state;
   if (state === 'scheduled' && row.starts_at && row.starts_at <= now) state = 'active';
@@ -314,22 +256,13 @@ export function effectiveState(row: Pick<CampaignRow, 'state' | 'starts_at' | 'e
 
 const isParked = (type: CampaignType) => (PARKED_CAMPAIGN_TYPES as readonly string[]).includes(type);
 
-/** Whether a campaign pays from a budget. A fee-saver coupon campaign and a trial pass move no value, so they have none. */
 const budgetRequired = (row: CampaignRow) => !(row.type === 'voucher' && Boolean(row.vouchers?.feeSaver)) && row.type !== 'trial_pass';
 
-/**
- * The activation gate (ENGINE LC-3): every blank by name, in order. Called by `submit` and `activate`, never a screen.
- * A `listed` campaign with a blank region list refuses `campaigns.region_list_unset`: the list is a compliance value.
- */
 function gateOf(row: CampaignRow, timeZone: string | null): CampaignGate['missing'] {
   const missing: CampaignGate['missing'] = [];
   if (isParked(row.type)) missing.push({ code: 'owner.decision', field: 'type' });
-  // A dividend waits for the owner's decision (OWNER 87); an airdrop of our own pool does not.
   if (row.type === 'distribution' && row.distribution?.kind === 'dividend') missing.push({ code: 'owner.decision', field: 'dividend' });
-  // A fee-saver coupon campaign moves no value (ENGINE VC-9): it has no reward pot to draw and no reward to pay, so neither
-  // is asked for; its terms are its vouchers' discount and orders, which the definition cannot leave blank.
   const feeSaver = row.type === 'voucher' && Boolean(row.vouchers?.feeSaver);
-  // A trial pass moves no value either: it grants a fee tier for a span, so it has no budget.
   if (budgetRequired(row) && (!row.budget_asset || row.budget_limit === null))
     missing.push({ code: 'campaigns.budget_unset', field: 'budget' });
   if (!row.participation) missing.push({ code: 'campaigns.rules_unset', field: 'participation' });
@@ -341,18 +274,12 @@ function gateOf(row: CampaignRow, timeZone: string | null): CampaignGate['missin
   if (!row.limits?.perCustomer?.count || !row.limits.perCustomer.periodSeconds) {
     missing.push({ code: 'campaigns.per_customer_limit_unset', field: 'perCustomerLimit' });
   }
-  // A welcome campaign gives a reward per task, each of which may be blank ("not set"; that task's claim refuses).
   const welcome = row.type === 'welcome';
-  // A referral campaign gives each side its own reward (CM-referral-03): the referrer always, the invitee when double sided.
   const referral = row.type === 'referral';
-  // A competition pays its prize table from its pool, the campaign's budget, in the budget's asset.
   const competition = row.type === 'competition';
-  // A draw pays its prize table from the campaign's budget, in the budget's asset.
   const draw = row.type === 'draw';
-  // A distribution and a reward pool pay shares of their pool, the campaign's budget, in the budget's asset.
   const distribution = row.type === 'distribution';
   const pool = row.type === 'pool';
-  // A trial pass grants a fee tier for a span: it pays nothing, so it asks for no reward or budget.
   const trialPass = row.type === 'trial_pass';
   if (
     !welcome &&
@@ -390,7 +317,6 @@ function gateOf(row: CampaignRow, timeZone: string | null): CampaignGate['missin
   if (!welcome && row.tasks && row.tasks.claimWindowSeconds === null) {
     missing.push({ code: 'campaigns.claim_window_unset', field: 'claimWindow' });
   }
-  // Stored before holds existed, or blank: a task campaign names its hold, 0 when it pays at once.
   if (row.tasks && (row.tasks.holdSeconds ?? null) === null) {
     missing.push({ code: 'campaigns.hold_period_unset', field: 'holdPeriod' });
   }
@@ -401,7 +327,6 @@ function gateOf(row: CampaignRow, timeZone: string | null): CampaignGate['missin
   return missing;
 }
 
-/** What a referral programme still lacks before it can go live: each blank criterion, and each reward a side needs. */
 function referralGaps(p: CampaignReferral | null): CampaignGate['missing'] {
   if (!p) return [{ code: 'campaigns.criteria_unset', field: 'referralCriteria' }];
   const c = p.criteria;
@@ -436,7 +361,6 @@ function refuseGate(missing: CampaignGate['missing']): void {
 
 const iso = (d: Date) => d.toISOString();
 
-/** The budget limit and what is left of it once the campaign's reward intents are counted. Never below zero. */
 function budgetOf(r: CampaignRow): Campaign['budget'] {
   if (!r.budget_asset || r.budget_limit === null) return null;
   const limit = decimalOf(r.budget_limit);
@@ -492,7 +416,6 @@ function toCampaign(r: CampaignRow, timeZone: string | null, now: Date, change: 
   };
 }
 
-/** A parsed definition as the update door takes it, so a stored change reads back through the same parser. */
 function inputOf(d: Definition): CampaignDefinitionInput {
   return {
     name: d.name,
@@ -515,12 +438,10 @@ function inputOf(d: Definition): CampaignDefinitionInput {
     ...(d.distribution ? { distribution: d.distribution } : {}),
     ...(d.pool ? { pool: d.pool } : {}),
     ...(d.trialPass ? { trialPass: d.trialPass } : {}),
-    // Blank stays blank; otherwise left out, which reads the platform zone.
     ...(d.timeZoneBlank ? { timeZone: null } : {}),
   };
 }
 
-/** The live row with a definition laid over it: what the gate reads for a change before it goes live. */
 function rowWith(r: CampaignRow, d: Definition): CampaignRow {
   return {
     ...r,
@@ -551,7 +472,6 @@ function rowWith(r: CampaignRow, d: Definition): CampaignRow {
   };
 }
 
-/** The live row's own definition, for the revision history. */
 function inputOfRow(r: CampaignRow): CampaignDefinitionInput {
   return inputOf({
     name: r.name,
@@ -587,7 +507,6 @@ function toParticipation(r: ParticipationRow): Participation {
 
 const CUSTOMER_STATES = CUSTOMER_CAMPAIGN_STATES as readonly CampaignState[];
 
-/** A row a customer may see, or null. Only rows that went through approval and activation, with the gate's fields set. */
 function toView(
   r: CampaignRow,
   timeZone: string,
@@ -598,7 +517,6 @@ function toView(
   const c = toCampaign(r, timeZone, now);
   if (!(CUSTOMER_STATES as readonly string[]).includes(c.state)) return null;
   if (!c.startsAt || !c.endsAt || !c.participation) return null;
-  // A campaign that pays needs its budget to be shown; one that pays nothing (the gate's own exemptions) has none.
   if (!c.budget && budgetRequired(r)) return null;
   return {
     id: c.id,
@@ -624,18 +542,11 @@ function toView(
   };
 }
 
-/** A campaign a customer can still join or ask about: running, paused or about to start. */
 const isOpen = (state: CampaignState) => state === 'active' || state === 'paused' || state === 'scheduled';
 
-/** Whether a campaign's rules need identity's answer at all. A campaign open to every signed-in account does not. */
 const needsParticipant = (rules: ParticipationRules) =>
   rules.exclusions.length > 0 || rules.regionScope === 'listed' || Boolean(rules.rule);
 
-/**
- * The caller's answer for one rule set (ENGINE EL-1 to EL-3, EL-6). Null participant is `unread`. A frozen or closed
- * account, or one of an excluded kind, is `not_eligible`; a `listed` campaign refuses a restricted region, and an account
- * with no region recorded, as `region_blocked` (a compliance list never passes on a blank).
- */
 export function eligibilityOf(rules: ParticipationRules, who: CampaignParticipant | null): CampaignEligibility['state'] {
   if (!needsParticipant(rules)) return 'eligible';
   if (!who) return 'unread';
@@ -645,7 +556,6 @@ export function eligibilityOf(rules: ParticipationRules, who: CampaignParticipan
   if (rules.regionScope === 'listed' && (!who.region || (rules.restrictedRegions ?? []).includes(who.region))) {
     return 'region_blocked';
   }
-  // A library rule (CM-eligibility-rules-02) the account does not meet leaves it out like an exclusion does.
   if (rules.rule && !evaluateRule(rules.rule.tree, who).passes) return 'not_eligible';
   return 'eligible';
 }
@@ -660,7 +570,6 @@ export const participationKeyOf = (campaignId: string, accountId: string) => `ca
 const voucherKeyOf = (campaignId: string, code: string) => `voucher:issue:${campaignId}:${code}`;
 export const reviewKeyOf = (campaignId: string, accountId: string) => `campaign:review:${campaignId}:${accountId}`;
 
-/** What each move needs and where it goes. `activate` lands on scheduled or active by the start time. */
 const MOVES: Record<CampaignAction, { from: readonly CampaignState[]; to: CampaignState }> = {
   submit: { from: ['draft'], to: 'pending_approval' },
   approve: { from: ['pending_approval'], to: 'approved' },
@@ -699,11 +608,6 @@ type Definition = {
   trialPass: CampaignTrialPass | null;
 };
 
-/**
- * The campaign's time zone. Absent: the platform zone (every caller before the builder). Null or blank: not picked yet,
- * which the gate names `campaigns.timezone_unset`. A name: in this version windows are read in the platform zone only,
- * so any other zone refuses `campaigns.timezone_not_platform`, and with the platform zone blank none can be picked.
- */
 function parseCampaignZone(raw: string | null | undefined, platform: string | null): boolean {
   if (raw === undefined) return false;
   const value = raw?.trim() ?? '';
@@ -716,7 +620,6 @@ function parseCampaignZone(raw: string | null | undefined, platform: string | nu
   return false;
 }
 
-/** An operator definition, read field by field. Blanks stay blank for the gate to name; a malformed value refuses now. */
 function parseDefinition(input: CampaignDefinitionInput, platformZone: string | null): Definition {
   const type = input.type.trim();
   if (!(CAMPAIGN_TYPES as readonly string[]).includes(type)) {
@@ -771,11 +674,6 @@ function parseDefinition(input: CampaignDefinitionInput, platformZone: string | 
   };
 }
 
-/**
- * A competition's terms (CM-promotions-events-01), stored the same way every time. Blanks stay blank for the gate to
- * name. Only a `competition` campaign has them; each place has one prize and each milestone tier a higher volume than
- * the one before.
- */
 function parseCompetition(type: CampaignType, input: CampaignCompetition): CampaignCompetition {
   if (type !== 'competition') {
     throw new CampaignsError('campaigns.competition_invalid', 'Only a competition campaign has competition terms');
@@ -804,10 +702,6 @@ function parseCompetition(type: CampaignType, input: CampaignCompetition): Campa
   };
 }
 
-/**
- * What a competition still lacks before it can go live: ranking by returns waits for the owner, each blank term, a prize
- * table, and a pool that covers every prize it could pay (each place, and every seat reaching every milestone).
- */
 function competitionGaps(c: CampaignCompetition | null, poolLimit: string | null): CampaignGate['missing'] {
   if (!c) return [{ code: 'campaigns.competition_unset', field: 'competition' }];
   const out: CampaignGate['missing'] = [];
@@ -824,10 +718,6 @@ function competitionGaps(c: CampaignCompetition | null, poolLimit: string | null
   return out;
 }
 
-/**
- * A draw's terms (CM-promotions-events-02), stored the same way every time. Blanks stay blank for the gate to name. Only
- * a `draw` campaign has them; each place has one prize above zero, and each user type one cap.
- */
 function parseDraw(type: CampaignType, input: CampaignDraw): CampaignDraw {
   if (type !== 'draw') throw new CampaignsError('campaigns.draw_invalid', 'Only a draw campaign has draw terms');
   const prizes = [...input.prizes].sort((a, b) => a.rank - b.rank);
@@ -845,10 +735,6 @@ function parseDraw(type: CampaignType, input: CampaignDraw): CampaignDraw {
   };
 }
 
-/**
- * What a draw still lacks before it can go live: chances per fill, a cap for every user type, a prize table, and a budget
- * that covers every prize. Running it is a separate door that waits for the owner (OWNER 87).
- */
 function drawGaps(d: CampaignDraw | null, poolLimit: string | null): CampaignGate['missing'] {
   if (!d) return [{ code: 'campaigns.draw_unset', field: 'draw' }];
   const out: CampaignGate['missing'] = [];
@@ -864,10 +750,6 @@ function drawGaps(d: CampaignDraw | null, poolLimit: string | null): CampaignGat
   return out;
 }
 
-/**
- * A distribution's terms (CM-airdrop-campaigns-01), stored the same way every time. Blanks stay blank for the gate to
- * name. Only a `distribution` campaign has them.
- */
 function parseDistribution(type: CampaignType, input: CampaignDistribution): CampaignDistribution {
   if (type !== 'distribution') {
     throw new CampaignsError('campaigns.distribution_invalid', 'Only a distribution campaign has distribution terms');
@@ -876,10 +758,6 @@ function parseDistribution(type: CampaignType, input: CampaignDistribution): Cam
   return { kind: input.kind, snapshotAt, equityAsset: input.equityAsset };
 }
 
-/**
- * What a distribution still lacks before it can go live: its snapshot time, inside the campaign's time frame, and the
- * asset equity is read in. A dividend is refused `owner.decision` by the gate itself.
- */
 function distributionGaps(d: CampaignDistribution | null, startsAt: Date | null, endsAt: Date | null): CampaignGate['missing'] {
   if (!d) return [{ code: 'campaigns.distribution_unset', field: 'distribution' }];
   const out: CampaignGate['missing'] = [];
@@ -891,13 +769,11 @@ function distributionGaps(d: CampaignDistribution | null, startsAt: Date | null,
   return out;
 }
 
-/** A trial pass's terms (CM-vip-tiers-01), stored the same way every time. Only a `trial_pass` campaign has them. */
 function parseTrialPass(type: CampaignType, input: CampaignTrialPass): CampaignTrialPass {
   if (type !== 'trial_pass') throw new CampaignsError('campaigns.trial_pass_invalid', 'Only a trial pass campaign has trial pass terms');
   return { tierId: input.tierId?.trim() || null, seconds: input.seconds ?? null };
 }
 
-/** What a trial pass still lacks before it can go live: the tier it grants and for how long. */
 function trialPassGaps(t: CampaignTrialPass | null): CampaignGate['missing'] {
   if (!t) return [{ code: 'campaigns.trial_pass_unset', field: 'trialPass' }];
   const missing: CampaignGate['missing'] = [];
@@ -906,7 +782,6 @@ function trialPassGaps(t: CampaignTrialPass | null): CampaignGate['missing'] {
   return missing;
 }
 
-/** A reward pool's terms (CM-airdrop-campaigns-02), stored the same way every time. Only a `pool` campaign has them. */
 function parsePool(type: CampaignType, input: CampaignPool): CampaignPool {
   if (type !== 'pool') throw new CampaignsError('campaigns.pool_invalid', 'Only a pool campaign has pool terms');
   const amount = (raw: string | null) => (raw === null ? null : decimalOf(raw));
@@ -925,7 +800,6 @@ function parsePool(type: CampaignType, input: CampaignPool): CampaignPool {
   };
 }
 
-/** What a reward pool still lacks before it can go live: every term, and a budget that covers at least one day's slice. */
 function poolGaps(p: CampaignPool | null, poolLimit: string | null): CampaignGate['missing'] {
   if (!p) return [{ code: 'campaigns.pool_unset', field: 'pool' }];
   const out: CampaignGate['missing'] = [];
@@ -938,10 +812,6 @@ function poolGaps(p: CampaignPool | null, poolLimit: string | null): CampaignGat
   return out;
 }
 
-/**
- * A referral programme (CM-referral-02), stored the same way every time. Blanks stay blank for the gate to name. Only a
- * `referral` campaign has one; a single-sided programme rewards the referrer only, so it names no invitee reward.
- */
 function parseReferral(type: CampaignType, input: CampaignReferral): CampaignReferral {
   if (type !== 'referral') throw new CampaignsError('campaigns.referral_invalid', 'Only a referral campaign has a referral programme');
   if (input.sides === 'single' && input.rewards.referee) {
@@ -964,7 +834,6 @@ function parseReferral(type: CampaignType, input: CampaignReferral): CampaignRef
   };
 }
 
-/** Limits stored the same way every time: blank fields stay blank for the gate to name. */
 function limitsOf(input: CampaignLimits): CampaignLimits {
   const per = input.perCustomer;
   return {
@@ -973,10 +842,6 @@ function limitsOf(input: CampaignLimits): CampaignLimits {
   };
 }
 
-/**
- * A voucher campaign's claim-by and use-by (J-campaigns-08), stored as ISO times. Either may stay blank for the claim to
- * name; a voucher is never usable for less time than it is claimable, so a use-by before the claim-by refuses.
- */
 function parseVoucherWindow(type: CampaignType, input: NonNullable<CampaignDefinitionInput['vouchers']>): VoucherWindow {
   if (type !== 'voucher') {
     throw new CampaignsError('campaigns.voucher_window_invalid', 'Only a voucher campaign has a claim-by and use-by');
@@ -1002,10 +867,6 @@ function parseVoucherWindow(type: CampaignType, input: NonNullable<CampaignDefin
   };
 }
 
-/**
- * Earning rules (CM-rewards-hub-05): a trigger from the closed catalogue, one name per rule, and a formula in the
- * grammar, read against the names that trigger has. Stored as written, trimmed.
- */
 function parseEarning(rules: readonly EarningRule[]): EarningRule[] {
   const seen = new Set<string>();
   return rules.map((r) => {
@@ -1015,7 +876,6 @@ function parseEarning(rules: readonly EarningRule[]): EarningRule[] {
     if (seen.has(name.toLowerCase())) throw new CampaignsError('campaigns.earning_rule_name_taken', `Two earning rules are named ${name}`);
     seen.add(name.toLowerCase());
     parseFormula(r.formula, trigger.names);
-    // An incentive is stored as before (no field), so a rule saved before effects existed reads the same.
     return {
       name,
       trigger: r.trigger,
@@ -1026,7 +886,6 @@ function parseEarning(rules: readonly EarningRule[]): EarningRule[] {
   });
 }
 
-/** How the reward is given, stored the same way every time: a bonus's products in the closed list's order, once each. */
 function lockOf(lock: RewardLock | null): RewardLock | null {
   if (!lock) return null;
   if (lock.kind === 'bonus') {
@@ -1040,13 +899,8 @@ function lockOf(lock: RewardLock | null): RewardLock | null {
   };
 }
 
-/** The tasks a welcome checklist may hold (CM-rewards-hub-03): each first-time event once. */
 const WELCOME_EVENTS = ['identity.verified', 'pay.deposit', 'trade.fill'] as const;
 
-/**
- * A welcome campaign's tasks: each of the first-time events at most once, one event each, on any market and side, with
- * its own reward (blank reads "not set"), and the window from sign-up. It is never locked, a bonus or a streak.
- */
 function parseWelcome(input: CampaignTasks): CampaignTasks {
   const seen = new Set<string>();
   const steps = input.steps.map((s) => {
@@ -1083,7 +937,6 @@ function parseWelcome(input: CampaignTasks): CampaignTasks {
   };
 }
 
-/** Steps belong to a `task` or `welcome` campaign only, and each step's market is stored as listed (`BTC/USDT`). */
 function parseTasks(type: CampaignType, input: CampaignTasks): CampaignTasks {
   if (type === 'welcome') return parseWelcome(input);
   if (type !== 'task') throw new CampaignsError('campaigns.tasks_invalid', 'Only a task campaign has steps');
@@ -1094,8 +947,6 @@ function parseTasks(type: CampaignType, input: CampaignTasks): CampaignTasks {
       'A task campaign counts spot fills and venue deposits, with one reward for the campaign',
     );
   }
-  // A deposit step (J-campaigns-02 #1) is the first USDC deposit the venue credited from a connected wallet: one event, on
-  // no market or side, never a streak.
   if (input.steps.some((s) => s.event === 'pay.deposit' && (s.count !== 1 || s.market || s.side || s.streakDays))) {
     throw new CampaignsError('campaigns.tasks_invalid', 'A deposit step is one venue deposit, on no market or side, never a streak');
   }
@@ -1118,11 +969,6 @@ function parseTasks(type: CampaignType, input: CampaignTasks): CampaignTasks {
   };
 }
 
-/**
- * Who can take part, normalised so the same rules store the same way. Identity holds no market-maker or staff mark, so
- * excluding them refuses `campaigns.eligibility_unwired`. A region list belongs to a `listed` campaign only (a
- * `platform` one drops it); an empty one is blank, for the gate to name.
- */
 function parseParticipation(input: ParticipationRules): ParticipationRules {
   const unwired = input.exclusions.filter((e) => e === 'market_maker' || e === 'staff');
   if (unwired.length > 0) {
@@ -1136,12 +982,10 @@ function parseParticipation(input: ParticipationRules): ParticipationRules {
     exclusions: [...new Set(input.exclusions)].sort(),
     regionScope: input.regionScope,
     restrictedRegions: input.regionScope === 'listed' && regions.length > 0 ? regions : null,
-    // Only a campaign with a rule stores the key, so rules without one store as they always did.
     ...(input.rule ? { rule: input.rule } : {}),
   };
 }
 
-/** Whether a stored draft holds exactly this definition (a create sent again after a lost reply). */
 function sameDefinition(r: CampaignRow, d: Definition): boolean {
   const at = (x: Date | null) => (x ? x.getTime() : null);
   const amount = (x: string | null) => (x === null ? null : decimalOf(x));
@@ -1173,7 +1017,6 @@ function sameDefinition(r: CampaignRow, d: Definition): boolean {
   );
 }
 
-/** jsonb keeps its own key order, so stored and parsed objects are compared with their keys sorted. */
 function canonical(value: unknown): string {
   return JSON.stringify(value, (_key, v: unknown) =>
     v && typeof v === 'object' && !Array.isArray(v)
@@ -1186,11 +1029,8 @@ const isUniqueViolation = (err: unknown) => (err as { code?: string } | null)?.c
 
 export interface CampaignServiceOptions {
   sql: Sql;
-  /** The owner's platform time zone, or null while blank. */
   timeZone: () => string | null;
-  /** svc-identity's participant read, per check. Null answers read `unread`. */
   participants: ParticipantSource;
-  /** The owner's rule depth and size limits (CM-eligibility-rules-02); blank refuses every rule. */
   ruleLimits?: () => RuleLimits;
   now?: () => Date;
 }
@@ -1210,10 +1050,6 @@ export class CampaignService {
     this.timeZone = options.timeZone;
   }
 
-  /**
-   * A new draft. The business name is the key: the same creator sending the same name again while it is still their
-   * draft gets that draft back (a lost reply); anyone else, or a name in use past draft, refuses `campaign.name_taken`.
-   */
   async create(input: { definition: CampaignDefinitionInput; actor: string }): Promise<Campaign> {
     const d = parseDefinition(input.definition, this.timeZone());
     const id = `cmp_${randomUUID()}`;
@@ -1249,11 +1085,6 @@ export class CampaignService {
     }
   }
 
-  /**
-   * Replaces a draft's definition, as a new revision. Past approval (approved, scheduled, active or paused) the live row
-   * stays as it is and the edit is a change at revision n+1 that a second person approves (ENGINE LC-5); its type stays,
-   * and its budget never drops below what its rewards already draw. Anywhere else refuses `campaign.not_draft`.
-   */
   async update(input: { id: string; revision: number; definition: CampaignDefinitionInput; actor: string }): Promise<Campaign> {
     const d = parseDefinition(input.definition, this.timeZone());
     try {
@@ -1297,7 +1128,6 @@ export class CampaignService {
     }
   }
 
-  /** Writes the open change of a live campaign at the next revision; an edit sent for approval goes back to draft. */
   private async change(
     tx: Queryable,
     row: CampaignRow,
@@ -1326,10 +1156,6 @@ export class CampaignService {
     return toCampaign(read!, this.timeZone(), this.now(), out!);
   }
 
-  /**
-   * What a change must still meet when it is written and again when it goes live, since rewards draw and names are taken
-   * in between: its budget is not below what the campaign's rewards already draw, and no other campaign has its name.
-   */
   private async checkChange(tx: Queryable, row: CampaignRow, d: Definition): Promise<void> {
     const [drawn] = DrawnRow.array().parse(await tx`SELECT budget_drawn FROM campaigns.campaign_rows WHERE id = ${row.id}`);
     if (d.budgetLimit && parseAmount18(d.budgetLimit) < parseAmount18(drawn?.budget_drawn ?? '0')) {
@@ -1342,10 +1168,6 @@ export class CampaignService {
     if (other) throw new CampaignsError('campaign.name_taken', 'Another campaign already uses this name');
   }
 
-  /**
-   * A move of an open change: `submit` asks for approval of it (the gate reads the change), `approve` by a second person
-   * puts it live as the campaign's revision and keeps the revision it replaced in the history. Nothing else moves a change.
-   */
   private async moveChange(tx: Queryable, row: CampaignRow, open: ChangeRow, action: CampaignAction, actor: string): Promise<Campaign> {
     const timeZone = this.timeZone();
     const now = this.now();
@@ -1376,13 +1198,9 @@ export class CampaignService {
     if (open.state !== 'pending_approval') {
       throw new CampaignsError('campaign.invalid_transition', `Revision ${open.revision} has not been sent for approval`);
     }
-    // The campaign's creator never approves it (a CHECK on the live row), so a change the other founder wrote is rewritten
-    // by the creator and approved by the other.
     if (actor === open.created_by || actor === open.submitted_by || actor === row.created_by) {
       throw new CampaignsError('campaigns.second_person_required', 'A second person approves; the one who wrote or asked for it cannot');
     }
-    // The campaign may have ended, been archived or passed its end time since the change was asked for: only a running one
-    // takes it, so an approval never brings an ended campaign back.
     const state = effectiveState(row, now);
     if (!REVISABLE.includes(state)) {
       throw new CampaignsError('campaign.invalid_transition', `A campaign that is ${state} takes no change`);
@@ -1416,20 +1234,14 @@ export class CampaignService {
     return read(null);
   }
 
-  /** The gate's answer for one campaign, every blank by name. Stores nothing. */
   async validate(input: { id: string }): Promise<CampaignGate> {
     const [row] = CampaignRow.array().parse(await this.sql`SELECT * FROM campaigns.campaign_rows WHERE id = ${input.id}`);
     if (!row) throw new CampaignsError('campaign.unknown', 'No such campaign');
-    // An open change is what would go live next, so the check reads it.
     const [open] = ChangeRow.array().parse(await this.sql`SELECT * FROM campaigns.campaign_changes WHERE campaign_id = ${input.id}`);
     const timeZone = this.timeZone();
     return { missing: gateOf(open ? rowWith(row, parseDefinition(open.definition, timeZone)) : row, timeZone) };
   }
 
-  /**
-   * One move, keyed by (campaign, action, revision): the same move again returns the stored campaign. A move out of
-   * order refuses `campaign.invalid_transition`; a stale revision `campaign.revision_conflict`.
-   */
   async transition(input: { id: string; action: CampaignAction; revision: number; actor: string }): Promise<Campaign> {
     const move = MOVES[input.action];
     return transaction(this.sql, async (tx) => {
@@ -1444,14 +1256,11 @@ export class CampaignService {
       const timeZone = this.timeZone();
       const landed = input.action === 'activate' ? current === 'active' || current === 'scheduled' : current === move.to;
       if (landed && !move.from.includes(current)) {
-        // The same approval again is still only the approver's to repeat.
         if (input.action === 'approve' && input.actor !== row.approved_by) {
           throw new CampaignsError('campaigns.second_person_required', 'This revision was approved by someone else');
         }
         return toCampaign(row, timeZone, now);
       }
-      // A scheduled or paused campaign is in the catalogue too, and its customers' rewards read it: it is ended first.
-      // The same approval again, once its revision is live, returns the campaign as it is.
       if (
         input.action === 'approve' &&
         row.approved_revision === row.revision &&
@@ -1512,17 +1321,14 @@ export class CampaignService {
     });
   }
 
-  /** Tries a tree on a TEST fixture account. Reads no account and stores nothing. */
   testRule(input: { tree: RuleGroup; fixture: string }): RuleTestResult {
     return tryRule(input.tree, input.fixture, this.ruleLimits());
   }
 
-  /** Saves a tree under a name as that name's next revision. The same tree sent again returns the revision it made. */
   async saveRule(input: { name: string; tree: RuleGroup; actor: string }): Promise<RuleLibraryEntry> {
     checkRule(input.tree, this.ruleLimits());
     const name = input.name.trim();
     return transaction(this.sql, async (tx) => {
-      // One writer per name at a time, so two saves never take the same revision.
       await tx`SELECT pg_advisory_xact_lock(hashtext(${`campaigns:rule:${name.toLowerCase()}`}))`;
       const [latest] = RuleRow.array().parse(
         await tx`
@@ -1540,7 +1346,6 @@ export class CampaignService {
     });
   }
 
-  /** Every name's latest revision, newest first. */
   async listRules(): Promise<RuleLibraryEntry[]> {
     const rows = RuleRow.array().parse(
       await this.sql`
@@ -1549,7 +1354,6 @@ export class CampaignService {
     return rows.map(toRuleEntry).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 
-  /** A campaign's rule is a copy of one library revision, checked against the library and the limits when it is saved. */
   private async checkCampaignRule(tx: Queryable, d: Definition): Promise<void> {
     const rule = d.participation?.rule;
     if (!rule) return;
@@ -1566,14 +1370,6 @@ export class CampaignService {
     }
   }
 
-  /**
-   * Issues (publishes) one voucher of a voucher campaign under its live revision, with that revision's reward as its face
-   * value. The campaign row is read under a share lock, so an approval of the next revision waits for the issue and the
-   * voucher never mixes two revisions. The code is the business key with the campaign: the same issue again returns the
-   * stored voucher, whoever sends it and whatever revision is live by then. A customer types the code alone, so a code
-   * another campaign already issued refuses `campaigns.voucher_code_taken` (the code is locked while it is checked). The
-   * voucher keeps that revision's claim-by and use-by too. Moves no value.
-   */
   async issueVoucher(input: { campaignId: string; code: string; actor: string }): Promise<CampaignVoucher> {
     const code = input.code.trim().toUpperCase();
     const key = voucherKeyOf(input.campaignId, code);
@@ -1611,12 +1407,6 @@ export class CampaignService {
     });
   }
 
-  /**
-   * What a voucher issued now under a campaign's live revision carries (J-campaigns-16 #9, J-campaigns-17 #3): the
-   * campaign row (read under a share lock, so an approval of the next revision waits and a voucher never mixes two
-   * revisions), its face value and fee-saver terms. Refuses a campaign that is not a voucher campaign, not approved or
-   * ended, or has no reward. A campaign approved before revisions were recorded gets its live revision's row here.
-   */
   async voucherTerms(
     tx: Queryable,
     campaignId: string,
@@ -1624,7 +1414,6 @@ export class CampaignService {
     row: CampaignRow;
     face: { asset: string; amount: string };
     feeSaver: { discountBps: number; orders: number } | null;
-    /** The voucher row's kind and its terms' columns, as every issue writes them. */
     kindColumns: VoucherKindColumns;
   }> {
     const [row] = CampaignRow.array().parse(await tx`SELECT * FROM campaigns.campaigns WHERE id = ${campaignId} FOR SHARE`);
@@ -1632,7 +1421,6 @@ export class CampaignService {
     if (row.type !== 'voucher') throw new CampaignsError('campaigns.not_voucher', 'Only a voucher campaign issues vouchers');
     const now = this.now();
     const state = effectiveState(row, now);
-    // An approved campaign that was never activated stays `approved` past its end, so the end time is read as well.
     const ended = row.ends_at !== null && row.ends_at <= now;
     if (ended || !REVISABLE.includes(state)) {
       throw new CampaignsError(
@@ -1644,8 +1432,6 @@ export class CampaignService {
     if (!feeSaver && (!row.reward_asset || row.reward_amount === null)) {
       throw new CampaignsError('campaigns.reward_unset', 'The live revision has no reward, so a voucher would have no face value');
     }
-    // A fee-saver's face is its orders; it keeps the discount of the revision it was issued under, as a cash voucher
-    // keeps its reward.
     const face = feeSaver ? { asset: 'ORDERS', amount: String(feeSaver.orders) } : { asset: row.reward_asset!, amount: row.reward_amount! };
     if (row.approved_by && row.submitted_by && row.approved_revision === row.revision) {
       await tx`
@@ -1664,7 +1450,6 @@ export class CampaignService {
     return { row, face, feeSaver, kindColumns };
   }
 
-  /** A campaign's newest 500 vouchers, newest first, each with the revision it keeps. */
   async listVouchers(input: { campaignId: string }): Promise<CampaignVoucher[]> {
     const [row] = IdRow.array().parse(await this.sql`SELECT id FROM campaigns.campaigns WHERE id = ${input.campaignId}`);
     if (!row) throw new CampaignsError('campaign.unknown', 'No such campaign');
@@ -1675,10 +1460,6 @@ export class CampaignService {
     return rows.map(toVoucher);
   }
 
-  /**
-   * Evaluates a campaign's earning rules on one TEST event (CM-rewards-hub-05, J-campaigns-15 #5): the rules of the edit
-   * waiting beside it when there is one, else its stored revision. Writes nothing; a points rule refuses for itself only.
-   */
   async evaluateEarning(input: EarningEvaluateInput): Promise<EarningEvaluation> {
     const campaign = await this.getForOps({ id: input.id });
     const rules = campaign.pendingChange ? parseEarning(campaign.pendingChange.definition.earning ?? []) : campaign.earning;
@@ -1690,7 +1471,6 @@ export class CampaignService {
     };
   }
 
-  /** One campaign as operators see it, at any age; the list is the newest 200. */
   async getForOps(input: { id: string }): Promise<Campaign> {
     const [row] = CampaignRow.array().parse(await this.sql`SELECT * FROM campaigns.campaign_rows WHERE id = ${input.id}`);
     if (!row) throw new CampaignsError('campaign.unknown', 'No such campaign');
@@ -1709,7 +1489,6 @@ export class CampaignService {
     return rows.map((r) => toCampaign(r, this.timeZone(), now, byId.get(r.id) ?? null));
   }
 
-  /** The calendar (LC-6): every campaign with a time frame, by start, in the platform time zone. No state of its own. */
   async calendar(): Promise<CampaignCalendar> {
     const rows = CampaignRow.array().parse(
       await this.sql`
@@ -1731,14 +1510,12 @@ export class CampaignService {
     };
   }
 
-  /** Customer reads and joins show times in the platform time zone: blank refuses by name, never an empty list. */
   private customerZone(): string {
     const timeZone = this.timeZone();
     if (!timeZone) throw new CampaignsError('campaigns.timezone_unset', 'The platform time zone is not set');
     return timeZone;
   }
 
-  /** The type list, parked types with their blocker, and every scheduled, active or paused campaign. */
   async catalogue(accountId: string): Promise<CampaignCatalogue> {
     const now = this.now();
     const timeZone = this.customerZone();
@@ -1756,10 +1533,6 @@ export class CampaignService {
     };
   }
 
-  /**
-   * One campaign a customer may see, with their own participation and their own answer under its rules (and their
-   * review request, once filed). Anything else reads `campaign.unknown`.
-   */
   async get(input: { id: string; accountId: string }): Promise<CampaignView> {
     const timeZone = this.customerZone();
     const [[row], [mine], [review]] = await Promise.all([
@@ -1775,7 +1548,6 @@ export class CampaignService {
     ]);
     const now = this.now();
     if (!row || !toView(row, timeZone, now, null)) throw new CampaignsError('campaign.unknown', 'No such campaign');
-    // Identity is asked only while the answer matters: the caller has not joined and the campaign can still be joined.
     const eligibility =
       mine || !isOpen(effectiveState(row, now))
         ? null
@@ -1786,12 +1558,6 @@ export class CampaignService {
     return toView(row, timeZone, now, mine ? toParticipation(mine) : null, eligibility)!;
   }
 
-  /**
-   * One review request per campaign and account (`campaign:review:<campaign>:<account>`), for a customer the rules
-   * refuse, while the campaign can still be joined (`campaign.not_active` once it has ended). Asking again returns the
-   * first request. An eligible account has nothing to review (`campaigns.review_not_needed`); an account identity did not
-   * answer for is `campaigns.participant_unread`.
-   */
   async requestReview(input: { campaignId: string; accountId: string }): Promise<CampaignReviewResult> {
     const key = reviewKeyOf(input.campaignId, input.accountId);
     const timeZone = this.customerZone();
@@ -1824,21 +1590,13 @@ export class CampaignService {
     });
   }
 
-  /** The caller's answer under these rules. Identity is read only when the rules need it (a voucher claim reads it too). */
   async eligibility(rules: ParticipationRules, accountId: string): Promise<CampaignEligibility['state']> {
     return eligibilityOf(rules, needsParticipant(rules) ? await this.participants.read(accountId) : null);
   }
 
-  /**
-   * Joins once. The caller's own participation comes back first, whatever the campaign's state now. Otherwise the
-   * campaign must be active (`campaign.not_active`) and inside its weekday and hour windows in the platform time zone
-   * (`campaign.outside_window`). Nothing is reserved and nothing moves.
-   */
   async join(input: { campaignId: string; accountId: string }): Promise<CampaignJoinResult> {
     const key = participationKeyOf(input.campaignId, input.accountId);
     const timeZone = this.customerZone();
-    // Identity is read before the transaction, never while it holds a lock, and only for a first join of an active
-    // campaign with rules. The transaction checks the rules it locked are the rules that were read.
     const [[ahead], [joined]] = await Promise.all([
       this.sql`
         SELECT participation, state, starts_at, ends_at FROM campaigns.campaigns WHERE id = ${input.campaignId}`.then((r) =>
@@ -1852,7 +1610,6 @@ export class CampaignService {
     return transaction(this.sql, async (tx) => {
       const [row] = CampaignRow.array().parse(await tx`SELECT * FROM campaigns.campaigns WHERE id = ${input.campaignId} FOR SHARE`);
       const now = this.now();
-      // The caller's own participation comes back first, even once the campaign has ended or closed.
       const [existing] = ParticipationRow.array().parse(await tx`SELECT * FROM campaigns.participations WHERE participation_key = ${key}`);
       if (existing) return { participation: toParticipation(existing), created: false };
       if (!row || !toView(row, timeZone, now, null)) throw new CampaignsError('campaign.unknown', 'No such campaign');
@@ -1871,9 +1628,6 @@ export class CampaignService {
       const outside = outsideWindow(row, now, timeZone);
       if (outside === 'day') throw new CampaignsError('campaign.outside_window', 'This campaign does not run today');
       if (outside === 'hour') throw new CampaignsError('campaign.outside_window', 'This campaign does not run at this hour');
-      // A competition has seats (J-campaigns-11 #2): joins for one competition take its seats one at a time, so two joins
-      // for the last seat give it to one and refuse the other `campaigns.seats_full`. The caller's own entry, made by a
-      // press that held the lock first, comes back as their participation, never as a refusal.
       let seat: number | null = null;
       if (row.type === 'competition') {
         await tx`SELECT pg_advisory_xact_lock(hashtext(${`campaigns:competition-seats:${row.id}`}))`;
@@ -1909,7 +1663,6 @@ export class CampaignService {
     });
   }
 
-  /** The caller's own campaigns, newest join first, each as the customer sees it. */
   async myCampaigns(accountId: string): Promise<MyCampaigns> {
     const rows = JoinedCampaignRow.array().parse(
       await this.sql`

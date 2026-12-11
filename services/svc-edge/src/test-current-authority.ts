@@ -1,7 +1,6 @@
 import type { KycTierValue } from '@intafaced/contracts';
 import { currentAuthorityInputSchema, currentAuthorityResultSchema } from '@intafaced/contracts/account-controls';
 
-/** Synthetic currentAuthority replies for edge perimeter tests. */
 export function currentAuthorityTestReply(
   input: Parameters<typeof fetch>[0],
   init: RequestInit | undefined,
@@ -42,7 +41,6 @@ export function currentAuthorityTestReply(
       kind: subject.credential.kind,
       ownership: { id: state.expectedCredentialId, userId: state.expectedUserId, revoked: false },
     },
-    // A sub-account subject gets the live sub-account it names, owned by the expected user.
     subAccount:
       subject.subAccountId === undefined ? null : { id: subject.subAccountId, parentUserId: state.expectedUserId, revoked: false },
     version: '0',

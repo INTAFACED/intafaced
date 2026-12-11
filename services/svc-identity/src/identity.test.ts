@@ -28,50 +28,19 @@ import {
   type AuthenticationResponseJSON,
 } from './auth/webauthn.js';
 
-/**
- * Code for the next TOTP step (still inside the ±1 verify window).
- * Enrol confirm burns the current step; subsequent login/step-up must use a
- * later step without waiting a wall-clock 30s.
- */
 function totpNext(secret: string): string {
   const step = 30;
   const counter = Math.floor(Math.floor(Date.now() / 1000) / step);
   return totp(secret, { at: new Date((counter + 1) * step * 1000) });
 }
 
-/**
- * svc-identity against real Postgres.
- *
- * This file also carries the §4.4 Phase 1 exit criteria:
- *   · full auth lifecycle — register → TOTP → refresh → scoped API key call
- *   · XP event → rank recalculation → perks visible to a second service
- *
- * Isolation: every suite run gets its own Postgres schema via `createTestDb`,
- * built from this service's real migrations (rewritten off the hard-coded
- * `identity` schema). Two worktrees can run this file at once without
- * TRUNCATE races or a shared KYC queue backlog poisoning FIFO assertions.
- *
- * Service SQL is search_path-relative; production still uses
- * `search_path = identity,public`. Requires a role that can CREATE SCHEMA
- * (ops), same as svc-ledger. Skips cleanly when Postgres is unreachable;
- * fails hard on CI via `postgresAvailable` / residual #9.
- */
-
-// Ops role can CREATE SCHEMA; the service role cannot. Host port is 5433.
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
-/** A fresh register/login-by-password session: `mfa` false. */
 const PASSWORD_SESSION = { mfa: false, privileged: false } as const;
-/** A session that passed a second factor (or holds a fresh step-up token). */
 const MFA_SESSION = { mfa: true, privileged: false, stepUpVerified: true } as const;
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', 'drizzle');
 
-/**
- * EVERY forward migration, in order — not just the initial one.
- * Read from disk rather than listed here so a new migration cannot silently
- * leave the test schema behind production.
- */
 const migrations = readdirSync(drizzleDir)
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
   .sort()
@@ -176,9 +145,7 @@ if (!available) {
 
   const bus = new MemoryEventBus('svc-identity');
   const rank = new RankService(db.sql, bus);
-  // 32-byte test key so confirmTotpEnrolment can seal secrets at rest.
   const totpSecretKeyMaterial = randomBytes(32).toString('base64');
-  // Owner-explicit fixture — not a git default. Blank env must not invent this.
   const auth = new AuthService(db.sql, bus, rank, tokenConfig, webauthnConfig, totpSecretKeyMaterial, undefined, undefined, 25);
   installApiKeyProductExchange(auth, db.sql);
   installDisabledMintRefuse(auth, db.sql);
@@ -192,7 +159,6 @@ if (!available) {
     return auth.register({ handle, email: `${handle}@example.com`, password: 'correct horse battery staple', region: 'DE' });
   };
 
-  /** A reviewed approval: pending record, then an operator's decision (never a direct approved insert). */
   const grantKyc = async (userId: string, tier: 'basic' | 'full') => {
     const operator = await register();
     const submitted = await auth.submitKyc({ userId, tier, jurisdiction: 'DE' });
@@ -201,15 +167,6 @@ if (!available) {
 
   beforeEach(async () => {
     bus.reset();
-    /**
-     * Wipe transactional state inside THIS suite's schema only.
-     *
-     * `createTestDb` already isolates us from other worktrees; truncateAll
-     * keeps the KYC queue and session tables empty between cases so FIFO
-     * assertions and LIMIT-sensitive reads cannot see leftover rows from
-     * an earlier `it` in the same run. Seed the rank ladder again because
-     * thresholds live in a normal table, not a migration-only fixture.
-     */
     await db.truncateAll();
     await rank.seedTiers();
   });
@@ -299,7 +256,6 @@ if (!available) {
     });
 
     it('gives an unknown user the same error as a wrong password', async () => {
-      // Anything else is an account-enumeration oracle.
       await expect(auth.login({ identifier: 'nobody-here-at-all', password: 'whatever it is' })).rejects.toMatchObject({
         code: 'auth.invalid_credentials',
       });
@@ -321,13 +277,11 @@ if (!available) {
       let unset = true;
       auth.setCountryListGate(() => unset);
       try {
-        // The right password and a wrong one get the same answer, so the refusal says nothing about the account.
         for (const password of ['correct horse battery staple', 'wrong password entirely'])
           await expect(auth.login({ identifier: handle, password })).rejects.toMatchObject({ code: 'identity.screening_unset' });
         await expect(auth.loginCodeRequest({ identifier: handle, mayJoin: () => true })).rejects.toMatchObject({
           code: 'identity.screening_unset',
         });
-        // No account is made either.
         const other = unique();
         await expect(
           auth.register({ handle: other, email: `${other}@example.com`, password: 'correct horse battery staple' }),
@@ -360,7 +314,6 @@ if (!available) {
       const after = await db.sql<Array<{ totp_secret: string | null }>>`
         SELECT totp_secret FROM users WHERE id = ${session.userId}
       `;
-      // Sealed at rest — never store base32 plaintext in the column.
       expect(after[0]!.totp_secret).not.toBe(secret);
       expect(after[0]!.totp_secret).toMatch(/^enc:v1:/);
       expect(after[0]!.totp_secret).not.toContain(secret);
@@ -385,12 +338,10 @@ if (!available) {
     });
 
     it('completes enrolment when start and confirm hit different AuthService instances (multi-pod)', async () => {
-      // Two services share SQL + key — models two identity pods behind a LB.
       const authB = new AuthService(db.sql, bus, rank, tokenConfig, webauthnConfig, totpSecretKeyMaterial);
       const session = await register();
       const { secret } = await auth.startTotpEnrolment(session.userId, PASSWORD_SESSION);
 
-      // Pending must not live only in pod-A process memory.
       await authB.confirmTotpEnrolment(session.userId, PASSWORD_SESSION, secret, totp(secret));
 
       const after = await db.sql<Array<{ totp_secret: string | null }>>`
@@ -398,7 +349,6 @@ if (!available) {
       `;
       expect(after[0]!.totp_secret).toMatch(/^enc:v1:/);
 
-      // Pending is single-use — second confirm fails closed.
       await expect(authB.confirmTotpEnrolment(session.userId, MFA_SESSION, secret, totpNext(secret))).rejects.toMatchObject({
         code: 'auth.mfa_invalid',
       });
@@ -413,7 +363,6 @@ if (!available) {
         code: 'auth.mfa_invalid',
       });
 
-      // Real secret still works after the mismatch attempt.
       await auth.confirmTotpEnrolment(session.userId, PASSWORD_SESSION, secret, totp(secret));
       const after = await db.sql<Array<{ totp_secret: string | null }>>`
         SELECT totp_secret FROM users WHERE id = ${session.userId}
@@ -435,7 +384,6 @@ if (!available) {
         code: 'auth.mfa_invalid',
       });
 
-      // Confirm burned the enrol step — login needs the next window step.
       const withMfa = await auth.login({ identifier: handle, password: 'correct horse battery staple', totpCode: totpNext(secret) });
       const principal = await verifyAccessToken(withMfa.accessToken, tokenConfig);
       expect(principal.mfa).toBe(true);
@@ -450,7 +398,6 @@ if (!available) {
       const code = totpNext(secret);
       await auth.login({ identifier: handle, password: 'correct horse battery staple', totpCode: code });
 
-      // Same code must not buy a second session (or a step-up) inside the window.
       await expect(auth.login({ identifier: handle, password: 'correct horse battery staple', totpCode: code })).rejects.toMatchObject({
         code: 'auth.mfa_invalid',
       });
@@ -471,7 +418,6 @@ if (!available) {
       const { secret, recoveryCodes } = await auth.startTotpEnrolment(session.userId, PASSWORD_SESSION);
       expect(recoveryCodes.length).toBeGreaterThan(0);
 
-      // Plaintext never lands before confirm.
       const before = await db.sql<Array<{ recovery_code_hashes: unknown }>>`
         SELECT recovery_code_hashes FROM users WHERE id = ${session.userId}
       `;
@@ -484,7 +430,6 @@ if (!available) {
       `;
       const hashes = normalizeStringList(after[0]!.recovery_code_hashes);
       expect(hashes).toHaveLength(recoveryCodes.length);
-      // Newly issued codes are stored as salted password hashes — never plaintext or unsalted SHA-256.
       for (const h of hashes) {
         expect(h.startsWith('$argon2') || h.startsWith('$scrypt$')).toBe(true);
         expect(recoveryCodes).not.toContain(h);
@@ -499,7 +444,6 @@ if (!available) {
       const principal = await verifyAccessToken(recovered.accessToken, tokenConfig);
       expect(principal.mfa).toBe(true);
 
-      // Single-use: same code fails after burn.
       await expect(auth.login({ identifier: handle, password: 'correct horse battery staple', totpCode: code })).rejects.toMatchObject({
         code: 'auth.mfa_invalid',
       });
@@ -509,7 +453,6 @@ if (!available) {
       `;
       expect(normalizeStringList(remaining[0]!.recovery_code_hashes)).toHaveLength(recoveryCodes.length - 1);
 
-      // Live TOTP still works after a recovery login (next step — enrol burned current).
       const withTotp = await auth.login({
         identifier: handle,
         password: 'correct horse battery staple',
@@ -560,7 +503,6 @@ if (!available) {
       const session = await register();
       const authenticator = softAuthenticator();
       const options = await auth.startWebauthnRegistration(session.userId, PASSWORD_SESSION);
-      // Consume the real challenge by never using it; present a different one.
       await expect(
         auth.confirmWebauthnRegistration(session.userId, PASSWORD_SESSION, authenticator.registrationResponse('not-the-challenge')),
       ).rejects.toMatchObject({ code: 'auth.webauthn_invalid' });
@@ -569,9 +511,6 @@ if (!available) {
         SELECT webauthn_creds FROM users WHERE id = ${session.userId}
       `;
       expect(stored[0]!.webauthn_creds).toEqual([]);
-      // Real challenge must still be single-use only after a successful take —
-      // a failed verify with a foreign challenge leaves the real one intact, so
-      // a second attempt with the real challenge still works.
       await expect(
         auth.confirmWebauthnRegistration(session.userId, PASSWORD_SESSION, authenticator.registrationResponse(options.challenge)),
       ).resolves.toMatchObject({ credentialId: b64urlEncode(authenticator.credId) });
@@ -653,7 +592,6 @@ if (!available) {
       );
 
       expect(await auth.listWebauthnCredentials(owner.userId, 200)).toHaveLength(1);
-      // Foreign principal: same shape as apiKeys.revoke — false, no leak.
       expect(await auth.removeWebauthnCredential(stranger.userId, MFA_SESSION, enrolled.credentialId)).toBe(false);
       expect(await auth.listWebauthnCredentials(owner.userId, 200)).toHaveLength(1);
 
@@ -661,7 +599,6 @@ if (!available) {
       expect(await auth.listWebauthnCredentials(owner.userId, 200)).toHaveLength(0);
       expect(await auth.removeWebauthnCredential(owner.userId, MFA_SESSION, enrolled.credentialId)).toBe(false);
 
-      // Assertion path is gone for that key.
       const handle = (await db.sql<Array<{ handle: string }>>`SELECT handle FROM users WHERE id = ${owner.userId}`)[0]!.handle;
       const authOptions = await auth.startWebauthnAuthentication(handle);
       expect(authOptions.allowCredentials!.map((c) => c.id)).not.toContain(enrolled.credentialId);
@@ -673,7 +610,6 @@ if (!available) {
       const session = await register();
       await db.sql`UPDATE users SET status = 'frozen' WHERE id = ${session.userId}`;
       await expect(auth.refresh(session.refreshToken)).rejects.toMatchObject({ code: 'auth.account_frozen' });
-      // Presented session was revoked on freeze-refuse. Second present hits revoked path.
       await db.sql`UPDATE users SET status = 'active' WHERE id = ${session.userId}`;
       await expect(auth.refresh(session.refreshToken)).rejects.toMatchObject({
         code: expect.stringMatching(/^auth\.(session_reused|session_invalid)$/),
@@ -693,11 +629,9 @@ if (!available) {
       const session = await register();
       const refreshed = await auth.refresh(session.refreshToken);
 
-      // Outside the short two-tab grace window the stolen copy still burns every session.
       await db.sql`UPDATE sessions SET rotated_at = now() - interval '2 minutes' WHERE id = ${session.sessionId}`;
       await expect(auth.refresh(session.refreshToken)).rejects.toMatchObject({ code: 'auth.session_reused' });
 
-      // Everything burns, including the token the thief did not have.
       await expect(auth.refresh(refreshed.refreshToken)).rejects.toThrow(AuthError);
     });
 
@@ -803,7 +737,6 @@ if (!available) {
         }),
       ).rejects.toThrow(/interactive/);
 
-      // The database is the backstop if that check is ever bypassed.
       await expect(
         db.sql`
           INSERT INTO api_keys (user_id, name, key_hash, key_prefix, scopes)
@@ -811,8 +744,6 @@ if (!available) {
         `,
       ).rejects.toThrow(/api_keys_no_withdraw_ck/);
 
-      // pay:payout is not implied by a normal session. The database allows the
-      // row: a step-up create is the only way the service will write it (D-145).
       await expect(
         auth.createApiKey({
           userId: session.userId,
@@ -827,8 +758,6 @@ if (!available) {
         VALUES (${session.userId}, 'pay_x', ${'hp' + Date.now()}, 'ifc_p', ARRAY['pay:payout'])
       `;
 
-      // A founder session that holds the desk still cannot mint a key with it,
-      // and a row inserted past the service is refused by the same CHECK.
       await expect(
         auth.createApiKey({
           userId: session.userId,
@@ -838,7 +767,6 @@ if (!available) {
         }),
       ).rejects.toThrow(/cannot be granted to an API key/);
 
-      // agents:execute is the person's own (OWNER 107): refused by the service and by the same CHECK.
       await expect(
         auth.createApiKey({ userId: session.userId, name: 'agent-bot', scopes: ['agents:execute'], grantorScopes: ['agents:execute'] }),
       ).rejects.toThrow(/cannot be granted to an API key/);
@@ -909,7 +837,6 @@ if (!available) {
       const listed = await auth.listApiKeys(session.userId, 200);
       expect(listed.find((k) => k.id === id)?.revoked).toBe(true);
       expect(await auth.verifyApiKey(key)).toBeNull();
-      // The holder of the dead key is told why: the account, not the key (DV-errors-02).
       await expect(auth.exchangeApiKey(key)).rejects.toMatchObject({ code: 'auth.account_frozen' });
     });
 
@@ -963,14 +890,12 @@ if (!available) {
       ).resolves.toMatchObject({ mode: 'live' });
 
       await auth.unfreezeIdentity(session.userId);
-      // Unfreezing does not bring the key back: it stays revoked, and says so.
       await expect(auth.exchangeApiKey(key)).rejects.toMatchObject({ code: 'auth.api_key_revoked' });
     });
 
     it('honours domain_whitelist on exchange (empty = open; foreign origin refused)', async () => {
       const session = await register();
 
-      // Empty whitelist (server bots): exchange without origin still works.
       const open = await auth.createApiKey({
         userId: session.userId,
         name: 'open-bot',
@@ -982,7 +907,6 @@ if (!available) {
         userId: session.userId,
       });
 
-      // Non-empty whitelist: allowed origin passes; foreign / missing refuse.
       const locked = await auth.createApiKey({
         userId: session.userId,
         name: 'browser-key',
@@ -1166,7 +1090,6 @@ if (!available) {
           mode: 'sandbox',
         }),
       ).resolves.toMatchObject({ mode: 'sandbox' });
-      // Live keys are unaffected.
       await expect(
         auth.createApiKey({ userId: session.userId, name: 'live-wide', scopes: ['trade:read'], grantorScopes: SESSION_SCOPES }),
       ).resolves.toMatchObject({ mode: 'live' });
@@ -1216,7 +1139,6 @@ if (!available) {
 
       await auth.unfreezeIdentity(session.userId);
       const afterThaw = await auth.listSubAccounts(session.userId, 200);
-      // Explicit reopen only — freeze cascade is not a soft toggle for books.
       expect(afterThaw.find((s) => s.id === a.id)?.revoked).toBe(true);
       expect(afterThaw.find((s) => s.id === b.id)?.revoked).toBe(true);
     });
@@ -1380,7 +1302,6 @@ if (!available) {
       await expect(capped.createSubAccount(owner.userId, 'c')).rejects.toMatchObject({
         code: 'auth.sub_account_limit',
       });
-      // Revoke frees a slot — the bound is live partitions, not historical rows.
       const listed = await capped.listSubAccounts(owner.userId, 200);
       const first = listed.find((r) => !r.revoked)!;
       await capped.revokeSubAccount(owner.userId, first.id);
@@ -1424,14 +1345,6 @@ if (!available) {
     });
   });
 
-  /**
-   * THE ROUTED OPERATOR FLOW — submit → approve.
-   *
-   * This is the gap that made the custodial side unusable: `approveKyc` existed
-   * on no route, so every account sat at `none` forever and every module the
-   * jurisdiction matrix gates on a tier was unreachable. These tests are the
-   * ones that fail if the flow breaks again.
-   */
   describe('KYC review flow', () => {
     it('SUBMIT GRANTS NOTHING — a submitted record leaves the tier at none', async () => {
       const session = await register();
@@ -1439,8 +1352,6 @@ if (!available) {
 
       expect(record.status).toBe('pending');
       expect(record.reviewedBy).toBeNull();
-      // The whole point of splitting submit from approve. If this ever returns
-      // 'basic', a user has granted themselves custodial access.
       expect(await auth.kycTier(session.userId)).toBe('none');
     });
 
@@ -1520,7 +1431,6 @@ if (!available) {
       await expect(
         auth.approveKycRecord({ recordId: submitted.id, reviewerId: operator.userId, confirmActorId: session.userId, approvalParties: [] }),
       ).rejects.toMatchObject(self);
-      // Two operators approving each other's KYC: the subject proposed, or approved, the four-eyes approval.
       for (const approvalParties of [
         [session.userId, operator.userId],
         [operator.userId, session.userId],
@@ -1536,7 +1446,6 @@ if (!available) {
       expect(await auth.kycTier(session.userId)).toBe('none');
       expect(await auth.getKycRecord(submitted.id)).toMatchObject({ status: 'pending', reviewedBy: null });
 
-      // Two other people on the approval: it goes ahead.
       const third = await register();
       await expect(
         auth.approveKycRecord({ recordId: submitted.id, reviewerId: operator.userId, approvalParties: [operator.userId, third.userId] }),
@@ -1547,10 +1456,6 @@ if (!available) {
       const session = await register();
       const operator = await register();
 
-      // `trade` is OPEN_BASIC — the CUSTODIAL spot venue, which holds user funds
-      // in ledger accounts. Before approval a freshly registered user cannot
-      // place an order at all.
-      // KYC-only fixture: no sanctions authority is supplied or claimed.
       const before = checkAccess({
         screeningFailClosed: false,
         module: 'trade',
@@ -1594,12 +1499,6 @@ if (!available) {
     it('leaves the PERMISSIONLESS plane alone — no tier is ever consulted there (§22)', async () => {
       const session = await register();
 
-      // The correction that matters: zero-KYC follows custody. A non-custodial
-      // Protocol Plane module returns `allowed.permissionless` BEFORE any tier
-      // is read, so an unverified account is not second class there — it is the
-      // normal case. If this ever fails, a KYC gate has leaked onto a plane that
-      // holds nothing.
-      // Custody-only fixture: no sanctions authority is supplied or claimed.
       const decision = checkAccess({
         screeningFailClosed: false,
         module: 'protocol',
@@ -1630,8 +1529,6 @@ if (!available) {
       const again = await auth.submitKyc({ userId: session.userId, tier: 'basic', jurisdiction: 'DE' });
 
       expect(again.status).toBe('approved');
-      // Still `full`. A resubmit that downgraded a live tier would be a way for
-      // a user to lock themselves out, and for an attacker to do it to them.
       expect(await auth.kycTier(session.userId)).toBe('full');
     });
 
@@ -1684,7 +1581,6 @@ if (!available) {
       expect(rejected.reviewedAt).toBeInstanceOf(Date);
       expect(await auth.kycTier(session.userId)).toBe('none');
 
-      // Re-reject is a no-op (same stamps), not a second write.
       const again = await auth.rejectKycRecord({
         reasonCode: 'document_unreadable',
         recordId: submitted.id,
@@ -1786,19 +1682,8 @@ if (!available) {
       });
     });
 
-    /**
-     * The projection svc-support reads to ground a ticket (`accountStateSchema`).
-     *
-     * `users.status` was read by nine call sites in this service and returned by
-     * none — so the support desk had no way to know an account was frozen, and
-     * the only alternative was for it to keep its own copy. These hold the two
-     * halves that matter: the fact is now reachable, and it is the ONLY thing
-     * that is.
-     */
     describe('account state for another service to read', () => {
       it('an unknown user is null, never an account in good standing', async () => {
-        // If this ever answers `{status:'active'}` for an id that does not exist,
-        // every support answer about a missing account is a false reassurance.
         expect(await auth.accountState('00000000-0000-4000-8000-000000000000')).toBeNull();
       });
 
@@ -1824,8 +1709,6 @@ if (!available) {
         const session = await register();
         const operator = await register();
         const submitted = await auth.submitKyc({ userId: session.userId, tier: 'basic', jurisdiction: 'DE' });
-        // Same split as `kycTier`: a submission grants nothing, so an operator
-        // must not see a tier the user has not actually been given.
         expect(await auth.accountState(session.userId)).toMatchObject({ kycTier: 'none' });
 
         await auth.approveKycRecord({ recordId: submitted.id, reviewerId: operator.userId, approvalParties: [] });
@@ -1835,17 +1718,12 @@ if (!available) {
       it('carries no balance, no document and no name — four keys and no more', async () => {
         const session = await register();
         const state = await auth.accountState(session.userId);
-        // §10 PII isolation and §0.6 in one assertion. The encrypted KYC vault
-        // (a688e231) must not gain a second read path through the support desk,
-        // and the shortness of this object is what prevents it.
         expect(Object.keys(state!).sort()).toEqual(['archived', 'kycTier', 'status', 'userId']);
       });
 
       it('a closed account reads as closed, not as missing', async () => {
         const session = await register();
         await db.sql`UPDATE users SET status = 'closed' WHERE id = ${session.userId}`;
-        // Distinct from the null above: "this account is closed" is something a
-        // support operator can act on; "no such account" is not.
         expect(await auth.accountState(session.userId)).toMatchObject({ status: 'closed', archived: false });
       });
 
@@ -1876,15 +1754,6 @@ if (!available) {
       const first = await auth.submitKyc({ userId: a.userId, tier: 'basic', jurisdiction: 'DE' });
       const second = await auth.submitKyc({ userId: b.userId, tier: 'basic', jurisdiction: 'DE' });
 
-      /**
-       * Assert the ordering claim over *these two* records rather than over
-       * absolute positions in the queue. The claim under test is "the queue is
-       * FIFO", which is a statement about relative order; comparing raw indices
-       * additionally assumes nothing else is pending, which is an assumption
-       * about the fixture, not about the code. Belt and braces with the
-       * `beforeEach` truncate above — that removes the backlog, this makes the
-       * test state what it actually means.
-       */
       const queue = await auth.listPendingKyc(200);
       const ids = queue.map((r) => r.id);
       expect(ids).toContain(first.id);
@@ -1897,13 +1766,6 @@ if (!available) {
     });
   });
 
-  /**
-   * THE STEP-UP CHALLENGE.
-   *
-   * `defaultScopes()` withholds `trade:withdraw` "until a step-up challenge",
-   * and there was no step-up challenge anywhere in the OS — so no session could
-   * ever reach a withdrawal endpoint. These tests hold that door open.
-   */
   describe('step-up elevation', () => {
     const enrol = async (userId: string) => {
       const { secret, recoveryCodes } = await auth.startTotpEnrolment(userId, PASSWORD_SESSION);
@@ -1931,8 +1793,6 @@ if (!available) {
       const principal = await verifyAccessToken(elevated.accessToken, tokenConfig);
 
       expect(hasScope(principal.scopes, 'trade:withdraw')).toBe(true);
-      // Both halves matter: `requireScope` demands the scope AND `mfa`, because
-      // `trade:withdraw` is in INTERACTIVE_ONLY_SCOPES.
       expect(principal.mfa).toBe(true);
     });
 
@@ -1947,8 +1807,6 @@ if (!available) {
       });
       const lifetimeSeconds = (elevated.expiresAt.getTime() - Date.now()) / 1000;
 
-      // Five minutes, not the 900s a normal access token gets. An elevation that
-      // lasted the full TTL would hand a thief the same window as the owner.
       expect(lifetimeSeconds).toBeLessThanOrEqual(300);
       expect(lifetimeSeconds).toBeGreaterThan(240);
     });
@@ -1965,9 +1823,6 @@ if (!available) {
     it('refuses an account with no second factor to step up with', async () => {
       const session = await register();
 
-      // §9: moving value off the platform requires 2FA. An account without it
-      // is refused, not waved through — and the code says which, so the client
-      // can send the user to enrolment rather than retrying a code forever.
       await expect(auth.stepUp({ userId: session.userId, sessionId: session.sessionId, totpCode: '123456' })).rejects.toMatchObject({
         code: 'auth.mfa_not_enrolled',
       });
@@ -1978,8 +1833,6 @@ if (!available) {
       const { secret } = await enrol(session.userId);
       await auth.logoutAll(session.userId);
 
-      // Otherwise a logout could be undone by whoever still holds the old
-      // access token, which is precisely the party a logout is aimed at.
       await expect(auth.stepUp({ userId: session.userId, sessionId: session.sessionId, totpCode: totpNext(secret) })).rejects.toMatchObject(
         {
           code: 'auth.session_invalid',
@@ -1999,9 +1852,6 @@ if (!available) {
       );
     });
 
-    // W6-L12: recovery codes are second-factor credentials. Lost authenticator
-    // must still unlock trade:withdraw without re-enrolling TOTP first (login
-    // already redeems them; step-up did not).
     it('a recovery code buys trade:withdraw step-up, burns once, and refuses replay', async () => {
       const session = await register();
       const { secret, recoveryCodes } = await enrol(session.userId);
@@ -2031,12 +1881,10 @@ if (!available) {
       `;
       expect(normalizeStringList(after[0]!.recovery_code_hashes)).toHaveLength(recoveryCodes.length - 1);
 
-      // Single-use: same recovery code cannot elevate again.
       await expect(auth.stepUp({ userId: session.userId, sessionId: session.sessionId, totpCode: code })).rejects.toMatchObject({
         code: 'auth.mfa_invalid',
       });
 
-      // Valid TOTP still steps up after a recovery burn (next step — enrol burned current).
       const again = await auth.stepUp({
         userId: session.userId,
         sessionId: session.sessionId,
@@ -2068,7 +1916,6 @@ if (!available) {
         code: 'auth.account_frozen',
       });
 
-      // Freeze check is before redeem — code must still be available after thaw.
       await db.sql`UPDATE users SET status = 'active' WHERE id = ${session.userId}`;
       const remaining = await db.sql<Array<{ recovery_code_hashes: unknown }>>`
         SELECT recovery_code_hashes FROM users WHERE id = ${session.userId}
@@ -2086,16 +1933,12 @@ if (!available) {
         code: 'auth.session_invalid',
       });
 
-      // Re-login would be a new session; here we only assert the hash survived.
       const remaining = await db.sql<Array<{ recovery_code_hashes: unknown }>>`
         SELECT recovery_code_hashes FROM users WHERE id = ${session.userId}
       `;
       expect(normalizeStringList(remaining[0]!.recovery_code_hashes)).toHaveLength(recoveryCodes.length);
     });
 
-    // W9-L09: #1382 shipped passkey step-up; router tests only stub AuthService.
-    // Soft-auth E2E pins the real path (challenge kind `step-up`, counter advance,
-    // trade:withdraw) so a login assertion cannot be replayed into withdraw.
     const enrolPasskey = async (userId: string) => {
       const authenticator = softAuthenticator();
       const options = await auth.startWebauthnRegistration(userId, PASSWORD_SESSION);
@@ -2105,7 +1948,6 @@ if (!available) {
 
     it('a passkey-only account buys trade:withdraw via step-up (soft auth E2E)', async () => {
       const session = await register();
-      // No TOTP — passkey is the only second factor (#1382 passkey-only path).
       const authenticator = await enrolPasskey(session.userId);
 
       const options = await auth.startWebauthnStepUp(session.userId);
@@ -2124,13 +1966,11 @@ if (!available) {
       expect(lifetimeSeconds).toBeLessThanOrEqual(300);
       expect(lifetimeSeconds).toBeGreaterThan(240);
 
-      // Counter advanced (cloned-authenticator detection path is live).
       const stored = await db.sql<Array<{ webauthn_creds: Array<{ counter: number }> }>>`
         SELECT webauthn_creds FROM users WHERE id = ${session.userId}
       `;
       expect(stored[0]!.webauthn_creds[0]!.counter).toBeGreaterThan(0);
 
-      // Step-up challenge is single-use.
       await expect(
         auth.stepUp({
           userId: session.userId,
@@ -2145,7 +1985,6 @@ if (!available) {
       const handle = (await db.sql<Array<{ handle: string }>>`SELECT handle FROM users WHERE id = ${session.userId}`)[0]!.handle;
       const authenticator = await enrolPasskey(session.userId);
 
-      // Login ceremony challenge must not elevate withdraw.
       const loginOptions = await auth.startWebauthnAuthentication(handle);
       await expect(
         auth.stepUp({
@@ -2203,7 +2042,7 @@ if (!available) {
 
   describe('rank engine', () => {
     it('accumulates XP and promotes across tiers', async () => {
-      const session = await register(); // starts at 50
+      const session = await register();
 
       await rank.awardXp({
         userId: session.userId,
@@ -2275,7 +2114,7 @@ if (!available) {
         ),
       );
 
-      expect((await rank.get(session.userId)).xp).toBe(150n); // 50 + 20×5
+      expect((await rank.get(session.userId)).xp).toBe(150n);
     });
 
     it('demotes honestly on a correction — a rank you cannot lose is not a rank', async () => {
@@ -2330,13 +2169,10 @@ if (!available) {
     });
   });
 
-  // ── §4.4 PHASE 1 EXIT CRITERIA ────────────────────────────────────────────
-
   describe('§4.4 exit criteria', () => {
     it('full auth lifecycle: register → TOTP → refresh → scoped API key call', async () => {
       const handle = unique();
 
-      // 1 · register
       const registered = await auth.register({
         handle,
         email: `${handle}@example.com`,
@@ -2344,11 +2180,9 @@ if (!available) {
         region: 'DE',
       });
 
-      // 2 · enrol TOTP
       const { secret } = await auth.startTotpEnrolment(registered.userId, PASSWORD_SESSION);
       await auth.confirmTotpEnrolment(registered.userId, PASSWORD_SESSION, secret, totp(secret));
 
-      // 3 · log in with the second factor (next step — confirm burned current)
       const loggedIn = await auth.login({
         identifier: handle,
         password: 'correct horse battery staple',
@@ -2356,12 +2190,10 @@ if (!available) {
       });
       expect((await verifyAccessToken(loggedIn.accessToken, tokenConfig)).mfa).toBe(true);
 
-      // 4 · refresh the session
       const refreshed = await auth.refresh(loggedIn.refreshToken);
       const principal = await verifyAccessToken(refreshed.accessToken, tokenConfig);
       expect(principal.userId).toBe(registered.userId);
 
-      // 5 · scoped API key call
       const { key } = await auth.createApiKey({
         userId: registered.userId,
         name: 'trading-bot',
@@ -2372,14 +2204,12 @@ if (!available) {
 
       expect(verified?.userId).toBe(registered.userId);
       expect(hasScope(verified!.scopes, 'trade:write')).toBe(true);
-      // The key cannot do what the session can.
       expect(hasScope(verified!.scopes, 'trade:withdraw')).toBe(false);
     });
 
     it('XP event → rank recalc → perks visible to a second service', async () => {
       const session = await register();
 
-      // A DIFFERENT module awards XP — svc-academy, which knows nothing about ranks.
       await rank.awardXp({
         userId: session.userId,
         sourceModule: 'academy',
@@ -2388,27 +2218,21 @@ if (!available) {
         idempotencyKey: `exit-criteria:${session.userId}`,
       });
 
-      // svc-identity recalculated. It is the only writer to rank_state.
       const snapshot = await rank.get(session.userId);
       expect(snapshot.rank).toBe(3);
       expect(snapshot.title).toBe('Dealer');
 
-      // A THIRD service reads the perk table and acts on it, knowing nothing
-      // about the Academy — this is the whole point of one XP graph.
       const perks = await rank.perks(session.userId);
-      expect(perks.feeDiscountBps).toBe(100); // svc-trade applies this
-      expect(perks.p2pLimitMultiplier).toBe(2); // svc-p2p applies this
-      expect(perks.cardTier).toBe('standard'); // svc-bank applies this
+      expect(perks.feeDiscountBps).toBe(100);
+      expect(perks.p2pLimitMultiplier).toBe(2);
+      expect(perks.cardTier).toBe('standard');
 
-      // And the rank change was announced so caches invalidate.
       expect(bus.emitted('rankUpdated').some((e) => e.payload.userId === session.userId)).toBe(true);
     });
 
     it('a verified user passes the jurisdiction matrix that an unverified one fails', async () => {
       const session = await register();
 
-      // KYC-only fixture: no sanctions authority is supplied or claimed.
-      // Ties identity to §22: the tier this service issues is what the matrix reads.
       expect(
         checkAccess({
           screeningFailClosed: false,
@@ -2434,7 +2258,6 @@ if (!available) {
   });
 }
 
-/** JSONB may arrive as array or JSON text depending on driver path. */
 function normalizeStringList(raw: unknown): string[] {
   let value: unknown = raw;
   if (typeof value === 'string') {

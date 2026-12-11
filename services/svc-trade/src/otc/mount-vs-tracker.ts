@@ -1,10 +1,3 @@
-/**
- * D26-P1-T2 — trade.otc mount vs tracker honest gaps.
- *
- * Backend product-complete: RFQ → stake gate → fail-closed quote → ledger settle,
- * durable quotes, venue mid feed. Owner desk-law numbers + maker routing socket Class X.
- */
-
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

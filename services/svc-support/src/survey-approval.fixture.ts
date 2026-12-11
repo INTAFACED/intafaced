@@ -1,7 +1,6 @@
 import type { ActionApproval, ActionApprovalConsumeInput } from '@intafaced/contracts';
 import { ActionApprovalConsumeError, type ActionApprovalConsumer } from './action-approval-consume.js';
 
-/** Test-only stand-in for identity's action approvals (SP-csat-02 dual control). */
 export const FOUNDER = '99999999-0000-4000-8000-00000000f0f0';
 
 type Issued = {
@@ -28,7 +27,6 @@ const approval = (input: ActionApprovalConsumeInput, requesterId: string, approv
   status: 'CONSUMED',
 });
 
-/** Identity as a ledger: issue an approval for one action and payload; consume once, only for that action and payload. */
 export class FakeIdentityApprovals implements ActionApprovalConsumer {
   private readonly issued = new Map<string, Issued>();
   private n = 0;
@@ -49,7 +47,6 @@ export class FakeIdentityApprovals implements ActionApprovalConsumer {
   }
 }
 
-/** A founder approves whatever the request names (for door tests about something else). */
 export function founderApproves(approverId = FOUNDER): ActionApprovalConsumer {
   return { consume: async (input) => approval(input, 'requester', approverId) };
 }
@@ -66,7 +63,6 @@ const APPROVAL_PROCEDURES = new Set<string | symbol>([
   'macroSave',
 ]);
 
-/** Adds approval ids to every desk settings call, for door tests about something else. */
 export function withApprovalIds<T extends object>(caller: T): T {
   return new Proxy(caller, {
     get(target, prop, recv) {

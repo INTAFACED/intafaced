@@ -1,8 +1,3 @@
-/**
- * Rotate an API key only after a verified passkey.
- * Empty creds → auth.passkey_missing. Creds without lastVerifiedAt →
- * auth.passkey_verify_unavailable. No invented challenge. AuthService mints the secret.
- */
 import type { Queryable } from '@intafaced/db';
 import type { ApiKeyMinter } from './mint-api-key-ip.js';
 import { MintApiKeyPasskeyError, requireVerifiedPasskey } from './mint-api-key-passkey.js';

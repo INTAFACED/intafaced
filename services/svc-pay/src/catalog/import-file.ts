@@ -10,19 +10,11 @@ import {
 import { z } from 'zod';
 import { MerchantOpsError } from '../merchant-ops/errors.js';
 
-/**
- * Reading and checking a file of products (J-merchant-03 step 5). Pure: nothing here reads or writes the catalogue,
- * so the one check that needs it (a chosen id already taken) is in `import.ts`.
- */
-
 export type ImportedProduct = Omit<ProductCreateInput, 'requestId'>;
 
 export interface CheckedFile {
-  /** Product lines in the file (blank lines are not counted). */
   rows: number;
-  /** Every problem the file has on its own, in line and column order. */
   problems: ProductImportProblem[];
-  /** The products of the lines without a problem, in file order. */
   products: Array<{ line: number; input: ImportedProduct }>;
 }
 
@@ -32,7 +24,7 @@ interface CsvRecord {
 }
 
 /**
- * RFC 4180 CSV: comma-separated cells, a cell in double quotes may hold commas, line breaks and `""` for a quote. Lines
+ * External: RFC 4180 CSV: comma-separated cells, a cell in double quotes may hold commas, line breaks and `""` for a quote. Lines
  * end in CRLF, LF or CR. A record's line is the file line it starts on. A byte order mark before the header is dropped.
  */
 function parseCsv(text: string): { records: CsvRecord[]; unclosedAt: number | null } {
@@ -79,7 +71,6 @@ function parseCsv(text: string): { records: CsvRecord[]; unclosedAt: number | nu
   return { records, unclosedAt: null };
 }
 
-// Each cell is checked with the schema products.create checks the same field with, so the two never drift apart.
 const FIELD = productCreateInputSchema.shape;
 const SCHEMAS: Record<Exclude<ProductImportColumn, 'type'>, z.ZodType> = {
   name: FIELD.name,
@@ -90,16 +81,10 @@ const SCHEMAS: Record<Exclude<ProductImportColumn, 'type'>, z.ZodType> = {
   event_location: productEventSchema.shape.location,
 };
 
-/**
- * Check a whole file. An empty file, or one with no product line, is refused (`pay.product_import_empty`), and so is one
- * with more than `PRODUCT_IMPORT_MAX_ROWS` product lines (`pay.product_import_too_many_rows`); anything else is
- * answered line by line.
- */
 export function checkImportFile(text: string): CheckedFile {
   const { records, unclosedAt } = parseCsv(text);
   const problems: ProductImportProblem[] = [];
   const header = records[0];
-  // A quote opened in the header and never closed swallows the whole file: that is the problem to name.
   if (!header && unclosedAt !== null)
     return { rows: 0, problems: [{ line: unclosedAt, column: null, problem: 'quote_unclosed' }], products: [] };
   if (!header) throw new MerchantOpsError('pay.product_import_empty', 'bad_request');
@@ -133,7 +118,6 @@ export function checkImportFile(text: string): CheckedFile {
       const v = index === undefined ? '' : record.cells[index]!.trim();
       return v === '' ? undefined : v;
     };
-    /** The cell's value as its schema reads it; undefined when blank or when the schema refuses it (flagged). */
     const value = (column: Exclude<ProductImportColumn, 'type'>): string | undefined => {
       const v = cell(column);
       if (v === undefined) return undefined;
@@ -171,7 +155,7 @@ export function checkImportFile(text: string): CheckedFile {
       problems.push(...own);
       continue;
     }
-    if (name === undefined || !type) continue; // the header lacks the column, which is its own problem
+    if (name === undefined || !type) continue;
     products.push({
       line: record.line,
       input: {

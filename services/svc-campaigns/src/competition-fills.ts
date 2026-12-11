@@ -3,13 +3,6 @@ import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import { z } from 'zod';
 import type { CompetitionFillSource } from './competitions.js';
 
-/**
- * A competition's volume (J-campaigns-11 #3 #4): svc-trade `GET /internal/venue/our-fills?userId=&since=`, with service
- * credentials. svc-trade reads the venue's own fills of the person's orders placed through our door, with our builder fee
- * above zero; nothing is kept there. Every failure (transport, a non-2xx, a body that is not the published shape) is
- * `unread` with the code svc-trade gave, or `campaigns.fills_unread`, which the board names and the settlement waits on:
- * never "no volume".
- */
 const decimal = z.string().regex(/^-?\d+(\.\d+)?$/);
 const fillsSchema = z.object({
   venueId: z.string().min(1),

@@ -1,8 +1,3 @@
-/**
- * Spec ids for trade refusals. Customer text must not carry these.
- * One line per code per process, on stderr, when a refusal is built.
- */
-
 const logged = new Set<string>();
 
 export const REFUSAL_SPEC_NOTES = {
@@ -36,7 +31,6 @@ export function logRefusalSpec(code: RefusalSpecCode): void {
   process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.refusal.spec', code, spec })}\n`);
 }
 
-/** Tests only. Production keeps the once-per-process guard. */
 export function resetRefusalSpecLogForTests(): void {
   logged.clear();
 }

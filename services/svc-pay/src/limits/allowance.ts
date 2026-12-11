@@ -24,16 +24,10 @@ export interface Allowance {
   readonly perTx: Amount;
   readonly rolling24h: Amount;
   readonly used24h: Amount;
-  /** What is left of the rolling figure. Never negative. */
   readonly left24h: Amount;
-  /** The most one withdrawal may be right now: the smaller of the per-transaction figure and what is left. */
   readonly maxNow: Amount;
 }
 
-/**
- * `windowSeconds` lets the custody policy guard (W-custody-ops-07) share this one definition for its own
- * cumulative windows; the D-148 callers pass nothing and keep the 24-hour window.
- */
 export async function usedInWindow(
   q: Sql,
   query: { userId: string; assetId: string; exceptClientRef?: string; windowSeconds?: number },
@@ -60,11 +54,6 @@ export function allowanceOf(limit: WithdrawalLimit, used: Amount): Allowance {
   };
 }
 
-/**
- * The figures in force: a founder's override (J-ops-console-04 #12) replaces the base figure it names and keeps the other,
- * until its stored end time, after which identity answers `null` and the base applies again. An override may be higher or
- * lower than the base; identity already required the other founder for one above the owner ceiling.
- */
 export function inForce(base: WithdrawalLimit, override: LimitOverride | null): WithdrawalLimit {
   if (!override) return base;
   return { perTx: override.perTx ?? base.perTx, rolling24h: override.rolling24h ?? base.rolling24h };

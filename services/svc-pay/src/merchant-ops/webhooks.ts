@@ -17,21 +17,6 @@ import { assertPermission, type MerchantCaller } from './roles.js';
 import { receiverGuide, webhookCatalogue } from './webhook-catalogue.js';
 import { DELIVERY_STATUSES } from '@intafaced/contracts/pay-merchant-ops-procedures';
 
-/**
- * Merchant webhook endpoint operations.
- *
- * List, health, policy, catalogue and guide are reads for owner, admin, and
- * developer. Create, update, disable, rotate, resend and recover require that same
- * role plus an interactive MFA session (the step-up a key mint already requires: no
- * API key, no sub-account). Resend and recover are idempotent on request id, and
- * refused when the operator has not set a rate window or a resend window. Nothing
- * here returns a signing secret except the one response that created or rotated it,
- * and no delivery read returns a request or response body.
- *
- * Every limit below is an owner value read from the environment. Blank refuses by
- * name; nothing is defaulted (AGENTS.md floor 8).
- */
-
 const ENDPOINT_STATUSES = ['active', 'disabled'] as const;
 export type WebhookEndpointStatus = (typeof ENDPOINT_STATUSES)[number];
 export type WebhookDeliveryStatus = (typeof DELIVERY_STATUSES)[number];
@@ -41,19 +26,12 @@ export interface WebhookRetryLimit {
   readonly windowMs: number;
 }
 
-/** The owner's webhook values. Each one absent is blank. */
 export interface WebhookSettings {
-  /** Most active endpoints one business may hold (`PAY_WEBHOOK_ENDPOINT_CAP`). */
   readonly endpointCap?: number;
-  /** Longest a rolled secret may keep working beside the new one (`PAY_WEBHOOK_SECRET_OVERLAP_MAX_SECONDS`). */
   readonly overlapMaxSeconds?: number;
-  /** How far back a resend or a recovery may reach (`PAY_WEBHOOK_RESEND_WINDOW_SECONDS`). */
   readonly resendWindowSeconds?: number;
-  /** The retry policy (`PAY_WEBHOOK_RETRY_SCHEDULE_SECONDS`), shown on the dashboard. The worker sends by the same value. */
   readonly retryScheduleSeconds?: readonly number[];
-  /** The timestamp tolerance the receiver guide publishes (`PAY_WEBHOOK_TOLERANCE_SECONDS`). */
   readonly toleranceSeconds?: number;
-  /** The addresses deliveries come from (`PAY_WEBHOOK_SENDER_IPS`). */
   readonly senderIps?: readonly string[];
 }
 
@@ -66,11 +44,6 @@ const positive = (raw: string | undefined): number | undefined => {
   return Number.isSafeInteger(n) ? n : undefined;
 };
 
-/**
- * Retry budget. Both values are required together. Either one unset, blank,
- * zero, or not a positive integer leaves retry unconfigured: the call refuses.
- * There is no default count and no default window.
- */
 export function loadWebhookRetryLimit(env: Record<string, string | undefined>): WebhookRetryLimit | undefined {
   const maxPerWindow = positive(env.PAY_WEBHOOK_RETRY_MAX);
   const windowMs = positive(env.PAY_WEBHOOK_RETRY_WINDOW_MS);
@@ -78,10 +51,6 @@ export function loadWebhookRetryLimit(env: Record<string, string | undefined>): 
   return { maxPerWindow, windowMs };
 }
 
-/**
- * The retry policy: positive whole seconds, comma separated, one per retry. Anything else, or blank, is unset: the
- * worker then sends nothing.
- */
 function loadWebhookRetrySchedule(env: Record<string, string | undefined>): readonly number[] | undefined {
   const raw = env.PAY_WEBHOOK_RETRY_SCHEDULE_SECONDS?.trim() ?? '';
   if (!raw) return undefined;
@@ -105,11 +74,6 @@ export function loadWebhookSettings(env: Record<string, string | undefined>): We
   };
 }
 
-/**
- * LOCAL TEST DNS (`PAY_WEBHOOK_TEST_DNS`, `name=address,name=address`): answers for TEST names only, so a journey can
- * add an https address whose name resolves to a private address without depending on outside DNS. The service refuses
- * it outside APP_ENV dev or test (index.ts). Names it does not list fall through to the normal resolver.
- */
 export function testDnsResolver(raw: string | undefined, fallback: WebhookResolver): WebhookResolver | undefined {
   const text = raw?.trim() ?? '';
   if (!text) return undefined;
@@ -174,7 +138,6 @@ const endpointView = (row: EndpointRow) => ({
   disabledReason: row.disabled_reason,
   consecutiveFailures: row.consecutive_failures,
   eventTypes: row.event_types,
-  // Only while the overlap is still running: an ended one is history, not state.
   previousSecretUntil:
     row.previous_secret_until && row.previous_secret_until.getTime() > Date.now() ? iso(row.previous_secret_until) : null,
   createdAt: iso(row.created_at),
@@ -205,7 +168,6 @@ const DELIVERY_FIELDS = (sql: Querier) => sql`
   id, endpoint_id, event_id, event_type, status, attempts, last_status_code, next_attempt_at, created_at, delivered_at,
   to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_ts`;
 
-/** The subscription a create names: at least one public type, each once, in the catalogue's order. */
 function eventTypesOf(input: readonly string[] | undefined): MerchantWebhookEventType[] {
   const asked = new Set(input ?? []);
   if (asked.size === 0) throw new MerchantOpsError('pay.webhook_event_types_required', 'bad_request');
@@ -224,7 +186,6 @@ export class WebhookOps {
       allowLocalHttp?: boolean;
       retry?: WebhookRetryLimit;
       settings?: WebhookSettings;
-      /** DNS for the add-time check. Default: the delivery worker's (c-ares in production, the system's in dev/test). */
       resolver?: WebhookResolver;
     } = {},
   ) {
@@ -235,12 +196,6 @@ export class WebhookOps {
     return this.options.settings ?? {};
   }
 
-  /**
-   * The address's own refusals, each by name: not https (`pay.webhook_url_https_required`), private or internal,
-   * literally or by what its name resolves to (`pay.webhook_url_private`), or otherwise unusable
-   * (`pay.webhook_url_invalid`). A name that does not resolve now is let through: the delivery worker checks again,
-   * every attempt, and connects only to the addresses it vetted.
-   */
   private async checkUrl(url: string): Promise<void> {
     const allowLocal = this.options.allowLocalHttp === true;
     let parsed: URL;
@@ -289,11 +244,6 @@ export class WebhookOps {
     return toPage(rows, limit, endpointView, (row) => encodeCursor(row.cursor_ts, row.id));
   }
 
-  /**
-   * Add an endpoint for the event types it names. The owner's cap counts active endpoints; blank refuses
-   * (`pay.webhook_endpoint_cap_unset`), at the cap refuses (`pay.webhook_endpoint_cap_reached`). The count and the
-   * insert hold the merchant's row lock, so two adds at once cannot both pass a cap of one.
-   */
   async create(caller: MerchantCaller, input: { url: string; eventTypes?: readonly string[] }) {
     assertPermission(caller, 'webhooks.manage');
     assertStepUp(caller);
@@ -344,16 +294,6 @@ export class WebhookOps {
     return endpointView(rows[0]);
   }
 
-  /**
-   * Replace the signing secret. The first response for `requestId` includes the
-   * secret. A repeat of that request id does not rotate again and does not
-   * reveal the secret a second time.
-   *
-   * `overlapSeconds` above zero keeps the old secret signing beside the new one
-   * until then (two signatures per delivery); the owner's maximum bounds it, and
-   * blank refuses any overlap (`pay.webhook_overlap_max_unset`). Zero ends the
-   * old secret at once, and ends any overlap still running.
-   */
   async rotateSecret(caller: MerchantCaller, input: { endpointId: string; requestId: string; overlapSeconds?: number }) {
     assertPermission(caller, 'webhooks.manage');
     assertStepUp(caller);
@@ -426,7 +366,6 @@ export class WebhookOps {
     return toPage(rows, limit, deliveryView, (row) => encodeCursor(row.cursor_ts, row.id));
   }
 
-  /** Every attempt at one delivery, oldest first: when, the outcome, the response code, how long it took. */
   async attempts(caller: MerchantCaller, input: { deliveryId: string }) {
     assertPermission(caller, 'webhooks.read');
     const sql = this.sql;
@@ -462,7 +401,6 @@ export class WebhookOps {
     };
   }
 
-  /** The resend window and the rate budget, or the named refusal for whichever is blank. */
   private resendLimits(): { windowMs: number; rate: WebhookRetryLimit } {
     const rate = this.options.retry;
     if (!rate || !Number.isInteger(rate.maxPerWindow) || rate.maxPerWindow < 1 || !Number.isInteger(rate.windowMs) || rate.windowMs < 1) {
@@ -473,7 +411,6 @@ export class WebhookOps {
     return { windowMs: window * 1000, rate };
   }
 
-  /** Resends and recoveries share one rate budget per merchant. Call holding the merchant's row lock. */
   private async assertRate(tx: Querier, merchantId: string, rate: WebhookRetryLimit): Promise<void> {
     const windowStart = new Date(Date.now() - rate.windowMs);
     const counted = await tx<Array<{ n: number }>>`
@@ -482,13 +419,6 @@ export class WebhookOps {
     if ((counted[0]?.n ?? 0) >= rate.maxPerWindow) throw new MerchantOpsError('pay.webhook_retry_rate_limited', 'precondition');
   }
 
-  /**
-   * Resend one event to its endpoint: the next drain makes one new attempt, tagged with this request id. A repeat of
-   * the request id queues nothing more. Any delivery that is not already waiting may be resent, delivered ones too, if
-   * it was written inside the owner's resend window; one older refuses (`pay.webhook_resend_outside_window`). One that
-   * is waiting (`pending`) or whose last attempt's outcome is unknown and still leased refuses
-   * (`pay.webhook_resend_already_queued`): it is about to be tried anyway.
-   */
   async retry(caller: MerchantCaller, input: { requestId: string; deliveryId: string }) {
     assertPermission(caller, 'webhooks.manage');
     assertStepUp(caller);
@@ -534,11 +464,6 @@ export class WebhookOps {
     });
   }
 
-  /**
-   * Recover missed events: every event since `since` that this endpoint did not take (failed, or given up on) is
-   * queued again, each for one new attempt tagged with the request id. `since` must lie inside the resend window.
-   * Idempotent on the request id: a repeat answers the first count and queues nothing.
-   */
   async recover(caller: MerchantCaller, input: { requestId: string; endpointId: string; since: string }) {
     assertPermission(caller, 'webhooks.manage');
     assertStepUp(caller);
@@ -581,7 +506,6 @@ export class WebhookOps {
     });
   }
 
-  /** Counts and the last delivery time. No health threshold: none is configured. */
   async health(caller: MerchantCaller) {
     assertPermission(caller, 'webhooks.read');
     const rows = await this.sql<
@@ -621,7 +545,6 @@ export class WebhookOps {
     };
   }
 
-  /** The owner's webhook values as they stand, each null when blank, so a page can say what is and is not set. */
   policy(caller: MerchantCaller) {
     assertPermission(caller, 'webhooks.read');
     const s = this.settings;

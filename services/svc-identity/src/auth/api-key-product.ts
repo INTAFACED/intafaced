@@ -1,11 +1,3 @@
-/**
- * Product/module scope list on API keys (M05-R06).
- *
- * Empty list = unset: full grantor intersection, no default product.
- * Non-empty = presented product must match an entry (module prefix).
- * Missing product with a non-empty list fails closed.
- * Unknown names (spot, wildcards, full scopes) never match and refuse at bind.
- */
 import { SCOPES, expandScopes } from '@intafaced/auth';
 
 const PRODUCT_SET: ReadonlySet<string> = new Set(SCOPES.map((s) => s.slice(0, s.indexOf(':'))).filter((p) => p.length > 0));
@@ -20,7 +12,6 @@ export class ApiKeyProductError extends Error {
   }
 }
 
-/** Trim + lowercase module name. Null for blank, wildcard, or unknown. */
 export function normalizeProduct(value: string | null | undefined): string | null {
   if (value === null || value === undefined) return null;
   const trimmed = value.trim().toLowerCase();
@@ -41,7 +32,6 @@ export function apiKeyProductAllowed(list: readonly string[], presented: string 
   return false;
 }
 
-/** Bound products cannot name a module the grantor does not hold. Empty list is unset. */
 export function assertProductsDelegatable(products: readonly string[], grantorScopes: readonly string[]): void {
   if (products.length === 0) return;
   const held = new Set<string>();
@@ -58,7 +48,6 @@ export function assertProductsDelegatable(products: readonly string[], grantorSc
   }
 }
 
-/** Key scopes must sit inside the product list. Empty list does not constrain. */
 export function scopesWithinProducts(scopes: readonly string[], products: readonly string[]): boolean {
   if (products.length === 0) return true;
   const allowed = new Set<string>();

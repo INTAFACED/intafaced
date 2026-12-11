@@ -1,7 +1,3 @@
-/**
- * Saved trade views. One namespace, the caller's own row, strict shape.
- * Unknown keys and anything over 16 KiB are refused. No other user's id.
- */
 import { z } from 'zod';
 import { TRADE_VIEWS_NAMESPACE } from '@intafaced/contracts/identity-preferences-procedures';
 

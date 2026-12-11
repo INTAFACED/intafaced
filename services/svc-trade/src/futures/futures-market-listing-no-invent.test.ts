@@ -1,15 +1,3 @@
-/**
- * Unit card — fetchMarkets must not invent perp contract or funding fields
- * 1. Promise: presentCcxtMarket publishes contractSize only from the stored listing (D-instruments-03 exposes it;
- *    a row that never recorded one stays null) and hard-nulls leverage min; no funding quote
- * 2. Break: listing copies 1 as contractSize or puts fundingRate / nextFunding on the market
- * 3. Done bar: contractSize is null unless stored; the other fields are null or absent on the presenter
- * 4. Class N
- * 5. Paths: svc-trade/src/public-rest.ts
- * 6. RED: contractSize: '1' or fundingRate: inside presentCcxtMarket
- * 7. Collision: none — #1930 pins presentTicker 24h; this pins the market listing
- */
-
 import { describe, expect, it } from 'vitest';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { fakeMarket, presentCcxtMarket } from '../public-rest.js';
@@ -30,7 +18,6 @@ describe('listed markets do not invent perp contract or funding fields', () => {
       0,
     );
     expect(dated).toMatchObject({ type: 'future', expiry: expiry.getTime(), expiryDatetime: expiry.toISOString(), settle: 'USDT' });
-    // A dated style with no recorded expiry lists no expiry rather than a made-up one.
     const undated = presentCcxtMarket(
       { ...fakeMarket({ symbol: 'BTC/USDT-X', kind: 'futures' }), futuresContractStyle: 'dated', futuresExpiryAt: null },
       0,

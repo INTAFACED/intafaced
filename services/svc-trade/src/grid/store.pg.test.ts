@@ -1,7 +1,3 @@
-/**
- * The grid store on real PostgreSQL (CB-bots-02): the migration's checks, the one-transaction create under the
- * reserve lock, the idempotent order save, and the unused-reserve sum. Rows are TEST.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -150,7 +146,6 @@ describe('SqlGridStore (shared test postgres)', () => {
     expect(await store.sumUnusedReserves(ALICE, 'USDT')).toBe(A('200'));
     await store.saveOrder(buy());
     expect(await store.sumUnusedReserves(ALICE, 'USDT')).toBe(A('100.4'));
-    // The check sees the other bot's unused reserve under the lock.
     const other = '5a5a5a5a-0000-5000-8000-000000000002';
     let seen = -1n;
     await store.createWithReserve(bot(other), reserve(other, '50'), async (unused) => {
@@ -172,8 +167,6 @@ describe('SqlGridStore (shared test postgres)', () => {
   });
 
   it('the same order saved twice at once stores one row and answers both, never a 23505 on grid_bot_orders_pair_uq', async () => {
-    // Two stop() calls (a double Stop press) or a fill tick racing a stop both save the same recovered slot. One
-    // round is a narrow window; 40 rounds of 8 at once lost the race on main.
     await store.createWithReserve(bot(), reserve(), async () => {});
     for (let cycle = 0; cycle < 40; cycle += 1) {
       const order: GridOrder = { ...buy(), cycle, clientOrderId: gridClientOrderId(BOT, 0, 'buy', cycle) };
@@ -279,7 +272,6 @@ describe('SqlGridStore (shared test postgres)', () => {
         throw new Error('decide must not run for a stored key');
       });
       expect(again).toEqual({ created: false, withdrawal: withdrawal() });
-      // The day's sum for the next one counts this withdrawal; the next UTC day starts again.
       const next = { ...at, withdrawalId: gridWithdrawalKey(BOT, 'withdraw-0002') };
       await expect(
         store.withdraw(next, (state) => {

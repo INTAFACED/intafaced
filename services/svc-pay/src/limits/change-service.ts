@@ -9,12 +9,10 @@ import { limitDualReasons, sameFigures, type LimitFigures } from './change-polic
 import type { LimitChangeInput, LimitEventView, LimitPreviewInput, LimitView } from './change-schemas.js';
 import * as store from './change-store.js';
 
-/** The action an identity approval must be issued for. */
 const WITHDRAWAL_LIMIT_CHANGE_ACTION = PAY_WITHDRAWAL_LIMIT_CHANGE;
 
 export interface LimitChangeServiceDeps {
   readonly sql: Sql;
-  /** Identity-bound second-founder approvals. An unwired consumer refuses every change that needs one. */
   readonly approvals: ActionApprovalConsumer;
 }
 
@@ -32,17 +30,6 @@ const iso = (d: Date) => d.toISOString();
 const figuresView = (f: LimitFigures | null) =>
   f === null ? null : { perTx: formatAmount(f.perTx), rolling24h: formatAmount(f.rolling24h) };
 
-/**
- * Owner-set withdrawal limits per KYC tier and asset (W-withdraw-05, D-148).
- *
- * BLANK REFUSES. A tier and asset with no figures is unset, and the guard refuses
- * every withdrawal for it. Nothing here invents, defaults or seeds a number.
- *
- * FOUR EYES. Setting a limit or raising either figure needs a second founder,
- * identity-verified and bound to this exact change (`preview` returns the hash).
- * Lowering a figure or clearing the limit only tightens, so one founder may do
- * it. Every change, either way, appends an audit event.
- */
 export class LimitChangeService {
   private readonly sql: Sql;
   private readonly approvals: ActionApprovalConsumer;
@@ -73,7 +60,6 @@ export class LimitChangeService {
     }));
   }
 
-  /** What a change would need, and the hash the second founder's approval must bind to. */
   async preview(
     input: LimitPreviewInput,
   ): Promise<{ needsDualControl: boolean; reasons: string[]; actionType: string; payloadHash: string }> {
@@ -122,7 +108,6 @@ export class LimitChangeService {
     }
   }
 
-  /** Reads only. Checks the rules a change must meet before anything is approved or written. */
   private async plan(input: LimitPreviewInput): Promise<Plan> {
     let after: LimitFigures | null = null;
     if (input.limit !== null) {

@@ -67,70 +67,37 @@ import {
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { payRefusal } from '../record-refusal.js';
 
-/**
- * `founderAdmin.*` — the global founder panel (W2 fills `merchants.list` and `metrics.*`; W4 the rest).
- *
- * EVERY procedure here MUST be built from `founderProcedure`. Do not use
- * `scopedProcedure('admin:read')`: that scope can sit on a long-lived API key.
- * The static inventory test (G7) fails the build if one is not.
- */
-/** W5: what `founderAdmin.treasury.exposure` reads. Absent = still a `pay.not_built` stub. */
 export interface FounderTreasuryDeps {
   readonly sql: Sql;
   readonly limits: TreasuryLimits;
   readonly inventory: ConversionInventorySource;
 }
 
-/** Optional mounts for `founderAdmin`. Each workstream adds its own key here. */
 export interface FounderAdminMounts {
-  /** W2: metrics reader. Without it the metrics and merchant-list procedures refuse with `pay.not_built`. */
   metrics?: MetricsRuntime;
-  /** W16: editable venue, network and wallet-route registries. Mounted only when supplied. */
   registries?: RegistriesMountDeps;
-  /** RC-merchant-08: the business category table (`founderAdmin.categoryPolicy.*`). Mounted only when supplied. */
   categoryPolicy?: CategoryPolicyMountDeps;
-  /** W-deposit-04: the owner's customer deposit settings. Mounted only when supplied. */
   depositSettings?: DepositSettingsMountDeps;
   depositFreezes?: DepositFreezesMountDeps;
-  /** W-deposit-07: the inbound travel rule on large chain deposits (`founderAdmin.depositTravelRule.*`). Mounted only when supplied. */
   depositTravelRule?: DepositTravelRuleMountDeps;
-  /** OPS-reconciliation-02: open held deposits and unfunded reversals across customers (`founderAdmin.depositOpenItems.*`). Mounted only when supplied. */
   depositOpenItems?: DepositOpenItemsMountDeps;
-  /** W-withdraw-05: owner-set withdrawal limits (`founderAdmin.limits.*`). Mounted only when supplied. */
   limits?: WithdrawalLimitsMountDeps;
-  /** W-custody-ops-01: the custody account model (`founderAdmin.custody.*`). Mounted only when supplied. */
   custody?: CustodyMountDeps;
-  /** W-withdraw-13: holds on funds bought by card, ACH or PayPal (`founderAdmin.purchaseHolds.*`). Mounted only when supplied. */
   purchaseHolds?: PurchaseHoldMountDeps;
-  /** W-withdraw-04: withdrawal fee quote policy and quote read (`founderAdmin.withdrawalQuotes.*`). Mounted only when supplied. */
   withdrawalQuotes?: WithdrawalQuoteMountDeps;
-  /** W-withdraw-02: the owner's withdrawal rules per asset and network (`founderAdmin.withdrawalNetworkRules.*`). Mounted only when supplied. */
   withdrawalNetworkRules?: WithdrawalNetworkRulesMountDeps;
-  /** W-compliance-notices-04: outbound travel rule (`founderAdmin.travelRule.*`). Mounted only when supplied. */
   travelRule?: TravelRuleMountDeps;
-  /** W-withdraw-07: returned withdrawals, recorded and parked (`founderAdmin.withdrawalReturns.*`). Mounted only when supplied. */
   withdrawalReturns?: WithdrawalReturnMountDeps;
-  /** W-withdraw-11: policy and the due sweep for multi-approval withdrawals (`founderAdmin.withdrawalApprovals.*`). Mounted only when supplied. */
   withdrawalApprovals?: WithdrawalApprovalMountDeps;
-  /** W-withdraw-10: quorum, reads and suspension for the withdrawal allowlist (`founderAdmin.allowlist.*`). Mounted only when supplied. */
   allowlist?: AllowlistMountDeps;
-  /** W15: operator notes (`founderAdmin.ops.*`). Always mounted; without a supplied router it runs with no database and refuses with `pay.not_built`. */
   ops?: FounderOpsRouter;
-  /** W5: treasury exposure read (`founderAdmin.treasury.exposure`). Without it the procedure refuses with `pay.not_built`. */
   treasury?: FounderTreasuryDeps;
-  /** W1: merchant control room (`founderAdmin.control.*`, founder changes and payout approvals). Without it those procedures refuse with `pay.not_built`. */
   control?: ControlService;
-  /** Halt store for `founderAdmin.merchants.drilldown`. Without it the drill-down stays `pay.not_built` rather than claiming nothing is halted. */
   halts?: PayHaltStore;
-  /** W6: founder resolve of a placing conversion. Without it those procedures refuse with `pay.not_built`. */
   conversion?: ConversionService;
-  /** Pay database for founder merchant reads. Without it those procedures refuse with `pay.not_built`. */
   sql?: Sql;
-  /** Payment, refund, settlement and link lists. Without it those sections refuse with `pay.not_built`. */
   pay?: PayService;
-  /** Same dispute store the merchant pages use. Without it the in-memory store is empty. */
   disputes?: DisputeCaseStore;
-  /** Published local-test starter fee. Omitted or null means it is not set. */
   starterFee?: MerchantStarterFee | null;
 }
 
@@ -203,39 +170,26 @@ export function createFounderAdminRouter(founderAuthority: FounderAuthority, mou
   };
   return router({
     founderAdmin: router({
-      // W16: editable venue, network and wallet-route registries (src/registries). Mounted only when its deps are supplied.
       ...(registries ? { registries: createRegistriesRouter({ founderAuthority, ...registries }) } : {}),
-      // RC-merchant-08: business categories (src/onboarding-policy). Mounted only when its deps are supplied.
       ...(categoryPolicy ? { categoryPolicy: createCategoryPolicyRouter({ founderAuthority, ...categoryPolicy }) } : {}),
       ...(depositSettings ? { depositSettings: createDepositSettingsRouter({ founderAuthority, ...depositSettings }) } : {}),
-      // W-compliance-notices-03: compliance freezes on deposit addresses; an unfreeze takes a second founder (src/custody/deposits/freezes).
       ...(depositFreezes ? { depositFreezes: createDepositFreezesRouter({ founderAuthority, ...depositFreezes }) } : {}),
-      // W-deposit-07: inbound travel rule per asset; a large deposit is held until its declaration is reviewed (src/custody/deposits/travel-rule).
       ...(depositTravelRule ? { depositTravelRule: createDepositTravelRuleRouter({ founderAuthority, ...depositTravelRule }) } : {}),
-      // OPS-reconciliation-02: what custody holds or lost that the ledger does not show, read-only (src/custody/deposits/open-items).
       ...(depositOpenItems ? { depositOpenItems: createDepositOpenItemsRouter({ founderAuthority, ...depositOpenItems }) } : {}),
-      // W-withdraw-05: owner-set withdrawal limits per KYC tier and asset (src/limits). Mounted only when its deps are supplied.
       ...(limits ? { limits: createWithdrawalLimitsRouter({ founderAuthority, ...limits }) } : {}),
-      // W-custody-ops-01: custody entities, vaults and wallets (src/custody). Mounted only when its deps are supplied.
       ...(custody ? { custody: createCustodyRouter({ founderAuthority, ...custody }) } : {}),
-      // W-withdraw-13: purchase holds (src/withdrawals/purchase-holds). Mounted only when its deps are supplied.
       ...(purchaseHolds ? { purchaseHolds: createPurchaseHoldRouter({ founderAuthority, ...purchaseHolds }) } : {}),
-      // W-withdraw-04: withdrawal fee quotes (src/withdrawals/quotes). Mounted only when its deps are supplied.
       ...(withdrawalQuotes ? { withdrawalQuotes: createWithdrawalQuoteRouter({ founderAuthority, ...withdrawalQuotes }) } : {}),
-      // W-withdraw-02: minimum, maximum, step and tag rule per asset and network (src/withdrawals/network-rules).
       ...(withdrawalNetworkRules
         ? { withdrawalNetworkRules: createWithdrawalNetworkRulesRouter({ founderAuthority, ...withdrawalNetworkRules }) }
         : {}),
-      // W-compliance-notices-04: outbound travel rule (src/travel-rule). Mounted only when its deps are supplied.
       ...(travelRule ? { travelRule: createTravelRuleRouter({ founderAuthority, ...travelRule }) } : {}),
-      // W-withdraw-07: returned withdrawals (src/withdrawals/returns). Mounted only when its deps are supplied.
       ...(withdrawalReturns ? { withdrawalReturns: createWithdrawalReturnRouter({ founderAuthority, ...withdrawalReturns }) } : {}),
       ...(withdrawalApprovals
         ? { withdrawalApprovals: createWithdrawalApprovalFounderRouter({ founderAuthority, ...withdrawalApprovals }) }
         : {}),
-      // W-withdraw-10: the withdrawal allowlist (src/withdrawals/allowlist). Mounted only when its deps are supplied.
       ...(allowlist ? { allowlist: createAllowlistFounderRouter({ founderAuthority, ...allowlist }) } : {}),
-      // W15 operator notes. A router cannot be merged beside this one (tRPC rejects a second `founderAdmin`), so it is mounted here.
+      // External: W15 operator notes. A router cannot be merged beside this one (tRPC rejects a second `founderAdmin`), so it is mounted here.
       ops,
       merchants: router({
         list: mountRecord(
@@ -310,7 +264,6 @@ export function createFounderAdminRouter(founderAuthority: FounderAuthority, mou
           ({ input }) => (metrics ? wrap(() => metrics.reader.globalMetrics(input.window)) : notBuilt('founderAdmin.metrics.global')),
           { refusalOf: payRefusal, founder },
         ),
-        /** Any merchant's snapshot (the same figures the merchant sees). Founder authority replaces ownership. */
         merchant: mountRecord(
           PAY_FOUNDER_ADMIN_METRICS_MERCHANT,
           ({ input }) =>
@@ -327,7 +280,6 @@ export function createFounderAdminRouter(founderAuthority: FounderAuthority, mou
       }),
       changes: router(founderChangeProcedures(founder, control)),
       approvals: router(founderApprovalProcedures(founder, control)),
-      // W1 control room (tier definitions, pricing layers, usage, founder payout approvals). Mounted only with a ControlService.
       ...(control ? { control: createFounderControlRouter(founder, control) } : {}),
       conversion: router({
         resolve: router({
@@ -432,7 +384,6 @@ export function createFounderAdminRouter(founderAuthority: FounderAuthority, mou
           PAY_FOUNDER_ADMIN_TREASURY_EXPOSURE,
           async () => {
             if (!treasury) return notBuilt('founderAdmin.treasury.exposure');
-            // Computed live from the payout book, withdrawals and the conversion reader: "as of" is now.
             const perAsset = await treasuryExposureView(treasury.sql, treasury.limits, treasury.inventory);
             return { freshness: { asOf: new Date().toISOString(), lagSeconds: 0 }, perAsset };
           },

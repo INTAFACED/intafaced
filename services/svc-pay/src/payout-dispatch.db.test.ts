@@ -18,10 +18,6 @@ import { railFailure } from './rails/rail-adapter.js';
 import { REFERENCE_RAIL_ROUTING_PROFILES } from './routing/decide.js';
 import { payLedgerOver } from './ledger-client.js';
 
-/**
- * Merchant settlement payout must not send twice after a dispatch.
- * These cases fail on a payout path that reverses a resumed refusal.
- */
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', 'drizzle');
 const migrations = readdirSync(drizzle)

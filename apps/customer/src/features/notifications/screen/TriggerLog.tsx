@@ -8,6 +8,7 @@ import { LoadFailed, Loading } from './parts';
 import type { AlertCondition, AlertTrigger, Delivery, WebhookCause } from './notify-api';
 import { sortDeliveries } from './prefs';
 import type { TriggersState } from './use-triggers';
+import { RefusalReference } from '../../../shared/refusal-reference';
 
 const CONDITION_KEY = {
   greater_than: 'above',
@@ -54,7 +55,7 @@ function FiringDelivery({ row, zone }: { row: AlertTrigger; zone: ReturnType<typ
                 />
               ) : (
                 <span className="lt-hint" lang="zxx">
-                  {d.refusalCode ?? ''}
+                  {d.refusalCode ? <RefusalReference code={d.refusalCode} /> : ''}
                 </span>
               )}
             </>

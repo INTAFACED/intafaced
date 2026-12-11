@@ -13,10 +13,6 @@ import { createPayNamespaces } from '../../namespaces/index.js';
 import { CustodyDepositBook } from './book.js';
 import { createDepositTravelRuleCustomerRouter, type DepositTravelRuleBook, type DepositTravelRuleDeps } from './travel-rule.js';
 
-/**
- * The inbound travel rule on customer deposits (W-deposit-07, J-wallet-03 #1-#3) against a real Postgres: every forward
- * migration, the real founder and customer routers, the real deposit record and the memory ledger. TEST figures only.
- */
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)
@@ -93,7 +89,6 @@ describe('deposit travel rule (real Postgres)', () => {
       registries: { listRoutableNetworks: async () => [network()] },
       log: (msg) => logs.push(msg),
     });
-  // The routers read the cipher when they are called, so a test can unwire it.
   const travelDeps = (): DepositTravelRuleDeps => {
     const port: DepositTravelRuleBook = {
       releaseTravelRule: (id, record) => book().releaseTravelRule(id, record),
@@ -262,7 +257,6 @@ describe('deposit travel rule (real Postgres)', () => {
       fields: declaration().fields,
     });
     expect(() => cipher!.open(sealed, `pay.deposit-travel-rule:${randomUUID()}`)).toThrow();
-    // A repeat after it was taken answers the record as it stands and writes nothing.
     expect(await alice.custodyDeposit.travelRule.declare(declaration({ depositId: id }))).toMatchObject({ state: 'under_review' });
     expect(await states()).toEqual(['awaiting_declaration', 'under_review']);
     expect(posts()).toHaveLength(0);
@@ -293,7 +287,6 @@ describe('deposit travel rule (real Postgres)', () => {
     expect(await refused(tr().release({ depositId: id, reason: 'TEST release' }))).toMatchObject({ code: 'CONFLICT' });
     expect(await row()).toMatchObject({ status: 'held_travel_rule', reason: 'travel_rule_declaration' });
     expect(await states()).toEqual(['awaiting_declaration']);
-    // The depositor can still declare.
     expect(await alice.custodyDeposit.travelRule.declare(declaration({ depositId: id }))).toMatchObject({ state: 'under_review' });
     expect(posts()).toHaveLength(0);
   });
@@ -336,7 +329,6 @@ describe('deposit travel rule (real Postgres)', () => {
     expect(await book().settleOpen()).toBe(0);
     expect(await states()).toHaveLength(4);
     expect(posts()).toHaveLength(0);
-    // Only a person releases it.
     expect(await tr().release({ depositId: id, reason: 'TEST reviewed after the wait' })).toMatchObject({ credited: true });
     expect(posts()).toHaveLength(1);
   });
@@ -358,7 +350,6 @@ describe('deposit travel rule (real Postgres)', () => {
   it('a release that crashed before its credit is credited by the next pass, once', async () => {
     const id = await heldDeposit();
     await alice.custodyDeposit.travelRule.declare(declaration({ depositId: id }));
-    // The release committed and the process stopped before the credit: the row is back to be judged with a released record.
     await db.sql.begin(async (tx) => {
       await tx`INSERT INTO pay.custody_deposit_travel_rule_events (deposit_id, state, source, actor, reason) VALUES (${id}, 'released', 'operator', ${FOUNDER}, 'TEST')`;
       await tx`UPDATE pay.custody_deposits SET status = 'confirming', reason = NULL WHERE id = ${id}`;

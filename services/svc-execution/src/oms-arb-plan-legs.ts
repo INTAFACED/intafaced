@@ -1,10 +1,3 @@
-/**
- * OMS external arb legs plan door — inventory-based execution only (D26-P1-X4).
- *
- * Plans buy+sell legs for a spotted opportunity. Refuses when either venue lacks
- * pre-positioned inventory — never sizes on bridge fantasy. Planning both legs
- * does not make their later cross-venue submission atomic.
- */
 import { parseAmount } from '@intafaced/ledger-client';
 
 export type OmsArbPlanLegsInput = {
@@ -40,7 +33,6 @@ type OmsArbPlanLegsRefusal = {
 
 export type OmsArbPlanLegsResult = OmsArbPlanLegsAccepted | OmsArbPlanLegsRefusal;
 
-/** Legacy symbol name retained for callers; the returned contract is explicitly non-atomic. */
 export function planOmsArbAtomicLegs(input: OmsArbPlanLegsInput): OmsArbPlanLegsResult {
   let amount;
   try {

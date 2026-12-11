@@ -184,13 +184,7 @@ test('Simple, loaded, 1440x900: grid, header, chart, range pills, stats, holding
   const rows = page.getByTestId('recent').locator('tbody tr');
   expect(await rows.count()).toBe(5);
   const recent = await texts(page.getByTestId('recent').getByTestId('dk-trade-what'));
-  expect(recent).toEqual([
-    'Bought 0.00015 BTC',
-    'Sold 0.0002 BTC',
-    'Bought 0.001 BTC',
-    'Bought 0.0004 BTC',
-    'Bought 0.002 BTC',
-  ]);
+  expect(recent).toEqual(['Bought 0.00015 BTC', 'Sold 0.0002 BTC', 'Bought 0.001 BTC', 'Bought 0.0004 BTC', 'Bought 0.002 BTC']);
   await expect(page.getByTestId('coin-recent__all')).toHaveAttribute('href', '/money/activity?tab=trades&asset=BTC');
 
   await expect(page.getByTestId('buy-card')).toHaveAttribute('data-compact', 'true');
@@ -200,6 +194,14 @@ test('Simple, loaded, 1440x900: grid, header, chart, range pills, stats, holding
   await noForbidden(page);
   await shot(page, 'simple-loaded');
   expect(errors, errors.join('\n')).toEqual([]);
+});
+
+test('the day change holds on a 5-minute edge: the page and its candles keep one clock (#14953)', async ({ page }) => {
+  const edge = Math.ceil(Date.now() / 300_000) * 300_000 + 300_000;
+  await mock(page, {}, { now: edge - 1 });
+  await open(page);
+  await ready(page);
+  await expect(page.getByTestId('change')).toContainText('+$1,812.40 (+2.75%)');
 });
 
 test('recent activity: no BTC fill in a short list says none; in a full page of other fills it points to View all instead of claiming none', async ({

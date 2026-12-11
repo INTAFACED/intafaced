@@ -17,10 +17,6 @@ const unread: FrozenSubAccountGate = {
   body: { error: 'sub-account freeze could not be read', code: 'identity.sub_account_unavailable' },
 };
 
-/**
- * After the ownership 404. Frozen is 423 so svc-trade refuses the order.
- * A read that throws, or a row that is not frozen 0, refuses. Never 200.
- */
 export async function gateFrozenSubAccount(sql: Sql, ownership: SubAccountOwnershipBody): Promise<FrozenSubAccountGate> {
   let row: SubAccountRow | null;
   try {

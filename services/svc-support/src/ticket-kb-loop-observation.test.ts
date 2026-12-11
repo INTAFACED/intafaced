@@ -1,10 +1,3 @@
-/**
- * Honesty pin — ticket+KB loop is not observed in a live compose env.
- *
- * Proven in unit tests + migrations. Compose `svc-support` health is the
- * generic `/health` liveness alias, not a ticket create + KB search probe.
- * `/ready` must refuse to claim the loop was observed live.
- */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';

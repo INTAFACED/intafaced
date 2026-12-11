@@ -1,21 +1,4 @@
 #!/usr/bin/env node
-/**
- * Compile this service's dev fixture.
- *
- * The compiler, its version pin and its settings are svc-protocol's — see the
- * header of `contract-sources.mjs` for why they are imported rather than copied.
- * This script owns only the loop: which directory, which suite, where artefacts
- * land.
- *
- * The only Solidity svc-indexer owns is `contracts/dev/DevVenue.sol`, and it is
- * a log emitter for tests — read its header before assuming otherwise. The
- * output is committed under `contracts/out/` so tests and CI do not each pay a
- * multi-second wasm compile, and every artefact carries a `sourceHash` that
- * `src/chain/evm/abi.test.ts` re-derives from the tree. Stale bytecode that
- * still looks authoritative is the failure mode being prevented.
- *
- *   pnpm --filter @intafaced/svc-indexer contracts:build
- */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
@@ -67,8 +50,6 @@ for (const suite of SUITES) {
   for (const [sourceName, contracts] of Object.entries(output.contracts ?? {})) {
     for (const [contractName, artefact] of Object.entries(contracts)) {
       const bytecode = `0x${artefact.evm.bytecode.object}`;
-      // Interfaces and internal-only libraries compile to empty bytecode.
-      // Writing them would be an artefact nobody can deploy.
       if (bytecode === '0x') continue;
 
       writeFileSync(

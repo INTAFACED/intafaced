@@ -1,6 +1,3 @@
-/**
- * Gallery section for Table. Every figure is TEST DATA for layout, never a real market or balance.
- */
 import * as React from 'react';
 import { Pct } from '../../numbers.js';
 import { StatusTag } from '../../status-tag.js';
@@ -15,7 +12,6 @@ interface Market {
   volume: string | null;
 }
 
-// TEST DATA
 const markets: Market[] = [
   { id: 'm1', pair: 'AAA/USDT', price: '83281.8', change: '+1.24%', volume: '1204389.12' },
   { id: 'm2', pair: 'BBB/USDT', price: '1.000000000000000001', change: '−0.28%', volume: '98.5' },
@@ -25,7 +21,6 @@ const markets: Market[] = [
   { id: 'm6', pair: 'FFF/USDT', price: '1.000000000000000002', change: '−1.90%', volume: '7320.4' },
 ];
 
-// Wide enough for every digit of the 18-decimal TEST prices; a phone scrolls sideways instead of cutting digits.
 const MARKETS_MIN_WIDTH = 760;
 const marketColumns: TableColumn<Market>[] = [
   { id: 'pair', header: 'Market', value: (r) => r.pair, sortable: true, pin: 'start', width: 180 },
@@ -48,7 +43,6 @@ interface Order {
   status: 'working' | 'pending' | 'failed';
 }
 
-// TEST DATA
 const orders: Order[] = [
   { id: 'o1', side: 'Buy', pair: 'AAA/USDT', size: '0.0042', status: 'working' },
   { id: 'o2', side: 'Sell', pair: 'BBB/USDT', size: '120.5', status: 'pending' },
@@ -63,7 +57,6 @@ const orderColumns: TableColumn<Order>[] = [
   { id: 'status', header: 'Status', cell: (r) => <StatusTag status={r.status} />, width: 120 },
 ];
 
-// The main orders table gets real widths and a minimum width, so the 18-decimal size is never cut and a phone scrolls sideways.
 const ORDERS_MIN_WIDTH = 560;
 const wideOrderColumns = orderColumns.map((c) => (c.id === 'pair' ? { ...c, width: 130 } : c.id === 'size' ? { ...c, width: 190 } : c));
 
@@ -72,7 +65,6 @@ interface Big {
   n: string;
   amount: string;
 }
-// TEST DATA: 10,000 generated rows.
 const big: Big[] = Array.from({ length: 10000 }, (_, i) => ({
   id: `b${i}`,
   n: `Row ${i + 1}`,

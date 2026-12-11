@@ -1,6 +1,3 @@
-/**
- * trade.otc fleet compose wiring — desk-law owner env pass-through honesty checks.
- */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

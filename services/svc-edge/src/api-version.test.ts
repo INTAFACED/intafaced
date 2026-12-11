@@ -3,8 +3,6 @@ import { API_DEPRECATIONS, LATEST_API_VERSION } from '@intafaced/contracts/api-v
 import { advisoriesFor, advisoryReplyHeaders, negotiateApiVersion, versionReplyHeaders } from './api-version.js';
 import { apiVersionDefaultFromExchange } from './principal-exchange.js';
 
-// J-developer-16 #5 and #6: the dated version header on /api/v1, the account default, the two refusals and the advisory.
-
 const ORDERS = '/api/v1/orders';
 const json = (value: unknown) => Buffer.from(JSON.stringify(value));
 
@@ -74,7 +72,6 @@ describe('deprecation advisories', () => {
     const advisories = advisoriesFor({ method: 'post', pathname: ORDERS, body: json({ type: 'stop_limit', stopPx: '100' }) });
     expect(advisories).toEqual([stopPx]);
     const headers = advisoryReplyHeaders(advisories);
-    // 2026-11-20T00:00:00Z.
     expect(headers.deprecation).toBe('@1795132800');
     expect(headers.link).toBe('</developers/changelog>; rel="deprecation"');
     expect(headers.sunset).toBeUndefined();

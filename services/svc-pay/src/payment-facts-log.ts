@@ -1,9 +1,3 @@
-/**
- * A payment mutation has already committed. The following facts read (pricing
- * snapshot, catalog failure) failed. The caller still gets the committed
- * payment. The sink is silent until the process wires a logger. The event
- * names the payment id only — a facts-query error can carry row text.
- */
 export interface PaymentFactsReadFailure {
   readonly paymentId: string;
 }

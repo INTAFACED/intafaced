@@ -210,7 +210,6 @@ describe('merchant watch metrics internal route', () => {
     registerMerchantWatchMetricsRoutes(app, { internalSecret: SECRET, store });
     await app.ready();
 
-    // JSON has no Infinity token. 1e309 parses as Infinity and must not be stored.
     const payload = '{"railId":"card","approvalRate":"0.91","attempts":1e309,"asOf":"2026-01-01T00:00:00.000Z","maxAgeMs":60000}';
     const publish = await app.inject({
       method: 'POST',

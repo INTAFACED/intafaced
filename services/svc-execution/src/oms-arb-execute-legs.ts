@@ -1,10 +1,3 @@
-/**
- * OMS external arb legs execute door (P-04).
- *
- * Parent clientOrderId links the legged execution group. Each child uses the
- * shared OMS deterministic identity and EMS evidence primitives so a transport
- * exception remains unknown and a retry cannot duplicate a durable child.
- */
 import { type ExecutionCommandOutcome } from '@intafaced/exchange-contract';
 import { parseAmount } from '@intafaced/ledger-client';
 import type { OmsVenueExecution as VenueExecution } from './oms-trade-submit.js';
@@ -39,12 +32,9 @@ type OmsArbExecuteLegsSubmitFailed = {
   readonly ok: false;
   readonly reason: 'submit_failed';
   readonly detail: string;
-  /** Canonical deterministic-spine outcome; transport errors are not refusal. */
   readonly outcome: 'REFUSED' | 'OUTCOME_UNKNOWN';
   readonly state: 'ENGINE_REJECTED' | 'SUBMIT_UNKNOWN';
-  /** Completed executions, including a venue-rejected execution when returned. */
   readonly executions: readonly VenueExecution[];
-  /** Every completed/refused/unwired/unknown child, including the current child. */
   readonly children: readonly OmsChildExecution[];
   readonly parentClientOrderId: string;
   readonly executionGroupId: string;
@@ -166,8 +156,6 @@ export async function executeOmsArbAtomicLegs(
     occurrences.set(leg.venueId, occurrence + 1);
     const ids = childIds(lineageIds, legIndex, occurrence, leg.venueId);
 
-    // Durable EMS evidence is authoritative. Applied, refused, unwired, and
-    // unknown children all fence a same-parent/group retry before submission.
     const existing = emsStore?.get(ids.clientOrderId);
     if (existing) {
       const child = childFromAck(existing, ids, legIndex, lineageIds);
@@ -224,8 +212,6 @@ export async function executeOmsArbAtomicLegs(
         clientOrderId: ids.clientOrderId,
       });
     } catch (err) {
-      // There is no reliable dispatch boundary here. Preserve the child and
-      // durable reconciliation key; never classify a thrown submit as reject.
       const reconciliationKey = `lookup:${ids.clientOrderId}`;
       const command = commandOutcome(ids.childOrderId, 'OUTCOME_UNKNOWN', 'venue.transport_after_possible_dispatch', reconciliationKey);
       const child: OmsChildExecution = {

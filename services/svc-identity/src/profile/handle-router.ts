@@ -1,7 +1,3 @@
-/**
- * `handle.get`, `handle.change` and `handle.setDiscoverable` (PP-send-request-03). The signed-in owner's own handle
- * only: the user is the session's, a body never names one. An API key or a sub-account is refused.
- */
 import { router, TRPCError } from '@intafaced/contracts/trpc';
 import { SecurityLockError } from '../auth/security-lock.js';
 import { HandleSettingsError, type HandleActor, type HandleSettingsService } from './handle-settings.js';
@@ -45,7 +41,6 @@ function toTrpc(err: unknown): never {
 export function createHandleRouter(service: HandleSettingsService) {
   return router({
     handle: router({
-      /** The caller's own handle, whether people can find them by it, and the changes used and left. */
       get: mountRecord(
         IDENTITY_HANDLE_GET,
         async ({ ctx }) => {
@@ -58,7 +53,6 @@ export function createHandleRouter(service: HandleSettingsService) {
         codedRefusal,
       ),
 
-      /** Change the handle from `fromHandle` to `handle`. Rule, cap and taken refusals each carry their own code. */
       change: mountRecord(
         IDENTITY_HANDLE_CHANGE,
         async ({ ctx, input }) => {
@@ -71,7 +65,6 @@ export function createHandleRouter(service: HandleSettingsService) {
         codedRefusal,
       ),
 
-      /** Let people find me by my handle, or not. Off, others' handle lookups answer not found. */
       setDiscoverable: mountRecord(
         IDENTITY_HANDLE_SET_DISCOVERABLE,
         async ({ ctx, input }) => {

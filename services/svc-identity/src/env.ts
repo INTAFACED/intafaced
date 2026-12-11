@@ -13,15 +13,11 @@ import { parseAppealWindowDays } from './account/appeals.js';
 import { parseSecurityLockUnlockWait } from './auth/security-lock.js';
 import { parseMfaResetWait } from './auth/mfa-reset.js';
 
-// Self-mounts /trpc — must authenticate the edge principal (see packages/contracts/src/edge.ts).
-// INTERNAL_SERVICE_SECRET is required because rank.awardXp is a serviceProcedure
-// (user sessions carry identity:write and must never mint rank).
 const boolish = z
   .union([z.boolean(), z.string()])
   .default(true)
   .transform((v) => (typeof v === 'boolean' ? v : !['0', 'false', 'off', 'no'].includes(v.toLowerCase())));
 
-/** Owner-published registration gate. Blank / unset → unpublished, never invented true. */
 const registrationOpen = z.preprocess((v) => {
   if (v === undefined || v === null) return undefined;
   if (typeof v === 'string' && v.trim() === '') return undefined;
@@ -34,11 +30,6 @@ const registrationOpen = z.preprocess((v) => {
   return v;
 }, z.boolean().optional());
 
-/**
- * A founder-invite value that is either unset/blank (→ undefined, enrolment closed)
- * or valid. A malformed value fails boot with the parser's message; it is never
- * silently dropped, because a typo here would otherwise look like a closed door.
- */
 function founderInviteVar<T>(parse: (raw: string) => T | undefined) {
   return z
     .string()
@@ -1097,18 +1088,6 @@ const schema = serviceEnvSchema
         z.array(z.string().regex(/^[A-Z]{2}$/)),
       ),
       /**
-       * Optional pin for `waitlist.enabled` / `referral.queue` (packages/config
-       * `envVarNameFor`). Unset or blank (compose `${VAR:-}`) follows the drop
-       * clock — drop 0 opens both. Explicit `off` refuse-closes capture.
-       * A blank string is not a pin.
-       */
-      /**
-       * When true, a trading restriction on accountControls.change needs a consumed
-       * `trading.restrict` approval. Unset, blank, false, off, or 0 stays off: identity
-       * does not start requiring two people, and does not apply trading restrictions.
-       * Any other string refuses boot. This ships off. Turning it on is a lead decision.
-       */
-      /**
        * Operator scopes added to a live founder's interactive MFA session.
        * Comma-separated allowlist. Blank or unset grants nothing — which
        * founder holds which scope is the lead's decision, not a default here.
@@ -1192,6 +1171,5 @@ const schema = serviceEnvSchema
   );
 
 export const env = loadEnv(schema);
-// loadEnv's posture scan sees only variables that are set; the WebAuthn relying party has local defaults.
 assertWebauthnPosture(env);
 export type Env = typeof env;

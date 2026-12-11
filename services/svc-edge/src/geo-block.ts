@@ -1,16 +1,3 @@
-/**
- * EDGE GEO-BLOCK DOOR — empty screening is unknown, not a clearance.
- *
- * `packages/config` screening already distinguishes unset / listed /
- * reviewed-empty. The hosted front-end still forwarded `/api/*` without asking,
- * so an empty list and a geo-cleared region looked the same on the wire.
- *
- * This door refuses with a typed code when there is no list content to screen
- * against. A listed miss against unresolved `XX` is not `edge.geo_screened` —
- * same honesty as `AccessDecision.regionResolved`. It does not invent
- * JURISDICTION_MATRIX `blocked: true` rows or counsel sanctions codes (Class X).
- */
-
 import {
   envScreeningList,
   isRegionResolved,
@@ -24,9 +11,7 @@ export const GEO_BLOCK_UNSET_CODE = 'edge.screening_unset' as const;
 export const GEO_BLOCK_EMPTY_CODE = 'edge.screening_empty' as const;
 export const GEO_BLOCK_HIT_CODE = 'edge.geo_blocked' as const;
 export const GEO_BLOCK_SCREENED_CODE = 'edge.geo_screened' as const;
-/** Listed miss against unresolved XX — not a screen. Fail-open default. */
 export const GEO_BLOCK_UNRESOLVED_CODE = 'edge.geo_region_unresolved' as const;
-/** Same miss with INTAFACED_REGION_FAIL_CLOSED armed. */
 export const GEO_BLOCK_REGION_UNKNOWN_CODE = 'edge.geo_region_unknown' as const;
 
 export type GeoBlockRefuseCode =
@@ -109,12 +94,7 @@ export type GeoBlockDecision =
 
 export type GeoBlockInput = {
   readonly region: string;
-  /** Test seam. Production uses `envScreeningList()`. */
   readonly screening?: ScreeningList;
-  /**
-   * Test seam for `INTAFACED_REGION_FAIL_CLOSED`. Omitted → read env
-   * (default OFF so protocol XX boot / listed-miss-on-XX stays fail-open).
-   */
   readonly regionFailClosed?: boolean;
 };
 
@@ -122,14 +102,6 @@ function normalizeRegion(region: string): string {
   return region.trim().toUpperCase().slice(0, 2);
 }
 
-/**
- * Evaluate geo-block for one request region against counsel-supplied screening.
- *
- * Unset / empty content → unknown (typed refuse). Never `allowed` in those
- * states. A listed miss is a real screen only when the region itself is
- * resolved — `XX` + a list is not `edge.geo_screened` (AccessDecision
- * `regionResolved` applied to this door).
- */
 export function evaluateGeoBlock(input: GeoBlockInput): GeoBlockDecision {
   const screening = input.screening ?? envScreeningList();
   const region = normalizeRegion(input.region);
@@ -226,7 +198,6 @@ export function evaluateGeoBlock(input: GeoBlockInput): GeoBlockDecision {
   };
 }
 
-/** Empty / unconfigured screening rendered as a geo-clearance. */
 export function looksLikeGeoClearance(result: GeoBlockDecision | Record<string, unknown>): boolean {
   const declaration = 'screeningDeclaration' in result ? result.screeningDeclaration : undefined;
   const configured = 'screeningConfigured' in result ? result.screeningConfigured : undefined;
@@ -237,7 +208,6 @@ export function looksLikeGeoClearance(result: GeoBlockDecision | Record<string, 
   if (emptyState && 'status' in result && result.status === 'ok') return true;
   if (emptyState && 'code' in result && result.code === GEO_BLOCK_SCREENED_CODE) return true;
   if (emptyState && 'code' in result && typeof result.code === 'string' && result.code.startsWith('allowed')) return true;
-  // Unresolved XX dressed as a listed miss clearance — the hole #1184 left on this door.
   if ('regionResolved' in result && result.regionResolved === false && 'code' in result && result.code === GEO_BLOCK_SCREENED_CODE) {
     return true;
   }
@@ -254,7 +224,6 @@ export function looksLikeGeoClearance(result: GeoBlockDecision | Record<string, 
   return false;
 }
 
-/** Invented `blocked: true` list (this door must not return one). */
 export function inventedBlockedTrueList(result: GeoBlockDecision | Record<string, unknown>): boolean {
   if ('inventedBlockedList' in result && result.inventedBlockedList === true) return true;
   if (!('blocked' in result)) return false;

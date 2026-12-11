@@ -1,14 +1,3 @@
-/**
- * Genuine-communication policy (BK-safe-02, bank-security-support-040).
- *
- * The owner publishes how we contact customers: the official domains our
- * messages come from, the statement that we never ask a customer to move money,
- * the channels we use, whether an SMS ever carries a link, and where to report a
- * phishing attempt. Every field is owner input; none is defaulted and no copy is
- * seeded. A version is append-only and needs a second person's approval. Until a
- * version exists the public read says `not_published`, never an empty policy.
- */
-
 import type { CommandLog } from '../preferences/account.js';
 import type { NoticeApprovalConsumer } from '../notices/board.js';
 import { OPS_CONFIG_ACTION, OpsConfigError, payloadHashOf, spendFourEyes } from './four-eyes.js';
@@ -81,7 +70,6 @@ export class MemoryContactPolicyStore implements ContactPolicyStore {
   }
 }
 
-/** Refuses a blank field, a malformed domain, an unknown channel or over-long copy. Nothing is defaulted. */
 function validateContactPolicy(input: ContactPolicyInput): ContactPolicyCopy {
   const statement = input.neverAskStatement?.trim() ?? '';
   const report = input.phishingReport?.trim() ?? '';
@@ -128,12 +116,10 @@ export class ContactPolicy {
     private readonly now: () => Date = () => new Date(),
   ) {}
 
-  /** The newest published version, or `not_published`. Signed-out readers see this. */
   async current(): Promise<ContactPolicyWire> {
     return toWire(await this.store.latest());
   }
 
-  /** What a second person approves: the exact copy, bound to the version it replaces. */
   async proposal(input: ContactPolicyInput) {
     const copy = validateContactPolicy(input);
     const version = (await this.store.latest())?.version ?? 0;

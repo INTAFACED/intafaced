@@ -2,21 +2,9 @@ import type { Sql } from 'postgres';
 import { MerchantOpsError } from './errors.js';
 import type { MerchantCaller } from './roles.js';
 
-/**
- * The team-wide sign-in rule (M-plat-org-06, org-access-019), svc-pay half.
- *
- * The owner chooses `requireMfa`; there is no default. Until they choose, a
- * read refuses `pay.merchant_mfa_rule_unset` and the set call takes
- * `expectedRevision: 0`. Every change bumps the revision; a change sent with
- * an older revision is refused `pay.merchant_mfa_rule_stale`. Only the owner,
- * from an interactive MFA session, may change it. svc-pay never gates a call
- * on the rule: svc-identity reads it (`mfaRuleForUser`) and enforces it at
- * sign-in.
- */
 export interface MerchantSecurityView {
   readonly requireMfa: boolean;
   readonly revision: number;
-  /** Only the owner may change the rule; members see it read-only. */
   readonly canChange: boolean;
   readonly changedAt: string;
 }
@@ -65,12 +53,6 @@ function view(caller: MerchantCaller, row: RuleRow | undefined): MerchantSecurit
   };
 }
 
-/**
- * What svc-identity asks at sign-in: across every merchant this user owns or is
- * an ACTIVE member of, `required` if any requires MFA, else `unset` if any has
- * not chosen, else `not_required`. `none` when the user is on no merchant.
- * svc-identity decides what `unset` means at sign-in (follow-up).
- */
 export type MfaRuleForUser = 'required' | 'not_required' | 'unset' | 'none';
 
 export async function mfaRuleForUser(sql: Sql, userId: string): Promise<MfaRuleForUser> {

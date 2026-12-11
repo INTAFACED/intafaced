@@ -5,10 +5,6 @@ import { lockMoneyUsage, readUsage } from './counters.js';
 import { ControlError } from './errors.js';
 import { dayKey, effectiveCaps, loadMerchantControl, moneyCapLimit } from './store.js';
 
-/**
- * Test seam. Two approvals wait here, after the limit is known and before the
- * counter lock, so a test can prove they meet on that lock. Unset outside that test.
- */
 let beforeDailyPayoutLock: (() => Promise<void>) | undefined;
 
 export function setBeforeDailyPayoutLock(next: (() => Promise<void>) | undefined): void {
@@ -17,7 +13,6 @@ export function setBeforeDailyPayoutLock(next: (() => Promise<void>) | undefined
 
 export interface DailyPayoutRemainingRow {
   readonly assetCode: string;
-  /** Exact decimal headroom. Null means no daily payout limit is configured. */
   readonly remaining: string | null;
 }
 
@@ -28,7 +23,6 @@ export interface DailyPayoutApprovalSubject {
   readonly amount: string;
 }
 
-/** Approvals that already hold today's headroom and have not been paid out. */
 export async function reservedLivePayoutAmount(
   q: Queryable,
   merchantId: string,
@@ -61,11 +55,6 @@ function headroom(limit: Amount, used: Amount, reserved: Amount): Amount {
   return limit > committed ? limit - committed : 0n;
 }
 
-/**
- * Remaining daily payout limit for the portal list. A configured cap is always
- * included. An asset on the page with no cap is included with `remaining: null`
- * (refuse, never unlimited).
- */
 export async function dailyPayoutRemainingRows(
   q: Sql,
   merchantId: string,
@@ -97,15 +86,6 @@ export async function dailyPayoutRemainingRows(
   return rows;
 }
 
-/**
- * Refuse an approval that would exceed today's remaining payout limit.
- *
- * Runs inside the approval transaction, which already holds this approval row.
- * The daily payout counter is the next lock, the same order `beforePayoutAdmit`
- * uses (approval row, then the counter). Two approvals therefore queue on the
- * counter and the second sees the first's committed reservation. A missing cap
- * refuses; it is not treated as unlimited.
- */
 export async function assertApprovalWithinDailyPayoutLimit(tx: Queryable, subject: DailyPayoutApprovalSubject, at: Date): Promise<void> {
   const control = await loadMerchantControl(tx, subject.merchantId);
   const limit = configuredLimit(effectiveCaps(control), subject.assetCode);

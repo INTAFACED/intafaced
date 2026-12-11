@@ -1,11 +1,3 @@
-/**
- * CARD R-quant — paper cannot ledger; live deploy refuse without owner pin.
- *
- * PX-S15 socket.live-strategy-eligibility. Blank pin → no live deployment.
- * Paper / backtest / shadow never post. Pin present still does not launch
- * (no orchestrator). Does not invent Greeks. Does not list a live option.
- */
-
 export const QUANT_LIVE_DEPLOY_PATH = '/api/v1/quant/live-deploy' as const;
 const QUANT_LIVE_DEPLOY_PIN_ENV = 'TRADE_QUANT_LIVE_DEPLOY_PIN' as const;
 
@@ -41,7 +33,6 @@ export type QuantLiveDeployResult = QuantLiveDeployOk | QuantLiveDeployRefuse;
 export type QuantLiveDeployInput = {
   readonly pin?: unknown;
   readonly environment?: unknown;
-  /** Must never be invoked — paper and live-deploy mill do not post. */
   readonly post?: (recipe: unknown) => Promise<unknown>;
 };
 
@@ -70,10 +61,6 @@ function pickPin(input: unknown, fromEnv: unknown): unknown {
   return present(input) ? input : fromEnv;
 }
 
-/**
- * Live strategy deploy admission. Paper cannot ledger. Blank owner pin
- * refuses. IEEE pin refuses. Pin present is preview only — no launch.
- */
 export function checkQuantLiveDeploy(input: QuantLiveDeployInput = {}): QuantLiveDeployResult {
   void input.post;
 

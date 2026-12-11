@@ -14,14 +14,12 @@ import {
   type TurnkeySettings,
 } from './turnkey.js';
 
-/** The owner's wallet provider. Every request is checked against the provider's published API shape. */
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const ORG = '6b2c1c5e-0000-4000-8000-000000000001';
 const SUB = '6b2c1c5e-0000-4000-8000-0000000000aa';
 const WALLET = '6b2c1c5e-0000-4000-8000-0000000000bb';
 const ADDRESS = '0x52908400098527886E0F7030069857D2E4169EE7';
 
-// A throwaway P-256 key pair made here, never a real key.
 const ecdh = createECDH('prime256v1');
 ecdh.generateKeys();
 const PRIVATE = ecdh.getPrivateKey('hex').padStart(64, '0');
@@ -41,7 +39,6 @@ const PASSKEY: EmbeddedWalletPasskey = {
 };
 
 type Call = { url: string; body: Record<string, unknown>; stamp: string };
-/** A provider answering by path, recording each signed call. */
 function provider(answers: Record<string, (body: Record<string, unknown>) => { status: number; body: unknown }>) {
   const calls: Call[] = [];
   const fetcher: typeof fetch = async (input, init) => {
@@ -71,7 +68,6 @@ const COMPLETED = {
 };
 const create = (adapter: EmbeddedWalletMaker, passkey = PASSKEY) => adapter.createWallet({ ownerRef: ALICE, passkey });
 
-/** `embeddedWallet.provision` called by `svc-protocol` with ALICE's forwarded principal. */
 function provision(
   maker: EmbeddedWalletMaker | null,
   passkey = PASSKEY,
@@ -89,7 +85,6 @@ function provision(
   } as never);
   return caller.embeddedWallet.provision({ passkey });
 }
-/** The refusal code a failed provision carries (its cause's `code`). */
 const refusalOf = async (work: Promise<unknown>) => {
   const err: unknown = await work.then(
     () => null,
@@ -199,7 +194,6 @@ describe('the owner’s wallet provider: making the wallet', () => {
         ],
       },
     });
-    // INTAFACED's own API key is never a member of the person's sub-organisation, so it can never sign for the wallet.
     expect(JSON.stringify(made.parameters)).not.toContain(PUBLIC);
     for (const call of calls) expect(call.stamp).toMatch(/^[A-Za-z0-9_-]+$/);
   });
@@ -229,7 +223,6 @@ describe('the owner’s wallet provider: making the wallet', () => {
     ]) {
       const { fetcher, calls } = provider({ ...NONE, '/public/v1/submit/create_sub_organization': answer });
       expect(await refusalOf(provision(turnkeyAdapter(SETTINGS, fetcher)))).toBe('wallet.embedded_wallet_mismatch');
-      // Nothing was made: the one create the provider refused is the last call.
       expect(calls.at(-1)!.url.endsWith('create_sub_organization')).toBe(true);
     }
   });

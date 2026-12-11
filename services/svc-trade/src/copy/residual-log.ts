@@ -1,8 +1,3 @@
-/**
- * Copy residual sentences are operator text. One stderr line per code per process.
- * Spec ids stay in refusal-spec-log.ts. This line is the sentence only.
- */
-
 const logged = new Set<string>();
 
 export function logCopyResidual(code: string, residual: string): void {

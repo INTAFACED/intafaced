@@ -1,6 +1,3 @@
-// One design system (#13834): the look gate's kit check (kit-set.mjs) on planted pages. Each kind of fault a Customer
-// page can carry off the desk's kit is caught, a page drawn wholly from the kit passes, and the kit's own parts and what
-// the browser never draws are not judged. It needs a Chromium, as look-gate.test.mjs does; with none it says so and skips.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as gate from './look-gate.mjs';
@@ -24,7 +21,6 @@ test('the look gate measures every Customer page against the desk kit', () => {
   assert.equal(typeof gate.KIT_CONFIG?.oldNames, 'string');
 });
 
-// A page with the desk's tokens, as lit.css sets them, and a room drawn from them.
 const DESK = `:root {
   --lit-font-ui: 'Kitface', sans-serif; --lit-font-mono: 'Kitmono', monospace;
   --lit-type-title-size: 22px; --lit-type-body-size: 14px; --lit-type-label-size: 12px;
@@ -88,12 +84,10 @@ test('a raw browser control in the room is a finding; a kit part and the shell a
     '<button>Raw</button><input type="text" aria-label="Raw"><select aria-label="Pick"><option>A</option></select><button class="lt-button">Kit</button><div class="lt-field"><textarea aria-label="Kit"></textarea></div><button style="display:none">Hidden</button>',
   );
   assert.deepEqual(kit.findings['kit-control'], ['raw <button>', 'raw <input type=text>', 'raw <select>']);
-  // The kit's own buttons: a chart's mark drawn as a button and a folding section's head.
   const own = await kitOn(
     '<button class="lt-chart-mark">Entry</button><div class="lt-disclosure"><h3 class="lt-disclosure-head"><button>More</button></h3></div>',
   );
   assert.equal(own.findings['kit-control'], undefined);
-  // A raw control in a kit panel, or in a folding section's body, is still the room's.
   const inKit = await kitOn(
     '<section class="lt-panel"><button>Raw</button></section><div class="lt-disclosure"><div class="lt-disclosure-body"><textarea aria-label="Raw"></textarea></div></div>',
   );
@@ -113,7 +107,6 @@ test('a font, type size, radius, row height, duration or easing outside the desk
     const kit = await kitOn(room);
     assert.deepEqual(kit.findings['kit-scale'], [words], room);
   }
-  // The kit's own parts carry their own scale (judged on the kit gallery): not here.
   assert.deepEqual((await kitOn('<span class="lt-tag" style="font-size: 9px; border-radius: 3px">Kit</span>')).findings, {});
 });
 

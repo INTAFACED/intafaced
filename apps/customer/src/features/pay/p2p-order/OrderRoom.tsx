@@ -26,6 +26,7 @@ import { OrderReview } from '../personal/OrderReview';
 import { DisputeProgress, EscrowPath } from '../personal/P2PDepth';
 import type { Trade, TradeDestination } from '../schemas';
 import { Field, PayAmount, PayDetails, PayNotice, PaySection, PayState, ReviewedAction } from '../volt/parts';
+import { Stamp } from '../../../shared/Stamp';
 
 export function OrderRoom({ pay, tradeId, userId }: { pay: PersonalPayApi; tradeId: string | null; userId: string | null }) {
   const { layoutMode } = usePreferences();
@@ -300,7 +301,7 @@ function OrderDispute({ trade, pay, reloadOrder }: { trade: Trade; pay: Personal
               />
               {data.evidence.map((item) => (
                 <div className="lt-stack lt-stack-tight" key={item.seq}>
-                  <small className="lt-muted">{item.submittedAt ?? payCopy.t('timeNotRecorded')}</small>
+                  <small className="lt-muted">{item.submittedAt ? <Stamp at={item.submittedAt} /> : payCopy.t('timeNotRecorded')}</small>
                   <p>{typeof item.item === 'string' ? item.item : JSON.stringify(item.item)}</p>
                 </div>
               ))}

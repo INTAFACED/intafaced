@@ -1,23 +1,3 @@
-/**
- * Owner values for the spot grid bot (CB-bots-02, CB-bots-10). Blank refuses; nothing here has a default.
- *
- * - `TRADE_GRID_COUNT_MIN` / `TRADE_GRID_COUNT_MAX`: the grid counts a user may choose. Either blank refuses every
- *   create with `trade.grid_count_range_not_set`. A grid always needs at least two levels, so a minimum below 2 stops
- *   the boot rather than allow a one-level "grid".
- * - `TRADE_GRID_BOUNDS_MAX_DISTANCE_BPS`: how far each bound may sit from the market price when a bot is created, in
- *   basis points of that price (CB-bots-02, "owner bounds relative to market"). Blank refuses every create with
- *   `trade.bots_grid_bounds_band_not_set`; a bound beyond it refuses `trade.bots_grid_bounds_out_of_band`.
- * - `TRADE_GRID_PRESET_SOURCE`: where preset ranges and their backtested APR come from. No backtest source is built,
- *   so blank is the only value that boots: the presets read answers "not set" and carries no APR. Any other value stops
- *   the boot instead of pretending a source exists.
- *
- * - `TRADE_BOTS_WITHDRAW_DAILY_CAP` (owner setting `trade.bots_withdraw_daily_cap`): the most one account may withdraw
- *   from its grid bots' profit in one UTC day, per quote asset, as JSON `{"USDT":"500"}` (decimal strings). Blank, or an
- *   asset missing from the map, refuses that asset's withdrawals with `trade.bots_withdraw_cap_unset`. A value that is
- *   not a positive decimal string stops the boot.
- *
- * The verification level is the shared bots level (`TRADE_BOTS_VERIFICATION_LEVEL`, algo/bots-verification.ts).
- */
 import { parseAmount, type Amount } from '@intafaced/ledger-client';
 
 const TRADE_GRID_COUNT_MIN_ENV = 'TRADE_GRID_COUNT_MIN';
@@ -26,23 +6,17 @@ const TRADE_GRID_BOUNDS_MAX_DISTANCE_BPS_ENV = 'TRADE_GRID_BOUNDS_MAX_DISTANCE_B
 const TRADE_GRID_PRESET_SOURCE_ENV = 'TRADE_GRID_PRESET_SOURCE';
 const TRADE_BOTS_WITHDRAW_DAILY_CAP_ENV = 'TRADE_BOTS_WITHDRAW_DAILY_CAP';
 
-/** The structural floor: two price levels are the fewest a grid can trade between. */
 export const GRID_COUNT_FLOOR = 2;
 
 export interface GridPolicy {
-  /** Null while either owner value is blank. */
   readonly countRange: { readonly min: number; readonly max: number } | null;
-  /** The most each bound may sit from the market price, in basis points; null while blank. */
   readonly boundsMaxDistanceBps: number | null;
-  /** Always null today: no backtest source exists. */
   readonly presetSource: null;
-  /** The owner's daily withdrawal cap per quote asset. An asset that is absent has no cap set and refuses. */
   readonly withdrawDailyCap: ReadonlyMap<string, Amount>;
 }
 
 const ASSET = /^[A-Z0-9]{2,16}$/;
 
-/** An owner cap per asset, as JSON `{"USDT":"500"}` (decimal strings): blank is no cap set; a bad value stops the boot. */
 export function readAssetCaps(env: Record<string, string | undefined>, key: string): Map<string, Amount> {
   const raw = env[key]?.trim() ?? '';
   const caps = new Map<string, Amount>();

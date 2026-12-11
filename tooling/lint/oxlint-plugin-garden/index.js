@@ -34,6 +34,7 @@ import { crossFeatureImportRules } from './cross-feature-import-rule.js';
 import { sourceTextTestRules } from './source-text-test-rule.js';
 import { composeOnlyRules } from './compose-only-rule.js';
 import { serviceSentenceRules } from './service-sentence-rule.js';
+import { rawCodeRules } from './raw-code-rule.js';
 import { kitLookRules } from './kit-look-rules.js';
 import { testPostgresRules } from './test-postgres-rule.js';
 import { localeFormatRules } from './locale-format-rule.js';
@@ -249,6 +250,7 @@ export default {
     ...sourceTextTestRules,
     ...composeOnlyRules,
     ...serviceSentenceRules,
+    ...rawCodeRules,
     ...kitLookRules,
     ...localeFormatRules,
     ...rawStreamRules,

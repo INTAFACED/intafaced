@@ -17,60 +17,23 @@ import {
   WeakPasswordError,
 } from './passwords.js';
 
-/**
- * Signed-out password reset (D-38, S13).
- *
- * ACC-0017: asking for a reset creates a one-time proof and does not change the
- * password hash or mint a session.
- * ACC-0064: a wrong, expired, or unknown-email proof leaves the hash unchanged,
- * so the old password still signs in.
- * ACC-0172: a correct proof replaces the hash and ends the old sessions. The
- * call does not mint a session. The same proof, and any other proof still open
- * for that account, cannot rotate the hash again.
- *
- * The code is high-entropy and only the SHA-256 is stored on the flow. It is handed to the
- * mail relay and must not be logged. There is no git-default number: an unset lifetime,
- * attempt cap, request cap or window, or identifier key refuses every address the same way
- * (`auth.reset_unwired`). A missing mail transport refuses every request the same way, before anything is written
- * (`vendor.email`, J-identity-03 #1): nothing could be mailed, so nothing is promised. A request past the owner's
- * cap refuses with that cap named (`auth.reset_limit`, J-identity-03 #2); the cap counts every address, with an
- * account or not, so the refusal says nothing about whether one exists.
- *
- * Equal work (FLW-3). Every request that is under the cap, for a known address or not, locks the
- * same identifier, counts the same rows, inserts one `auth_flows` row and one `mail_outbox` row.
- * The mail goes out later, from the relay, so the response does not show whether an account exists.
- */
-
-/** One day. Longer than that is not a reset proof. */
 const MAX_TTL_SECONDS = 86_400;
 
 export interface PasswordResetMail {
-  /**
-   * Hand the one-time code to this address. Throw if the handoff failed.
-   * `code` is a secret: do not log it, and do not put it in an error message.
-   * Email confirmation uses the same port with `purpose: 'email-confirm'`.
-   */
   send(message: {
     readonly email: string;
     readonly code: string;
     readonly expiresAt: Date;
     readonly purpose?: MailPurpose;
-    /** The six-digit code beside the link, on the email-confirmation mail only. A secret, like `code`. */
     readonly pin?: string;
-    /** The username, for the recovery mail only. */
     readonly handle?: string;
-    /** The account the mail is about, when the sender knows it and the address may no longer name it. */
     readonly userId?: string;
-    /** The account's anti-phishing code, on mails to its own address when its owner set one. */
     readonly antiPhishingCode?: string;
-    /** A plain line naming what a service mail is about (`POST /internal/mail`), for example the address to approve. */
     readonly detail?: string;
-    /** The one-time freeze link's token, on security notices only (`freeze-link.ts`). A secret, like `code`. */
     readonly freezeToken?: string;
   }): Promise<void>;
 }
 
-/** What a mail is for. The recovery and sign-up notices carry no code; their `code` is empty. */
 export type MailPurpose =
   | 'password-reset'
   | 'email-confirm'
@@ -85,7 +48,6 @@ export type MailPurpose =
   | 'login-no-account'
   | 'new-device-code'
   | 'withdraw-address-approval'
-  /** A support chat the customer asked to continue by email (J-support-public-05 #7). `code` is the chat's id. */
   | 'support-chat-email'
   | 'password-changed'
   | 'mfa-reset-code'
@@ -97,34 +59,23 @@ export type MailPurpose =
   | 'support-recovery-used'
   | 'appeal-decided'
   | 'receive-contact-code'
-  /** A staff invite's first-connection link to the console (J-ops-console-09 #2). `code` is the one-time token. */
   | 'staff-invite';
 
 export interface PasswordResetDeps {
   readonly sql: Sql;
   readonly mail: PasswordResetMail | undefined;
   readonly ttlSeconds: number | undefined;
-  /** Wrong codes allowed per flow. Owner-published; unset refuses. */
   readonly maxAttempts?: number | undefined;
-  /** Requests per address inside the window. Owner-published; unset refuses. */
   readonly requestMax?: number | undefined;
   readonly requestWindowSeconds?: number | undefined;
-  /** Reset and handle-recovery requests per caller IP inside the window. Owner-published; unset refuses. */
   readonly sourceRequestMax?: number | undefined;
-  /** HMAC key for the address identifier. Owner-published; unset refuses. */
   readonly subjectKey?: string | undefined;
-  /** Mail an address with no account a notice. Off unless the owner turns it on. */
   readonly notifyUnknown?: boolean | undefined;
   readonly now: () => Date;
   readonly log: { warn(obj: Record<string, unknown>, msg: string): void };
-  /** Called after a request commits, to start the mail relay off the response path. */
   readonly afterCommit?: (() => void | Promise<void>) | undefined;
 }
 
-/**
- * An owner-published lifetime in seconds, or undefined when nothing is published.
- * 0, fractions, and values above one day are unpublished. This does not fill in 900.
- */
 export function publishedPasswordResetTtlSeconds(value: number | undefined): number | undefined {
   if (value === undefined) return undefined;
   if (!Number.isInteger(value) || value < 1 || value > MAX_TTL_SECONDS) return undefined;
@@ -140,7 +91,6 @@ function normalizeEmail(email: string): string {
   return email.trim();
 }
 
-/** Same cost and same error for every failed proof, so the answer does not say whether the email exists. */
 async function rejectInvalidProof(newPassword: string): Promise<never> {
   await verifyPassword(await dummyPasswordHash(), newPassword);
   throw new AuthError(INVALID_PROOF, 'auth.reset_proof_invalid');
@@ -160,7 +110,6 @@ function intIn(value: number | undefined, max: number): number | undefined {
   return value;
 }
 
-/** Every owner-published number and the key, or the one refusal. Which one is missing goes to the log only. */
 function requireBudget(deps: PasswordResetDeps): Budget {
   const ttlSeconds = publishedPasswordResetTtlSeconds(deps.ttlSeconds);
   const maxAttempts = intIn(deps.maxAttempts, 5);
@@ -198,18 +147,12 @@ function requireBudget(deps: PasswordResetDeps): Budget {
   };
 }
 
-/** The identifier a flow is counted by: an HMAC of the lower-cased address. The address is not stored on the flow. */
 export function flowSubjectHash(subjectKey: string, email: string): string {
   return createHmac('sha256', subjectKey).update(normalizeEmail(email).toLowerCase()).digest('hex');
 }
 
 type FlowKind = 'password_reset' | 'handle_recovery';
 
-/**
- * One recovery request. Known and active address: a flow that carries a code (password reset) or the
- * handle (recovery). Anything else: a `suppressed` flow and, only when the owner turned notices on, a
- * "no account" mail. Either way the same statements run. Over the cap nothing is written for either.
- */
 async function openFlow(
   deps: PasswordResetDeps,
   input: { readonly kind: FlowKind; readonly email: string; readonly sourceIp?: string | undefined },
@@ -281,16 +224,11 @@ async function openFlow(
   if (written.sendable) await deps.afterCommit?.();
 }
 
-/** The owner's request cap and its window, as the page names them. */
 export interface PasswordResetLimits {
   readonly requestMax: number;
   readonly windowSeconds: number;
 }
 
-/**
- * The published request cap, or null when the reset is unwired (the page then names no number). Read by the code page
- * so the person knows the limit before reaching it. It is the same for every visitor and names no account.
- */
 export function passwordResetLimits(deps: PasswordResetDeps): PasswordResetLimits | null {
   try {
     const budget = requireBudget(deps);
@@ -304,7 +242,6 @@ function limitSentence(budget: Budget): string {
   return `You can ask for ${budget.requestMax} codes per address in ${windowWords(budget.requestWindowSeconds)}, and that many have been asked for. Nothing was sent. Try again later.`;
 }
 
-/** A window in words: "an hour", "2 hours", "15 minutes", "30 seconds". */
 function windowWords(seconds: number): string {
   if (seconds === 3_600) return 'an hour';
   if (seconds % 3_600 === 0) return `${seconds / 3_600} hours`;
@@ -313,7 +250,6 @@ function windowWords(seconds: number): string {
   return `${seconds} seconds`;
 }
 
-/** No transport, no request: the same refusal for every address, after the owner values are checked. */
 function requireMail(deps: PasswordResetDeps): void {
   requireBudget(deps);
   if (!deps.mail) throw new AuthError(MAIL_OFF, 'vendor.email');
@@ -328,7 +264,6 @@ export async function requestPasswordReset(
   return { accepted: true };
 }
 
-/** Same shape as the reset request: mail the username to a known address, a notice (if on) otherwise. */
 export async function requestHandleRecovery(
   deps: PasswordResetDeps,
   input: { email: string; sourceIp?: string | undefined },
@@ -338,20 +273,9 @@ export async function requestHandleRecovery(
   return { accepted: true };
 }
 
-/**
- * Retries of a security notice (password changed, second-step reset) whose send threw: the first waits
- * `MAIL_RETRY_FIRST_WAIT_MS`, each next one twice as long, and after `MAIL_RETRY_CAP` failed sends (about two hours from
- * the first) the row stays `unknown` like any other failed mail and the relay logs that it gave up. An engineering bound on retrying an outage, not an owner setting or a live
- * magnitude: it decides only how long a free notice is retried.
- */
 export const MAIL_RETRY_CAP = 8;
 export const MAIL_RETRY_FIRST_WAIT_MS = 60_000;
 
-/**
- * Notices that tell the person something already happened to the account's security: never withdrawn by a later freeze
- * or address change, and sent again when a send threw. Their only secret is the freeze link (`freeze-link.ts`), minted
- * afresh at each attempt and good once, so a second copy harms nothing.
- */
 const SECURITY_NOTICES = new Set([
   'password-changed',
   'mfa-reset-started',
@@ -361,12 +285,6 @@ const SECURITY_NOTICES = new Set([
   'support-recovery-used',
 ]);
 
-/**
- * Send the pending jobs that are due. A row is claimed (its secret cleared) before the send, so a crash or
- * a lost reply leaves `unknown` and the flow still valid (T-10), never a second mail. A security notice whose send
- * threw is the one row sent again, on the wait above. With no mail transport the rows are marked `undeliverable`
- * for the founder delivery desk.
- */
 export async function relayMailOutbox(
   deps: PasswordResetDeps,
   limit = 25,
@@ -401,10 +319,6 @@ export async function relayMailOutbox(
     return out;
   }
   for (const job of claimed) {
-    // A service mail (POST /internal/mail) goes out only while its account is still active and the address is still
-    // its proved one; a freeze or an address change between the request and the send withdraws it. The password-changed
-    // notice and the second-step reset notices are not withdrawn: they go to the address proved at the change, which is
-    // the point of them.
     if (job.user_id && !SECURITY_NOTICES.has(job.purpose) && !(await stillOwnAddress(deps.sql, job.user_id, job.recipient))) {
       await deps.sql`UPDATE mail_outbox SET status = 'suppressed' WHERE id = ${job.id}`;
       continue;
@@ -422,8 +336,6 @@ export async function relayMailOutbox(
       await deps.sql`UPDATE mail_outbox SET status = 'sent', sent_at = ${deps.now()} WHERE id = ${job.id}`;
       out.sent += 1;
     } catch {
-      // A throw can follow a send that landed. The row stays `unknown`, the flow stays valid. A security notice carries
-      // no secret, so a second copy harms nothing: it goes back to pending and waits its turn, until the cap.
       deps.log.warn({ jobId: job.id, purpose: job.purpose }, 'auth.password_reset_delivery_failed');
       if (SECURITY_NOTICES.has(job.purpose)) await retryNotice(deps, job.id);
       out.unknown += 1;
@@ -432,7 +344,6 @@ export async function relayMailOutbox(
   return out;
 }
 
-/** One statement, so a crash cannot count a failed send without putting the notice back for its next try. */
 async function retryNotice(deps: PasswordResetDeps, id: string): Promise<void> {
   const [row] = await deps.sql<Array<{ failed_sends: number }>>`
     UPDATE mail_outbox
@@ -457,12 +368,6 @@ async function stillOwnAddress(sql: Sql, userId: string, recipient: string): Pro
 
 type OpenFlow = { id: string; user_id: string | null; code_hash: string; status: string; attempts: number; expires_at: Date };
 
-/**
- * The mailed link (J-identity-03 #2): the code alone finishes the reset. The link carries no address, so the open flow
- * is found by the code's hash. The code is 32 random bytes, so it cannot be guessed. The address comes from that flow's
- * account, and the reset then runs exactly as `completePasswordReset`, with its attempt count, lock and checks. No
- * flow answers the same refusal as a wrong code.
- */
 export async function completePasswordResetByCode(
   deps: PasswordResetDeps,
   input: { code: string; newPassword: string },
@@ -504,7 +409,6 @@ export async function completePasswordReset(
 
   const flow = open.find((row) => row.status === 'code_sent' && row.user_id !== null && row.code_hash === codeHash);
   if (!flow) {
-    // A wrong code counts the same for an address with an account and one without.
     const counted = await deps.sql<Array<{ attempts: number }>>`
       UPDATE auth_flows
       SET attempts = attempts + 1, status = CASE WHEN attempts + 1 >= ${budget.maxAttempts} THEN 'locked' ELSE status END
@@ -545,8 +449,6 @@ export async function completePasswordReset(
       if (!locked[0] || locked[0].status !== 'active') {
         throw new AuthError(INVALID_PROOF, 'auth.reset_proof_invalid');
       }
-      // The owner's security lock (W-withdraw-09) stops a reset too, after the code proved the address: the code stays
-      // unspent, and the person sees why. Under the user row lock, so a lock set meanwhile is seen.
       await assertNotSecurityLocked(tx, user.id);
       const proof = await tx<Array<{ id: string }>>`
         SELECT id FROM auth_flows
@@ -554,7 +456,6 @@ export async function completePasswordReset(
         FOR UPDATE
       `;
       if (!proof[0]) throw new AuthError(INVALID_PROOF, 'auth.reset_proof_invalid');
-      // A reset gives back a password the owner stopped using (I-account-lifecycle-07): the mailed code proved the address.
       await tx`UPDATE users SET password_hash = ${nextHash}, password_set = true, updated_at = now() WHERE id = ${user.id}`;
       await tx`
         UPDATE auth_flows SET status = 'consumed', consumed_at = ${deps.now()}
@@ -570,7 +471,6 @@ export async function completePasswordReset(
     },
     { isolation: 'read committed' },
   );
-  // The reset has committed: a relay that fails to start now must not make it look refused. The timer relay sends it.
   if (noticed) await Promise.resolve(deps.afterCommit?.()).catch(() => undefined);
 
   return { userId: user.id, sessionsRevoked: revokedIds.length };

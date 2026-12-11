@@ -10,51 +10,27 @@ import {
   type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
 
-/**
- * THE USER-VENUE CONFORMANCE SUITE — what every `UserVenue` must do, whoever implements it.
- *
- * The TEST simulator runs it in CI on every PR; the Hyperliquid testnet
- * adapter runs the same suite off the PR path. A venue that passes it can
- * carry J-cex-spot-01's and J-derivatives-01's money behaviour: one order per
- * intent, one signature per press, locks the venue reports, an unknown answer
- * read back and never re-sent, and owner-only actions refused to an agent.
- *
- * Test-framework agnostic: the caller passes `describe`, `it` and `expect`, so
- * this file ships with the package and needs no test runner at runtime.
- */
-
 export interface ConformanceWallet {
   readonly signer: VenueSigner;
   sign(prepared: PreparedVenueAction): Promise<VenueSignature>;
 }
 
 export interface ConformanceHarness {
-  /** True when `setup().loseNextAnswer` exists; otherwise the lost-answer check is reported skipped. */
   readonly canLoseAnswers: boolean;
-  /**
-   * True when the venue itself answers a second order with a client id it has seen with the first order. The contract
-   * does not require it (one prepared action per business key is the caller's guarantee); a venue that does is checked.
-   */
   readonly dedupesClientIds: boolean;
-  /** A perpetual market the harness can trade with leverage set; `null` skips the perp checks (reported skipped). */
   readonly perp: {
     readonly symbol: string;
     readonly quote: string;
     readonly price: Amount;
-    /** A price above `price` the closes trade at; 40 percent of `size` must be a whole lot. */
     readonly closePrice: Amount;
     readonly size: Amount;
     readonly leverageBps: number;
   } | null;
-  /** True when `setup().settleWithdrawals` exists; otherwise the withdrawal check is reported skipped. */
   readonly canSettleWithdrawals: boolean;
-  /** A fresh venue, with `fund` able to credit both accounts. */
   setup(): Promise<{
     readonly venue: UserVenue;
     readonly trader: { readonly account: UserVenueAccount; readonly wallet: ConformanceWallet; readonly agent: ConformanceWallet };
-    /** Another TEST trader who rests liquidity. */
     readonly other: { readonly account: UserVenueAccount; readonly wallet: ConformanceWallet };
-    /** A third TEST trader, flat, for the other side of a close. */
     readonly third: { readonly account: UserVenueAccount; readonly wallet: ConformanceWallet };
     readonly spot: {
       readonly symbol: string;
@@ -64,11 +40,8 @@ export interface ConformanceHarness {
       readonly size: Amount;
     };
     fund(account: UserVenueAccount, asset: string, amount: Amount, ref: string): Promise<void>;
-    /** Make the next submit's answer get lost after the venue applied it; `null` when this venue can't. */
     loseNextAnswer: (() => void) | null;
-    /** Mark pending withdrawals done (the chain confirmed them); `null` when this venue can't on demand. */
     settleWithdrawals: (() => void) | null;
-    /** Make the venue refuse everything as down, and back; `null` when this venue can't on demand. */
     setVenueDown: ((down: boolean) => void) | null;
   }>;
 }
@@ -112,7 +85,6 @@ async function signAndSubmit(
   return { prepared, outcome, signature };
 }
 
-/** Free and locked for one asset, after checking the venue's own total equals their sum (a venue mid-incident fails here). */
 function freeOf(balances: readonly { asset: string; free: Amount; locked: Amount; total: Amount }[], asset: string) {
   const b = balances.find((x) => x.asset === asset);
   if (b && b.total !== add(b.free, b.locked)) {
@@ -149,7 +121,6 @@ export function defineUserVenueConformance(harness: ConformanceHarness, t: { des
 
     (harness.dedupesClientIds ? it : it.skip)('the same intent pressed twice places one order, even with a fresh signature', async () => {
       const h = await harness.setup();
-      // Funded for many orders, so only the venue's client-id check can stop a second one.
       await h.fund(h.trader.account, h.spot.quote, parseAmount('100000'), 'deposit:test:2');
       const intent = limit(h.spot.symbol, 'buy', sub(h.spot.price, parseAmount('100')), h.spot.size, 'order:trader:conf:2');
       const first = await signAndSubmit(h.venue, h.trader.wallet, h.trader.account, intent);
@@ -157,7 +128,6 @@ export function defineUserVenueConformance(harness: ConformanceHarness, t: { des
       expect(second.prepared.venueClientOrderId).toBe(first.prepared.venueClientOrderId);
       const open = await h.venue.openOrders(h.trader.account);
       expect(open.value.length).toBe(1);
-      // One order means one lock: the venue's locked balance is that order's lock, not two.
       const balances = await h.venue.balances(h.trader.account);
       expect(freeOf(balances.value, h.spot.quote).locked).toBe(open.value[0]!.locked);
       expect(add(freeOf(balances.value, h.spot.quote).free, freeOf(balances.value, h.spot.quote).locked)).toBe(parseAmount('100000'));
@@ -173,13 +143,11 @@ export function defineUserVenueConformance(harness: ConformanceHarness, t: { des
         limit(h.spot.symbol, 'buy', sub(h.spot.price, parseAmount('100')), h.spot.size, 'order:trader:conf:3'),
       );
       const again = await h.venue.submit(prepared, signature);
-      // The first answer again, or "already submitted" (a venue that only knows the nonce is used): never a second action.
       if (again.definite) expect(again).toEqual(outcome);
       else expect(again).toEqual({ definite: false, reason: 'already_submitted' });
       expect((await h.venue.openOrders(h.trader.account)).value.length).toBe(1);
     });
 
-    // A venue that cannot lose an answer on demand shows this as skipped, never as passed.
     (harness.canLoseAnswers ? it : it.skip)('a lost answer is read back by client id, and the order exists once', async () => {
       const h = await harness.setup();
       if (!h.loseNextAnswer) throw new Error('harness.canLoseAnswers is set but setup() gave no loseNextAnswer');
@@ -222,7 +190,6 @@ export function defineUserVenueConformance(harness: ConformanceHarness, t: { des
       expect(fill.price).toBe(h.spot.price);
       expect(fill.role).toBe('taker');
       expect(fill.builderFee).toBe(ZERO);
-      // A buyer pays in the base it receives; what it received is the size less the fee lines, exactly.
       expect(fill.feeAsset).toBe(h.spot.base);
       const market = (await h.venue.markets(h.trader.account)).value.find((m) => m.symbol === h.spot.symbol)!;
       if (market.takerFeeBps.known) {
@@ -234,7 +201,6 @@ export function defineUserVenueConformance(harness: ConformanceHarness, t: { des
         locked: ZERO,
       });
       expect(freeOf(after.value, h.spot.base).free).toBe(sub(h.spot.size, add(fill.venueFee, fill.builderFee)));
-      // The maker's side: its base left, its quote came in less its own fee lines, nothing stays locked.
       const makerFill = (await h.venue.fills(h.other.account, since)).value[0]!;
       expect([makerFill.role, makerFill.amount, makerFill.feeAsset]).toEqual(['maker', h.spot.size, h.spot.quote]);
       const makerAfter = await h.venue.balances(h.other.account);
@@ -274,7 +240,6 @@ export function defineUserVenueConformance(harness: ConformanceHarness, t: { des
         destination: h.trader.account.owner,
         withdrawalKey: 'withdraw:trader:auth',
       } as const;
-      // Prepared as the owner, then re-labelled to the agent and signed by the agent key.
       const asOwner = await h.venue.prepare(h.trader.account, h.trader.wallet.signer, withdraw);
       const relabelled = { ...asOwner, signer: h.trader.agent.signer };
       const agentTry = h.venue.submit(relabelled, await h.trader.agent.sign(relabelled)).then(
@@ -283,7 +248,6 @@ export function defineUserVenueConformance(harness: ConformanceHarness, t: { des
       );
       const agentOutcome = await agentTry;
       expect(agentOutcome === null || (agentOutcome.definite && !agentOutcome.accepted)).toBe(true);
-      // Prepared on the stranger's own account, then pointed at the trader's.
       const strangerOwn = await h.venue.prepare(h.other.account, h.other.wallet.signer, withdraw);
       const pointed = { ...strangerOwn, account: h.trader.account };
       const strangerOutcome = await h.venue.submit(pointed, await h.other.wallet.sign(pointed)).then(
@@ -346,7 +310,6 @@ export function defineUserVenueConformance(harness: ConformanceHarness, t: { des
         const leverage = (await h.venue.leverage(h.trader.account, p.symbol)).value;
         expect(leverage?.leverageBps).toBe(p.leverageBps);
         expect(freeOf((await h.venue.balances(h.trader.account)).value, p.quote).locked).toBe(open[0]!.margin);
-        // The other side of the closes: a third, flat trader rests a bid at the close price.
         await h.fund(h.third.account, p.quote, parseAmount('100000'), 'deposit:third:perp');
         await lev(h.third.wallet, h.third.account);
         await signAndSubmit(h.venue, h.third.wallet, h.third.account, limit(p.symbol, 'buy', p.closePrice, p.size, 'order:third:perp:bid'));
@@ -363,7 +326,6 @@ export function defineUserVenueConformance(harness: ConformanceHarness, t: { des
         const results = (await h.venue.fills(h.trader.account, new Date(0))).value
           .filter((f) => f.realisedPnl !== null)
           .map((f) => f.realisedPnl!);
-        // The split results sum to the result of the full close, as the venue reports them.
         expect(results.length).toBe(2);
         expect(add(results[0]!, results[1]!)).toBe(mul(sub(p.closePrice, p.price), p.size));
         expect(freeOf((await h.venue.balances(h.trader.account)).value, p.quote).locked).toBe(ZERO);
@@ -466,15 +428,12 @@ export function defineUserVenueConformance(harness: ConformanceHarness, t: { des
         limit(h.spot.symbol, 'buy', away, add(h.spot.size, h.spot.size), 'order:trader:conf:11'),
       );
       const signed = await h.trader.wallet.sign(small);
-      // The intent says big, the typed data and digest say small.
       await expect(
         h.venue.submit({ ...big, typedData: small.typedData, digest: small.digest, nonce: small.nonce }, signed),
       ).rejects.toBeInstanceOf(VenueRefusalError);
-      // The wallet was shown the small payload; the intent, digest and the wallet's claim all say big.
       await expect(h.venue.submit({ ...big, typedData: small.typedData }, { ...signed, digest: big.digest })).rejects.toBeInstanceOf(
         VenueRefusalError,
       );
-      // The wallet signed the big payload; it is presented as the small one's signature.
       const signedBig = await h.trader.wallet.sign(big);
       await expect(h.venue.submit(small, { ...signedBig, digest: small.digest })).rejects.toBeInstanceOf(VenueRefusalError);
       expect((await h.venue.openOrders(h.trader.account)).value).toEqual([]);

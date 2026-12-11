@@ -1,8 +1,3 @@
-/**
- * API rate limits, identity's half (DV-limits-01 to 03, J-developer-06 #1 #5 #6): the owner's tiers parse or stop the
- * service and never default; a key's limit follows its tier and a grant; a request is recorded once and refused while
- * the tiers are blank; a review changes the request, the key's grant and exactly one audit row together, or nothing.
- */
 import { randomBytes } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -27,8 +22,6 @@ import { hashToken } from './passwords.js';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { RankService } from '../rank/rank-service.js';
 
-// TEST values only: a base tier of 60 refilling 1,200 a minute, a sandbox tier of 30 and 600, a per-user budget of 75
-// and 1,200, a ceiling of 6,000.
 const RAW = JSON.stringify({
   tiers: [
     { id: 'base', burst: 60, refillPerMinute: 1200 },
@@ -85,14 +78,12 @@ describe('a key’s limit', () => {
       refillPerMinute: 600,
       user: { burst: 75, refillPerMinute: 1200 },
     });
-    // The per-user budget is never tighter than the key's own grant, so the grant still holds for that key.
     expect(keyRateLimit(POLICY, { mode: 'live', rate_refill_per_minute_granted: 2400 })).toEqual({
       tier: 'granted',
       burst: 60,
       refillPerMinute: 2400,
       user: { burst: 75, refillPerMinute: 2400 },
     });
-    // A grant never lowers a key below its tier, and a sandbox key is never granted.
     expect(keyRateLimit(POLICY, { mode: 'live', rate_refill_per_minute_granted: 100 })?.tier).toBe('base');
     expect(keyRateLimit(POLICY, { mode: 'sandbox', rate_refill_per_minute_granted: 2400 })?.tier).toBe('sandbox');
   });
@@ -101,7 +92,6 @@ describe('a key’s limit', () => {
     expect(keyRateLimit(null, { mode: 'live', rate_refill_per_minute_granted: 2400 })).toBeNull();
     const baseOnly = parseRatePolicy(JSON.stringify({ tiers: [{ id: 'base', burst: 5, refillPerMinute: 60 }] }));
     expect(keyRateLimit(baseOnly, { mode: 'sandbox', rate_refill_per_minute_granted: null })).toBeNull();
-    // A key tier with no per-user budget is no budget at all: blank never means unlimited.
     expect(keyRateLimit(baseOnly, { mode: 'live', rate_refill_per_minute_granted: null })).toBeNull();
     expect(keyBudgetSet(baseOnly, 'live')).toBe(false);
     expect(keyBudgetSet(null, 'live')).toBe(false);
@@ -133,7 +123,6 @@ const migrations = readdirSync(drizzleDir)
   .sort()
   .map((name) => readFileSync(join(drizzleDir, name), 'utf8'));
 
-// Runs unconditionally: CI provides the database.
 {
   const db: TestDb = await createTestDb({
     service: 'identity',
@@ -285,16 +274,13 @@ const migrations = readdirSync(drizzleDir)
         granted_per_minute: 2400,
         reason: 'TEST: part of it',
       });
-      // A second decision on the same request is refused and writes no second entry.
       expect(
         await codeOf(reviewLimitRequest(db.sql, POLICY, reviewer, { decision: 'refuse', id: request.id, reason: 'TEST: again' })),
       ).toBe('identity.limit_request_decided');
       expect(await auditOf(request.id)).toHaveLength(1);
-      // The desk shows the decision and its one entry.
       const desk = await limitDesk(db.sql, POLICY);
       expect(desk.requests.find((r) => r.id === request.id)).toMatchObject({ status: 'granted_in_part', grantedPerMinute: 2400 });
       expect(desk.audit.filter((entry) => entry.requestId === request.id)).toHaveLength(1);
-      // The audit entry is the record of the decision: it outlives the key (and its request) it names.
       const keyName = desk.audit.find((entry) => entry.requestId === request.id)!.keyName;
       await db.sql`DELETE FROM api_keys WHERE id = ${k.id}`;
       const after = await limitDesk(db.sql, POLICY);

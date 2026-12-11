@@ -6,9 +6,6 @@ import { VenueRefusalError, type UserVenueAccount, type VenueIntent } from '@int
 import { TEST_VENUE_MARKETS, TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { composeVenueStatement } from './venue-statements.js';
 
-// J-cex-spot-07 #5 on the launch model: the statement lists exactly the venue account's orders placed, trades filled and
-// money moved in [from, to), from the venue's own records, each row named with its source. Every figure is TEST.
-
 const a = parseAmount;
 const T0 = Date.UTC(2026, 10, 16, 0, 0, 0);
 const HOUR = 3_600_000;
@@ -52,11 +49,9 @@ const parse = (csv: string) => {
 describe('composeVenueStatement (J-cex-spot-07 #5)', () => {
   it("lists exactly the range's orders, trades and money movements from the venue's records, with their source", async () => {
     const w = world();
-    // Before the range: a deposit and a resting order.
     w.sim.deposit(w.me.account, 'USDC', a('1000'), 'chain:statement:before');
     w.sim.deposit(w.maker.account, 'BTC', a('1'), 'chain:statement:maker');
     await w.me.run(order(w.me.owner, 'before', 'buy', '19000'));
-    // Inside it: a deposit, a filled buy against the maker's sell, a resting order and a withdrawal.
     w.clock.now = T0 + HOUR;
     w.sim.deposit(w.me.account, 'USDC', a('50'), 'chain:statement:inside');
     await w.maker.run(order(w.maker.owner, 'ask', 'sell', '20500'));
@@ -69,7 +64,6 @@ describe('composeVenueStatement (J-cex-spot-07 #5)', () => {
       destination: w.me.owner,
       withdrawalKey: `withdraw:${w.me.owner}:d1`,
     });
-    // After it: a deposit.
     w.clock.now = T0 + 25 * HOUR;
     w.sim.deposit(w.me.account, 'USDC', a('5'), 'chain:statement:after');
 

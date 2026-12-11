@@ -1,18 +1,3 @@
-/**
- * Automatic assignment, agent capacity and skills (SP-routing-01).
- *
- * Routing is set per desk group: off, in turn (round robin) or to the least loaded agent. A group with no routing row
- * has no routing set, and nothing is assigned automatically. A candidate is a member of the request's group who is on
- * the desk staff, online (folding in the owner's heartbeat window when it is set), has a capacity the owner set with
- * room under it, and holds the skill the request needs, if any. A blank capacity means the agent is never assigned
- * automatically. When no candidate exists the request stays queued and its routing state names
- * `support.no_agent_available`.
- *
- * One pass for one request runs in one transaction: the request row is locked, read again, assigned through the same
- * update a lead's assign makes, its `assigned` audit row is written and the group's cursor moves on. Two passes racing
- * on one request, or a pass racing a hand claim, lock the same row: the first wins and the other finds the request
- * assigned and does nothing. The cursor is stored, so it survives a restart.
- */
 import type { Sql, TransactionSql } from 'postgres';
 import { SUPPORT_ROUTING_ACTOR_ID } from '@intafaced/contracts/support';
 import { SUPPORT_NO_AGENT_AVAILABLE, SUPPORT_ROUTING_MODES, SUPPORT_SKILLS_MAX } from '@intafaced/contracts/support-desk-procedures';
@@ -23,9 +8,7 @@ import { SupportError } from './support-service.js';
 
 export type RoutingMode = (typeof SUPPORT_ROUTING_MODES)[number];
 
-/** The actor named on an automatic assignment's audit row: the routing worker's fixed id (a trail row's actor is an id). */
 const ROUTING_ACTOR = SUPPORT_ROUTING_ACTOR_ID;
-/** Skills are short tags; the same rule binds an agent's skills and a request's need. */
 const SKILL_PATTERN = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 
 export interface GroupRouting {
@@ -39,7 +22,6 @@ export interface GroupRouting {
 
 export interface StaffRouting {
   readonly userId: string;
-  /** Null is blank: never assigned automatically. */
   readonly capacity: number | null;
   readonly skills: string[];
 }
@@ -57,7 +39,6 @@ export interface Candidate {
   readonly lastHeartbeatAt: string | null;
   readonly capacity: number | null;
   readonly skills: readonly string[];
-  /** Open and pending requests assigned to this person now. */
   readonly load: number;
 }
 
@@ -86,7 +67,6 @@ export interface RoutingLogEntry {
   readonly at: string;
 }
 
-/** True when this person may take a request now: online, fresh within the window, room under a set capacity, the skill. */
 function eligible(c: Candidate, requiredSkill: string | null, nowMs: number, heartbeatWindowSeconds: number | null): boolean {
   if (c.availability !== 'online') return false;
   if (heartbeatWindowSeconds !== null) {
@@ -98,10 +78,6 @@ function eligible(c: Candidate, requiredSkill: string | null, nowMs: number, hea
   return true;
 }
 
-/**
- * The agent the next request goes to, or null. Candidates are taken in user id order. In turn: the first eligible one
- * after the cursor, wrapping round. Least loaded: the lowest load, ties broken in turn from the cursor.
- */
 function chooseAgent(
   candidates: readonly Candidate[],
   input: {
@@ -131,7 +107,6 @@ export interface RoutingBook {
   setStaffRouting(input: { userId: string; capacity: number | null; skills: string[]; by: string; at: string }): Promise<StaffRouting>;
   ticketRouting(ticketIds: readonly string[]): Promise<TicketRouting[]>;
   setRequiredSkill(input: { ticketId: string; skill: string | null; by: string; at: string }): Promise<TicketRouting>;
-  /** Unassigned open or pending requests placed in a group whose routing is on: what a sweep re-selects, by state. */
   routable(groupId?: string): Promise<string[]>;
   route(ticketId: string, at: string, heartbeatWindowSeconds: number | null): Promise<RouteOutcome>;
   log(subject?: string): Promise<RoutingLogEntry[]>;
@@ -241,8 +216,6 @@ export class SqlRoutingBook implements RoutingBook {
 
   async ticketRouting(ticketIds: readonly string[]): Promise<TicketRouting[]> {
     if (ticketIds.length === 0) return [];
-    // The stored state is read against the ticket as it is now: 'assigned' holds only while it still has an assignee, and
-    // 'no_agent' only while it is still unassigned and queueable. Anything else reads as no state, never a stale one.
     const rows = await this.sql<TicketRoutingRow[]>`
       SELECT r.ticket_id, r.required_skill,
         CASE
@@ -313,8 +286,6 @@ export class SqlRoutingBook implements RoutingBook {
         { required_skill: string | null }[]
       >`SELECT required_skill FROM support.ticket_routing WHERE ticket_id = ${ticketId}`;
       const requiredSkill = need[0]?.required_skill ?? null;
-      // The group's staff rows are locked (in one order) before their loads are counted, so two passes in different groups
-      // that share an agent cannot both see the same free place: the second waits and counts the first's assignment.
       await tx`
         SELECT s.user_id FROM support.staff s JOIN support.group_members m ON m.user_id = s.user_id
         WHERE m.group_id = ${groupId} ORDER BY s.user_id FOR UPDATE OF s
@@ -406,16 +377,13 @@ async function logIn(tx: TransactionSql, entry: RoutingLogEntry): Promise<void> 
   `;
 }
 
-/** What the desk can see and do about routing. Every write is a lead's, and names who made it. */
 export class DeskRouting {
   constructor(
     private readonly book: RoutingBook,
     private readonly staff: StaffBook,
     private readonly groups: GroupBook,
     private readonly desk: { assertDeskVisible(viewerId: string, ticketId: string, hidden?: () => Error): Promise<void> },
-    /** The owner's heartbeat window (seconds); blank folds nothing in, as the directory does. */
     private readonly heartbeatWindowSeconds: number | null = null,
-    /** The owner's sweep interval (seconds); blank means no sweep runs and routing happens on desk actions only. */
     readonly sweepSeconds: number | null = null,
     private readonly now: () => Date = () => new Date(),
   ) {}
@@ -430,7 +398,6 @@ export class DeskRouting {
     if (!(await this.staff.get(actorId))) throw new SupportError('only staff can read routing', 'support.not_staff');
   }
 
-  /** Every live group with its routing, `mode: null` where none is set. */
   async overview(actorId: string): Promise<{
     groups: {
       groupId: string;
@@ -463,7 +430,6 @@ export class DeskRouting {
     };
   }
 
-  /** Set a group's routing; turning it on routes the group's waiting requests at once. */
   async setMode(
     actorId: string,
     input: { groupId: string; mode: RoutingMode },
@@ -476,7 +442,6 @@ export class DeskRouting {
     return { routing, routed: routing.mode === 'off' ? [] : await this.routeGroup(input.groupId) };
   }
 
-  /** An agent's capacity (null is blank: never assigned automatically) and skills. */
   async setStaffRouting(actorId: string, input: { userId: string; capacity: number | null; skills: string[] }): Promise<StaffRouting> {
     await this.lead(actorId);
     if (!(await this.staff.get(input.userId))) throw new SupportError('that person is not on the desk staff', 'support.not_staff');
@@ -488,7 +453,6 @@ export class DeskRouting {
     return this.book.setStaffRouting({ userId: input.userId, capacity: input.capacity, skills, by: actorId, at: this.now().toISOString() });
   }
 
-  /** The skill a request needs, or null for none; then the request is routed again. */
   async setRequiredSkill(
     actorId: string,
     input: { ticketId: string; skill: string | null },
@@ -509,7 +473,6 @@ export class DeskRouting {
     return { routing, outcome };
   }
 
-  /** One request's routing state, as the desk sees it. */
   async ticketState(
     actorId: string,
     ticketId: string,
@@ -532,7 +495,6 @@ export class DeskRouting {
     };
   }
 
-  /** Requests in a routed group still waiting because no agent could take them. */
   async waiting(actorId: string): Promise<{ ticketId: string; code: typeof SUPPORT_NO_AGENT_AVAILABLE; since: string | null }[]> {
     await this.member(actorId);
     const ids = await this.book.routable();
@@ -544,23 +506,17 @@ export class DeskRouting {
         await this.desk.assertDeskVisible(actorId, s.ticketId);
         out.push({ ticketId: s.ticketId, code: SUPPORT_NO_AGENT_AVAILABLE, since: s.stateAt });
       } catch {
-        // Outside the caller's scope: not listed.
       }
     }
     return out;
   }
 
-  /**
-   * A lead's routing pass for one request, as the worker runs it. A pass can give the request to another person, which
-   * only a lead may do (`support.not_lead`); the worker itself calls `route`, never this.
-   */
   async run(actorId: string, ticketId: string): Promise<RouteOutcome> {
     await this.lead(actorId);
     await this.desk.assertDeskVisible(actorId, ticketId);
     return this.route(ticketId);
   }
 
-  /** The routing log. A row naming a request (its required skill) is left out unless the caller can see that request. */
   async log(actorId: string, subject?: string): Promise<RoutingLogEntry[]> {
     await this.member(actorId);
     const out: RoutingLogEntry[] = [];
@@ -579,12 +535,10 @@ export class DeskRouting {
     return out;
   }
 
-  /** The worker's pass: one request, one transaction. Used after a desk action and by the sweep. */
   route(ticketId: string): Promise<RouteOutcome> {
     return this.book.route(ticketId, this.now().toISOString(), this.heartbeatWindowSeconds);
   }
 
-  /** Every waiting request in one group (or every routed group), oldest first. */
   async routeGroup(groupId?: string): Promise<RouteOutcome[]> {
     const out: RouteOutcome[] = [];
     for (const id of await this.book.routable(groupId)) out.push(await this.route(id));

@@ -9,12 +9,6 @@ import { CampaignService } from './campaigns.js';
 import { CampaignsError } from './codes.js';
 import { TrialPassService, type TierPassDoor } from './trial-passes.js';
 
-/**
- * A VIP trial pass campaign (CM-vip-tiers-01, J-campaigns-14 #2 #3) on Postgres: it activates with its tier and span set
- * and no budget or reward (it pays nothing), refuses activation while either is blank, and grants its pass through
- * svc-trade's door to one account with the operator's reason audited. A campaign that is not a live trial pass, or a
- * door that refuses or cannot be reached, grants nothing and says why. TEST tiers and people only.
- */
 const adminUrl = process.env.TEST_DATABASE_URL?.trim();
 if (!adminUrl && (process.env.REQUIRE_POSTGRES === '1' || process.env.CI === 'true' || process.env.CI === '1')) {
   throw new Error('TEST_DATABASE_URL is required');

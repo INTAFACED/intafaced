@@ -42,7 +42,6 @@ afterAll(async () => {
 
 describe('instruments.create requires a caller instrumentId', () => {
   it('does not mint a UUID on add', async () => {
-    // Blank is refused by name before anything is read.
     const { sql, calls } = recordingSql();
     const add = { ownerId: OWNER, methodId: 'sepa', country: 'DE', fiatCurrency: 'USD', details: { account_reference: 'ref-1' } };
     for (const instrumentId of ['', '   ']) {
@@ -52,7 +51,6 @@ describe('instruments.create requires a caller instrumentId', () => {
     }
     expect(calls).toHaveLength(0);
 
-    // A given id is the stored instrument's id, read back by it.
     const instruments = new InstrumentService(db!.sql);
     await instruments.registerMethodSchema({
       methodId: 'sepa',

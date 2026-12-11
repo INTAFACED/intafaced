@@ -29,13 +29,11 @@ const sub: UserVenueAccount = { venueId: 'test-sim', owner: '0xowner', subAccoun
 const agent: VenueSigner = { role: 'agent', address: '0xagent' };
 const cap: AgentCap = { account: sub, agentAddress: '0xagent', asset: 'USDC', cap: A('200'), validUntil: null, revokedAt: null };
 
-/** Bounds wide enough that only the cap decides, for the cap's own tests; the bounds have their own tests below. */
 const OPEN_BOUNDS: AgentDrainBounds = {
   maxOrderNotional: A('1000000000'),
   worstPriceBps: A('9999'),
   markets: ['ETH-USDC', 'BTC-PERP', 'SOL-USDT'],
 };
-/** The order marks those bounds are judged against: every price these tests sign is within them. */
 const ORDER_MARKS = (asset: string): MaybeKnown<Amount> => ({
   known: true,
   value: A(asset === 'BTC' ? '60000' : asset === 'ETH' ? '2000' : '1'),
@@ -243,7 +241,6 @@ describe('CappedAgentSigner: an agent order past the cap is refused before the k
       },
       { marks: { ETH: '2000' } },
     );
-    // in use: 40 locked + 60 margin + 0.025 ETH × 2000 = 150; room 50.
     const r = await refusal(signer.sign(prepared(buy('ETH-USDC', '0.026', '2000', 'order:agent-1:b:1')), cap));
     expect(r.code).toBe('agent_cap_exceeded');
     expect(r.detail).toContain('50 USDC of room');
@@ -253,7 +250,7 @@ describe('CappedAgentSigner: an agent order past the cap is refused before the k
 
   it('a perpetual commits its margin at the leverage the venue records, and the whole notional when it reports none', async () => {
     const tenX = setup({ leverageBps: 100_000 });
-    const perp = () => prepared(buy('BTC-PERP', '0.025', '60000', 'order:agent-1:p:1')); // notional 1500
+    const perp = () => prepared(buy('BTC-PERP', '0.025', '60000', 'order:agent-1:p:1'));
     expect((await tenX.signer.sign(perp(), cap)).check.commitment).toBe(A('150'));
 
     const noLeverageRead = setup({}, { withLeverage: false });
@@ -306,13 +303,12 @@ describe('CappedAgentSigner: an agent order past the cap is refused before the k
 
   it('a reservation stays until settled, is counted once the venue shows the order resting, and re-signing one key does not double it', async () => {
     const { w, signer } = setup({ balances: [{ asset: 'USDC', free: A('1000'), locked: A('0'), total: A('1000') }] });
-    const first = prepared(buy('ETH-USDC', '0.06', '2000', 'order:agent-1:r:1')); // 120
+    const first = prepared(buy('ETH-USDC', '0.06', '2000', 'order:agent-1:r:1'));
     await signer.sign(first, cap);
-    await signer.sign(first, cap); // the same stored action signed again: still one reservation
+    await signer.sign(first, cap);
     expect((await refusal(signer.sign(prepared(buy('ETH-USDC', '0.05', '2000', 'order:agent-1:r:2')), cap))).code).toBe(
       'agent_cap_exceeded',
     );
-    // The venue now shows it resting with its lock: counted by the lock, not twice.
     w.openOrders = [
       {
         venueOrderId: 'v9',
@@ -536,7 +532,6 @@ describe('council round 1 (#7577): the ways past the cap it found', () => {
     );
     expect(cut.code).toBe('agent_cap_exceeded');
     expect(cut.detail).toContain('6000 USDC in use');
-    // Raising leverage frees margin: it signs.
     await signer.sign(prepared({ kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: 250_000, marginMode: 'isolated' }), cap300);
     expect(raw).toHaveBeenCalledTimes(2);
   });
@@ -571,7 +566,7 @@ describe('council round 1 (#7577): the ways past the cap it found', () => {
         )
       ).code,
     ).toBe('agent_cap_exceeded');
-    await signer.sign(prepared({ kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: 100_000, marginMode: 'cross' }), cap300); // 3000 / 10x = 300
+    await signer.sign(prepared({ kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: 100_000, marginMode: 'cross' }), cap300);
     expect(raw).toHaveBeenCalledTimes(1);
   });
 
@@ -592,8 +587,7 @@ describe('council round 1 (#7577): the ways past the cap it found', () => {
     const cut = await refusal(
       signer.sign(prepared({ kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: 50_000, marginMode: 'cross' }), cap300),
     );
-    expect(cut.code).toBe('agent_cap_exceeded'); // 3000 / 5x = 600 > 300
-    // A new order on that market counts at the venue's recorded 20x: 1200 / 20x = 60, room 150.
+    expect(cut.code).toBe('agent_cap_exceeded');
     expect((await signer.sign(prepared(buy('BTC-PERP', '0.02', '60000', 'order:agent-1:ci:1')), cap300)).check.commitment).toBe(A('60'));
     expect(raw).toHaveBeenCalledTimes(1);
   });
@@ -610,7 +604,7 @@ describe('council round 1 (#7577): the ways past the cap it found', () => {
         price: A('2000'),
       }),
       cap300,
-    ); // 200
+    );
     await signer.sign(
       prepared({
         kind: 'amend_order',
@@ -620,8 +614,8 @@ describe('council round 1 (#7577): the ways past the cap it found', () => {
         price: A('2000'),
       }),
       cap300,
-    ); // 20: an amend down signs
-    const r = await refusal(signer.sign(prepared(buy('ETH-USDC', '0.1', '2000', 'order:agent-1:two:2')), cap300)); // 200 more
+    );
+    const r = await refusal(signer.sign(prepared(buy('ETH-USDC', '0.1', '2000', 'order:agent-1:two:2')), cap300));
     expect(r.code).toBe('agent_cap_exceeded');
     expect(r.detail).toContain('100 USDC of room');
     expect(raw).toHaveBeenCalledTimes(2);
@@ -629,12 +623,11 @@ describe('council round 1 (#7577): the ways past the cap it found', () => {
 
   it('CI review (90f331273): a place re-signed smaller under a pending key keeps the larger reservation', async () => {
     const { raw, signer } = setup({ balances: rich });
-    await signer.sign(prepared(buy('ETH-USDC', '0.1', '2000', 'order:agent-1:re:1')), cap300); // 200, pending
-    await signer.sign(prepared(buy('ETH-USDC', '0.01', '2000', 'order:agent-1:re:1')), cap300); // 20, same key
+    await signer.sign(prepared(buy('ETH-USDC', '0.1', '2000', 'order:agent-1:re:1')), cap300);
+    await signer.sign(prepared(buy('ETH-USDC', '0.01', '2000', 'order:agent-1:re:1')), cap300);
     expect((await refusal(signer.sign(prepared(buy('ETH-USDC', '0.1', '2000', 'order:agent-1:re:2')), cap300))).code).toBe(
       'agent_cap_exceeded',
     );
-    // An amend up past the cap under the same key is still refused: the larger of the two counts.
     expect((await refusal(signer.sign(prepared(buy('ETH-USDC', '0.16', '2000', 'order:agent-1:re:1')), cap300))).code).toBe(
       'agent_cap_exceeded',
     );
@@ -676,8 +669,8 @@ describe('council round 1 (#7577): the ways past the cap it found', () => {
       balances: rich,
       leverageBps: 100_000,
       openOrders: [restingOrder('order:agent-1:z:1', 'BTC-PERP', '0.04', '60000', '0')],
-    }); // 2400 / 10x = 240
-    const r = await refusal(signer.sign(prepared(buy('BTC-PERP', '0.02', '60000', 'order:agent-1:z:2')), cap300)); // 120 > 60
+    });
+    const r = await refusal(signer.sign(prepared(buy('BTC-PERP', '0.02', '60000', 'order:agent-1:z:2')), cap300));
     expect(r.code).toBe('agent_cap_exceeded');
     expect(r.detail).toContain('60 USDC of room');
     expect(raw).not.toHaveBeenCalled();
@@ -695,10 +688,10 @@ describe('council round 1 (#7577): the ways past the cap it found', () => {
     });
     const ioc = prepared(buy('ETH-USDC', '0.1', '2000', 'order:agent-1:ioc:1', { timeInForce: 'IOC' }));
     await signer.sign(ioc, cap300);
-    w.balances = [...rich, { asset: 'ETH', free: A('0.1'), locked: A('0'), total: A('0.1') }]; // it filled
+    w.balances = [...rich, { asset: 'ETH', free: A('0.1'), locked: A('0'), total: A('0.1') }];
     expect((await refusal(signer.sign(prepared(buy('ETH-USDC', '0.06', '2000', 'order:agent-1:ioc:2')), cap300))).code).toBe(
       'agent_cap_exceeded',
-    ); // 200 held + 200 reserved
+    );
     signer.settle(ioc.venueClientOrderId!);
     expect((await signer.sign(prepared(buy('ETH-USDC', '0.05', '2000', 'order:agent-1:ioc:3')), cap300)).check.inUse).toBe(A('200'));
   });
@@ -708,7 +701,7 @@ describe('council round 1 (#7577): the ways past the cap it found', () => {
       balances: [{ asset: 'USDC', free: A('350'), locked: A('0'), total: A('350') }],
       openOrders: [],
       positions: [],
-      leverageBps: 20_000, // 2x on BTC-PERP
+      leverageBps: 20_000,
     };
     const raw = vi.fn(async (p: PreparedVenueAction): Promise<VenueSignature> => ({
       digest: p.digest,
@@ -729,26 +722,22 @@ describe('council round 1 (#7577): the ways past the cap it found', () => {
       now: () => T0,
     });
 
-    // Stored 300 notional perp at 2x venue leverage commits 150 USDC, even when the incoming order is spot ETH-USDC.
     const r1 = await refusal(signer.sign(prepared(buy('ETH-USDC', '0.03', '2000', 'order:agent-1:p:1')), cap));
     expect(r1.code).toBe('agent_cap_exceeded');
     expect(r1.detail).toContain('50 USDC of room');
     expect(raw).not.toHaveBeenCalled();
 
-    // A stored unsettled leverage cut to 1x makes the same 300 notional perp commit 300 USDC (0 room left).
     storedLeverage = [{ symbol: 'BTC-PERP', leverageBps: 10_000 }];
     const r2 = await refusal(signer.sign(prepared(buy('ETH-USDC', '0.01', '2000', 'order:agent-1:p:2')), cap));
     expect(r2.code).toBe('agent_cap_exceeded');
     expect(r2.detail).toContain('0 USDC of room');
     expect(raw).not.toHaveBeenCalled();
 
-    // Once settled (no longer returned by pending), room opens back up.
     storedOrders = new Map();
     storedLeverage = [];
     const p3 = prepared(buy('ETH-USDC', '0.05', '2000', 'order:agent-1:p:3'));
     const ok = await signer.sign(p3, cap);
     expect(ok.check.inUse).toBe(A('0'));
-    // If the same cloid is in BOTH in-memory #orders and durable pending, it is counted once (100, not 200).
     storedOrders = new Map([[p3.venueClientOrderId!, [{ symbol: 'ETH-USDC', side: 'buy', reduceOnly: false, notional: A('100') }]]]);
     const ok2 = await signer.sign(prepared(buy('ETH-USDC', '0.05', '2000', 'order:agent-1:p:4')), cap);
     expect(ok2.check.inUse).toBe(A('100'));
@@ -808,7 +797,6 @@ describe('the funding cap and the owner ceiling (J-agents-21 steps 1, 4, 5)', ()
     expect(e.detail).toContain('50 USDC of room');
     assertAgentFundingWithinCap(cap, A('150'), A('0'), A('50'));
     assertAgentFundingWithinCap(cap, A('150'), A('100'), A('150'));
-    // nit 7: profits taken out never make room past the cap itself.
     const out = capError(() => assertAgentFundingWithinCap(cap, A('200'), A('1200'), A('201')));
     expect(out.room).toBe(A('200'));
     expect(capError(() => assertAgentFundingWithinCap(cap, A('0'), A('0'), A('-1'))).code).toBe('agents.account_cap_invalid');
@@ -868,7 +856,6 @@ describe('the drain bounds: the owner’s largest order, worst price against the
     const big = await boundError(signer.sign(prepared(buy('ETH-USDC', '0.06', '2000', 'order:agent-1:b:1')), cap));
     expect(big.code).toBe('agents.order_above_bound');
     expect(big.room).toBe(A('100'));
-    // 1% above the mark of 2000 is 2020: a buy at 2021 is past it, a sell at 1979 below 1980 is past it.
     const far = await boundError(signer.sign(prepared(buy('ETH-USDC', '0.01', '2021', 'order:agent-1:b:2')), cap));
     expect(far.code).toBe('agents.price_past_bound');
     expect(far.room).toBe(A('2020'));

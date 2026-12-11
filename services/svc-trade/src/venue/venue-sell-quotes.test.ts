@@ -10,8 +10,6 @@ import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor, UserVenueDoorError } from './user-venue-door.js';
 import { MemoryVenueSellQuoteStore, VenueSellQuotes, presentVenueSellQuote } from './venue-sell-quotes.js';
 
-// J-cex-spot-17 #8: Convert's sell quote is the venue's own preview of a market sell of that size on the customer's venue
-// account, stored exactly as the venue gave it, sending nothing. Run against the TEST venue simulator over HTTP.
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111c8';
 const principal = {
@@ -24,7 +22,6 @@ const principal = {
   expiresAt: new Date(Date.now() + 600_000),
 } as Principal;
 const owner = '0x00000000000000000000000000000000000000c8';
-/** A TEST builder fee of 1 bp: with none published, the venue refuses `builder_fee_not_published` and nothing is quoted. */
 const BUILDER = { address: '0x00000000000000000000000000000000000000b1', feeBps: a('1') };
 
 let server: http.Server;
@@ -56,10 +53,7 @@ function desk(now = () => new Date('2026-11-10T03:00:00.000Z'), slippageCapBps: 
     builder: BUILDER,
     now,
     listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
-    // A Convert sell previews a market order, which the owner's price protection bounds: a labelled TEST value, the
-    // widest the setting takes, so the venue's own preview decides every figure here.
     slippageCapBps,
-    // The owner's spread limit on a market order: a labelled TEST value; the simulator's book sits well inside it.
     spreadLimitBps: 100,
   });
   const store = new MemoryVenueSellQuoteStore();
@@ -83,13 +77,11 @@ describe('VenueSellQuotes: a Convert sell priced by the venue', () => {
   it("stores the venue's own fill, average price and fees for the sell size, exactly as the venue previews it", async () => {
     const { quotes } = desk();
     const q = await quotes.quote(principal, { owner, symbol: 'BTC-USDC', amount: a('1.5'), quoteKey: 'quote-key-0001' });
-    // The venue's own answer for the same sell, read from the simulator directly.
     const tick = (await sim.markets(null)).value.find((m) => m.symbol === 'BTC-USDC')!.tickSize;
     const venue = await sim.preview({ venueId: sim.venue.id, owner, subAccount: null }, intentFor('1.5', tick));
     expect(q.fill).toEqual(venue.value.fill);
     expect(q.venueFee).toEqual(venue.value.venueFee);
     expect(q.builderFee).toEqual(venue.value.builderFee);
-    // The seeded book's two best bids, 1 at 59990 and 1 at 59980: 1.5 fills at 59986.666…, rounded down on a sell.
     expect(q.fill).toEqual({ known: true, value: { amount: a('1.5'), averagePrice: a('59986.666666666666666666') } });
     expect(q).toMatchObject({ quoteId: `venue-sell:${USER}:quote-key-0001`, venueId: sim.venue.id, proofLevel: 'simulator' });
     expect(presentVenueSellQuote(q)).toMatchObject({
@@ -102,7 +94,6 @@ describe('VenueSellQuotes: a Convert sell priced by the venue', () => {
   });
 
   it("takes only the bids inside the owner's price protection, and a blank protection refuses, storing nothing", async () => {
-    // 1 bps under the best bid 59990 is 59984.001: the bid at 59980 is past it, so 1.5 fills only the 1 at 59990.
     const tight = desk(undefined, 1);
     const q = await tight.quotes.quote(principal, { owner, symbol: 'BTC-USDC', amount: a('1.5'), quoteKey: 'quote-key-0005' });
     expect(q.fill).toEqual({ known: true, value: { amount: a('1'), averagePrice: a('59990') } });

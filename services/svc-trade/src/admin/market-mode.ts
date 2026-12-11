@@ -1,15 +1,3 @@
-/**
- * A market's trading mode (SP-developer-status-01; the state write SP-ops-01 names), set by two operators.
- *
- *   admin.marketMode.get   the market's current mode as the last applied transition left it (admin:read)
- *   admin.marketMode.set   one mode change, consuming a second operator's approval (admin:write)
- *
- * The write appends one APPLIED transition to the market lifecycle evidence (`trade.market_lifecycle_evidence`), the one
- * source of truth the public lifecycle read, the desk, `/status` and order admission already read. Nothing else keeps a
- * mode. The approval id is the business key: a retry of the same approved change writes nothing new and answers the
- * first record. A halt stays matching's own door (`local-test-gates.mjs halt`); delisting stays the listing write.
- * No ledger write recipe is imported here: a mode change never moves money.
- */
 import type { Queryable } from '@intafaced/db';
 import { createHash } from 'node:crypto';
 import type { Sql } from 'postgres';
@@ -29,11 +17,9 @@ import {
 
 export const MARKET_MODE_SET_ACTION = 'trade.market_mode_set' as const;
 
-/** The modes an operator may set here. Each is a lifecycle state with a stated effect on /status. */
 export const SETTABLE_MARKET_MODES = ['OPEN', 'POST_ONLY', 'LIMIT_ONLY', 'CANCEL_ONLY'] as const;
 export type SettableMarketMode = (typeof SETTABLE_MARKET_MODES)[number];
 
-/** The refusal each mode gives an order it does not admit; OPEN admits every order. */
 const MODE_REASON: Readonly<Record<SettableMarketMode, string>> = {
   OPEN: 'trade.lifecycle.ready',
   POST_ONLY: 'trade.mode_post_only',
@@ -44,9 +30,7 @@ const MODE_REASON: Readonly<Record<SettableMarketMode, string>> = {
 export interface MarketModeView {
   readonly symbol: string;
   readonly marketId: string;
-  /** The listing's own status (active, halted, delisted, pending). A non-active listing wins over any mode. */
   readonly listingStatus: string;
-  /** The mode the last applied transition left, or OPEN when none was ever written. */
   readonly mode: MarketLifecycleState;
   readonly transitionId: string | null;
   readonly effectiveAt: string | null;
@@ -55,7 +39,6 @@ export interface MarketModeView {
 export interface MarketModeSetInput {
   readonly symbol: string;
   readonly mode: SettableMarketMode;
-  /** The mode the operators saw when they proposed: a change under someone else's refuses as stale. */
   readonly expectedMode: string;
   readonly reason: string;
   readonly approvalId: string;
@@ -68,7 +51,6 @@ export interface MarketModeDeps {
   readonly now: () => Date;
 }
 
-/** The hash an approval for one mode change binds; the proposer and the consume compute the same. */
 export function marketModePayloadHash(input: { symbol: string; mode: string; expectedMode: string; reason: string }): string {
   return payloadHash({
     actionType: MARKET_MODE_SET_ACTION,
@@ -79,7 +61,6 @@ export function marketModePayloadHash(input: { symbol: string; mode: string; exp
   });
 }
 
-/** A stable UUID for the audit row of one transition, so a retried write keeps one row. */
 function auditIdFor(transitionId: string): string {
   const hex = createHash('sha256').update(`trade.market_mode.audit|${transitionId}`).digest('hex');
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
@@ -100,10 +81,6 @@ export class MarketModeAdmin {
     return row;
   }
 
-  /**
-   * The last transition, by the same order the lifecycle read uses. A latest row that does not parse, or one left
-   * partial or unknown, is not read as OPEN: the lifecycle read refuses it as recovery-required, and so does this door.
-   */
   private async latest(sql: Queryable, marketId: string): Promise<MarketTransitionRecord | null> {
     const [row] = await sql<Array<{ transition: unknown }>>`
       SELECT transition FROM trade.market_lifecycle_evidence
@@ -112,8 +89,6 @@ export class MarketModeAdmin {
     if (!row) return null;
     const parsed = marketTransitionRecordSchema.safeParse(row.transition);
     if (!parsed.success) throw new TradeOpsError('trade.market_mode_recovery_required', 'the last lifecycle transition does not parse');
-    // A partial or unknown transition has no resolved state (the contract keeps it null), so it is never read as OPEN:
-    // it needs its recovery evidence first, and a newer APPLIED row written here would hide it and reopen placement.
     if (parsed.data.outcome.outcome === 'PARTIAL' || parsed.data.outcome.outcome === 'OUTCOME_UNKNOWN') {
       throw new TradeOpsError(
         'trade.market_mode_recovery_required',
@@ -146,9 +121,6 @@ export class MarketModeAdmin {
       throw new TradeOpsError('trade.market_mode_unsupported', `mode ${input.mode} is not set through this door`);
     }
     const reason = requireReason(input.reason);
-    // One transaction, holding the market row: the stale check, the approval and the write see the same last state,
-    // so two approved changes against the same mode cannot both land. If the write then fails, the approval is spent
-    // and nothing changed; the operators approve again.
     return this.deps.sql.begin(async (tx) => {
       const market = await this.market(tx, input.symbol, true);
       if (market.kind !== 'spot') {
@@ -156,18 +128,15 @@ export class MarketModeAdmin {
       }
       const idempotencyKey = `market-mode:${market.id}:${input.approvalId}`;
       const transitionId = lifecycleTransitionId(market.id, input.expectedMode, input.mode, idempotencyKey);
-      // A retry of the approved change answers its own first record (the approval was consumed by that write).
       const [done] = await tx<Array<{ transition: unknown }>>`
         SELECT transition FROM trade.market_lifecycle_evidence WHERE evidence_id = ${transitionId} LIMIT 1`;
       if (done) return this.view(market, marketTransitionRecordSchema.parse(done.transition));
 
-      // A halted, delisted or pending listing wins over any mode; a mode is set only on an active listing.
       if (market.status !== 'active') {
         throw new TradeOpsError('trade.market_mode_listing_not_active', `${market.symbol} is ${market.status}; its listing state wins`);
       }
       const last = await this.latest(tx, market.id);
       const current = last?.resolvedState ?? 'OPEN';
-      // A state this door does not set (halted, reduce-only, expiring, an auction ...) is lifted only by its own door.
       if (!(SETTABLE_MARKET_MODES as readonly string[]).includes(current)) {
         throw new TradeOpsError('trade.market_mode_not_settable', `${market.symbol} is ${current}; this door does not lift that state`);
       }
@@ -183,7 +152,6 @@ export class MarketModeAdmin {
         payloadHash: marketModePayloadHash({ symbol: market.symbol, mode: input.mode, expectedMode: input.expectedMode, reason }),
         operationId: input.operationId,
       });
-      // The lifecycle read takes the latest transition by its time: a new one is never earlier than the one it follows.
       const nowMs = this.deps.now().getTime();
       const afterMs = last ? Date.parse(last.requestedAt) + 1 : nowMs;
       const at = new Date(Math.max(nowMs, afterMs)).toISOString();

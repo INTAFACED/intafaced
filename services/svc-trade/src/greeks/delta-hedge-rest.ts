@@ -1,9 +1,3 @@
-/**
- * CARD R-E6 — auto delta-hedge HTTP door.
- *
- * No ledger port. Unset owner sockets refuse by name. Decimal strings when
- * previewing. Does not list a live option.
- */
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { AuthError, requireScope } from '@intafaced/auth';
 import type { EdgeRequest } from '@intafaced/contracts';
@@ -16,7 +10,6 @@ export interface DeltaHedgeRestDeps {
   edgeSecret: string;
   edgeTrust?: EdgeTrust;
   serviceName: string;
-  /** Owner sockets from boot env. Blank refuses. */
   target?: string;
   range?: string;
   instrument?: string;
@@ -26,7 +19,6 @@ function sendError(reply: FastifyReply, status: number, code: string, message: s
   return reply.code(status).send({ ok: false, error: code, message, executed: false, orders: [] });
 }
 
-/** Preview-only auto delta-hedge. This route never receives a ledger port. */
 export function registerDeltaHedgeRest(app: FastifyInstance, deps: DeltaHedgeRestDeps): void {
   const edgeContext = createEdgeContext({ secret: deps.edgeSecret, ...deps.edgeTrust, serviceName: deps.serviceName });
 

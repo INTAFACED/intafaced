@@ -11,7 +11,6 @@ import { createPayNamespaces } from '../../namespaces/index.js';
 import { CustodyTxError, type CustodyTxErrorCode } from './errors.js';
 import { CustodyTxService, custodyState, type TxChainReader } from './service.js';
 
-/** Custody transaction history, lifecycle, reasons and confirmation policy against a real Postgres. TEST figures only. */
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)
@@ -89,7 +88,6 @@ describe('custody transactions (real Postgres)', () => {
     return row!.id;
   }
 
-  /** A travel-rule transfer with the given transitions, so the lifecycle can read its latest status. */
   async function travel(withdrawalId: string, statuses: string[], actor = 'system'): Promise<void> {
     const [rule] = await db.sql<Array<{ seq: string }>>`
       INSERT INTO pay.travel_rule_rule_events (region, entity, asset_id, applies, threshold, fields, reason, set_by)
@@ -126,7 +124,6 @@ describe('custody transactions (real Postgres)', () => {
     expect(custodyState('requested', 'pending')).toBe('PENDING_AML_SCREENING');
     expect(custodyState('held', 'blocking_time_expired')).toBe('BLOCKED');
     expect(custodyState('held', 'rejected')).toBe('BLOCKED');
-    // a finished transaction is never blocked by an old travel-rule row
     expect(custodyState('settled', 'rejected')).toBe('COMPLETED');
     expect(custodyState('failed', 'repair')).toBe('FAILED');
   });
@@ -172,7 +169,6 @@ describe('custody transactions (real Postgres)', () => {
     expect((await svc.list({ limit: 10, status: 'confirming' })).items).toEqual([]);
   });
 
-  /** The current attempt's journal row of a held withdrawal: what the customer reads splits `held` by it. */
   async function journal(withdrawalId: string, outcome: 'requested' | 'accepted' | 'refused', confirmations: number | null = null) {
     await db.sql`INSERT INTO pay.withdrawal_rail_attempts (withdrawal_id, attempt, outcome, rail_ref, confirmations)
       VALUES (${withdrawalId}::uuid, 0, ${outcome}, ${outcome === 'accepted' ? '0xhash-' + withdrawalId : null}, ${confirmations})`;
@@ -209,7 +205,6 @@ describe('custody transactions (real Postgres)', () => {
     expect(await ids('broadcast')).toEqual([broadcast]);
     expect(await ids('confirming')).toEqual([confirming]);
 
-    // The owner's timeout is the one for the state it is in now, not the QUEUED one.
     await svc.setTimeout('founder-a', { state: 'QUEUED', seconds: 3600, reason: 'TEST' });
     await svc.setTimeout('founder-a', { state: 'CONFIRMING', seconds: 60, reason: 'TEST' });
     clock = new Date(clock.getTime() + 61_000);
@@ -276,7 +271,7 @@ describe('custody transactions (real Postgres)', () => {
   });
 
   it('reads an owner timeout per state: none means none, and a finished transaction is never overdue', async () => {
-    const id = await withdrawal({ status: 'held' }); // updated at the clock, QUEUED
+    const id = await withdrawal({ status: 'held' });
     expect((await svc.get(id)).timeout).toBeNull();
     expect((await svc.listTimeouts()).every((t) => t.seconds === null)).toBe(true);
     await svc.setTimeout('founder-a', { state: 'QUEUED', seconds: 600, reason: 'TEST' });
@@ -307,17 +302,14 @@ describe('custody transactions (real Postgres)', () => {
     expect(r.effective).toBe(false);
     expect(await svc.confirmationPolicy(NET, id)).toMatchObject({ effective: 12, source: 'default' });
     expect(await code(svc.approveOverride('founder-a', r.id))).toBe('confirmation.second_approver_required');
-    // even a row written around the service for the requester does not make it effective
     await db.sql`INSERT INTO pay.confirmation_override_approvals (request_id, approver) VALUES (${r.id}::uuid, 'founder-a')`;
     expect((await svc.listOverrides(NET, 5))[0]).toMatchObject({ effective: false });
     expect(await svc.confirmationPolicy(NET, id)).toMatchObject({ effective: 12, source: 'default' });
     const approved = await svc.approveOverride('founder-b', r.id);
     expect(approved).toMatchObject({ effective: true, approvers: ['founder-a', 'founder-b'] });
     expect(await svc.confirmationPolicy(NET, id)).toMatchObject({ effective: 20, source: 'transaction_override', overrideId: r.id });
-    // the override belongs to that transaction only
     const other = await withdrawal();
     expect(await svc.confirmationPolicy(NET, other)).toMatchObject({ effective: 12, source: 'default' });
-    // approving twice is one approval
     expect((await svc.approveOverride('founder-b', r.id)).approvers).toEqual(['founder-a', 'founder-b']);
   });
 
@@ -365,7 +357,6 @@ describe('custody transactions (real Postgres)', () => {
     const r = await svc.requestOverride('a', { ...base, withdrawalId: own });
     await svc.approveOverride('b', r.id);
     expect(await svc.confirmationPolicy(NET, own)).toMatchObject({ effective: 0 });
-    // zero without an expiry is still refused: it is below the default
     expect(await code(svc.requestOverride('a', { networkId: NET, confirmations: 0, reason: 'TEST', withdrawalId: own }))).toBe(
       'confirmation.expiry_required',
     );

@@ -1,15 +1,3 @@
-/**
- * The beta's health probes (#10250): every app service with a compose healthcheck is probed, the list cannot go stale,
- * the probes really tell a live service from a dead one, and a failed probe fires `ServiceDown`.
- *
- * In Docker, with the images docker-compose.yml runs (prom/blackbox-exporter, prom/prometheus for promtool):
- *  - probe-targets.json is what probe-targets.mjs writes from `docker compose config` today;
- *  - a new service with a healthcheck is probed, one in a profile the beta does not run is not, and a healthcheck the
- *    generator cannot translate refuses by the service's name;
- *  - Prometheus reads that file and the compose file mounts it, and the exporter runs in profile `beta`;
- *  - each blackbox.yaml module, run by the pinned exporter, passes a live target and fails a dead one;
- *  - the alert rules' unit tests fail when `ServiceDown` stops reading the probes.
- */
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -40,7 +28,7 @@ after(() => {
 });
 const tempDir = (prefix) => {
   const d = mkdtempSync(join(tmpdir(), prefix));
-  chmodSync(d, 0o755); // the images run as `nobody`
+  chmodSync(d, 0o755);
   dirs.push(d);
   return d;
 };
@@ -54,7 +42,6 @@ test('probe-targets.json is what docker-compose.apps.yml gives today, and holds 
     .map(([n]) => n);
   assert.ok(withHealthcheck.length >= 30, `only ${withHealthcheck.length} services with a healthcheck were read`);
   assert.deepEqual([...probed].sort(), withHealthcheck.sort());
-  // The ones #10250 names: services no scrape job sees.
   for (const s of ['svc-bank', 'svc-pay', 'svc-identity', 'postgres', 'redis']) assert.ok(probed.has(s), `${s} is not probed`);
 });
 
@@ -95,7 +82,6 @@ test('Prometheus reads the probe list, the compose file mounts it, and the expor
 });
 
 test('each probe module passes a live target and fails a dead one, in the pinned exporter', () => {
-  // One container: busybox httpd stands in for the services (CGI answers), beside the exporter with blackbox.yaml.
   const www = tempDir('probe-www-');
   mkdirSync(join(www, 'cgi-bin'));
   const cgi = (name, status, body) => {

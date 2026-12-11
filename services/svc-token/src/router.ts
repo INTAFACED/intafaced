@@ -90,7 +90,6 @@ import { tokenRefusal } from './refusal.js';
 import { TOKEN_NEXT_EMISSION_EPOCH } from '@intafaced/contracts/token-next-emission-epoch-procedures';
 import { TOKEN_MINT_EPOCH } from '@intafaced/contracts/token-mint-epoch-procedures';
 
-/** The founders' approval that publishes the fee-decay schedule; the router binds the ladder and the version it replaces. */
 const FEE_DISCOUNT_PUBLISH_ACTION = 'token.fee_discount.publish';
 export {
   GOVERNANCE_ROLE_ACTION,
@@ -99,54 +98,6 @@ export {
   governanceSettingsPayload,
 } from './governance-payload.js';
 
-/**
- * svc-token API surface.
- *
- * Hot path for other services remains GET /internal/stake/:userId (index.ts).
- * This router mounts under /trpc for edge/principal-aware callers.
- *
- * Mutations: `token:stake` (users stake/unstake/vote), HMAC job twins
- * (`mintEpoch` / `yield.runWindow` / `buyback.runWindow` as svc-token),
- * `admin:treasury` (operator `distributeRevenue` / `recordBuyback` — MFA via
- * INTERACTIVE_ONLY, then identity-issued action-bound approval. Typed-in
- * `confirmOperatorId` is not authority; missing approval ids refuse.
- * HMAC jobs are not this door).
- *
- * WHAT IS AND IS NOT AUTOMATIC ON THIS ROUTER. Staking and emissions are live
- * end to end. The three §4.3 economy surfaces are not, and are §13 sockets in
- * tooling/tracker/features.mjs rather than shipped features:
- *
- *   token.yield      Weekly job `yield.runWindow` / POST /internal/yield/run-window
- *                    reads houseFees via ledger-client and calls distributeRevenue.
- *                    Job input is `{ windowId }` only — never caller-typed amounts.
- *                    Unset/off, or blank `YIELD_DISTRIBUTION_CRON_HOURS`, is
- *                    `token.yield_job_unset` (never git-default 168). Operator
- *                    `distributeRevenue` remains a treasury mutation.
- *   token.buyback    Live job `buyback.runWindow` / POST /internal/buyback/run-window
- *                    sizes spend via `buybackBudget(houseFees)`, then an internal
- *                    HMAC place (USER REST `/api/v1/orders` is unpublished here).
- *                    Job input is `{ runId, revenueWindow }` only — never
- *                    caller-typed `tokensBought`. Empty book is
- *                    `token.buyback_book_empty`. Unset/off is
- *                    `token.buyback_job_unset`. Operator `recordBuyback`
- *                    remains a treasury mutation and still refuses unmoved.
- *   token.governance `closeProposal` writes passed|rejected from owner env bps.
- *                    Blank TOKEN_GOVERNANCE_QUORUM_BPS / THRESHOLD_BPS refuses
- *                    `token.governance_quorum_unset`. Grant/listing close does
- *                    not execute (`token.governance_execute_unwired`).
- *   token.delegation `delegate` refuses `token.delegation_unavailable` with
- *                    blocker `no_chain_service` (no chain service and no
- *                    on-chain delegate registry). Nothing is written.
- *                    `delegation` reads a null delegatee and that blocker.
- *   token.treasury   `burned` is the `burnedSupply` balance. Lifetime
- *                    `minted`, `bought`, `toRewards` and `distributed` sum
- *                    closed mints, settled buybacks and paid yield rows.
- *                    `lastBuyback` is the latest settled run, or null.
- *                    No rows on those sums is null. No price. No new recipe.
- *
- * Say so wherever these are described. An operator mutation is not a flywheel.
- */
-
 const governanceRole = tokenGovernanceRoleSchema;
 
 function settingsToWire(s: GovernanceSettings) {
@@ -154,45 +105,17 @@ function settingsToWire(s: GovernanceSettings) {
 }
 
 export interface TokenRouterOptions {
-  /**
-   * Identity's same-person step-up, spent by a governance role change (`token.step_up.governance.setRole`). Absent, a
-   * role change refuses `identity.step_up_unavailable`.
-   */
   stepUp?: StepUpCheck | null;
-  /**
-   * Kill-switch for minting. When false every mint procedure fails closed —
-   * inflation cannot be un-minted (§4.3 / EMISSIONS_ENABLED).
-   */
   emissionsEnabled?: boolean;
-  /**
-   * Weekly yield aggregation. When omitted, `yield.runWindow` refuses
-   * `token.yield_job_unset`. Callback MUST NOT accept `sources`.
-   */
   runYieldWindow?: (input: { windowId: string }) => Promise<YieldRunResult>;
-  /**
-   * Buyback market-buy job. When omitted, `buyback.runWindow` refuses
-   * `token.buyback_job_unset`. Callback MUST NOT accept `tokensBought`.
-   */
   runBuybackWindow?: (input: { runId: string; revenueWindow: { from: Date; to: Date } }) => Promise<BuybackRunResult>;
-  /**
-   * Whether the buyback job has every setting it needs and its trade place is
-   * published. Read by `buybackRuns` only, which also needs the rate set before
-   * it says "set", so "job not set" is honest.
-   * Default false: an unknown state never reads as running.
-   */
   buybackJobSet?: boolean;
-  /**
-   * Identity consume for operator treasury mutates. Default unwired — blank
-   * IDENTITY_URL must refuse, never invent a second person.
-   */
   approvals?: ActionApprovalConsumer;
-  /** `token.launch.*` (J-more-catalogue-11). Omitted in tests that do not touch launches. */
   launch?: { service: LaunchService } & Omit<LaunchRouterOptions, 'approvals'>;
 }
 
 function toTrpcError(err: unknown): TRPCError {
   if (err instanceof TRPCError) return err;
-  // A role change without a fresh confirmation (403), or one identity could not check (503): the founder confirms again.
   if (err instanceof StepUpCheckError) {
     const code = err.code === 'identity.step_up_required' ? 'FORBIDDEN' : 'SERVICE_UNAVAILABLE';
     return new TRPCError({ code, message: err.message, cause: err });
@@ -200,7 +123,6 @@ function toTrpcError(err: unknown): TRPCError {
   if (err instanceof DualControlError || err instanceof ActionApprovalConsumeError) {
     return new TRPCError({ code: 'PRECONDITION_FAILED', message: err.message, cause: err });
   }
-  // Words only: `userCopy` is a table keyed by the ledger's code, and its words never say whether anything booked.
   if (err instanceof LedgerError) {
     return new TRPCError({ code: 'BAD_REQUEST', message: userCopy(err.code), cause: err });
   }
@@ -213,15 +135,8 @@ function toTrpcError(err: unknown): TRPCError {
       case 'token.proposal_not_allowed':
       case 'token.already_voted':
         return new TRPCError({ code: 'FORBIDDEN', message, cause: err });
-      // 429: the request is fine, the epoch clock is not ready. The service's own
-      // message says how long to wait (database clock, no secrets), so it is passed
-      // through instead of the dotted-key copy.
       case 'token.epoch_too_early':
         return new TRPCError({ code: 'TOO_MANY_REQUESTS', message: err.message, cause: err });
-      // 409: the request is well-formed, but the revenue window (or the run id)
-      // is already spoken for. This is the refusal that used to arrive as a raw
-      // PG 23505 — an opaque INTERNAL_SERVER_ERROR, *after* the burn had already
-      // posted irreversibly.
       case 'token.buyback_window_overlap':
       case 'token.buyback_run_conflict':
       case 'token.fee_discount_stale':
@@ -232,7 +147,6 @@ function toTrpcError(err: unknown): TRPCError {
         return new TRPCError({ code: 'FORBIDDEN', message, cause: err });
       case 'token.proposal_window_unset':
         return new TRPCError({ code: 'PRECONDITION_FAILED', message, cause: err });
-      // The ladder's own error names the step that is wrong; the copy alone would not tell the owner which.
       case 'token.fee_discount_invalid':
         return new TRPCError({ code: 'BAD_REQUEST', message: `${message} ${err.message}`, cause: err });
       case 'token.buyback_window_invalid':
@@ -294,10 +208,6 @@ function toTrpcError(err: unknown): TRPCError {
   return new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: userCopy('error.generic'), cause: err });
 }
 
-/**
- * Operator rights on governance, granted only as `requireScope` grants `admin:write` or `admin:treasury`: never from an
- * API key, and `admin:treasury` only from a two-factor session. Holding the scope string alone grants nothing.
- */
 function operatorRights(principal: Principal): boolean {
   return OPERATOR_SCOPES.some((scope) => {
     if (!hasScope(principal.scopes, scope)) return false;
@@ -312,10 +222,6 @@ function operatorRights(principal: Principal): boolean {
 
 const OPERATOR_SCOPES: readonly Scope[] = ['admin:write', 'admin:treasury'];
 
-/**
- * Who writes a proposal: an operator (`true`, see `operatorRights`) or a staker holding `token:stake` as `requireScope`
- * grants it (`false`). Anyone else is refused: UNAUTHORIZED when a second factor would let them in, else FORBIDDEN.
- */
 function proposalWriter(principal: Principal, call: string): boolean {
   let refused: AuthError | null = null;
   for (const scope of [...OPERATOR_SCOPES, 'token:stake'] as const) {
@@ -396,7 +302,6 @@ function proposalToWire(p: {
   return {
     id: p.id,
     kind: p.kind,
-    // Read from a jsonb column: a JSON document whatever the author wrote, checked as one here.
     body: proposalBody.parse(p.body),
     status: p.status,
     opensAt: p.opensAt.toISOString(),
@@ -429,7 +334,6 @@ function choiceTallyToWire(t: ChoiceTally | null) {
   };
 }
 
-/** `<utf8ByteLength>:<value>\n` — field text cannot be read as the next pair. */
 function frameField(value: string): string {
   return `${Buffer.byteLength(value, 'utf8')}:${value}\n`;
 }
@@ -449,7 +353,6 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
   const approvals = options.approvals ?? unwiredApprovalConsumer();
   const stepUp = options.stepUp ?? null;
 
-  /** HTTP job twin: HMAC as svc-token. Session admin:treasury is 401 unsigned. */
   const jobProcedure = serviceProcedureFor([JOB_CALLER], { forbidden: JOB_FORBIDDEN });
 
   return router({
@@ -457,8 +360,6 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
       .output(z.object({ ok: z.boolean(), service: z.literal('svc-token') }))
       .query(() => ({ ok: true, service: 'svc-token' as const })),
 
-    // Self-only on the interactive surface. Cross-user stake is HMAC-only:
-    // GET /internal/stake/:userId (L2-IDOR-STAKE).
     stakeOf: scopedProcedure('token:read', { module: 'token' })
       .input(z.object({}).optional())
       .output(z.object({ staked: z.string() }))
@@ -467,10 +368,6 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
           const userId = ctx.principal.userId;
           if (!userId) throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Principal required' });
           const staked = await token.stakeOf(userId);
-          // formatAmount — never Amount.toString(). The scaled bigint string
-          // (e.g. 10000 IFC → "10000000000000000000000") is what #1100 sealed
-          // out of the S2S gate; the tRPC surface must not re-open that 10^18
-          // fail-open for any edge client that parseAmounts the field.
           return { staked: formatAmount(staked) };
         }),
       ),
@@ -556,8 +453,6 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
           return token.previewUnstake(input.stakeId, userId);
         }),
       ),
-
-    // Jurisdiction matrix on every custodial mutation (L2-TOKEN-JURIS).
 
     stake: scopedProcedure('token:stake', { module: 'token' })
       .input(
@@ -671,7 +566,6 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
                 weight: amountString,
                 castAt: z.string(),
               })
-              // Exactly one of a basic choice or a stored ballot, as the table holds it.
               .and(z.union([z.object({ choice: voteChoice, ballot: z.null() }), z.object({ choice: z.null(), ballot: ballotWire })])),
           ),
           nextCursor: z.string().nullable(),
@@ -684,12 +578,6 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
           return token.myVotes(userId, input.limit, input.cursor);
         }),
       ),
-
-    // `yield.runWindow` is the §4.3 weekly job: `{ windowId }` only, amounts
-    // from ledger.balance(houseFees). Unset/off → token.yield_job_unset.
-    // `distributeRevenue` stays a treasury mutation that still binds first-
-    // claim amounts to live houseFees (`token.yield_source_underfunded`).
-    // Buyback live job: `{ runId, revenueWindow }` only. Fill from placeOrder.
 
     buyback: router({
       runWindow: jobProcedure
@@ -796,14 +684,6 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
       tokenRefusal,
     ),
 
-    /**
-     * The published fee-decay schedule (§4.3): stake thresholds to fee discount bps, the ladder `accessOf` reads.
-     * `get` answers the stored row (null while blank) and its version to any token reader, since it prices their fees,
-     * and to the operators who publish it. It is the published price list, not account data, so it carries no module
-     * gate (an operator session has no KYC tier).
-     * `publish` is the owner's door until governance executes `fee_param` proposals: two founders approve exactly this
-     * ladder over exactly the version it replaces (`token.fee_discount.publish`), and the proposer writes it.
-     */
     feeDiscount: router({
       get: mountTokenRecord(TOKEN_FEE_DISCOUNT_GET, () => guard(() => token.feeDiscountScheduleRow())),
       publish: scopedProcedure('admin:write')
@@ -836,8 +716,6 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
         )
         .mutation(({ ctx, input }) =>
           guard(async () => {
-            // Refuse a ladder the door would refuse, or a version already replaced, before the founders' approval is
-            // spent on it. The write checks the version again under its lock.
             feeDiscountLadderToPublish(input.schedule);
             const stored = await token.feeDiscountScheduleRow();
             if (stored.version !== input.expectedVersion) {
@@ -864,28 +742,12 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
       .input(
         z.object({
           runId: z.string().guid(),
-          /** Half-open `[from, to)` — `to` belongs to the next window (0002). */
           revenueWindow: z.object({
             from: z.string().datetime({ offset: true }),
             to: z.string().datetime({ offset: true }),
           }),
-          /**
-           * assetId → revenue collected, as decimal strings.
-           *
-           * Was `z.record(z.string(), z.string())`, which accepted any string at all and
-           * wrote it straight to jsonb: `{"IFC":"not-a-number","USDT":"-999"}`
-           * stored cleanly. This is the audit record of what the run was sized
-           * against, so an unparseable figure here cannot be reconciled against
-           * the ledger later — the one thing the column is for. `amountString`
-           * is the same unsigned-decimal money-law shape every other amount on
-           * this router uses; the service re-validates and canonicalises.
-           */
           revenueTotal: z.record(z.string(), amountString),
           tokensBought: amountString,
-          /**
-           * Typed-in second name is not approval. HMAC `buyback.runWindow`
-           * is not this door.
-           */
           confirmOperatorId: z.string().max(128).nullish(),
           approvalId: z.string().max(128).nullish(),
           operationId: z.string().max(128).nullish(),
@@ -938,22 +800,11 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
         }),
       ),
 
-    /**
-     * Caller's own delegation. Always a null delegatee: there is no chain
-     * service and no on-chain delegate registry (`no_chain_service`).
-     * Not a lookup of someone else.
-     */
     delegation: mountTokenRecord(TOKEN_DELEGATION, ({ ctx }) => {
       if (!ctx.principal.userId) throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Principal required' });
       return unavailableDelegation();
     }),
 
-    /**
-     * Set a delegate. Blank target is `token.delegation_delegatee_unset`.
-     * A non-member id is `token.delegation_delegatee_invalid`.
-     * Any member id, including the caller, is `token.delegation_unavailable`
-     * with blocker `no_chain_service`. No row, no vote-weight change.
-     */
     delegate: mountTokenRecord(TOKEN_DELEGATE, ({ ctx, input }) => {
       if (!ctx.principal.userId) throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Principal required' });
       return guard(async () => {
@@ -961,11 +812,6 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
       });
     }),
 
-    /**
-     * `burned` is `burnedSupply`. The other sums are rows this service stored.
-     * Null on those sums, and a null `lastBuyback`, means no rows, not zero.
-     * Does not price the token and does not post a new recipe.
-     */
     treasury: mountTokenRecord(TOKEN_TREASURY, ({ ctx }) => {
       if (!ctx.principal.userId) throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Principal required' });
       return guard(() => token.treasuryView());
@@ -985,16 +831,6 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
       })),
     ),
 
-    // `closeProposal` writes passed|rejected from the tally vs owner env bps.
-    // Blank env → token.governance_quorum_unset. Grant/listing do not execute
-    // (token.governance_execute_unwired). No executeProposal.
-
-    /**
-     * MC-token-02 (J-more-catalogue-10). The voting delay and period are the founders' values: two founders approve
-     * exactly the new pair over the revision it replaces (`token.governance.settings.set`), and a blank one means a
-     * proposal must give its own time. Roles say who may cancel; a role change is the same two-founder door
-     * (`token.governance.role.set`). A cancel is the role holder's own act with a reason, and keeps the votes.
-     */
     governance: router({
       settings: mountTokenRecord(TOKEN_GOVERNANCE_SETTINGS, () => guard(async () => settingsToWire(await token.governanceSettings()))),
       settingsHistory: mountTokenRecord(TOKEN_GOVERNANCE_SETTINGS_HISTORY, () =>
@@ -1013,7 +849,6 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
         guard(async () => {
           const votingDelayMs = input.votingDelayMs === null ? null : BigInt(input.votingDelayMs);
           const votingPeriodMs = input.votingPeriodMs === null ? null : BigInt(input.votingPeriodMs);
-          // Refuse what the door refuses (range, stale revision) before the founders' approval is spent on it.
           await token.precheckGovernanceSettings({ votingDelayMs, votingPeriodMs, expectedRevision: input.expectedRevision });
           const consumed = await consumeTokenApproval(
             approvals,
@@ -1027,7 +862,6 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
             votingDelayMs,
             votingPeriodMs,
             expectedRevision: input.expectedRevision,
-            // requireDualControl refused a missing operator above.
             actorId: ctx.principal.userId!,
             approverId: confirmOperatorId,
           });
@@ -1042,23 +876,18 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
         guard(async () => {
           if (input.userId === ctx.principal.userId)
             throw new TokenError('A role is never asked for by the account that receives it', 'token.role_invalid');
-          // Refuse a role move the door would refuse (same role, stale revision) before the approval is spent on it.
           await token.precheckGovernanceRole({
             userId: input.userId,
             role: input.role,
             expectedRevision: input.expectedRevision,
             actorId: ctx.principal.userId ?? '',
           });
-          // The founder who runs it proves a fresh second factor for exactly this move, before the founders' approval is spent.
-          // Unwired, it says so rather than asking for a code nothing could check (the shared check asks for the code first).
           if (!stepUp) {
             throw new StepUpCheckError(
               'Your confirmation could not be checked right now, so nothing was changed: identity is not wired in this deployment',
               'identity.step_up_unavailable',
             );
           }
-          // A replay (the same move retried after a lost reply) carries on: a move that was written already fails the
-          // revision precheck above, so reaching here means it was not written and the approval below is still owed.
           await stepUp.require({
             scope: GOVERNANCE_ROLE_STEP_UP_SCOPE,
             userId: ctx.principal.userId ?? '',
@@ -1075,14 +904,12 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
             String(input.expectedRevision),
           );
           const confirmOperatorId = requireDualControl(ctx.principal.userId, consumed.approverId);
-          // Whoever asked for or approved the change is never the account that receives the role.
           if (consumed.requesterId === input.userId || consumed.approverId === input.userId)
             throw new TokenError('A role is never asked for or approved by the account that receives it', 'token.role_invalid');
           const stored = await token.setGovernanceRole({
             userId: input.userId,
             role: input.role,
             expectedRevision: input.expectedRevision,
-            // requireDualControl refused a missing operator above.
             actorId: ctx.principal.userId!,
             approverId: confirmOperatorId,
           });
@@ -1146,10 +973,6 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
       }),
     ),
 
-    /**
-     * The exact text the signed account's wallet signs for this vote (`voteMessage`), so the browser signs the bytes the
-     * service checks. Reads nothing and stores nothing; castVote validates the vote itself.
-     */
     voteMessage: mountTokenRecord(TOKEN_VOTE_MESSAGE, ({ ctx, input }) => {
       const userId = ctx.principal.userId;
       if (!userId) throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Principal required' });
@@ -1198,11 +1021,6 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
       }),
     ),
 
-    /**
-     * The signed account's voting power (MC-token-03): the stored snapshot of
-     * one proposal, and every stored snapshot newest first. Zero carries its
-     * reason. A list without a page size refuses `token.history_list_limit_unset`.
-     */
     votingPower: router({
       ofProposal: mountTokenRecord(TOKEN_VOTING_POWER_OF_PROPOSAL, async ({ ctx, input }) =>
         guard(async () => {

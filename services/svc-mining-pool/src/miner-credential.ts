@@ -2,12 +2,9 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Sql } from 'postgres';
 import { MiningError } from './errors.js';
 
-/** The miner door refuses a missing, unissued or wrong secret with this one code, so it never says which. */
 const STRATUM_SECRET_INVALID = 'mining.stratum_secret_invalid';
 
-/** A secret as the room shows it: a fixed prefix and 32 random bytes, base64url. */
 const SECRET = /^msk_[A-Za-z0-9_-]{43}$/;
-// Compared against when the account has no secret, so an unissued account costs the same as a wrong secret.
 const NO_HASH = Buffer.alloc(32);
 
 function hashOf(secret: string): Buffer {
@@ -17,10 +14,6 @@ function hashOf(secret: string): Buffer {
 export type MinerSecretStatus = { readonly issuedAt: string | null };
 export type IssuedMinerSecret = { readonly secret: string; readonly issuedAt: string };
 
-/**
- * Issues a new miner secret for the account, replacing any earlier one (which stops working at once). The secret is
- * returned once and only its SHA-256 is stored.
- */
 export async function issueMinerSecret(sql: Sql, accountId: string): Promise<IssuedMinerSecret> {
   const secret = `msk_${randomBytes(32).toString('base64url')}`;
   const hash = hashOf(secret).toString('hex');
@@ -34,7 +27,6 @@ export async function issueMinerSecret(sql: Sql, accountId: string): Promise<Iss
   return { secret, issuedAt: row.issued_at.toISOString() };
 }
 
-/** When the account's current secret was issued, or null when none is. Never the secret or its hash. */
 export async function minerSecretStatus(sql: Sql, accountId: string): Promise<MinerSecretStatus> {
   const [row] = await sql<{ issued_at: Date }[]>`
     SELECT issued_at FROM mining_pool.miner_credentials WHERE account_id = ${accountId}
@@ -42,10 +34,6 @@ export async function minerSecretStatus(sql: Sql, accountId: string): Promise<Mi
   return { issuedAt: row ? row.issued_at.toISOString() : null };
 }
 
-/**
- * Refuses `mining.stratum_secret_invalid` unless `presented` is the account's current secret. It only reads the
- * credential row: no worker, share or lock is touched.
- */
 export async function requireMinerSecret(sql: Sql, accountId: string, presented: unknown): Promise<void> {
   const [row] = await sql<{ secret_hash: string }[]>`
     SELECT secret_hash FROM mining_pool.miner_credentials WHERE account_id = ${accountId}

@@ -1,7 +1,6 @@
 import type { Sql, TransactionSql } from 'postgres';
 import type { ConsoleModeAction } from '@intafaced/contracts';
 
-/** The mode as stored. An absent row is off, never changed. */
 export interface ModeState {
   readonly readOnly: boolean;
   readonly reason: string | null;
@@ -22,7 +21,6 @@ export interface ModeChange {
   readonly at: string;
 }
 
-/** What a logged change asked for: a replay must ask for the same thing. */
 export interface LoggedChange {
   readonly action: ConsoleModeAction;
   readonly reason: string | null;
@@ -33,19 +31,12 @@ export interface ModeRecord {
   readonly outcome: 'changed' | 'noop';
 }
 
-/** The mode and its log inside one change: no other change runs until this one returns. */
 export interface LockedConsoleMode {
   get(): Promise<ModeState>;
-  /** The change already logged under this key, or null (checked before an approval is spent). */
   logged(key: string): Promise<LoggedChange | null>;
-  /** Store the change: one to the state the mode is already in is logged as a `noop` and changes nothing. */
   record(change: ModeChange): Promise<ModeRecord>;
 }
 
-/**
- * The console mode and its log. A change runs whole under one lock (`change`): the replay check, the approval spend and the
- * write, so two runs of one approval never both reach identity, and the second finds the first one's change logged.
- */
 export interface ConsoleModeStore {
   get(): Promise<ModeState>;
   change<T>(fn: (locked: LockedConsoleMode) => Promise<T>): Promise<T>;
@@ -101,13 +92,8 @@ export class SqlConsoleModeStore implements ConsoleModeStore {
     return readState(this.sql);
   }
 
-  /**
-   * One transaction holds the advisory lock for the whole change, including the call to identity that spends the approval
-   * (bounded by the approval client's timeout). Changes are founder actions, a handful a year, so the wait is never felt.
-   */
   async change<T>(fn: (locked: LockedConsoleMode) => Promise<T>): Promise<T> {
     return this.sql.begin(async (tx) => {
-      // One change at a time: the lock covers the first change too, before the row exists.
       await tx`SELECT pg_advisory_xact_lock(hashtext('ops.console_mode'))`;
       return fn({
         get: () => readState(tx),

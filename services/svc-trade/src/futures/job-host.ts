@@ -1,41 +1,23 @@
-/**
- * Futures job host skeleton (trade.futures residual).
- *
- * Wall-clock wrapper ONLY: runs injected tick callbacks on an interval.
- * Does NOT invent marks, rates, positions, or money. Callers pass fully
- * formed tick functions (e.g. () => runFundingTick(...)).
- *
- * Default: stopped. Ops enables intervals via env/config later.
- */
 export interface JobHandle {
-  /** Human name for logs. */
   name: string;
   stop(): void;
 }
 
 export interface JobHost {
-  /** Schedule a tick. intervalMs must be > 0. */
   every(name: string, intervalMs: number, tick: () => void | Promise<void>): JobHandle;
-  /** Stop all scheduled jobs. */
   stopAll(): void;
-  /** Currently running job names. */
   list(): string[];
 }
 
 import { isRateLimitError } from '../venue/venue-capabilities.js';
 
-/** Default cap on exponential backoff after consecutive HTTP 429 / rate-limit errors. */
 const DEFAULT_MAX_RATE_LIMIT_BACKOFF_MS = 15 * 60_000;
 
 export function createJobHost(opts?: {
-  /** Inject setInterval/clearInterval for tests. */
   setIntervalFn?: typeof setInterval;
   clearIntervalFn?: typeof clearInterval;
-  /** Clock (ms) for rate-limit backoff; injectable for tests. */
   now?: () => number;
-  /** Maximum backoff window (ms) after repeated 429 failures. */
   maxRateLimitBackoffMs?: number;
-  /** Called on tick rejection (never swallows invent). */
   onError?: (name: string, err: unknown) => void;
 }): JobHost {
   const setI = opts?.setIntervalFn ?? setInterval;
@@ -55,7 +37,7 @@ export function createJobHost(opts?: {
       let rateLimitStreak = 0;
       let backoffUntil = 0;
       const id = setI(() => {
-        if (running) return; // skip overlap — no invent backlog
+        if (running) return;
         if (backoffUntil > now()) return;
         running = true;
         return Promise.resolve()

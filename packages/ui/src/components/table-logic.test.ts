@@ -25,7 +25,6 @@ describe('compareDecimal is exact', () => {
   });
 
   it('tells apart 18-decimal values a float would merge', () => {
-    // As JavaScript numbers these two are the same value; as decimals they are one unit in the 18th place apart.
     expect(compareDecimal('1.000000000000000001', '1.000000000000000002')).toBe(-1);
     expect(compareDecimal('1.000000000000000001', '1')).toBe(1);
     expect(compareDecimal('0.000000000000000001', '0')).toBe(1);

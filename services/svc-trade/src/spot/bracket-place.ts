@@ -1,13 +1,3 @@
-/**
- * Place a linked bracket with entry, take-profit, and stop-loss through matching (#3658).
- * One submit. Entry fill rests the exits. Refuse if any leg is missing.
- * Trade does not invent a trigger.
- *
- * An OTO (J-cex-spot-08 #10) is the same entry with one attached close instead of the exit pair: a sell limit at the
- * close price for the base the entry received. It shares the bracket's stored intent, place grant and sweep.
- * Installed onto TradeService.prototype so trade-service.ts never moves.
- * Not a redo of #3658 (matching rest) or #3634 (OCO place).
- */
 import type { Principal } from '@intafaced/auth';
 import { ZERO, formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { TradeError } from './types.js';
@@ -26,12 +16,10 @@ export type PlaceWithBracket = PlaceOrderInput & {
   bracket?: boolean;
   takeProfit?: Amount | BracketLeg | string | null;
   stopLoss?: Amount | BracketLeg | string | null;
-  /** An OTO: one close, a sell limit at `close`, placed for what the entry received. */
   oto?: boolean;
   close?: Amount | BracketLeg | string | null;
 };
 
-/** Which linked exit an entry carries: the take-profit and stop-loss pair, or one attached close. */
 export type ExitKind = 'bracket' | 'oto';
 
 function clientKey(rec: Readonly<Record<string, unknown>>): string | null {
@@ -103,10 +91,6 @@ export function stopLossRefuse(stopLoss: Amount | null): TradeError | null {
   return new TradeError('a bracket stop-loss is missing; trade does not invent a trigger', 'trade.missing_stop_price');
 }
 
-/**
- * The legs this request's own body asks for, or null when it is neither a bracket nor an OTO. Refuses what it cannot
- * read. An OTO's close is a price (`close: { price }`); a stop close is not offered, so a `stopPrice` there is refused.
- */
 export function readBracketFromBody(
   rec: Readonly<Record<string, unknown>>,
 ): { kind: 'bracket'; takeProfit: BracketLeg; stopLoss: BracketLeg } | { kind: 'oto'; close: BracketLeg } | null {
@@ -141,19 +125,6 @@ export function bindBracket(input: PlaceOrderInput): PlaceWithBracket {
   return { ...extra, bracket: true, takeProfit: stashed.takeProfit, stopLoss: stashed.stopLoss };
 }
 
-/**
- * Bracket = an ordinary BUY entry, then one sell OCO for the base actually received.
- *
- * The engine's own bracket path rests the exits at entry fill with no hold behind them, so it is not used.
- * Here the exit is a normal order: its own base hold, placed after the entry fill is settled and the base is
- * in the account. Only an entry that resolves inside the request (market, IOC or FOK) is accepted: a resting
- * entry would fill later on someone else's request, when no caller identity exists to place the exit, and the
- * repo rule is never to mint one from a user id (a durable place grant is the follow-up).
- *
- * Crash safety: the exit prices are stored before the entry (trade.order_bracket_intent). If the exit fails
- * after the entry filled, the caller gets `trade.bracket_exit_failed` naming the entry, and a retry of the same
- * client order id replays the entry (idempotent) and places the exit with the same key.
- */
 type BracketHost = {
   sql: import('postgres').Sql;
   placeOrder: (
@@ -169,7 +140,6 @@ type BracketHost = {
   now: () => Date;
 };
 
-/** The service's own store and market reads the bracket code runs on; `sql`, `requireMarket` and `now` are private to it. */
 function hostOf(service: TradeService): BracketHost {
   return {
     sql: service['sql'],
@@ -181,7 +151,6 @@ function hostOf(service: TradeService): BracketHost {
   };
 }
 
-/** What a sweep pass did. `unavailable` = an entry with fills whose stored grant was gone, so no exit was placed. */
 export interface BracketSweepResult {
   readonly examined: number;
   readonly placed: number;
@@ -231,8 +200,6 @@ async function writeIntent(
   }
 }
 
-// The only fields a plain entry carries. Anything else with a value (stopPx, trailing, peg, iceberg, AON, GTD
-// expiry, auction, post-only, ...) can leave the entry resting or dormant, so no exit could be placed on its fill.
 const PLAIN_ENTRY_FIELDS = new Set([
   'symbol',
   'marketId',
@@ -252,9 +219,6 @@ const PLAIN_ENTRY_FIELDS = new Set([
   'close',
 ]);
 
-// The same allow-list over the request's own body, which travels on the input under a symbol: the inner installers
-// (stop-limit, iceberg, post-only, ...) re-read their options from it, so a field only the body carries would still
-// reach the engine even though the input itself looks plain.
 const PLAIN_BODY_FIELDS = new Set([
   'symbol',
   'marketId',
@@ -280,9 +244,6 @@ function firstExtra(rec: object, allowed: ReadonlySet<string>): string | null {
   for (const [key, value] of Object.entries(rec)) {
     if (allowed.has(key)) continue;
     if (value === undefined || value === null || value === false) continue;
-    // The engine applies its one self-trade mode to every order (cancel the resting order, continue the incoming one),
-    // so the desk saying it out loud on every order changes nothing about the entry. Any other mode is refused at the
-    // place routes (refuseUnsupportedPlacementOptions).
     if (key === 'stpMode' && isEngineStpMode(value)) continue;
     return key;
   }
@@ -299,11 +260,6 @@ function deferredEntryField(input: PlaceOrderInput): string | null {
   return firstExtra(body, PLAIN_BODY_FIELDS);
 }
 
-/**
- * Place the exit for the base the entry actually received: a bracket's one sell OCO, or an OTO's one sell limit at its
- * close. Idempotent: the exit has a deterministic client order id and the intent records it. Returns true when an exit
- * exists afterwards.
- */
 async function placeBracketExit(
   service: TradeService,
   principal: Principal,
@@ -318,7 +274,6 @@ async function placeBracketExit(
   `;
   if (done[0]?.exit_order_id) return true;
 
-  // Base received = filled qty minus fees charged in the base asset, floored to the lot grid.
   const got = await host.sql<Array<{ qty: string; fee: string }>>`
     SELECT COALESCE(SUM(qty), 0)::text AS qty,
            COALESCE(SUM(CASE WHEN fee_asset = ${market.baseAsset} THEN fee_amount ELSE 0 END), 0)::text AS fee
@@ -329,7 +284,6 @@ async function placeBracketExit(
   if (qty <= ZERO) return false;
 
   try {
-    // An OTO (no stop-loss) closes with a plain sell limit that rests until it fills or is cancelled.
     const exit = await service.placeOrder(
       principal,
       stopLoss === null
@@ -354,8 +308,6 @@ async function placeBracketExit(
             stopLoss: { stopPrice: formatAmount(stopLoss) },
           } as PlaceOrderInput),
     );
-    // Recorded only once it is live (resting or filled). An order whose submit is unknown, or that never reached the
-    // book, is not an exit: the sweep keeps counting it failed until it is live or the grant runs out (surfaced).
     if (exit.status !== 'open' && exit.status !== 'filled') {
       throw new Error(`the ${stopLoss === null ? 'close' : 'exit'} ${exit.id} is ${exit.status}, not on the book`);
     }
@@ -371,7 +323,6 @@ async function placeBracketExit(
   }
 }
 
-/** Stop sweeping an intent: it has no exit to place (nothing received) or no authority left to place one. */
 async function closeGrant(host: BracketHost, entryId: string): Promise<void> {
   await host.sql`
     UPDATE trade.order_bracket_intent SET grant_claims = NULL, grant_expires_at = NULL
@@ -379,7 +330,6 @@ async function closeGrant(host: BracketHost, entryId: string): Promise<void> {
   `;
 }
 
-/** One stored intent with a grant and no exit yet, joined to its entry's market and status. */
 type IntentRow = {
   order_id: string;
   user_id: string;
@@ -391,13 +341,6 @@ type IntentRow = {
   grant_expires_at: Date;
 };
 
-/**
- * Work one stored intent with a grant and no exit yet: place the exit for a terminal entry as the grant's principal.
- * The sweep (`sweep`) also cancels a still-resting entry first (it runs near the grant's lapse) and closes the grant
- * when there is nothing to place or no authority left, which it counts and alerts on. A fill (`fill`) never cancels
- * and never touches a lapsed grant: those are left for the sweep, so nothing it finds goes uncounted. Either mode
- * closes the grant of a terminal entry that received nothing (no exit to place). Throws when the exit could not be placed.
- */
 async function settleIntent(
   service: TradeService,
   row: IntentRow,
@@ -416,8 +359,6 @@ async function settleIntent(
   }
   if (principal === null) {
     if (mode === 'fill') return { placed: false, cancelled: false, unavailable: false };
-    // Nothing to place with: counted once, then no longer swept. A resting entry past its grant can still fill
-    // later with no exit, so it is surfaced too.
     await closeGrant(host, row.order_id);
     return { placed: false, cancelled: false, unavailable: true };
   }
@@ -425,8 +366,6 @@ async function settleIntent(
   if (row.status === 'open' || row.status === 'pending') {
     if (mode === 'fill') return { placed: false, cancelled: false, unavailable: false };
     const after = await host.cancelOrder(principal, row.order_id);
-    // A fill the engine matched just before the cancel is still settling: the entry stays open until it lands, and
-    // an exit sized now would leave that quantity unprotected. The next sweep tries again.
     if (after.status === 'open' || after.status === 'pending') return { placed: false, cancelled: false, unavailable: false };
     cancelled = true;
   }
@@ -436,19 +375,10 @@ async function settleIntent(
   if (await placeBracketExit(service, principal, row.order_id, market, parseAmount(row.take_profit), stopLoss)) {
     return { placed: true, cancelled, unavailable: false };
   }
-  // Terminal with nothing received: nothing to protect, stop sweeping it.
   await closeGrant(host, row.order_id);
   return { placed: false, cancelled, unavailable: false };
 }
 
-/**
- * Sweep the bracket entries that were accepted to rest. For each intent with a stored grant and no exit yet:
- *  · the entry is terminal → place the exit for the base received, as the stored grant's principal;
- *  · the entry still rests and the grant lapses within `graceMs` → cancel the entry (then place the exit for any
- *    part that filled), so no entry outlives the authority to protect it;
- *  · the grant is already gone → place nothing and count it: a filled entry with no exit is surfaced, never
- *    covered by minting a principal from a user id.
- */
 async function sweepBracketExits(service: TradeService, graceMs: number, limit = 50): Promise<BracketSweepResult> {
   const host = hostOf(service);
   let examined = 0;
@@ -459,9 +389,6 @@ async function sweepBracketExits(service: TradeService, graceMs: number, limit =
   let cursor = '00000000-0000-0000-0000-000000000000';
   const horizon = new Date(host.now().getTime() + graceMs);
   for (;;) {
-    // Only rows with something to do: a terminal entry, or a resting one whose grant lapses within the grace
-    // window (or already has). A resting entry far from its lapse stays out of the window, so it can never crowd
-    // out a later entry that has filled. Paged by order id so no row is starved by the ones before it.
     const rows = await host.sql<IntentRow[]>`
       SELECT i.order_id, i.user_id, o.market_id, o.status, i.take_profit::text, i.stop_loss::text, i.grant_claims, i.grant_expires_at
         FROM trade.order_bracket_intent i
@@ -492,11 +419,6 @@ async function sweepBracketExits(service: TradeService, graceMs: number, limit =
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/**
- * The fills just settled may have ended a resting OTO or bracket entry: place its exit now, not at the next sweep
- * ("the close fires when the entry fills"). Only entries the fills made terminal are worked; a still-resting or
- * part-filled entry waits. Best effort and never throws: an exit it could not place is placed (or alerted) by the sweep.
- */
 async function placeExitsAfterFills(service: TradeService, orderIds: readonly string[]): Promise<void> {
   const ids = [...new Set(orderIds.filter((id) => UUID.test(id)))];
   if (ids.length === 0) return;
@@ -514,11 +436,9 @@ async function placeExitsAfterFills(service: TradeService, orderIds: readonly st
       try {
         await settleIntent(service, row, 'fill');
       } catch {
-        // Left for the sweep, which retries and alerts.
       }
     }
   } catch {
-    // Left for the sweep.
   }
 }
 
@@ -574,7 +494,6 @@ export function withBracketPlace(Base: typeof TradeService): typeof TradeService
       const name = oto ? 'an OTO' : 'a bracket';
       const missingEntry = entryRefuse(bound, name);
       if (missingEntry) throw missingEntry;
-      // An OTO's close is judged against the price its entry pays, so the entry is a limit; a market buy has none.
       if (oto && bound.type !== 'limit') {
         throw new TradeError('an OTO entry is a limit buy: its close is judged against the entry price', 'trade.order_type_unsupported');
       }
@@ -597,12 +516,6 @@ export function withBracketPlace(Base: typeof TradeService): typeof TradeService
           'trade.order_type_unsupported',
         );
       }
-      // An entry that can rest fills later, on someone else's request, when no caller identity exists to place the exit.
-      // It is accepted only with a stored place grant (the caller's own claims, expiring with the caller's credential),
-      // and the sweep cancels the entry before that grant lapses so no entry can fill into a position whose exit
-      // could not be placed.
-      // Only `bound.tif` can matter: the entry is placed with the carried request body dropped, so no alias in it
-      // reaches the engine.
       const resting = bound.type === 'limit' && bound.tif !== 'IOC' && bound.tif !== 'FOK';
       if (resting) {
         if (!principal.scopes.includes('trade:write')) {
@@ -621,7 +534,6 @@ export function withBracketPlace(Base: typeof TradeService): typeof TradeService
       if (stopLoss !== null && (takeProfit as Amount) <= stopLoss) {
         throw new TradeError('a bracket take-profit must be above its stop-loss', 'trade.invalid_price');
       }
-      // An OTO close sells what the entry bought: at or under a priced entry it would sell straight back at no gain.
       const entryPrice = readEntry(bound);
       if (oto && entryPrice !== null && (takeProfit as Amount) <= entryPrice) {
         throw new TradeError('an OTO close must be above its entry price', 'trade.invalid_price');
@@ -629,8 +541,6 @@ export function withBracketPlace(Base: typeof TradeService): typeof TradeService
 
       const host = hostOf(this);
       const market = await host.requireMarket({ symbol: bound.symbol, marketId: bound.marketId });
-      // The exit is placed later with no caller present: a price off the market's grid would be refused then, leaving the
-      // bought base with no exit. It is refused now, before anything is held.
       const offGrid = (price: Amount | null) => price !== null && market.tickSize > ZERO && price % market.tickSize !== ZERO;
       if (offGrid(takeProfit) || offGrid(stopLoss)) {
         throw new TradeError(`${name} ${oto ? 'close' : 'exit'} price must be a whole number of price steps`, 'trade.invalid_price');
@@ -647,16 +557,10 @@ export function withBracketPlace(Base: typeof TradeService): typeof TradeService
         resting ? { claims: captureAlgoPlaceGrant(principal), expiresAt: principal.expiresAt } : null,
       );
 
-      // The entry is an ordinary order: the exit fields never reach it or the engine.
       const { bracket: _b, takeProfit: _tp, stopLoss: _sl, oto: _oto, close: _close, ...entryInput } = bound;
-      // The request body is dropped from the entry: the inner installers must not re-read an option (an alias such as
-      // tif: 'PO') from it, so the entry is exactly the typed input this guard has checked.
       const entry = await super.placeOrder(principal, withoutCarriedBody(entryInput as PlaceOrderInput));
 
-      // An entry still resting is not sized yet: its exit is placed by the sweep once the entry is terminal.
       if (entry.status === 'open' || entry.status === 'pending') return entry;
-      // An unresolved entry (no verdict yet) may still fill: sizing an exit now would leave later fills unprotected.
-      // The caller retries the same request once it resolves.
       if (entry.status === 'recovery_required' || entry.status === 'hold_unknown') return entry;
       await placeBracketExit(this, principal, entryId, market, takeProfit as Amount, stopLoss);
       return entry;

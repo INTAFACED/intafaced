@@ -154,23 +154,19 @@ describe('retries', () => {
   });
 
   it('stamps how many attempts a failed post took, so a refusal after a retry is not taken for proof', async () => {
-    // One attempt, refused: proof nothing committed.
     const refusal = { code: 'ledger.frozen', message: 'frozen' };
     const first = harness([json(refusal, 412)]);
     const once = await first.client.postRecipe(recipeCall).catch((e: unknown) => e);
     expect(classifyPostOutcome(once)).toBe('refused');
     expect(provesPostNotCommitted(once)).toBe(true);
-    // The first attempt was lost, the second was refused: the first may still land.
     const retried = harness([new TypeError('fetch failed'), json(refusal, 412)]);
     const second = await retried.client.postRecipe(recipeCall).catch((e: unknown) => e);
     expect(classifyPostOutcome(second)).toBe('refused');
     expect(provesPostNotCommitted(second)).toBe(false);
-    // Connect failures on every attempt: nothing is proven, because the first may have connected before a restart.
     const refused = Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } });
     const none = harness([refused, refused, refused]);
     const gaveUp = await none.client.postRecipe(recipeCall).catch((e: unknown) => e);
     expect(classifyPostOutcome(gaveUp)).toBe('unknown');
-    // With a single attempt and a connect failure, nothing was sent.
     const single = harness([refused], { retries: 0 });
     const unsent = await single.client.postRecipe(recipeCall).catch((e: unknown) => e);
     expect(classifyPostOutcome(unsent)).toBe('unsent');
@@ -427,7 +423,6 @@ describe('deadlineMs', () => {
         },
       });
       await expect(h.client.postRecipe(recipeCall)).rejects.toThrow(/503/);
-      // attempt 1 at t=0, back off 100, attempt 2 at t=100, the 200ms backoff no longer fits in the 150ms left.
       expect(h.calls).toHaveLength(2);
       expect(sleeps).toEqual([100]);
     } finally {

@@ -1,7 +1,3 @@
-/**
- * The guest ingress door verifies the edge principal with the shared secret AND, when configured, the
- * edge's public key. The last case boots the real entrypoint (`testing/boot.ts`) and asks the context it hands its /trpc mount.
- */
 import { describe, expect, it } from 'vitest';
 import {
   EDGE_PRINCIPAL_HEADER,
@@ -71,7 +67,6 @@ describe('guest ingress: edge principal', () => {
   });
 
   it('index.ts hands the edge trust settings to the guest ingress context', async () => {
-    // The context the booted service hands its /trpc mount, given a principal the edge key signed.
     const principalSeenBy = async (vars: Record<string, string | undefined>) => {
       const booted = await bootNotify(vars);
       try {

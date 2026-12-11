@@ -23,6 +23,7 @@ import {
 import { useOwner } from '../venue/VenueKit';
 import { tradingAccountCopy } from './trading-account-copy';
 import { depositRoute, moveInRefusal, routeOf, type PartnerFree } from './move-route';
+import { RefusalReference } from '../../../shared/refusal-reference';
 
 export const MOVE_ASSET = 'USDC';
 const ASSET = MOVE_ASSET;
@@ -350,7 +351,7 @@ export function MoveIn({
           {stage.failed ? (
             <>
               <p className="lt-refusal" role="alert" data-testid="move-record-refusal">
-                {stage.failed.message} {stage.failed.code ? <code>{stage.failed.code}</code> : null}
+                {stage.failed.message} {stage.failed.code ? <RefusalReference code={stage.failed.code} /> : null}
               </p>
               <Button onClick={() => void once(() => record(stage.move, stage.tx))}>{t('moveRecordIt')}</Button>
             </>
@@ -382,7 +383,7 @@ export function MoveIn({
       {refusal ? (
         <div role="alert" className="lt-refusal" data-testid="move-refusal">
           <strong>{t('moveRefusedTitle')}</strong> <span data-refusal-body>{refusal.body}</span>{' '}
-          {refusal.code ? <code>{refusal.code}</code> : null}
+          {refusal.code ? <RefusalReference code={refusal.code} /> : null}
         </div>
       ) : null}
       {unfinished.length > 0 && !busy && stage.at !== 'review'

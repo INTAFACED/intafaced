@@ -7,12 +7,10 @@ import {
   QuantError,
 } from '../errors.js';
 
-/** Published byte cap for one run result. Not read from the environment. */
 export const RUN_RESULT_MAX_BYTES = 262_144;
 
 const OPS_RUNS_LIMIT_CAP = 50;
 
-/** Blank is refused. 262144 is not assumed when the caller omits the cap. */
 export function assertRunResultCap(cap: number | null | undefined): number {
   if (typeof cap !== 'number' || !Number.isInteger(cap) || cap < 1) {
     throw new QuantError(QUANT_RUN_RESULT_CAP_UNSET, 'run result cap is unset — a byte cap is not invented');
@@ -27,7 +25,6 @@ export function assertResultFits(body: unknown, cap: number): void {
   }
 }
 
-/** Blank is refused. 50 is a ceiling, not a fill-in for an omitted limit. */
 export function assertOpsRunsLimit(limit: number | null | undefined): number {
   if (limit === undefined || limit === null || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new QuantError(QUANT_OPS_RUNS_LIMIT_UNSET, 'ops.runs limit is unset');

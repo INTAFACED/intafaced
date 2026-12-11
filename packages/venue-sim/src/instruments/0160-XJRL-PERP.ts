@@ -3,15 +3,11 @@ import { VENUE_LISTED, type TestInstrument } from './shared.js';
 
 const instrument: TestInstrument = {
   market: {
-    // J-portfolio-18: a TEST perpetual of its own whose trades fill the person's journal, so moving its ladder, closing
-    // its funding period and taking its history away (/test/history-kept) reach no other journey. Only J-portfolio-18
-    // trades it. Priced by its TEST oracle, so a fill never moves its mark.
     symbol: 'XJRL-PERP',
     kind: 'perpetual',
     baseAsset: 'XJRL',
     quoteAsset: 'USDC',
     orderTypes: ['limit', 'market'],
-    // TEST: stop orders judged on the mark, so the journal's trades open with a stop (J-portfolio-18 #4).
     triggerSources: ['mark'],
     timeInForce: ['GTC', 'IOC'],
     marginModes: ['isolated'],
@@ -24,7 +20,6 @@ const instrument: TestInstrument = {
     maintenanceMarginRate: parseAmount('0.02'),
     markPrice: parseAmount('100'),
     contractSize: parseAmount('1'),
-    // TEST: hourly funding as on XFND-PERP.
     funding: {
       rate: ZERO,
       intervalSeconds: 3600,

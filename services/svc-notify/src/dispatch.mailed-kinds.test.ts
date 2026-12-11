@@ -6,12 +6,6 @@ import { MemoryDeliveryStore, MemoryTargetStore, shouldReapDelivery } from './ch
 import { MAILED_KINDS, NotificationDispatcher, type DispatchOptions } from './dispatch.js';
 import type { Notification } from './store.js';
 
-/**
- * SP-csat-01 (J-support-public-04 #8): the rating ask's mailed copy is owed. With no email sender set, its email row
- * waits `pending` named `vendor.email`: never attempted, never accepted, never reaped, and written once however often
- * the event is redelivered. Other kinds keep the old rule: nothing is written on a channel nobody can use.
- */
-
 const USER = 'user-1';
 
 class SentEmail implements NotificationChannel {

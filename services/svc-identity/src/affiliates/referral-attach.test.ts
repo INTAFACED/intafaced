@@ -8,8 +8,6 @@ import { assertAttachWindowOpen, attachWindowStatus, parseAttachWindowSeconds } 
 import { ReferralCodeService } from './referral-code.js';
 import { ReferralService } from './referral-service.js';
 
-// CM-referral-01 (J-campaigns-05 #1, #4, #5): the short code and the late-attach window.
-
 const REF = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const FRIEND = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const OLD = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
@@ -91,7 +89,6 @@ if (!available) {
       await expect(announcing.attribute({ userId: OLD, referrerId: REF }, { windowSeconds: 600 })).rejects.toMatchObject({
         code: 'referral.attach_window_closed',
       });
-      // Told after the commit: the edge was already readable when the announcement ran.
       expect(told).toEqual([{ userId: FRIEND, referrerId: REF, committed: 1 }]);
     });
   });

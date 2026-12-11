@@ -1,11 +1,3 @@
-/**
- * Developer-area roles in an organisation (DV-console-01; journey J-developer-15 #4).
- *
- * The organisation's admin is its owner: they always manage its keys and give its members developer roles. A member
- * holds at most one: `keys_admin` creates and revokes the organisation's keys, `keys_read` only sees them. Which roles
- * exist is the owner value `IDENTITY_DEVELOPER_ROLES`; blank is `roles not set`, and then no member has key authority
- * and no role can be given (`identity.developer_roles_unset`). A member's key authority never exceeds their role.
- */
 import type { Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
 import {
@@ -35,11 +27,6 @@ export class DeveloperTeamError extends Error {
   }
 }
 
-/**
- * `IDENTITY_DEVELOPER_ROLES`: the developer roles the owner publishes, joined by commas (`keys_admin,keys_read`).
- * Blank: null, `roles not set`. An unknown or repeated role throws, so the service does not start on a role set it
- * cannot read.
- */
 export function parseDeveloperRoles(raw: string | undefined): readonly DeveloperRole[] | null {
   if (raw === undefined || raw.trim() === '') return null;
   const roles: DeveloperRole[] = [];
@@ -55,7 +42,6 @@ export function parseDeveloperRoles(raw: string | undefined): readonly Developer
 
 export type DeveloperSeat = { orgRole: string; developerRole: DeveloperRole | null; orgName: string };
 
-/** The caller's seat in the organisation; not a member refuses as if the organisation did not exist. */
 export async function seatOf(sql: Queryable, orgId: string, userId: string): Promise<DeveloperSeat> {
   const rows = await sql<Array<{ org_role: string; developer_role: string | null; org_name: string }>>`
     SELECT m.role AS org_role, d.role AS developer_role, o.name AS org_name
@@ -74,10 +60,6 @@ export async function seatOf(sql: Queryable, orgId: string, userId: string): Pro
   };
 }
 
-/**
- * Null when the seat may create and revoke the organisation's keys; otherwise why not. The owner always may. A member
- * may only with `keys_admin`, and only while the owner has published that role.
- */
 export function manageRefusalOf(seat: DeveloperSeat, published: readonly DeveloperRole[] | null): DeveloperTeamRefusal | null {
   if (seat.orgRole === 'admin') return null;
   if (published === null) return 'identity.developer_roles_unset';
@@ -93,13 +75,11 @@ const MANAGE_MESSAGE: Record<DeveloperTeamRefusal, string> = {
   'identity.developer_role_none': 'You hold no developer role in this organisation',
 };
 
-/** Throws the caller's refusal when they may not create or revoke the organisation's keys. */
 async function assertMayManageOrgKeys(sql: Sql, orgId: string, userId: string, published: readonly DeveloperRole[] | null): Promise<void> {
   const refusal = manageRefusalOf(await seatOf(sql, orgId, userId), published);
   if (refusal !== null) throw new DeveloperTeamError(MANAGE_MESSAGE[refusal], refusal);
 }
 
-/** The organisation's developer area as the caller sees it: their role, why they may not manage keys, and its keys. */
 export async function developerTeam(
   sql: Sql,
   orgId: string,
@@ -109,7 +89,6 @@ export async function developerTeam(
   const seat = await seatOf(sql, orgId, userId);
   const owner = seat.orgRole === 'admin';
   const myRole = owner ? 'owner' : seat.developerRole !== null && published?.includes(seat.developerRole) ? seat.developerRole : null;
-  // A member with no developer role sees no keys; a published role (read or admin) sees them all.
   const keys =
     owner || myRole !== null
       ? await sql<KeyRow[]>`
@@ -137,7 +116,6 @@ export async function developerTeam(
       userId: m.user_id,
       email: m.email,
       orgRole: m.org_role,
-      // Only a published role is shown: an unpublished one gives no authority (manageRefusalOf), so it reads as none.
       developerRole: published?.includes(m.developer_role as DeveloperRole) ? (m.developer_role as DeveloperRole) : null,
       roleVersion: Number(m.role_version),
     })),
@@ -145,11 +123,6 @@ export async function developerTeam(
   };
 }
 
-/**
- * The owner gives a member a developer role or takes it away. Only the organisation's admin may (a member never raises
- * their own or anyone's role); the roles must be published and the role among them; the target must be a member. The
- * request id is kept: a repeat answers `changed: false`, and the same id for a different change refuses.
- */
 export async function setDeveloperRole(
   sql: Sql,
   actorId: string,
@@ -185,7 +158,6 @@ export async function setDeveloperRole(
       RETURNING 1
     `;
     if (inserted.length === 0) {
-      // A concurrent request with this id committed first: the same change is a repeat, another change refuses.
       const raced = await tx<Array<{ user_id: string; role: string | null }>>`
         SELECT user_id, role FROM org_developer_role_changes WHERE org_id = ${input.orgId} AND request_id = ${input.requestId}
       `;
@@ -207,7 +179,6 @@ export async function setDeveloperRole(
   }) as Promise<{ userId: string; role: DeveloperRole | null; changed: boolean }>;
 }
 
-/** An organisation's key, revoked by its owner or a key admin. Returns the key's row after the revoke. */
 export async function revokeOrgKey(
   sql: Sql,
   orgId: string,

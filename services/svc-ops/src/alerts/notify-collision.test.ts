@@ -4,7 +4,6 @@ import { createTestDatabase, postgresAvailable } from '@intafaced/db/testing';
 import { migrateOutreach } from '../db/migrate.js';
 import { type AlertNotifyStore, createPgNotify } from './notify-store.js';
 
-// The ordinal is counted per contact point, so a contact's second integration never reuses the first one's id.
 const at = '2026-10-23T00:00:00.000Z';
 const who = { actor: 'operator-1', reason: 'multi-integration contact', at };
 const contact = {

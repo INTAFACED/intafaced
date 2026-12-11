@@ -9,10 +9,6 @@ import {
 import { router, serviceProcedureFor, TRPCError } from '@intafaced/contracts/trpc';
 import { GuestVerificationError, type GuestVerificationService, type Producer } from './verification.js';
 
-/**
- * `guestVerification.*`: svc-support only. `serviceProcedureFor(GUEST_VERIFICATION_CALLERS)` admits no other caller, so the
- * producer every row is tagged with is svc-support, and it sees and erases its own rows only.
- */
 export function guestVerificationRouter(service?: GuestVerificationService) {
   const producer = serviceProcedureFor(GUEST_VERIFICATION_CALLERS);
   const PRODUCER: Producer = 'svc-support';

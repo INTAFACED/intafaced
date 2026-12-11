@@ -32,14 +32,6 @@ describe('kill-switch route map', () => {
     }
   });
 
-  /**
-   * THE BUG. `/api/v1` is the public CCXT REST contract and it forwards to
-   * `svc-trade`, but the prefix does not spell "trade". An earlier revision
-   * derived the module by stripping `/api/`, which meant `/api/v1` mapped to
-   * nothing — so halting `trade` would have refused the tRPC order path while
-   * `POST /api/v1/orders` kept taking new risk, with the console showing
-   * "trade: killed" the whole time.
-   */
   it('maps the CCXT REST prefix to trade, not to "v1"', () => {
     expect(MODULE_BY_PREFIX.get('/api/v1')).toBe('trade');
   });
@@ -72,10 +64,6 @@ describe('a killed module', () => {
     return s;
   };
 
-  /**
-   * §14's own worked example, and the reason the whole file exists: "`trade.spot`
-   * disabled refuses new orders while still allowing cancels."
-   */
   it('refuses a new order', () => {
     const d = state().decide('/api/trade/trpc/orders.create', 'POST');
     expect(d).toMatchObject({ module: 'trade', refused: true, reason: 'module-killed' });
@@ -113,17 +101,6 @@ describe('a killed module', () => {
   });
 });
 
-/**
- * THE OTHER HALF OF THE SAME BUG, and the one that failed in the trapping
- * direction.
- *
- * `svc-trade` serves cancels twice: `orders.cancel` over tRPC, and the CCXT REST
- * contract every ccxt client actually calls. The tRPC rule was the entire escape
- * hatch, so `DELETE /api/v1/orders/:id` had no procedure, fell through to "an
- * unknown shape is a commitment", and was refused. A halted market would have
- * left users holding open orders with no way to close them — the precise outcome
- * the asymmetry exists to prevent.
- */
 describe('a killed market still lets users out through the REST contract', () => {
   const state = () => {
     const s = new KillSwitchState();
@@ -171,7 +148,6 @@ describe('a killed market still lets users out through the REST contract', () =>
       refused: false,
       reason: 'lets-the-user-out',
     });
-    // Placing a futures order, split or not, is still new risk.
     expect(state().decide('/api/v1/futures/orders', 'POST')).toMatchObject({ refused: true, reason: 'module-killed' });
     expect(state().decide('/api/v1/futures/orders/split', 'POST')).toMatchObject({ refused: true, reason: 'module-killed' });
   });
@@ -197,12 +173,10 @@ describe('a killed market still lets users out through the REST contract', () =>
   it('does not let the release list leak to a different module', () => {
     const s = new KillSwitchState();
     s.set('pay', true, OPERATOR, 'rail partner outage, stop taking payments');
-    // Same shape, different module: nothing in ALWAYS_ALLOWED_REST names it.
     expect(s.decide('/api/pay/orders/x', 'DELETE').refused).toBe(true);
   });
 
   it('keeps every release entry explicit and upper-cased', () => {
-    // Guards against somebody adding a release path without an argument for it.
     for (const r of ALWAYS_ALLOWED_REST) {
       expect(r.what.length, `${r.method} ${r.pattern}`).toBeGreaterThan(0);
       expect(r.method).toBe(r.method.toUpperCase());
@@ -224,25 +198,14 @@ describe('an unrouted path', () => {
   });
 });
 
-/**
- * The one bug that makes a safety control worse than nothing.
- *
- * If the switch's own check throws and the request is allowed through, the
- * operator believes the market is halted, the console says it is halted, and
- * orders are being accepted.
- */
 describe('failing closed', () => {
   it('refuses when the decision itself throws', () => {
     const s = new KillSwitchState();
-    // Broken from the outside rather than by reaching into privates: a pathname
-    // that is not a string makes `startsWith` throw inside `evaluate`.
     const d = s.decide(undefined as unknown as string, 'POST');
     expect(d).toMatchObject({ refused: true, reason: 'undecidable' });
   });
 
   it('reports undecidable distinctly from a deliberate halt', () => {
-    // The two call for different responses at 3am, so they must never share a
-    // reason code in the logs.
     const s = new KillSwitchState();
     s.set('trade', true, OPERATOR, WHY);
     expect(s.decide('/api/trade/trpc/orders.create', 'POST').reason).toBe('module-killed');
@@ -262,7 +225,6 @@ describe('optional restart durability (EDGE_KILL_STATE_PATH)', () => {
   it('rehydrates killed modules from disk after a new process', () => {
     const dir = fixtureDir('edge-kill-');
     const path = join(dir, 'state.json');
-    // An explicit empty list is the recorded all-on state. A missing file is not.
     writeFileSync(path, `${JSON.stringify({ killed: [] })}\n`);
     const a = new KillSwitchState({ statePath: path });
     expect(a.isKilled('trade')).toBe(false);
@@ -359,15 +321,6 @@ describe('optional restart durability (EDGE_KILL_STATE_PATH)', () => {
   });
 });
 
-/**
- * TWO PARSERS, TWO ANSWERS — the shape that walked through a halted module.
- *
- * The guard prefix-matched the raw target; the proxy re-read the same request
- * with `new URL`, which removes dot segments. So `/api/trade/../identity/...`
- * was "trade" to the guard and "identity" to the upstream, and an operator who
- * had halted identity kept serving it — with the console still reporting it
- * disabled and no 503 anywhere in the log.
- */
 it('halts every module for corrupt rows rather than silently dropping them', () => {
   const path = join(fixtureDir('edge-corrupt-row-'), 'state.json');
   for (const killed of [
@@ -388,8 +341,6 @@ it('halts every module for corrupt rows rather than silently dropping them', () 
 
 describe('resolvedPathname — the guard and the proxy must agree', () => {
   it('refuses a dot segment in the raw target before normalising, so no check reads one path and the proxy another (#12398)', () => {
-    // `new URL` would collapse these into another path than the raw target names: a front or guard that read the raw
-    // target (the beta's public front did) answered a question about a path nobody would be served. No single answer.
     expect(resolvedPathname('/api/trade/../identity/trpc/auth.login')).toBeNull();
     expect(resolvedPathname('/api/v1/../identity/trpc/auth.login')).toBeNull();
     expect(resolvedPathname('/api/trade/./orders')).toBeNull();
@@ -404,16 +355,11 @@ describe('resolvedPathname — the guard and the proxy must agree', () => {
   });
 
   it('refuses a dot segment hidden behind an encoded slash — the one URL leaves alone', () => {
-    // `%2f` hides the segment boundary from the parser, so these survive
-    // verbatim and whether they become a separator is the UPSTREAM's decision.
-    // That is the same disagreement, one layer down.
     expect(resolvedPathname('/api/trade/..%2fidentity/trpc/auth.login')).toBeNull();
     expect(resolvedPathname('/api/trade/%2f../identity/trpc/auth.login')).toBeNull();
   });
 
   it('does NOT refuse an ordinary encoded slash — the cancel path must keep working', () => {
-    // A CCXT symbol is not a traversal, and `/api/v1/orders/...` is a release
-    // route that lets users out during an incident.
     expect(resolvedPathname('/api/v1/orders/BTC%2FUSDT')).toBe('/api/v1/orders/BTC%2FUSDT');
   });
 
@@ -434,17 +380,11 @@ describe('resolvedPathname — the guard and the proxy must agree', () => {
     const state = new KillSwitchState();
     state.set('identity', true, OPERATOR, WHY);
 
-    // The raw target — what the old guard matched — looked safe; the resolver now gives it no path at all, which every
-    // guard and the proxy refuse (control-plane.ts, index.ts).
     expect(state.decide('/api/trade/../identity/trpc/auth.login', 'POST')).toMatchObject({ refused: false });
     expect(resolvedPathname('/api/trade/../identity/trpc/auth.login')).toBeNull();
   });
 });
 
-/**
- * A tRPC batch is ONE request carrying several calls, and the rule read only
- * the last of them — so the attacker chose the order.
- */
 describe('a batch is allowed only if every call in it is allowed', () => {
   function halted() {
     const state = new KillSwitchState();
@@ -453,8 +393,6 @@ describe('a batch is allowed only if every call in it is allowed', () => {
   }
 
   it('refuses a batch that hides a create behind a trailing cancel', () => {
-    // This is the exact pair that used to pass: leaf of the raw capture was
-    // `cancel`, so the create rode in with it.
     expect(halted().decide('/api/trade/trpc/orders.create,orders.cancel', 'POST')).toMatchObject({
       refused: true,
       reason: 'module-killed',

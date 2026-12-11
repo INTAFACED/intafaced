@@ -13,9 +13,6 @@ import { TEST_VENUE_MARKETS, answerTestVenue, seedTestVenue } from './http-serve
 import type { TestVenueTypedData } from './signing.js';
 import { TestVenueSimulator } from './simulator.js';
 
-// J-derivatives-27 #7 #8 at the venue: the stack's second TEST stock perpetual (XSTD-PERP), whose TEST HIP-3 deployer
-// keeps its own margin account for it, apart from the main account, and caps its open interest. Every figure is TEST.
-
 const a = parseAmount;
 const XSTD = 'XSTD-PERP';
 const MARGIN = 'TEST stock margin deployer margin';
@@ -93,8 +90,6 @@ describe("TEST venue simulator: a market on its deployer's own margin account (J
     expect(m.openInterest).toEqual({ known: true, value: { size: ZERO, capSize: a('500') } });
     for (const other of markets.filter((x) => x.symbol !== XSTD)) {
       expect(other.marginAccount).toEqual({ known: false });
-      // J-derivatives-02's TEST perpetual XRSK-PERP (margin-tiers.sim.test.ts) and J-derivatives-14's XDEV-PERP also report
-      // their open interest.
       if (other.symbol !== 'XRSK-PERP' && other.symbol !== 'XDEV-PERP') expect(other.openInterest).toEqual({ known: false });
     }
     expect(await refusal(w.sim.marketMargin(w.account, 'XSTK-PERP'))).toMatchObject({ code: 'not_offered' });
@@ -102,12 +97,10 @@ describe("TEST venue simulator: a market on its deployer's own margin account (J
 
   it("#7 an open draws on the market's own margin only: refused with main-account USDC alone, placed once collateral is moved in", async () => {
     const w = await funded();
-    // USDC on the main account does not margin this market.
     expect(await w.run(open())).toMatchObject({
       accepted: false,
       refusal: { code: 'insufficient_balance', detail: `free USDC in ${MARGIN} does not cover the margin and fees this order locks` },
     });
-    // The owner's signed move puts collateral in, and nothing leaves the venue.
     expect(await w.run(move('300'))).toMatchObject({ accepted: true });
     expect(await mainUsdc(w)).toMatchObject({ free: a('700'), locked: ZERO });
     expect(await margin(w)).toEqual({
@@ -121,14 +114,11 @@ describe("TEST venue simulator: a market on its deployer's own margin account (J
     });
     const placed = await w.run(open());
     expect(placed).toMatchObject({ accepted: true, order: { status: 'filled' } });
-    // The position's margin is held in the market's account; the main account is untouched.
     const m = await margin(w);
     expect(m.locked > ZERO).toBe(true);
-    // The open's fees came out of the market's account too: less than what was moved in, never from the main account.
     expect(m.total < a('300')).toBe(true);
     expect(await mainUsdc(w)).toMatchObject({ free: a('700'), locked: ZERO });
     expect((await marketOf(w)).openInterest).toEqual({ known: true, value: { size: a('2'), capSize: a('500') } });
-    // A close returns the margin to the market's account, and the owner moves free collateral back, signed.
     expect(await w.run(open({ side: 'sell', price: a('95'), reduceOnly: true, clientOrderKey: 'close:margin-trader:1' }))).toMatchObject({
       accepted: true,
     });
@@ -162,19 +152,15 @@ describe("TEST venue simulator: a market on its deployer's own margin account (J
     const w = await funded();
     await w.run(move('500'));
     await w.run(open());
-    // The deployer lowers its cap to one more than is open: an order of two would pass it.
     w.sim.setOpenInterestCap(XSTD, a('3'));
     const detail = "XSTD-PERP's deployer caps its open interest at 3 XSTD; 2 XSTD is open, so 2 XSTD more would pass the cap";
     const second = open({ clientOrderKey: 'order:margin-trader:open:2' });
     expect(await refusal(w.sim.preview(w.account, second))).toEqual({ venueId: w.sim.venue.id, code: 'open_interest_above_cap', detail });
     expect(await refusal(w.sim.prepare(w.account, w.signer, second))).toMatchObject({ code: 'open_interest_above_cap', detail });
-    // One more fits under the cap, exactly.
     expect(await w.run(open({ amount: a('1'), clientOrderKey: 'order:margin-trader:open:3' }))).toMatchObject({ accepted: true });
-    // A reduce-only close is never held to the cap.
     expect(
       await w.run(open({ side: 'sell', price: a('95'), reduceOnly: true, amount: a('3'), clientOrderKey: 'close:margin-trader:2' })),
     ).toMatchObject({ accepted: true });
-    // The close sold to the TEST bid maker, now long: the market's open size is the maker's, not the person's.
     w.sim.setOpenInterestCap(XSTD, null);
     expect((await marketOf(w)).openInterest).toEqual({ known: true, value: { size: a('3'), capSize: null } });
     expect(() => w.sim.setOpenInterestCap('XSTK-PERP', a('1'))).toThrow(VenueRefusalError);
@@ -199,7 +185,6 @@ describe("TEST venue simulator: a market on its deployer's own margin account (J
     const w = await funded();
     await w.run(move('500'));
     await w.run(open());
-    // A resting buy of the person's, below the book: the halt cancels it.
     await w.run(open({ type: 'limit', timeInForce: 'GTC', price: a('90'), amount: a('1'), clientOrderKey: 'order:margin-trader:rest:1' }));
     w.sim.setMark(XSTD, a('104'));
     const before = await margin(w);
@@ -208,9 +193,7 @@ describe("TEST venue simulator: a market on its deployer's own margin account (J
     expect(event).toMatchObject({ kind: 'deployer_halt', settlementPrice: a('104'), reopenedAt: null, splitRatio: null });
     expect((await marketOf(w)).status).toBe('halted');
     expect((await marketOf(w)).lastEvent).toEqual({ known: true, value: event });
-    // The person's settlement, as the venue records it: the position at the mark, the resting order cancelled.
     const [settled] = (await w.sim.settlements(w.account, new Date(0))).value;
-    // Two XSTD long, settled at the mark: (mark - entry) x 2, a plain multiple of a scaled amount.
     const realised = (a('104') - held!.entryPrice) * 2n;
     expect(settled).toMatchObject({
       symbol: XSTD,
@@ -228,17 +211,14 @@ describe("TEST venue simulator: a market on its deployer's own margin account (J
     });
     expect((await w.sim.positions(w.account)).value).toEqual([]);
     expect((await w.sim.openOrders(w.account)).value).toEqual([]);
-    // Margin and the result come back to the market's own account, nothing locked; the main account is untouched.
     const after = await margin(w);
     expect(after.locked).toBe(ZERO);
     expect(after.total).toBe(before.total + realised);
     expect(await mainUsdc(w)).toMatchObject({ free: a('500') });
-    // No new open while halted; the TEST makers' ladder was cancelled too.
     expect(await refusal(w.sim.preview(w.account, open({ clientOrderKey: 'order:margin-trader:open:9' })))).toMatchObject({
       code: 'market_halted',
     });
     expect((await w.sim.book(XSTD, 5)).value).toMatchObject({ bids: [], asks: [] });
-    // The venue resumes it: it reports when, and the seed rests its ladder again under new keys.
     w.sim.setMarketStatus(XSTD, 'trading');
     expect((await marketOf(w)).lastEvent).toMatchObject({ known: true, value: { kind: 'deployer_halt', reopenedAt: event.eventAt } });
     expect((await seedTestVenue(w.sim)).orders).toBe(10);
@@ -263,7 +243,6 @@ describe("TEST venue simulator: a market on its deployer's own margin account (J
     expect(settled).toMatchObject({ kind: 'split', side: 'long', size: a('2'), price: a('100') });
     expect(settled!.cancelledOrders).toHaveLength(1);
     expect((await w.sim.positions(w.account)).value).toEqual([]);
-    // The reopened market's mark is the split one.
     w.sim.setMark(XSTD, a('50'));
     expect(() => w.sim.settleMarket(XSTD, 'split', ZERO)).toThrow(VenueRefusalError);
     expect(() => w.sim.settleMarket('BTC-USDC', 'deployer_halt')).toThrow(VenueRefusalError);

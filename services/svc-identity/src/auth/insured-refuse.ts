@@ -1,8 +1,3 @@
-/**
- * R-security: identity never claims “insured”.
- * Honest negations (not insured / uninsured) stay; an affirmative claim refuses.
- * Does not invent a coverage product or an owner seal.
- */
 import { assertMarketingLanguageAllowed } from '@intafaced/config';
 
 export const INSURED_REFUSED = 'identity.insured_refused' as const;
@@ -23,7 +18,6 @@ function refuseInsuredClaim(text: string): InsuredOk | InsuredRefuse {
   return { accepted: true };
 }
 
-/** User-copy path: never emit an insured claim; return the named refuse key instead. */
 export function copyWithoutInsuredClaim(rendered: string): string {
   const verdict = refuseInsuredClaim(rendered);
   if (!verdict.accepted) return verdict.rejected.code;

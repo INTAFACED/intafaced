@@ -110,21 +110,17 @@ describe('SequencedBookTracker — the book withholds itself rather than lie', (
     expect(formatAmount(tracker.top()!.bestBid!)).toBe('30001');
   });
 
-  // ── The property the whole file exists for ──────────────────────────────
-
   it('DESYNCS on a gap and withholds the book — it does not patch over it', () => {
     const tracker = new SequencedBookTracker(VENUE, SYMBOL);
     tracker.onSnapshot(snapshot(100));
     tracker.onDelta(delta(101, 101, { bids: [['30001', '3']] }));
 
-    // 102 never arrives.
     const outcome = tracker.onDelta(delta(103, 103, { bids: [['30005', '9']] }));
 
     expect(outcome.kind).toBe('desynced');
     expect(outcome.kind === 'desynced' && outcome.reason).toBe('gap');
     expect(tracker.state).toBe('desynced');
     expect(tracker.servable).toBe(false);
-    // The book is gone, not stale-but-served. This is the assertion that matters.
     expect(tracker.book()).toBeNull();
     expect(tracker.top()).toBeNull();
     expect(tracker.levels('bids')).toEqual([]);
@@ -137,8 +133,6 @@ describe('SequencedBookTracker — the book withholds itself rather than lie', (
     tracker.onSnapshot(snapshot(100));
     tracker.onDelta(delta(103, 103, { bids: [['31000', '9']] }));
 
-    // Resnapshot at the same state: if the gapped delta had been applied, the
-    // 31000 bid would survive the join.
     tracker.onSnapshot(snapshot(103));
     expect(formatAmount(tracker.top()!.bestBid!)).toBe('30000');
   });
@@ -155,14 +149,10 @@ describe('SequencedBookTracker — the book withholds itself rather than lie', (
     expect(tracker.resyncCount).toBe(1);
   });
 
-  // ── Batched ranges ──────────────────────────────────────────────────────
-
   it('accepts a BATCHED frame — a venue that coalesces is not a venue that gapped', () => {
     const tracker = new SequencedBookTracker(VENUE, SYMBOL);
     tracker.onSnapshot(snapshot(100));
 
-    // One frame covering 101..107. Treating `u` as the only sequence, or
-    // demanding first === last, would call this a gap and resnapshot forever.
     const outcome = tracker.onDelta(delta(101, 107, { bids: [['30001', '1']] }));
     expect(outcome).toEqual({ kind: 'applied', state: 'live', sequence: 107 });
   });
@@ -172,7 +162,6 @@ describe('SequencedBookTracker — the book withholds itself rather than lie', (
     tracker.onSnapshot(snapshot(100));
     tracker.onDelta(delta(101, 105));
 
-    // Starts before where we are, ends after. Safe: levels are new totals.
     const outcome = tracker.onDelta(delta(103, 108, { bids: [['30001', '7']] }));
     expect(outcome).toEqual({ kind: 'applied', state: 'live', sequence: 108 });
     expect(formatAmount(tracker.levels('bids')[0]![1])).toBe('7');
@@ -183,7 +172,6 @@ describe('SequencedBookTracker — the book withholds itself rather than lie', (
     tracker.onSnapshot(snapshot(100));
     tracker.onDelta(delta(101, 105));
 
-    // Normal after a reconnect. A resnapshot loop here would be self-inflicted.
     const outcome = tracker.onDelta(delta(101, 105));
     expect(outcome).toEqual({ kind: 'ignored', reason: 'already-applied', state: 'live' });
     expect(tracker.state).toBe('live');
@@ -197,8 +185,6 @@ describe('SequencedBookTracker — the book withholds itself rather than lie', (
     expect(outcome).toEqual({ kind: 'ignored', reason: 'wrong-market', state: 'live' });
   });
 
-  // ── The join ────────────────────────────────────────────────────────────
-
   describe('the join between snapshot and stream', () => {
     it('buffers deltas that arrive before the snapshot and drains them on join', () => {
       const tracker = new SequencedBookTracker(VENUE, SYMBOL);
@@ -209,7 +195,6 @@ describe('SequencedBookTracker — the book withholds itself rather than lie', (
 
       expect(tracker.onSnapshot(snapshot(100)).kind).toBe('applied');
       expect(tracker.sequence).toBe(102);
-      // The last buffered value won, so both were applied in order.
       expect(formatAmount(tracker.levels('bids')[0]![1])).toBe('2');
     });
 
@@ -224,8 +209,6 @@ describe('SequencedBookTracker — the book withholds itself rather than lie', (
     });
 
     it('REFUSES to go live when the snapshot predates the buffered stream', () => {
-      // The failure a gap detector cannot catch afterwards: joining across a
-      // hole leaves a book that is contiguous forever and wrong forever.
       const tracker = new SequencedBookTracker(VENUE, SYMBOL);
       tracker.onDelta(delta(105, 105));
 
@@ -262,7 +245,6 @@ describe('SequencedBookTracker — the book withholds itself rather than lie', (
       expect(outcome.kind).toBe('desynced');
       expect(tracker.servable).toBe(false);
       expect(tracker.book()).toBeNull();
-      // 103 desynced the drain. 104 was already pending and must still be buffered.
       expect(tracker.bufferedCount).toBe(2);
 
       expect(tracker.onSnapshot(snapshot(102)).kind).toBe('applied');
@@ -287,8 +269,6 @@ describe('SequencedBookTracker — the book withholds itself rather than lie', (
     });
   });
 
-  // ── Bounded buffer ──────────────────────────────────────────────────────
-
   it('bounds the buffer, and the join check still catches what was dropped', () => {
     const tracker = new SequencedBookTracker(VENUE, SYMBOL, { maxBufferedDeltas: 3 });
     for (let sequence = 101; sequence <= 110; sequence += 1) tracker.onDelta(delta(sequence, sequence));
@@ -296,21 +276,15 @@ describe('SequencedBookTracker — the book withholds itself rather than lie', (
     expect(tracker.bufferedCount).toBe(3);
     expect(tracker.droppedFromBuffer).toBe(7);
 
-    // The oldest survivor is 108, so a snapshot at 100 is caught as stale rather
-    // than joined across the hole the eviction created.
     expect(tracker.onSnapshot(snapshot(100)).kind).toBe('snapshot-stale');
     expect(tracker.onSnapshot(snapshot(107)).kind).toBe('applied');
     expect(tracker.sequence).toBe(110);
   });
 
-  // ── Crossed book ────────────────────────────────────────────────────────
-
   it('DESYNCS on a crossed book — the check sequence numbers cannot do', () => {
     const tracker = new SequencedBookTracker(VENUE, SYMBOL);
     tracker.onSnapshot(snapshot(100));
 
-    // Perfectly contiguous, and it puts a bid above the best ask. The venue's
-    // numbering is fine; the payload is not.
     const outcome = tracker.onDelta(delta(101, 101, { bids: [['30005', '1']] }));
     expect(outcome.kind).toBe('desynced');
     expect(outcome.kind === 'desynced' && outcome.reason).toBe('crossed');
@@ -323,15 +297,12 @@ describe('SequencedBookTracker — the book withholds itself rather than lie', (
     expect(tracker.onDelta(delta(101, 101, { bids: [['30005', '1']] })).kind).toBe('applied');
   });
 
-  // ── Removal encoding ────────────────────────────────────────────────────
-
   it('quantity zero removes a level; an ABSENT level is unchanged', () => {
     const tracker = new SequencedBookTracker(VENUE, SYMBOL);
     tracker.onSnapshot(snapshot(100));
 
     tracker.onDelta(delta(101, 101, { bids: [['30000', '0']] }));
     const bids = tracker.levels('bids');
-    // 30000 gone, 29999 untouched — it was never mentioned.
     expect(bids.map(([price]) => formatAmount(price))).toEqual(['29999']);
     expect(formatAmount(bids[0]![1])).toBe('5');
   });
@@ -353,15 +324,12 @@ describe('SequencedBookTracker — the book withholds itself rather than lie', (
     expect(() => tracker.onDelta(bad)).toThrow(/JSON number/);
   });
 
-  // ── Unsequenced venues ──────────────────────────────────────────────────
-
   describe('a venue that publishes no sequence at all', () => {
     it('serves its snapshot but says gap detection is unavailable', () => {
       const tracker = new SequencedBookTracker(VENUE, SYMBOL);
       const outcome = tracker.onSnapshot(snapshot(-1, { sequenced: false }));
       expect(outcome.kind).toBe('applied');
       expect(tracker.servable).toBe(true);
-      // The honest statement. A consumer that requires gap detection filters here.
       expect(tracker.gapDetectable).toBe(false);
     });
 
@@ -374,15 +342,11 @@ describe('SequencedBookTracker — the book withholds itself rather than lie', (
     });
   });
 
-  // ── A long stream, which is where drift would actually show up ──────────
-
   it('tracks 200 sequential deltas and ends at the right book', () => {
     const tracker = new SequencedBookTracker(VENUE, SYMBOL);
     tracker.onSnapshot(snapshot(0));
 
     for (let i = 1; i <= 200; i += 1) {
-      // Walk one bid level up and down inside the spread, so every step both
-      // adds and removes and the final state depends on all 200 being applied.
       const outcome = tracker.onDelta(
         delta(i, i, {
           bids: [
@@ -399,7 +363,6 @@ describe('SequencedBookTracker — the book withholds itself rather than lie', (
     const bids = tracker.levels('bids');
     expect(formatAmount(bids[0]![0])).toBe('30001');
     expect(formatAmount(bids[0]![1])).toBe('200');
-    // 200 is even, so 29999 was removed on the last step.
     expect(bids.map(([price]) => formatAmount(price))).toEqual(['30001', '30000']);
   });
 });

@@ -1,6 +1,3 @@
-// The TEST account's typed refusals: a read the account's deployment refuses answers with its own status and code,
-// never the gate's generic refusal, so a room that keeps today's read on that refusal draws as it does today.
-// Run: node --test tooling/ci/look-gate/fixture-answer.test.mjs (also by the tooling-tests gate).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fixtureAnswer } from './fixture-answer.mjs';

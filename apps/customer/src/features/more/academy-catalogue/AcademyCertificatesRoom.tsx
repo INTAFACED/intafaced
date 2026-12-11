@@ -25,6 +25,7 @@ import {
 } from '@intafaced/contracts/academy-learner-procedures';
 import { definitionsHold, progressFits, lessonHref, selectedCertificate, rememberCertificate } from '../academy-learning-state';
 import { academyLearningCopy } from '../academy-learning-copy';
+import { Stamp } from '../../../shared/Stamp';
 
 export function AcademyCertificatesRoom({ signedIn }: { signedIn: boolean }) {
   if (!signedIn) return <VisitorCertificates />;
@@ -316,7 +317,7 @@ function Certificates({
                   [
                     copyText('academy.granted'),
                     <time lang="zxx" dateTime={receipt.data.grant.grantedAt}>
-                      {receipt.data.grant.grantedAt}
+                      <Stamp at={receipt.data.grant.grantedAt} />
                     </time>,
                   ],
                   [copyText('academy.already.granted'), copyText(receipt.data.alreadyGranted ? 'common.yes' : 'common.no')],

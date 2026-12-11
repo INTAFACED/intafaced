@@ -23,13 +23,6 @@ import { createPayNamespaces } from '../namespaces/index.js';
 import { createMetricsRuntime, MetricsProjector } from './index.js';
 import { payLedgerOver } from '../ledger-client.js';
 
-/**
- * J-merchant-07 #1: `merchantMetrics.settlementAssets` lists every asset a business can settle in (svc-pay's own
- * `PAY_SETTLEMENT_ASSETS`), each with its two ledger figures. A new business reads a true zero per asset; a blank list
- * refuses by name; a ledger that cannot be read refuses, and never reads as zero. Postgres is real, as in the other
- * svc-pay db suites: `TEST_DATABASE_URL`, or a Testcontainer when it is unset.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
 const migrations = readdirSync(drizzle)
@@ -117,7 +110,6 @@ describe('merchantMetrics.settlementAssets', { timeout: 30_000 }, () => {
     });
   });
 
-  /** The router a merchant's session reaches, over a runtime with this list (or none). */
   function callerFor(userId: string, settlementAssets: readonly string[] | null | undefined, balances?: PayService): Caller {
     const metrics = createMetricsRuntime(
       { sql, pay: balances ?? pay, trees: new SubMerchantService(sql), rails: { health: () => [] } },
@@ -147,7 +139,6 @@ describe('merchantMetrics.settlementAssets', { timeout: 30_000 }, () => {
       { assetCode: 'USDT', clearing: '0', available: '0' },
       { assetCode: 'EUR', clearing: '0', available: '0' },
     ]);
-    // The snapshot still lists only what is held: the zero rows come from the settlement-asset list, not from it.
     const metrics = createMetricsRuntime({ sql, pay, trees: null, rails: { health: () => [] } }, { settlementAssets: ['USDT'] });
     expect((await metrics.reader.merchantSnapshot(m.id, { kind: 'preset', preset: 'today' })).balances).toEqual([]);
   });
@@ -155,7 +146,6 @@ describe('merchantMetrics.settlementAssets', { timeout: 30_000 }, () => {
   it('a held asset reads its ledger figures and an enabled asset with nothing posted reads zero; an asset outside the list is not shown', async () => {
     const user = randomUUID();
     const m = await newMerchant(user);
-    // A captured USDT card payment (clearing) settled into available, and a captured BTC crypto payment (not enabled).
     const card = await pay.createPayment({
       merchantId: m.id,
       amount: amt('40'),
@@ -203,7 +193,6 @@ describe('merchantMetrics.settlementAssets', { timeout: 30_000 }, () => {
 
     const read = await callerFor(user, ['USDT', 'ETH']).merchantMetrics.settlementAssets({ merchantId: m.id });
     const usdt = read.assets.find((a) => a.assetCode === 'USDT')!;
-    // The ledger's own figures, not a copy: whatever settlement left in clearing and what it made available.
     expect(usdt.clearing).toBe(formatAmount((await ledger.balance(merchantClearing(m.id, 'USDT'))).amount));
     expect(usdt.available).toBe(formatAmount((await ledger.balance(merchantProceeds(m.id, 'USDT'))).amount));
     expect(amt(usdt.available)).toBeGreaterThan(0n);
@@ -224,13 +213,11 @@ describe('merchantMetrics.settlementAssets', { timeout: 30_000 }, () => {
     const user = randomUUID();
     const m = await newMerchant(user);
     const down = Object.create(pay) as PayService;
-    // Clearing reads; available does not. No half-filled row may come back.
     down.merchantBalance = vi.fn(async () => {
       throw new Error('ledger unreachable');
     });
     const refused = await failure(callerFor(user, ['USDT', 'EUR'], down).merchantMetrics.settlementAssets({ merchantId: m.id }));
     expect(refused).toEqual({ code: 'SERVICE_UNAVAILABLE', cause: 'pay.metrics_balance_unavailable' });
-    // The same read with the ledger back answers its zeros.
     const back = await callerFor(user, ['USDT', 'EUR']).merchantMetrics.settlementAssets({ merchantId: m.id });
     expect(back.assets).toEqual([
       { assetCode: 'USDT', clearing: '0', available: '0' },

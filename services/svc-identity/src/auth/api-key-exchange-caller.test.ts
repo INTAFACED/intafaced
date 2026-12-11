@@ -105,7 +105,6 @@ describe('exchange routes accept request material only from svc-edge', () => {
       const payload = JSON.stringify({ json: {} });
       const call = (headers: Record<string, string>, url = '/trpc/developerKeys.holdAgentAction', body = payload) =>
         app.inject({ method: 'POST', url, payload: body, headers: { 'content-type': 'application/json', ...headers } });
-      // The edge signs this call with its edge authority key (svc-edge's IDENTITY_OWNERSHIP_SECRET on the stack).
       expect((await call(serviceAuthHeadersForBody('svc-edge', EDGE, payload))).json()).toMatchObject({
         result: { data: { service: 'svc-edge' } },
       });
@@ -156,7 +155,6 @@ describe('exchange routes accept request material only from svc-edge', () => {
       expect((await call(serviceAuthHeadersForBody('svc-pay', EDGE, payload))).json()).toMatchObject({
         result: { data: { service: null } },
       });
-      // Not even beside the other edge door.
       const mixed = JSON.stringify({ 0: { json: {} }, 1: { json: {} } });
       const batch = await call(
         serviceAuthHeadersForBody('svc-edge', EDGE, mixed),

@@ -12,7 +12,6 @@ import {
   looksLikeGeoClearance,
 } from './geo-block.js';
 
-/** Placeholder codes only — not a counsel sanctions list. */
 const LISTED = parseScreeningList('AA:test-fixture-not-a-real-list', 'test-fixture-not-a-real-list');
 const REVIEWED_EMPTY = parseScreeningList('none', 'counsel-memo-test-not-a-real-list');
 
