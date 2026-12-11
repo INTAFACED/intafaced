@@ -1178,7 +1178,10 @@ export function Ticket({
           inputMode="decimal"
           aria-label={p('Take profit optional')}
           value={takeProfit}
-          onChange={setTakeProfit}
+          onChange={(next) => {
+            setTakeProfit(next);
+            clearChecks();
+          }}
         />
         <TextField
           label={p('Stop loss optional')}
