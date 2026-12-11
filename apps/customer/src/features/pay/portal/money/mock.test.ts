@@ -13,9 +13,10 @@ afterAll(() => {
   vi.useRealTimers();
 });
 type Row = Record<string, string>;
-type Page = { items: Row[]; rates: Row[] };
+type List = { items: Row[] };
+type Fees = { items: Row[]; rates: Row[] };
 type Lifecycle = { events: { kind: string; at: string; failure?: { message: string } }[]; destination: Row };
-type Ladder = { status: string; tiers: Row[]; ownTierId: string };
+type Ladder = { status: 'configured'; tiers: Row[]; ownTierId: string } | { status: 'not_configured'; ownTierId: null };
 type Mock = ReturnType<typeof createPortalMock>;
 
 async function ask(
@@ -33,7 +34,7 @@ async function ask(
   const json = JSON.parse(out.body);
   return { status: out.status, data: json.result?.data, code: json.error?.data?.cause?.code };
 }
-const ok = async <T = Row>(mock: Mock, procedure: string, input: Record<string, unknown> = {}): Promise<T> => {
+const ok = async <T>(mock: Mock, procedure: string, input: Record<string, unknown> = {}): Promise<T> => {
   const r = await ask(mock, procedure, input);
   if (r.status >= 400) throw new Error(`${procedure}: ${r.status} ${r.code}`);
   return r.data as T;
@@ -46,7 +47,7 @@ const found = <T>(value: T | undefined): T => {
 describe('payout destinations in the stand-in', () => {
   it('marks one default at a time, and removing the default does not promote another', async () => {
     const mock = createPortalMock('active', { now: NOW });
-    const list = async () => (await ok<Page>(mock, 'merchant.payoutDestinations.list', { merchantId: MERCHANT, limit: 50 })).items;
+    const list = async () => (await ok<List>(mock, 'merchant.payoutDestinations.list', { merchantId: MERCHANT, limit: 50 })).items;
     expect((await list()).map((d) => d.defaultFlag)).toEqual(['unset', 'unset']);
     const both = await list();
     const wallet = found(both[0]);
@@ -62,7 +63,7 @@ describe('payout destinations in the stand-in', () => {
   });
   it('refuses to remove a destination a payout is waiting on, and a destination that is not there', async () => {
     const mock = createPortalMock('active', { now: NOW });
-    const wallet = found((await ok<Page>(mock, 'merchant.payoutDestinations.list', { merchantId: MERCHANT, limit: 50 })).items[0]);
+    const wallet = found((await ok<List>(mock, 'merchant.payoutDestinations.list', { merchantId: MERCHANT, limit: 50 })).items[0]);
     const refused = await ask(mock, 'merchant.payoutDestinations.remove', { merchantId: MERCHANT, destinationId: wallet.id });
     expect(refused.status).toBe(409);
     expect(refused.code).toBe('pay.payout_destination_in_flight');
@@ -79,7 +80,7 @@ describe('payout destinations in the stand-in', () => {
   });
   it('sends a US dollar payout to the bank account, never to a crypto address', async () => {
     const mock = createPortalMock('active', { now: NOW });
-    const approvals = (await ok<Page>(mock, 'merchantControl.approvals.list', { merchantId: MERCHANT, limit: 50 })).items;
+    const approvals = (await ok<List>(mock, 'merchantControl.approvals.list', { merchantId: MERCHANT, limit: 50 })).items;
     for (const a of approvals) expect(a.railId, `${a.assetCode} approval`).toBe(a.assetCode === 'USD' ? 'card-sandbox' : 'crypto-native');
   });
 });
@@ -91,7 +92,7 @@ describe('a payout in the stand-in', () => {
     const mock = owner();
     const refused = await ask(mock, 'settlement.payout', { settlementId: WAITING, railId: 'crypto-native' });
     expect(refused.code).toBe('pay.approval_required');
-    const approvals = (await ok<Page>(mock, 'merchantControl.approvals.list', { merchantId: MERCHANT, limit: 50, status: 'pending' }))
+    const approvals = (await ok<List>(mock, 'merchantControl.approvals.list', { merchantId: MERCHANT, limit: 50, status: 'pending' }))
       .items;
     const waiting = found(approvals.find((a) => a.settlementId === WAITING));
     await ok(mock, 'merchantControl.approvals.decide', {
@@ -100,7 +101,7 @@ describe('a payout in the stand-in', () => {
       expectedPayloadHash: waiting.payloadHash,
       reason: 'Checked',
     });
-    const again = await ok(mock, 'merchantControl.approvals.request', {
+    const again = await ok<{ status: string; approvalId: string }>(mock, 'merchantControl.approvals.request', {
       merchantId: MERCHANT,
       settlementId: WAITING,
       railId: 'crypto-native',
@@ -108,18 +109,21 @@ describe('a payout in the stand-in', () => {
     expect(again.status).toBe('approved');
     expect(again.approvalId).toBe(waiting.approvalId);
     const before = Date.now();
-    const sent = await ok(mock, 'settlement.payout', { settlementId: WAITING, railId: 'crypto-native' });
+    const sent = await ok<{ status: string; sentAt: string }>(mock, 'settlement.payout', {
+      settlementId: WAITING,
+      railId: 'crypto-native',
+    });
     expect(sent.status).toBe('paid_out');
-    expect(Date.parse(sent.sentAt ?? '')).toBeGreaterThanOrEqual(before);
+    expect(Date.parse(sent.sentAt)).toBeGreaterThanOrEqual(before);
     const lifecycle = await ok<Lifecycle>(mock, 'settlement.lifecycle', { settlementId: WAITING });
     expect(lifecycle.destination).toEqual({ railId: 'crypto-native', kind: 'crypto', destinationMasked: '0x7a3f…4421' });
     const used = found(
-      (await ok<Page>(mock, 'merchantControl.approvals.list', { merchantId: MERCHANT, limit: 50 })).items.find(
+      (await ok<List>(mock, 'merchantControl.approvals.list', { merchantId: MERCHANT, limit: 50 })).items.find(
         (a) => a.approvalId === waiting.approvalId,
       ),
     );
     expect(used.status).toBe('consumed');
-    const wallet = found((await ok<Page>(mock, 'merchant.payoutDestinations.list', { merchantId: MERCHANT, limit: 50 })).items[0]);
+    const wallet = found((await ok<List>(mock, 'merchant.payoutDestinations.list', { merchantId: MERCHANT, limit: 50 })).items[0]);
     expect(Date.parse(wallet.lastUsedAt ?? '')).toBeGreaterThanOrEqual(before);
   });
   it('tells the failed payout’s story in order: asked, approved, sent, refused', async () => {
@@ -146,6 +150,7 @@ describe('the tier ladder in the stand-in', () => {
     const mock = createPortalMock('active', { now: NOW });
     const ladder = await ok<Ladder>(mock, 'merchantControl.tiers.list', { merchantId: MERCHANT });
     expect(ladder.status).toBe('configured');
+    if (ladder.status !== 'configured') return;
     const ids = ladder.tiers.map((t) => t.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids).toContain(ladder.ownTierId);
@@ -167,7 +172,7 @@ describe('the effective fee rate in the stand-in', () => {
   };
   it('is fees divided by gross per asset, rounded down, from the same payments the fees page lists', async () => {
     const mock = createPortalMock('active', { now: NOW });
-    const page = await ok<Page>(mock, 'merchantAnalytics.fees', { ...window, limit: 200 });
+    const page = await ok<Fees>(mock, 'merchantAnalytics.fees', { ...window, limit: 200 });
     expect(page.rates.length).toBeGreaterThan(0);
     for (const rate of page.rates) {
       expect(effectiveRateSchema.safeParse(rate).success, JSON.stringify(rate)).toBe(true);
@@ -180,7 +185,7 @@ describe('the effective fee rate in the stand-in', () => {
     }
   });
   it('is empty when there are no payments, and a one-row page still carries the rates', async () => {
-    expect((await ok<Page>(createPortalMock('quiet', { now: NOW }), 'merchantAnalytics.fees', window)).rates).toEqual([]);
-    expect((await ok<Page>(createPortalMock('active', { now: NOW }), 'merchantAnalytics.fees', window)).rates.length).toBeGreaterThan(0);
+    expect((await ok<Fees>(createPortalMock('quiet', { now: NOW }), 'merchantAnalytics.fees', window)).rates).toEqual([]);
+    expect((await ok<Fees>(createPortalMock('active', { now: NOW }), 'merchantAnalytics.fees', window)).rates.length).toBeGreaterThan(0);
   });
 });
