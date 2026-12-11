@@ -1,11 +1,3 @@
-//! Getting a card (`card-orders.ts`, `card-programme.ts`'s `requireProgramme` and `termsTextHash`; the router's
-//! `catalogue`, `acceptTerms`, `order`, `delivery`, `updateShipping`), the stand-in printer's job
-//! (`/internal/jobs/card-sim/shipment`, `recordShipment`) and a replacement's delivery (`afterReplace`).
-//!
-//! No value moves here. An order is `core::issue` with the owner's eligibility, count limit and terms checked first, and
-//! a physical card's delivery is a record of what a printer and courier said. Neither is connected (`hardware`): only
-//! the test stack's stand-in printer, through its signed job door, moves a delivery past `ordered`.
-
 use postgres::GenericClient;
 use service_kit::json::{self, Json};
 use service_kit::money::{Amount, js_trim};
@@ -23,13 +15,10 @@ use crate::errors::Refusal;
 use crate::partner::refuse;
 use crate::spaces::space::{in_tx, pg, with};
 
-/// `SHIPMENT_ORDER`.
 pub const SHIPMENT_ORDER: [&str; 4] = ["ordered", "produced", "shipped", "delivered"];
-/// `PRINTER_CONNECTED`: no printer or courier adapter exists in this build (`hardware`).
 const PRINTER_CONNECTED: bool = false;
 const DAY_MS: i64 = 86_400_000;
 
-/// `requireProgramme`: the owner's published programme, or `bank.card_eligibility_unset`.
 pub fn require_programme<'a>(d: &'a Deps<'_>) -> Result<&'a ProgrammeTerms, Refusal> {
     d.settings().programme.as_ref().ok_or_else(|| {
         refuse(
@@ -39,12 +28,10 @@ pub fn require_programme<'a>(d: &'a Deps<'_>) -> Result<&'a ProgrammeTerms, Refu
     })
 }
 
-/// `termsTextHash`: sha256 of the exact terms text, prefixed with its algorithm.
 pub fn terms_text_hash(text: &str) -> String {
     format!("sha256:{}", super::issuer::sha256_hex(text))
 }
 
-/// `country.trim().toUpperCase()`.
 fn upper(country: &str) -> String {
     js_trim(country).to_uppercase()
 }
@@ -64,7 +51,6 @@ fn not_delivered_to(to: &str) -> Refusal {
     )
 }
 
-/// `acceptanceOf`: the person's acceptance of this version, as the router shows it.
 fn acceptance_of(
     c: &mut impl GenericClient,
     user_id: &str,
@@ -89,7 +75,6 @@ fn acceptance_of(
     }))
 }
 
-/// `catalogue`: the product list for a country (BK-cissue-01).
 pub fn catalogue(d: &Deps<'_>, user_id: &str, country_code: &str) -> Result<Json, Refusal> {
     let terms = require_programme(d)?;
     let country = upper(country_code);
@@ -173,8 +158,6 @@ pub fn catalogue(d: &Deps<'_>, user_id: &str, country_code: &str) -> Result<Json
     ]))
 }
 
-/// `acceptTerms` (`consent:<userId>:<termsVersion>`): the version and the text's hash must be the ones published now;
-/// accepting again returns the first acceptance and writes nothing.
 pub fn accept_terms(
     d: &Deps<'_>,
     user_id: &str,
@@ -200,7 +183,6 @@ pub fn accept_terms(
     })
 }
 
-/// What `order` is asked for (`CardOrderService.order`'s input): an absent design, speed or address is `None`.
 #[derive(Debug, Clone)]
 pub struct OrderAsk {
     pub card_id: String,
@@ -209,7 +191,6 @@ pub struct OrderAsk {
     pub terms_version: String,
     pub asset_id: String,
     pub per_authorization_limit: Amount,
-    /// `virtual` or `physical`.
     pub card_type: String,
     pub uses_allowed: Option<i64>,
     pub design_id: Option<String>,
@@ -217,9 +198,6 @@ pub struct OrderAsk {
     pub shipping_address: Option<Address>,
 }
 
-/// `order` (BK-cissue-02, -03): eligibility, the terms, then a physical card's design, speed and delivery country, then
-/// `core::issue`, which checks the count limit under the person's lock. `cardId` is the request: a retry is the same
-/// card and the same delivery.
 pub fn order(d: &Deps<'_>, ask: &OrderAsk) -> Result<Card, Refusal> {
     let terms = require_programme(d)?;
     let country = upper(&ask.country);
@@ -291,7 +269,6 @@ pub fn order(d: &Deps<'_>, ask: &OrderAsk) -> Result<Card, Refusal> {
             per_authorization_limit: ask.per_authorization_limit,
             card_type: Some(ask.card_type.clone()),
             shipping_address: ask.shipping_address.clone(),
-            // A virtual card works at once; a physical card is activated when it arrives (BK-cissue-04).
             activated: Some(!physical),
             uses_allowed: if physical { None } else { ask.uses_allowed },
             design_id: ask.design_id.clone(),
@@ -312,8 +289,6 @@ pub fn order(d: &Deps<'_>, ask: &OrderAsk) -> Result<Card, Refusal> {
     Ok(card)
 }
 
-/// `ensureShipment`: the delivery row of a physical card ordered with a speed, written once from the card. A speed the
-/// programme no longer offers writes nothing.
 fn ensure_shipment(d: &Deps<'_>, card: &Card) -> Result<(), Refusal> {
     if card.card_type != "physical" {
         return Ok(());
@@ -341,7 +316,6 @@ fn ensure_shipment(d: &Deps<'_>, card: &Card) -> Result<(), Refusal> {
     })
 }
 
-/// `ownedPhysical`: this person's physical card; another's is not found.
 fn owned_physical(d: &Deps<'_>, user_id: &str, card_id: &str) -> Result<Card, Refusal> {
     let card = with(d.store(), |c| card(c, card_id))?;
     if card.user_id != user_id {
@@ -362,7 +336,6 @@ fn address_missing() -> Refusal {
     Refusal::Other("Cannot read properties of null (reading 'name')".to_owned())
 }
 
-/// `readDelivery`: the delivery as `presentDelivery` shows it (and as the job door sends it).
 fn read_delivery(d: &Deps<'_>, card: &Card) -> Result<Json, Refusal> {
     let (row, history) = with(d.store(), |c| {
         let row = c
@@ -441,16 +414,12 @@ fn read_delivery(d: &Deps<'_>, card: &Card) -> Result<Json, Refusal> {
     ]))
 }
 
-/// `delivery` (BK-cissue-03).
 pub fn delivery(d: &Deps<'_>, user_id: &str, card_id: &str) -> Result<Json, Refusal> {
     let card = owned_physical(d, user_id, card_id)?;
     ensure_shipment(d, &card)?;
     read_delivery(d, &card)
 }
 
-/// `updateShipping` (`ship-update:<cardId>:<requestId>`): the address of a card not yet produced, the one it replaces
-/// kept in the history. Once produced it refuses `bank.card_address_locked`; a retried request that landed changes
-/// nothing.
 pub fn update_shipping(
     d: &Deps<'_>,
     user_id: &str,
@@ -519,7 +488,6 @@ pub fn update_shipping(
     read_delivery(d, &fresh)
 }
 
-/// What the printer or courier said (`cardShipmentJobBody`).
 #[derive(Debug, Clone)]
 pub struct Shipment {
     pub card_id: String,
@@ -528,8 +496,6 @@ pub struct Shipment {
     pub tracking_ref: Option<String>,
 }
 
-/// `recordShipment`: forward only and idempotent. Only the simulator has a stand-in printer; any other programme
-/// refuses `bank.card_printer_unset`.
 pub fn record_shipment(d: &Deps<'_>, s: &Shipment) -> Result<Json, Refusal> {
     if d.issuer().programme().id != "card-sim" {
         return Err(refuse(
@@ -584,13 +550,10 @@ pub fn record_shipment(d: &Deps<'_>, s: &Shipment) -> Result<Json, Refusal> {
     read_delivery(d, &card)
 }
 
-/// `cardOrders.afterReplace`: a replacement physical card gets its own delivery at the same address and speed
-/// (BK-cissue-04).
 pub fn after_replace(d: &Deps<'_>, card: &Card) -> Result<(), Refusal> {
     ensure_shipment(d, card)
 }
 
-/// `addressFrom`: the input's address, the absent optional parts null, the country upper-cased.
 fn address_from(v: &Value) -> Option<Address> {
     address_of(v).map(|a| Address {
         country: a.country.to_uppercase(),
@@ -604,7 +567,6 @@ fn principal<'a>(ctx: &'a Ctx<'_>) -> Result<&'a service_kit::edge::Principal, R
     })
 }
 
-/// This part's calls.
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     let input = &ctx.input;
     let user = ctx
@@ -700,7 +662,6 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     })
 }
 
-/// `cardShipmentJobBody`: zod's strict object (`req.body ?? {}`), or `None` for a body not in shape.
 pub fn shipment_body(body: &Value) -> Option<Shipment> {
     let empty = Vec::new();
     let fields = match body {
@@ -738,7 +699,6 @@ pub fn shipment_body(body: &Value) -> Option<Shipment> {
     })
 }
 
-/// zod 4's `uuid()`: an RFC 9562 UUID of versions 1 to 8 with its variant, or the nil or max UUID.
 pub fn is_zod_uuid(s: &str) -> bool {
     if s == "00000000-0000-0000-0000-000000000000" || s == "ffffffff-ffff-ffff-ffff-ffffffffffff" {
         return true;

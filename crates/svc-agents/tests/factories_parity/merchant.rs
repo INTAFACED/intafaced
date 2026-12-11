@@ -1,6 +1,3 @@
-//! The merchant's port double: the real svc-pay metrics port over a fetch serving the case's recorded reply, signed
-//! with the case's `secret` when it names one.
-
 use service_kit::json::Json;
 use service_kit::s2s::CallSigner;
 use svc_agents::factories::Factories;

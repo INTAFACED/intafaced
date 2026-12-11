@@ -1,9 +1,3 @@
-//! The certificate rules held to the TypeScript tests that pin them, file for file (`services/svc-academy/src/certs/`):
-//! `catalog-paths`, `catalog-spine`, `cert-paths`, `progress`, `grant-ledger`, `perk-plane`, `perk-money-isolation`,
-//! `xp-policy`, `xp-emit` and `xp-publish`. None of them reads a database; `cert-paths` is asked over a store that is
-//! down, which proves it reads nothing. The `L3` export, status-line and board-card helpers those files also test, and
-//! `MemoryCertStore`, are unreachable from the service (port map 6.3) and are not ported; a grant is written as the
-//! record the store would have returned.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -30,7 +24,6 @@ use svc_academy::ports::{Bus, HostRights, NoBus};
 
 const USER: &str = "11111111-1111-4111-8111-111111111111";
 const OTHER: &str = "22222222-2222-4222-8222-222222222222";
-/// 2026-08-07T12:00:00.000Z and 2026-08-09T09:30:00.000Z.
 const NOW: i64 = 1_786_104_000_000;
 const LATER: i64 = 1_786_267_800_000;
 
@@ -65,7 +58,6 @@ fn set(items: &[&str]) -> BTreeSet<String> {
     items.iter().map(|s| (*s).to_owned()).collect()
 }
 
-/// What `MemoryCertStore.grant` answers for a learner who completed every item: `decideGrant`'s record.
 fn grant_of(user: &str, cert: &str, now: i64) -> Grant {
     let def = CertDefinition::new(cert, "Foundations", Some("foundations"), &["a", "b"]);
     let (g, already) = progress::decide_grant(
@@ -89,8 +81,6 @@ fn obj(fields: &[(&str, Json)]) -> Json {
             .collect(),
     )
 }
-
-// ── catalog-paths.test.ts ────────────────────────────────────────────────────────────────────────────────────────
 
 #[test]
 fn catalog_keeps_foundations_v1_and_publishes_no_other_path() {
@@ -130,8 +120,6 @@ fn catalog_rejects_a_certificate_naming_an_unknown_lesson_or_assessment() {
     );
 }
 
-// ── catalog-spine.test.ts ────────────────────────────────────────────────────────────────────────────────────────
-
 #[test]
 fn every_required_slug_is_on_the_curriculum_spine() {
     let missing: Vec<String> = catalog::production()
@@ -160,8 +148,6 @@ fn every_certificate_requires_something() {
         assert!(!cert.required_item_slugs.is_empty(), "{}", cert.id);
     }
 }
-
-// ── cert-paths.test.ts ───────────────────────────────────────────────────────────────────────────────────────────
 
 struct NoHostRights;
 impl HostRights for NoHostRights {
@@ -215,8 +201,6 @@ fn cert_paths_names_foundations_and_refuses_every_unpublished_path() {
         ])
     );
 }
-
-// ── progress.test.ts ─────────────────────────────────────────────────────────────────────────────────────────────
 
 fn foundations_fixture() -> CertDefinition {
     CertDefinition::new(
@@ -374,11 +358,8 @@ fn a_workbook_is_bound_to_its_certificate_or_named_unbound() {
     assert_eq!(progress::PAPER_CERT_UNBOUND, "academy.paper_cert_unbound");
 }
 
-// ── grant-ledger.test.ts ─────────────────────────────────────────────────────────────────────────────────────────
-
 #[test]
 fn the_ledger_decision_refuses_closed() {
-    // The TypeScript passes a spy ledger port and checks it is never called; the Rust decision takes no ledger at all.
     let d = honesty::decide_ledger_post();
     assert!(honesty::is_ledger_refuse_closed(&d));
     assert_eq!(d.get("ledgerPosted"), Some(&Json::Bool(false)));
@@ -484,9 +465,6 @@ fn no_fake_perks_ride_on_the_grant_path() {
     );
 }
 
-// ── perk-plane.test.ts ───────────────────────────────────────────────────────────────────────────────────────────
-
-/// `BASE_PERKS` with overrides, in `rankPerksSchema`'s order, plus a key the schema drops.
 fn rank_perks(fee_bps: i64, host: bool) -> Json {
     obj(&[
         ("feeDiscountBps", Json::int(fee_bps)),
@@ -604,8 +582,6 @@ fn an_unpriced_certificate_refuses_before_identity_is_asked() {
     assert!(out.get("perks").is_none());
     assert_eq!(*rights.asked.lock().unwrap(), 0);
     assert!(perks::grant_must_not_invent_payout(&xp, &out));
-    // An unpriced certificate that still shows a real perk is caught. (The TypeScript's second case, an unpriced
-    // result carrying an `xpDelta`, cannot be built in Rust: `Skipped` holds no amount.)
     let lying = obj(&[
         ("status", Json::str("real")),
         ("path", Json::str("identity_rank")),
@@ -657,9 +633,6 @@ fn the_perk_plane_status_is_honest() {
     );
 }
 
-// ── perk-money-isolation.test.ts ─────────────────────────────────────────────────────────────────────────────────
-
-/// Every certificate module's source, with its comment lines dropped.
 fn cert_sources() -> Vec<(String, String)> {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/certs");
     let mut out: Vec<(String, String)> = std::fs::read_dir(&dir)
@@ -700,7 +673,6 @@ fn no_certificate_module_can_post_to_the_ledger_or_invent_perk_money() {
         ] {
             assert!(!body.contains(banned), "{name} holds {banned}");
         }
-        // `\bperkAmount\s*[:=]`, `\bifcGrant\s*[:=]`: an invented field (the banned-key lists name them as strings).
         for invented in ["perk_amount:", "perk_amount =", "ifc_grant:", "ifc_grant ="] {
             assert!(!body.contains(invented), "{name} holds {invented}");
         }
@@ -713,8 +685,6 @@ fn no_certificate_module_can_post_to_the_ledger_or_invent_perk_money() {
     assert!(ledger.contains("(\"ledgerPosted\", Json::Bool(false))"));
     assert!(ledger.contains("refuse-closed"));
 }
-
-// ── xp-policy.test.ts and xp-emit.test.ts ────────────────────────────────────────────────────────────────────────
 
 #[test]
 fn foundations_is_worth_a_fixed_xp_string_and_nothing_else_is_priced() {
@@ -750,8 +720,6 @@ fn the_xp_intent_is_keyed_on_the_grant() {
         None
     );
 }
-
-// ── xp-publish.test.ts ───────────────────────────────────────────────────────────────────────────────────────────
 
 #[test]
 fn the_xp_delta_is_a_positive_safe_integer_or_nothing() {
@@ -795,8 +763,6 @@ fn the_intent_names_academy_and_puts_the_certificate_in_meta() {
     );
 }
 
-/// `MemoryEventBus` with svc-identity's `idempotent()` subscriber: every publish is kept; the writer applies each
-/// envelope's `idempotencyKey` once.
 #[derive(Default)]
 struct MemoryBus {
     emitted: Mutex<Vec<(String, String, Json)>>,
@@ -829,7 +795,6 @@ impl MemoryBus {
             .map(|e| e.2.clone())
             .collect()
     }
-    /// What the identity writer applied: each key once, in order.
     fn awarded(&self) -> Vec<Json> {
         let mut seen = BTreeSet::new();
         self.envelopes()

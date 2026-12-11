@@ -1,4 +1,3 @@
-//! The `ops` slice's fixed lists, held to the contracts and the own catalogue: a list changed on one side fails here.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -16,7 +15,6 @@ fn source(path: &str) -> String {
     std::fs::read_to_string(format!("{root}{path}")).unwrap_or_else(|e| panic!("{path}: {e}"))
 }
 
-/// The quoted strings of `export const <name> = [ ... ] as const` on one line.
 fn one_line_list(text: &str, name: &str) -> Vec<String> {
     let line = text
         .lines()
@@ -42,8 +40,6 @@ fn the_data_classes_and_rule_choices_are_the_contracts() {
     );
 }
 
-/// `OWN_WRITE_TOOLS` is the own catalogue filtered to a draft write, a live write or a tool that moves money, besides the
-/// fleet's hard money writes the catalogue spreads into its money tools.
 #[test]
 fn the_own_write_tools_are_the_catalogues() {
     let tools = own_tools();

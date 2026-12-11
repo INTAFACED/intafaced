@@ -1,16 +1,3 @@
-//! ONE SCHEDULE PASS NOW, FOR THE JOURNEY STACK: `POST /internal/jobs/schedule-pass`.
-//!
-//! The own agents' due-run workers tick on the schedule timer (`AGENTS_SCHEDULE_TICK_MS`). A journey that shows a
-//! cancelled schedule runs no further occurrence (J-agents-07 #4) asks for one tick here instead of waiting out the
-//! schedule's interval. The door runs one whole tick, the same [`tick_schedules`] the timer runs with the same workers,
-//! and answers what it did: the run keys it claimed and how many runs a crash left behind it resumed.
-//!
-//! A tick already running is waited out first, then the door's own tick runs, so the tick it reports began after the
-//! call and saw everything written before it. The timer's tick still skips while a tick runs, as a timer run never
-//! overlapped the last one. It runs only what the timer runs anyway; with the timer off (`AGENTS_SCHEDULE_TICK_MS`
-//! blank, as in production) it refuses `agents.schedule_workers_off` and runs nothing. Only the stack's own signed caller
-//! (`local-test-stack`) is answered, so no customer request and no other service reaches it.
-
 use std::sync::{Mutex, MutexGuard, TryLockError};
 
 use service_kit::json::Json;
@@ -22,24 +9,19 @@ use crate::own::automation::{AutoRuns, Tick, tick_schedules};
 use crate::runtime::Rt;
 
 pub const PATH: &str = "/internal/jobs/schedule-pass";
-/// The only callers answered.
 pub const CALLERS: [&str; 1] = ["local-test-stack"];
 
-/// The due-run workers' ticks, one at a time: the timer's and the door's.
 pub struct SchedulePass {
     gate: Mutex<()>,
-    /// How many workers wake together each tick; `None` while the timer is off.
     workers: Option<u32>,
     log: Option<Logger>,
 }
 
 impl SchedulePass {
-    /// The timer off: the door refuses and nothing ticks.
     pub fn off() -> SchedulePass {
         SchedulePass::new(None, None)
     }
 
-    /// `workers` as the timer runs them (`None`: the timer is off); `log` gets a run's fault, as the timer's does.
     pub fn new(workers: Option<u32>, log: Option<Logger>) -> SchedulePass {
         SchedulePass {
             gate: Mutex::new(()),
@@ -52,7 +34,6 @@ impl SchedulePass {
         self.workers
     }
 
-    /// The timer's tick: skipped while a tick runs; a failed tick is the timer's error, as before.
     pub fn tick(&self, door: &AgentsDoor) -> Result<(), String> {
         let _held = match self.gate.try_lock() {
             Ok(g) => g,
@@ -62,7 +43,6 @@ impl SchedulePass {
         self.run(door, self.workers.unwrap_or(1)).map(|_| ())
     }
 
-    /// The door's tick: waits out a tick already running, then runs a whole one of its own.
     pub fn pass(&self, door: &AgentsDoor) -> Result<Tick, String> {
         let workers = self
             .workers
@@ -109,7 +89,6 @@ fn refusal(status: u16, code: &str, message: &str) -> Response {
     )
 }
 
-/// The door, when the request is for it; `caller` is the service the request is signed as.
 pub fn answer(
     door: &AgentsDoor,
     req: &Request<'_>,

@@ -1,20 +1,3 @@
-//! The fleet runtime (\`services/svc-agents/src/runtime.ts\`, \`AgentRuntime\`): a session opened with its agent's guardrail
-//! bound to it, a metered engine call (\`think\`) and a session closed after its windows settle. Every one of them
-//! writes its row of \`agent_actions\` before it returns, refusals and failures included.
-//!
-//! \`think\`'s order is the TypeScript's: the route; a metered replay; Copy-Intel's returns board; the published rate;
-//! the guardrail; unpaid windows; a sealed window; the funds (only without a spend gate); the claim; the spend hold
-//! (caps, team limits and funds under the person's lock); the engine; then the meter, the audit row, the transcript
-//! and the hold's commit in one transaction. `act` is a guarded tool call: the guardrail decides before the tool runs,
-//! and a place tool runs once per idempotency key (the navigator slice ported it with its first tool).
-//!
-//! - [\`guardrails\`]: the guardrail, parsed and evaluated.
-//! - [\`funds\`]: the funds a run is checked against.
-//! - [\`holds\`]: the spend holds.
-//! - [\`runs\`]: the stored run (\`runs/\`).
-//! - [\`reads\`]: the session, run and log reads.
-//! - [\`slice\`]: the eighteen calls.
-
 pub mod act;
 pub mod chain_balance;
 pub mod copy_intel;
@@ -52,14 +35,12 @@ use guardrails::{
 };
 use holds::{HoldError, ReserveInput};
 
-/// An \`AgentError\` with the parameters of its copy key, which the action log keeps.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Denied {
     pub error: AgentError,
     pub params: Vec<(String, Json)>,
 }
 
-/// A refusal by a code \`errors.ts\` declares.
 pub fn denied(
     code: &'static str,
     key: &str,
@@ -79,28 +60,17 @@ fn plain(e: AgentError) -> Denied {
     }
 }
 
-/// What the runtime is built from, once, at start-up (\`AgentRuntimeOptions\`). The fee asset and whether metering is on
-/// are the meter's (\`Metering\`), as \`index.ts\` hands both the same values.
 pub struct Runtime {
-    /// A spend gate is wired (\`spend: new UserSpendStore(sql)\` in production): every metered run holds its worst case.
     pub spend: bool,
-    /// The funds a run is checked against; none reads nothing and checks nothing.
     pub funds: Option<Box<dyn Funds>>,
-    /// \`AGENTS_TRANSCRIPT_RETENTION_DAYS\`: 0 keeps no prompt text.
     pub transcript_retention_days: i64,
-    /// \`AGENTS_OVERAGE_GRACE\`: blank refuses any run while a window is unpaid.
     pub overage_grace: Option<Amount>,
-    /// \`AGENTS_TIER_LAWS\`.
     pub tier_laws: TierLaws,
-    /// The navigator slice's outside reads and settings.
     pub navigator: crate::navigator::Navigator,
-    /// `selfFreeze`: identity's read of the owner's own freeze (J-wallet-13), wired while `IDENTITY_URL` is set. None
-    /// refuses every gate that asks it, as an unread freeze counts as frozen.
     pub self_freeze: Option<Box<dyn crate::self_freeze::SelfFreezeRead>>,
 }
 
 impl Runtime {
-    /// A spend gate and nothing else: no funds read, no transcript kept, no grace, no tier law.
     pub fn unwired() -> Runtime {
         Runtime {
             spend: true,
@@ -114,7 +84,6 @@ impl Runtime {
     }
 }
 
-/// One call's view of the runtime: its settings, the database, the gateway, the meter and the clock.
 pub struct Rt<'a> {
     pub rt: &'a Runtime,
     pub pool: &'a Pool,
@@ -123,24 +92,17 @@ pub struct Rt<'a> {
     pub now: Instant,
 }
 
-/// What a runtime call fails with, as the TypeScript throws it.
 #[derive(Debug, Clone, PartialEq)]
 pub enum RunError {
-    /// \`RefusedError\`: a guardrail said no, and its row is written.
     Refused {
         refusal: Refusal,
         action: Box<Action>,
     },
-    /// \`AgentError\`.
     Agent(Denied),
-    /// \`MeteredReplayError\`: the request id was already metered.
     MeteredReplay(Denied),
-    /// A refusal already decided (\`TRPCError\`).
     Trpc(TrpcError),
     Store(StoreError),
-    /// An explicit pre-execution refusal from a tool whose external system proved nothing ran.
     DefiniteRefusal(String),
-    /// Anything else: the engine's outage or an unknown external outcome.
     Other(String),
 }
 
@@ -185,7 +147,6 @@ impl Retryable for RunError {
 }
 
 impl RunError {
-    /// The machine code of a refusal: the guardrail's for a refusal, the error's own otherwise; none for an outage.
     pub fn code(&self) -> Option<&str> {
         match self {
             RunError::Refused { refusal, .. } => Some(&refusal.code),
@@ -194,7 +155,6 @@ impl RunError {
         }
     }
 
-    /// The copy key and its parameters a failure row records (\`appendFailure\`).
     fn failure_key(&self) -> (String, Vec<(String, Json)>) {
         match self {
             RunError::Agent(d) | RunError::MeteredReplay(d) => {
@@ -209,7 +169,6 @@ impl RunError {
     }
 }
 
-/// \`guard\` over a runtime failure: a refusal is \`agents.refused\` with the refusal's copy key.
 pub fn to_trpc(e: RunError) -> TrpcError {
     match e {
         RunError::Refused { refusal, .. } => {
@@ -226,7 +185,6 @@ pub fn to_trpc(e: RunError) -> TrpcError {
     }
 }
 
-/// \`SessionRecord\`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionRecord {
     pub id: String,
@@ -241,7 +199,6 @@ pub struct SessionRecord {
 }
 
 impl SessionRecord {
-    /// \`sessionOutput\`.
     pub fn to_output(&self) -> Json {
         Json::obj([
             ("id", Json::str(self.id.clone())),
@@ -258,7 +215,6 @@ impl SessionRecord {
     }
 }
 
-/// A timestamp read as the TypeScript's \`Date\` holds it: whole milliseconds.
 pub fn ms(column: &str) -> String {
     format!("floor(extract(epoch FROM {column}) * 1000)::bigint")
 }
@@ -288,7 +244,6 @@ fn session_of(r: &postgres::Row) -> Result<SessionRecord, RunError> {
     })
 }
 
-/// \`runtime.session(id)\`: the session, or none. An id Postgres cannot read as a uuid is a database error, as there.
 pub fn session(pool: &Pool, session_id: &str) -> Result<Option<SessionRecord>, RunError> {
     let rows = db::with_client(pool, |c| {
         Ok(c.query(
@@ -302,7 +257,6 @@ pub fn session(pool: &Pool, session_id: &str) -> Result<Option<SessionRecord>, R
     rows.first().map(session_of).transpose()
 }
 
-/// \`ownedSession\`: the caller's session; another person's reads exactly as one that does not exist.
 pub fn owned_session(
     pool: &Pool,
     session_id: &str,
@@ -317,7 +271,6 @@ pub fn owned_session(
     }
 }
 
-/// \`agentDefinition\`: the stored guardrail and switch of an agent.
 pub fn agent_definition(
     pool: &Pool,
     agent_id: &str,
@@ -337,10 +290,8 @@ pub fn agent_definition(
     Ok(Some((g, r.try_get(1)?)))
 }
 
-/// \`CATALOGUE_ONLY_AGENTS\` (\`fleet/catalogue-only.ts\`): listed, and never opened.
 pub const CATALOGUE_ONLY_AGENTS: [&str; 4] = ["launch", "growth", "portfolio", "risk-compliance"];
 
-/// `productKindOff`, the ops slice's (`ops::fleet`).
 fn product_kind_off(pool: &Pool) -> Result<bool, RunError> {
     Ok(crate::ops::fleet::product_kind_off(pool)?)
 }
@@ -349,7 +300,6 @@ fn agent_not_found(message: String, key: &str, params: Vec<(String, Json)>) -> R
     RunError::Agent(denied("agents.agent_not_found", key, message, params))
 }
 
-/// \`openSession\`: the agent's stored guardrail bound to a new session.
 pub fn open_session(x: &Rt<'_>, user_id: &str, agent_id: &str) -> Result<SessionRecord, RunError> {
     let definition = if CATALOGUE_ONLY_AGENTS.contains(&agent_id) {
         None
@@ -380,7 +330,6 @@ pub fn open_session(x: &Rt<'_>, user_id: &str, agent_id: &str) -> Result<Session
     insert_session(x, user_id, &guardrail, true)
 }
 
-/// `openOwnSession`: a session of a person's own agent, bound to the guardrail its builder made (`own.<agent id>`).
 pub fn open_own_session(
     x: &Rt<'_>,
     user_id: &str,
@@ -438,14 +387,11 @@ fn insert_session(
 
 const BOOKKEEPING: &str = "kind NOT IN ('session_open', 'session_close', 'usage_settlement')";
 
-/// \`closeSession\`: closed once; a repeat answers the closed session and appends nothing.
 pub fn close_session(x: &Rt<'_>, session_id: &str) -> Result<SessionRecord, RunError> {
     close_session_if(x, session_id, false)?
         .ok_or_else(|| RunError::Other("session left open".to_owned()))
 }
 
-/// The close's one transaction. With \`settled\`, a window still open under the session's lock (a completion that
-/// committed after the settle) leaves the session open and answers \`None\`, so the caller settles again.
 fn close_session_if(
     x: &Rt<'_>,
     session_id: &str,
@@ -516,11 +462,6 @@ fn close_session_if(
     })
 }
 
-/// \`closeSettled\`: the session's windows settled, then the session closed. A window the ledger refuses for funds, or
-/// one owed and not collected, stays unpaid on its key and the session stays open, refused \`agents.window_unpaid\`.
-/// The close takes the session's lock and finds no window open, or settles again: a completion that committed
-/// between the settle and the close is settled before the session closes (a completion after the close is refused
-/// in its own transaction). With metering off a leftover window stays open and the session closes (D26-P1-A6).
 pub fn close_settled(x: &Rt<'_>, session_id: &str) -> Result<SessionRecord, RunError> {
     for _ in 0..3 {
         match settle::settle_session(x.m, x.pool, session_id, x.now) {
@@ -551,7 +492,6 @@ fn window_unpaid(session_id: &str) -> RunError {
     ))
 }
 
-/// \`stateOf\`: what the guardrail needs to know of the session's history; bookkeeping rows are not actions.
 pub fn state_of(pool: &Pool, s: &SessionRecord) -> Result<SessionState, RunError> {
     let mut conn = pool.get().map_err(StoreError::from)?;
     let c = conn.client().map_err(StoreError::from)?;
@@ -601,7 +541,6 @@ fn require_session(pool: &Pool, session_id: &str) -> Result<SessionRecord, RunEr
     Ok(s)
 }
 
-/// \`buildEnvelope(name, payload, producer, { idempotencyKey })\`.
 pub fn envelope(
     m: &Metering,
     subject: &str,
@@ -624,7 +563,6 @@ pub const ACTION_COMPLETED: &str = "intafaced.agents.action.completed";
 pub const ACTION_REJECTED: &str = "intafaced.agents.action.rejected";
 pub const USAGE_ALERT_CROSSED: &str = "intafaced.agents.usage_alert.crossed";
 
-/// The event, in the outbox inside the caller's transaction: it commits with the change it announces.
 fn owe(
     x: &Rt<'_>,
     tx: &mut impl GenericClient,
@@ -637,13 +575,10 @@ fn owe(
     Ok(())
 }
 
-/// After the commit: the event under `key` leaves now. A bus fault never fails the call: the event stays owed and the
-/// timer's relay sends it.
 fn send(x: &Rt<'_>, key: &str) {
     let _ = sent(x, key);
 }
 
-/// [`send`], answering whether the bus has the event now.
 fn sent(x: &Rt<'_>, key: &str) -> bool {
     db::OUTBOX
         .send(x.pool, x.m.bus.as_ref(), key)
@@ -654,7 +589,6 @@ fn opt(v: Option<&str>) -> Json {
     v.map_or(Json::Null, Json::str)
 }
 
-/// The kind of action a refusal or a failure is recorded as, with its tool or task.
 #[derive(Debug, Clone, Copy)]
 pub struct Context<'a> {
     pub kind: &'a str,
@@ -662,7 +596,6 @@ pub struct Context<'a> {
     pub task: Option<&'a str>,
 }
 
-/// \`appendRefusal\`: the refusal's row, then \`agentActionRejected\`; the answer is the refusal with its row.
 pub fn append_refusal(
     x: &Rt<'_>,
     s: &SessionRecord,
@@ -720,8 +653,6 @@ fn append_refusal_inner(
     Ok(action)
 }
 
-/// \`appendFailure\`: a failed row with the error's copy key, or the engine's outage for anything else. The caller's
-/// error is the answer; a failure to write the row replaces it, as there.
 pub fn append_failure(
     x: &Rt<'_>,
     s: &SessionRecord,
@@ -752,12 +683,10 @@ pub fn append_failure(
     }
 }
 
-/// An action's event key: `agents.action:<session>:<sequence>`.
 fn action_key(a: &Action) -> String {
     format!("agents.action:{}:{}", a.session_id, a.sequence)
 }
 
-/// \`publishCompleted\`: owed in the transaction that appends the action, sent after its commit.
 fn owe_completed(
     x: &Rt<'_>,
     tx: &mut impl GenericClient,
@@ -783,15 +712,12 @@ fn owe_completed(
     )
 }
 
-/// `ActInput`, less its `execute`, which [`act`] takes on its own.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ActInput<'a> {
     pub session_id: &'a str,
     pub tool: &'a str,
     pub approved: Option<bool>,
     pub idempotency_key: Option<&'a str>,
-    /// Canonical 64-hex digest of the place request payload (e.g. from [`place_request_digest`]); when set, reusing an
-    /// idempotency key with a different payload refuses `agents.place_key_conflict`.
     pub request_digest: Option<&'a str>,
 }
 
@@ -810,14 +736,11 @@ fn canonical_json(v: &Json) -> Json {
     }
 }
 
-/// Canonical 64-hex SHA-256 digest of a place tool name and its request payload.
 pub fn place_request_digest(tool: &str, payload: &Json) -> String {
     let canonical = Json::Array(vec![Json::str(tool), canonical_json(payload)]).compact();
     digest_of_text(&canonical)
 }
 
-/// Canonical 64-hex SHA-256 digest of a completion request's exact payload (`task`, `system`, `messages`,
-/// `max_output_tokens`).
 pub fn think_request_digest(
     task: &str,
     system: Option<&str>,
@@ -839,12 +762,10 @@ pub fn think_request_digest(
     digest_of_text(&canonical)
 }
 
-/// True only when an `execute` failure explicitly proves the external side effect did not happen.
 fn is_definite_place_refusal(e: &RunError) -> bool {
     matches!(e, RunError::Refused { .. } | RunError::DefiniteRefusal(_))
 }
 
-/// `ActResult`: what the tool returned, its row, and whether it was a stored place answered again.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ActResult {
     pub result: Json,
@@ -852,11 +773,6 @@ pub struct ActResult {
     pub replayed: bool,
 }
 
-/// `act`: a guarded tool call. The guardrail decides before `execute` runs, and every outcome writes its row: a
-/// refusal, a failure, or the executed call with the digest of what it returned. A place tool runs once per
-/// idempotency key in the session: a repeat with a stored result and matching payload answers it again, another tool
-/// or payload or an unresolved/unknown claim on the key is a conflict, and an `execute` error that does not establish
-/// pre-execution refusal keeps an `unknown` durable claim instead of deleting it.
 pub fn act(
     x: &Rt<'_>,
     input: &ActInput<'_>,
@@ -1015,8 +931,6 @@ fn parse_result(text: &str) -> Result<Json, RunError> {
     json::parse(text).map_err(|e| RunError::Other(e.message))
 }
 
-/// `storedPlaceIntent`: the same tool, exact payload digest, and key, with an executed stored result. Another tool,
-/// a different payload digest, or an unfinished/unknown claim is not a replay.
 fn stored_place_intent(
     pool: &Pool,
     session_id: &str,
@@ -1065,9 +979,6 @@ fn stored_place_intent(
     })
 }
 
-/// `claimPlaceIntent`: the claim is inserted before `execute`; a row already there with this tool's matching payload
-/// digest and executed result is a replay, anything else (different tool, different payload, in-flight or unknown) a
-/// conflict.
 fn claim_place_intent(
     pool: &Pool,
     session_id: &str,
@@ -1125,8 +1036,6 @@ fn claim_place_intent(
     })
 }
 
-/// `markPlaceClaimUnknown`: preserves the durable claim in `unknown` state when `execute` failed without establishing
-/// refusal (e.g. lost ACK / timeout) or when recording the result failed after `execute` ran.
 fn mark_place_claim_unknown(
     pool: &Pool,
     session_id: &str,
@@ -1145,8 +1054,6 @@ fn mark_place_claim_unknown(
     Ok(())
 }
 
-/// `releasePlaceClaim`: a claim whose `execute` established pre-execution refusal is dropped; a stored or unknown
-/// place claim stays.
 fn release_place_claim(
     pool: &Pool,
     session_id: &str,
@@ -1165,9 +1072,6 @@ fn release_place_claim(
     Ok(())
 }
 
-/// \`publishPendingUsageAlerts\`: recorded alerts not yet published, one person's or everyone's, each handed to the
-/// outbox, sent, and marked published once the bus has it; one the bus refuses stays owed there and unpublished here,
-/// and never holds back the ones after it.
 pub fn publish_usage_alerts(x: &Rt<'_>, owner: Option<&str>) -> Result<i64, RunError> {
     let rows = db::with_client(x.pool, |c| {
         Ok(c.query(
@@ -1198,7 +1102,6 @@ pub fn publish_usage_alerts(x: &Rt<'_>, owner: Option<&str>) -> Result<i64, RunE
             ("assetId", Json::str(r.try_get::<_, String>(6)?)),
             ("email", Json::Bool(r.try_get(7)?)),
         ]);
-        // Owed in the outbox (a second sweep's write keeps the first), sent, and marked published once the bus has it.
         db::with_client(x.pool, |c| {
             owe(x, c, USAGE_ALERT_CROSSED, &key, payload)
                 .map_err(|e| StoreError::new(format!("{e:?}"), None))
@@ -1219,9 +1122,6 @@ pub fn publish_usage_alerts(x: &Rt<'_>, owner: Option<&str>) -> Result<i64, RunE
     Ok(published)
 }
 
-/// \`retryUnpaidWindows\`: the sealed, unpaid windows of this session's payer (the business for a team session),
-/// retried smallest first on their own keys; the first the ledger does not take stops the retry, and it and every
-/// larger one stay owed.
 pub fn retry_unpaid_windows(
     x: &Rt<'_>,
     user_id: &str,
@@ -1252,7 +1152,6 @@ pub fn estimate_input_tokens(system: Option<&str>, messages: &[ChatMessage]) -> 
     i64::try_from(chars.div_ceil(3)).unwrap_or(i64::MAX)
 }
 
-/// \`canonicalPrompt\`: the text whose digest is the action's input digest.
 pub fn canonical_prompt(system: Option<&str>, messages: &[ChatMessage]) -> String {
     Json::Array(vec![
         opt(system),
@@ -1266,7 +1165,6 @@ pub fn canonical_prompt(system: Option<&str>, messages: &[ChatMessage]) -> Strin
     .compact()
 }
 
-/// \`usageCost\`.
 pub fn usage_cost(
     input_tokens: i64,
     output_tokens: i64,
@@ -1277,7 +1175,6 @@ pub fn usage_cost(
         + cost(output_tokens, price.output_per_million)?)
 }
 
-/// \`ThinkInput\`.
 pub struct ThinkInput<'a> {
     pub session_id: &'a str,
     pub request_id: &'a str,
@@ -1288,12 +1185,10 @@ pub struct ThinkInput<'a> {
     pub team_run: bool,
 }
 
-/// \`ThinkResult\`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ThinkResult {
     pub text: String,
     pub usage: TokenUsage,
-    /// What this call added to the bill: 0 for a call not metered.
     pub cost: Amount,
     pub metered: bool,
     pub window_id: Option<String>,
@@ -1325,7 +1220,6 @@ const OWN_HOLD_CODES: [&str; 7] = [
 ];
 const FUNDS_CODES: [&str; 2] = ["agents.funds_insufficient", "agents.funds_unread"];
 
-/// A failure inside the meter-and-audit transaction.
 enum TxError {
     Ceiling(Amount),
     Run(RunError),
@@ -1349,13 +1243,11 @@ impl Retryable for TxError {
     }
 }
 
-/// \`think\`: one metered engine call inside the session's guardrail.
 pub fn think(x: &Rt<'_>, input: &ThinkInput<'_>) -> Result<ThinkResult, RunError> {
     let s = require_session(x.pool, input.session_id)?;
     let fee = x.m.fee_asset_id.as_str();
     let cx = completion(input.task);
 
-    // 1 · Route: a task with no route is a failed action, logged.
     let table = x.gateway.routing_table(x.now);
     let route = match resolve_route(&table, input.task) {
         Ok(r) => r.clone(),
@@ -1368,7 +1260,6 @@ pub fn think(x: &Rt<'_>, input: &ThinkInput<'_>) -> Result<ThinkResult, RunError
         }
     };
 
-    // 1a · A request id already metered never reaches the engine again.
     let should_meter = s.metered && x.m.enabled;
     if should_meter && meter::has_request(x.pool, &s.id, input.request_id)? {
         let e = RunError::MeteredReplay(denied(
@@ -1383,7 +1274,6 @@ pub fn think(x: &Rt<'_>, input: &ThinkInput<'_>) -> Result<ThinkResult, RunError
         return Err(append_failure(x, &s, cx, None, e));
     }
 
-    // 1b · Copy-Intel never builds a returns board (D26-P1-A5).
     if s.agent_id == copy_intel::COPY_INTEL_SESSION_AGENT_ID
         && input.messages.iter().any(|m| {
             m.role == crate::gateway::providers::Role::User
@@ -1405,7 +1295,6 @@ pub fn think(x: &Rt<'_>, input: &ThinkInput<'_>) -> Result<ThinkResult, RunError
     let max_output_tokens = input
         .max_output_tokens
         .map_or(route.max_output_tokens, |m| m.min(route.max_output_tokens));
-    // A route with no published rate never runs (OWNER 107).
     let Some(price) = route.price else {
         return Err(append_refusal(
             x,
@@ -1424,7 +1313,6 @@ pub fn think(x: &Rt<'_>, input: &ThinkInput<'_>) -> Result<ThinkResult, RunError
         &price,
     )?;
 
-    // 2 · The guardrail, before anything is called.
     let state = state_of(x.pool, &s)?;
     if let Err(r) = evaluate_completion(
         &s.guardrail,
@@ -1437,7 +1325,6 @@ pub fn think(x: &Rt<'_>, input: &ThinkInput<'_>) -> Result<ThinkResult, RunError
         return Err(append_refusal(x, &s, r, cx));
     }
 
-    // 2b · Unpaid usage, retried first; what is still owed holds the run back unless the grace covers it.
     if should_meter {
         let owed = retry_unpaid_windows(x, &s.user_id, &s.id)?;
         let grace = x.rt.overage_grace;
@@ -1465,7 +1352,6 @@ pub fn think(x: &Rt<'_>, input: &ThinkInput<'_>) -> Result<ThinkResult, RunError
         }
     }
 
-    // 2b' · A sealed window takes no more usage.
     if should_meter && meter::is_sealed(x.pool, &s.id, &meter::window_for(x.m, x.now)?)? {
         return Err(append_refusal(
             x,
@@ -1479,7 +1365,6 @@ pub fn think(x: &Rt<'_>, input: &ThinkInput<'_>) -> Result<ThinkResult, RunError
         ));
     }
 
-    // 2a · Funds, only for a runtime wired without a spend gate (with one, the hold checks them under its lock).
     let funds =
         x.rt.funds
             .as_deref()
@@ -1519,7 +1404,6 @@ pub fn think(x: &Rt<'_>, input: &ThinkInput<'_>) -> Result<ThinkResult, RunError
         }
     }
 
-    // The claim: the unique insert commits before the provider is called, and only while metering is on.
     let request_digest = think_request_digest(
         input.task,
         input.system,
@@ -1560,7 +1444,6 @@ pub fn think(x: &Rt<'_>, input: &ThinkInput<'_>) -> Result<ThinkResult, RunError
         Ok(())
     };
 
-    // 2c · The hold: the worst case, against every cap, under the person's lock. Not a ledger post.
     let mut reserved: Option<Amount> = None;
     let mut key = input.request_id.to_owned();
     if x.rt.spend {
@@ -1590,7 +1473,6 @@ pub fn think(x: &Rt<'_>, input: &ThinkInput<'_>) -> Result<ThinkResult, RunError
         Ok(())
     };
 
-    // 3 · The engine.
     let request = TaskRequest {
         system: input.system.map(str::to_owned),
         messages: input.messages.to_vec(),
@@ -1627,26 +1509,21 @@ pub fn think(x: &Rt<'_>, input: &ThinkInput<'_>) -> Result<ThinkResult, RunError
     let cost = usage_cost(usage.input_tokens, usage.output_tokens, &price)?;
     let own = s.agent_id.starts_with("own.");
 
-    // The provider reported more than was held: the hold is finished at what was held, the claim dropped, the text
-    // refused.
     if let Some(held) = reserved.filter(|h| cost > *h) {
         let commit_held = || {
             db::transaction_retrying(x.pool, IsolationLevel::ReadCommitted, 5, |tx| {
                 holds::commit_in(tx, &s.user_id, &key, held).map(|_| ())
             })
         };
-        if let Err(first) = commit_held() {
-            // The provider already ran: retry the commit only. On a second failure the hold and the claim are both
-            // released, each whatever the other does (`Promise.allSettled`); a failed release is the answer, else
-            // the second commit's failure.
-            if let Err(again) = commit_held() {
-                let released = holds::release(x.pool, &s.user_id, &key);
-                let dropped = release_claim(claimed);
-                released?;
-                dropped?;
-                drop(first);
-                return Err(again.into());
-            }
+        if let Err(first) = commit_held()
+            && let Err(again) = commit_held()
+        {
+            let released = holds::release(x.pool, &s.user_id, &key);
+            let dropped = release_claim(claimed);
+            released?;
+            dropped?;
+            drop(first);
+            return Err(again.into());
         }
         release_claim(claimed)?;
         if own {
@@ -1664,7 +1541,6 @@ pub fn think(x: &Rt<'_>, input: &ThinkInput<'_>) -> Result<ThinkResult, RunError
         return Err(append_refusal(x, &s, r, cx));
     }
 
-    // 4 · Meter and audit together.
     let ceiling = s.guardrail.limits.max_spend_per_session;
     let prompt = canonical_prompt(input.system, input.messages);
     let input_digest = digest_of_text(&prompt);
@@ -1672,8 +1548,6 @@ pub fn think(x: &Rt<'_>, input: &ThinkInput<'_>) -> Result<ThinkResult, RunError
     let committed = db::transaction_retrying(x.pool, IsolationLevel::ReadCommitted, 5, |tx| {
         let mut recorded = false;
         let mut window = None;
-        // A metered completion takes the session's lock and finds it still open: a close that committed while the
-        // provider ran has settled its windows, and a window opened now would never be settled.
         if should_meter {
             let live = tx
                 .query(
@@ -1756,7 +1630,6 @@ pub fn think(x: &Rt<'_>, input: &ThinkInput<'_>) -> Result<ThinkResult, RunError
             .map_err(StoreError::from)?;
         }
         if reserved.is_some() {
-            // The cap counts this call's cost even when metering is off; the row's zero is the bill, not the cap.
             holds::commit_in(tx, &s.user_id, &key, cost).map_err(RunError::from)?;
         }
         owe_completed(x, tx, &action, usage)?;
@@ -1798,8 +1671,6 @@ pub fn think(x: &Rt<'_>, input: &ThinkInput<'_>) -> Result<ThinkResult, RunError
     })
 }
 
-/// The hold of \`think\` (2c): the amount held, or why not. A committed hold is a replay while metering is on; while it
-/// is off the next key is \`requestId:N\`.
 #[allow(
     clippy::too_many_arguments,
     reason = "the hold reads the call as think holds it"
