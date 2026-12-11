@@ -46,6 +46,11 @@ export const NUMBERS = {
     dist: 'apps/customer/dist',
     fix: "cut what the Customer app's first open loads (index.html's scripts, preloads and styles, and their static imports): load it later or delete it",
   },
+  'phone desk cold frame': {
+    run: 'project-state#4570',
+    measured: 'tooling/ci/phone-cold.mjs',
+    fix: "find what the desk's first open at phone size now waits on (the bench's largest responses and each open above): load it after the live price, or cut it",
+  },
   'Rust p99': {
     run: 'project-state#4572',
     measured: 'tooling/ci/rust-p99.mjs',
