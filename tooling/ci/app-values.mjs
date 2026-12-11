@@ -201,7 +201,11 @@ export function appFiles(root, listed) {
 export function run(root) {
   const tokens = join(root, 'packages/ui/src/app/app.css');
   if (!existsSync(tokens)) return { files: [], findings: [] };
-  const listed = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8' })
+  const listed = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
+  })
     .split('\n')
     .filter(Boolean);
   const lime = limeTokens(readFileSync(tokens, 'utf8'));
