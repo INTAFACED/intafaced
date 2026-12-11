@@ -61,7 +61,7 @@ export interface SweepPolicyFields {
   readonly treasuryAddress: string;
   readonly reason: string;
 }
-export const sweepKey = (depositId: string, intentNo = 1) =>
+const sweepKey = (depositId: string, intentNo = 1) =>
   intentNo === 1 ? `sweep:${depositId}:${TIER}` : `sweep:${depositId}:${TIER}:${intentNo}`;
 
 interface PolicyRow {

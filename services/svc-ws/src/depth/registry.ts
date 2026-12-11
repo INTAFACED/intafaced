@@ -75,7 +75,7 @@ class MarketRegistryError extends Error {
 
 /** Blank / non-integer / out of 1..500 listing page refuses. Never invent 50. */
 const WS_MARKETS_LIST_LIMIT_UNSET = 'ws.markets_list_limit_unset' as const;
-export const MARKETS_LIST_LIMIT_MAX = 500;
+const MARKETS_LIST_LIMIT_MAX = 500;
 
 class MarketsListLimitUnsetError extends Error {
   constructor(

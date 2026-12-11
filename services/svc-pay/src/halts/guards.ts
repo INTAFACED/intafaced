@@ -65,7 +65,7 @@ const passesRailSend = (replay: GuardReplay): boolean => replay.kind === 'replay
  * Throw unless `scope` is running for this merchant. Reads through `conn`.
  * `railSend` marks work that would call a rail: a recovery is then refused too.
  */
-export async function assertNotHalted(
+async function assertNotHalted(
   conn: Queryable,
   scope: PayHaltScope,
   merchantId: string | undefined,

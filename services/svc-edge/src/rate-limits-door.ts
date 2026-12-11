@@ -4,9 +4,9 @@ import type { FastifyInstance } from 'fastify';
 import type { KeyBuckets } from './rate-bucket.js';
 
 /** The published cost table. Public: it names no key and no account. */
-export const RATE_COSTS_PATH = '/api/edge/rate-limits/costs' as const;
+const RATE_COSTS_PATH = '/api/edge/rate-limits/costs' as const;
 /** One key's usage, for its owner in a signed-in session. */
-export const KEY_USAGE_PATH = '/api/edge/rate-limits/keys/:keyId/usage' as const;
+const KEY_USAGE_PATH = '/api/edge/rate-limits/keys/:keyId/usage' as const;
 
 const KEY_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 

@@ -37,7 +37,7 @@ export function parseSelfFreezeLiftWait(raw: string | undefined): number | undef
 }
 
 /** Fail closed before any write when the owner has not published a wait. */
-export function assertLiftWaitSet(waitSeconds: number | undefined): asserts waitSeconds is number {
+function assertLiftWaitSet(waitSeconds: number | undefined): asserts waitSeconds is number {
   if (waitSeconds === undefined) throw new SelfFreezeLiftError('identity.self_freeze_lift_wait_unset');
 }
 

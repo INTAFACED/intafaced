@@ -28,7 +28,7 @@ import { currentDocuments } from './kyb-documents.js';
  * no due date, never a made-up one.
  */
 
-export const KYB_APPLICATION_DUE_DAYS_ENV = 'PAY_KYB_APPLICATION_DUE_DAYS';
+const KYB_APPLICATION_DUE_DAYS_ENV = 'PAY_KYB_APPLICATION_DUE_DAYS';
 
 /** Days from the start of an application to its due date, or null while unpublished. A malformed value refuses to boot. */
 export function readKybApplicationDueDays(env: Record<string, string | undefined>): number | null {

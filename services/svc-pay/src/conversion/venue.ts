@@ -36,7 +36,7 @@ import { ConversionError } from './errors.js';
  */
 
 /** Hosts a sandbox conversion may talk to. Anything else, including a live API host, refuses. */
-export const CONVERSION_TESTNET_HOSTS = ['testnet.binance.vision', 'api-testnet.bybit.com'] as const;
+const CONVERSION_TESTNET_HOSTS = ['testnet.binance.vision', 'api-testnet.bybit.com'] as const;
 
 export interface ConversionVenueQuote {
   readonly rateScaled: Amount;
@@ -103,7 +103,7 @@ export function unconfiguredConversionVenue(venueId = 'unconfigured'): Conversio
   };
 }
 
-export function isTestnetRestBase(raw: string): boolean {
+function isTestnetRestBase(raw: string): boolean {
   try {
     const host = new URL(raw).hostname.toLowerCase();
     return (CONVERSION_TESTNET_HOSTS as readonly string[]).includes(host);
@@ -184,11 +184,11 @@ function readNonNegativeInt(raw: string | undefined, name: string): number | nul
  * for an id that is not open — that is not proof the order was never accepted.
  * A timeout is neither of these.
  */
-export function isBybitRealtimeMiss(error: unknown): boolean {
+function isBybitRealtimeMiss(error: unknown): boolean {
   return error instanceof VenueUnavailableError && error.reason === 'unreachable' && /realtime list is empty/i.test(error.message);
 }
 
-export function isDefiniteOrderMiss(error: unknown): boolean {
+function isDefiniteOrderMiss(error: unknown): boolean {
   return (
     error instanceof VenueUnavailableError &&
     error.reason === 'unreachable' &&

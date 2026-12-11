@@ -39,7 +39,7 @@ export const SUITE_FUNDS = {
  * The venue's smallest order value is 10 USDC ("Order must have minimum value of $10", Hyperliquid docs, "Tick and lot
  * size"). Derived sizes aim at 11, a small cushion over it.
  */
-export const MIN_ORDER_VALUE = parseAmount('11');
+const MIN_ORDER_VALUE = parseAmount('11');
 
 /** The suite rests "away" bids at `price - 100` and sends market buys with a worst price of `price + 100`. */
 const SUITE_PRICE_OFFSET = parseAmount('100');
@@ -58,7 +58,7 @@ function step(dp: number): bigint {
 }
 
 /** `value` rounded down to `dp` decimal places. Positive values only. */
-export function floorTo(value: Amount, dp: number): Amount {
+function floorTo(value: Amount, dp: number): Amount {
   const s = step(dp);
   return (value / s) * s;
 }

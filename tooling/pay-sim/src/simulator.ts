@@ -16,13 +16,13 @@ import { SimulationDatabase } from './database.js';
 import { syntheticPayoutAddress } from './fixtures.js';
 
 /** origin/main this manifest was read against. */
-export const BASE = '6e618f75a8ffd2ef7d254f72bbecbf29c559331f';
+const BASE = '6e618f75a8ffd2ef7d254f72bbecbf29c559331f';
 /**
  * What this simulator does not assert. Status is the service on `BASE`, not a pass.
  * W1 and W5 guards are real. W6's conversion service is on main; its pay seam slot still returns nothing.
  * W9's screening slot still returns nothing.
  */
-export const NOT_BUILT = [
+const NOT_BUILT = [
   {
     id: 'W1',
     status: 'built-not-asserted',

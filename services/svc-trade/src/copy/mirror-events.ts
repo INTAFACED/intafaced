@@ -21,10 +21,10 @@ import { CopyError } from './errors.js';
 import { canonicalizeCopyFillId } from './fee-share.js';
 import type { CopyFollowStore } from './follow-store.js';
 
-export const MIRROR_EVENT_KINDS = ['intent', 'planned', 'placed', 'partial', 'filled', 'rejected', 'skipped', 'divergence'] as const;
+const MIRROR_EVENT_KINDS = ['intent', 'planned', 'placed', 'partial', 'filled', 'rejected', 'skipped', 'divergence'] as const;
 export type MirrorEventKind = (typeof MIRROR_EVENT_KINDS)[number];
 
-export const TRADE_COPY_DIVERGENCE_BASIS_UNSET = 'trade.copy_divergence_basis_unset' as const;
+const TRADE_COPY_DIVERGENCE_BASIS_UNSET = 'trade.copy_divergence_basis_unset' as const;
 
 export interface MirrorEventDraft {
   readonly followId: string;

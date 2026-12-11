@@ -28,8 +28,8 @@ import type { RegistryReader } from '../../registries/read-api.js';
  *   reply names the index and expiry only for an extra address, so a reader on the older contract still reads index 0.
  */
 
-export const DEPOSIT_USER_REF_PREFIX = 'deposit-user:';
-export const DEPOSIT_USER_EXTRA_REF_PREFIX = 'deposit-user-extra:';
+const DEPOSIT_USER_REF_PREFIX = 'deposit-user:';
+const DEPOSIT_USER_EXTRA_REF_PREFIX = 'deposit-user-extra:';
 
 /** The chain reference an address is derived from. Index 0 keeps the reference every address issued before extras had. */
 export function depositUserRef(userId: string, addressIndex: number): string {

@@ -52,7 +52,7 @@ export function quoteOf(symbol: string | null): string | null {
 }
 
 /** When an invitee's window closes: the attach plus the programme's seconds; null while either is blank. */
-export function windowClosesAt(attachedAt: Date, terms: CampaignReferral | null): Date | null {
+function windowClosesAt(attachedAt: Date, terms: CampaignReferral | null): Date | null {
   const seconds = terms?.criteria.windowSeconds ?? null;
   return seconds === null ? null : new Date(attachedAt.getTime() + seconds * 1000);
 }
@@ -61,7 +61,7 @@ export function windowClosesAt(attachedAt: Date, terms: CampaignReferral | null)
  * Each step done or not, from what the invitee's counted events add up to. A blank criterion is never met: a programme
  * with one cannot go live, so this only guards a stored row.
  */
-export function stepsOf(terms: CampaignReferral, totals: Totals): MyInvitee['steps'] {
+function stepsOf(terms: CampaignReferral, totals: Totals): MyInvitee['steps'] {
   const c = terms.criteria;
   const atLeast = (have: string, min: string | null) => min !== null && parseAmount(have) >= parseAmount(min);
   return {

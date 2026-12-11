@@ -147,7 +147,7 @@ export function listFilters(input: { search?: string; assetId?: string; from?: s
 }
 
 /** Which statuses may legally follow which. Anything else is a bug, not an edge case. */
-export const TRANSITIONS: Readonly<Record<PaymentStatus, readonly PaymentStatus[]>> = {
+const TRANSITIONS: Readonly<Record<PaymentStatus, readonly PaymentStatus[]>> = {
   created: ['authorized', 'failed'],
   authorized: ['captured', 'failed'],
   captured: ['settled', 'refunded', 'disputed'],
@@ -614,7 +614,7 @@ export function windowBounds(window: string, from?: Date, to?: Date): { from: Da
  * years 0–99 onto 1900–1999, so it is the wrong construction here. The result
  * is checked so a rollover cannot be returned.
  */
-export function utcCalendarDay(window: string): Date | null {
+function utcCalendarDay(window: string): Date | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(window);
   if (!match) return null;
   const year = Number(match[1]);
@@ -627,12 +627,12 @@ export function utcCalendarDay(window: string): Date | null {
   return start;
 }
 
-export function daysInUtcMonth(year: number, month: number): number {
+function daysInUtcMonth(year: number, month: number): number {
   if (month === 2) return isUtcLeapYear(year) ? 29 : 28;
   if (month === 4 || month === 6 || month === 9 || month === 11) return 30;
   return 31;
 }
 
-export function isUtcLeapYear(year: number): boolean {
+function isUtcLeapYear(year: number): boolean {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }

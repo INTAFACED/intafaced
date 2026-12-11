@@ -2,7 +2,7 @@ import { MiningError } from './errors.js';
 import { CONNECTION_URL_MAX, WORKER_PATTERN_MAX, publishedHost, publishedPort, publishedText } from './env.js';
 
 /** Host or port unpublished or unusable. No port is filled in. */
-export const CONNECTION_UNSET = 'mining.connection_unset';
+const CONNECTION_UNSET = 'mining.connection_unset';
 
 export type PoolConnection = {
   readonly host: string;

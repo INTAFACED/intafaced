@@ -2,8 +2,6 @@ import { createHash, type Hash } from 'node:crypto';
 import { MiningError } from './errors.js';
 import { POW_DIMENSION_MAX, POW_DIMENSION_MIN, POW_TARGET_BITS_MAX, publishedInt, publishedText } from './env.js';
 
-export { POW_DIMENSION_MAX, POW_DIMENSION_MIN, POW_TARGET_BITS_MAX };
-
 /**
  * The pool's own proof-of-work check for a share: a reference matrix-multiplication (MatMul) work function.
  *
@@ -22,7 +20,7 @@ export const POW_INVALID = 'mining.pow_invalid';
 export const POW_MISSING = 'mining.pow_missing';
 /** A share with a proof of work is weighed by the pool, never by the rig. */
 export const POW_WEIGHT_FROM_CLIENT = 'mining.pow_weight_from_client';
-export const AUDIT_EXTERNAL = 'audit.external';
+const AUDIT_EXTERNAL = 'audit.external';
 /** A testnet window earns no credit, whatever its shares. */
 export const TESTNET_NO_CREDIT = 'mining.testnet_no_credit';
 

@@ -1,7 +1,6 @@
 import {
   createMarketLifecycleAdmissionProof,
   marketLifecycleAdmissionProofSchema,
-  snapshotIdFor,
   type MarketAction,
   type MarketLifecycleAdmissionProof,
   type MarketStateSnapshot,
@@ -14,7 +13,6 @@ import type { MarketActionDecision } from './market-lifecycle.js';
  */
 export const lifecycleAdmissionProofSchema = marketLifecycleAdmissionProofSchema;
 export type LifecycleAdmissionProof = MarketLifecycleAdmissionProof;
-export { snapshotIdFor };
 
 /**
  * Keep the pre-contract service signature while delegating every proof byte

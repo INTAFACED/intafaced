@@ -8,10 +8,10 @@
  * timestamp on the signed-in principal and no existing identity event, so a
  * published duration cannot be applied and is not invented as 24 hours.
  */
-import { add, compare, formatAmount, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client';
+import { add, compare, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client';
 import { quantiseFiat } from './pricing.js';
 
-export const VERIFICATION_TIERS = ['none', 'basic', 'full', 'institutional'] as const;
+const VERIFICATION_TIERS = ['none', 'basic', 'full', 'institutional'] as const;
 export type VerificationTier = (typeof VERIFICATION_TIERS)[number];
 
 export interface TierCaps {
@@ -169,13 +169,4 @@ export function buyAdRangeRefusal(
 
 export function remaining(cap: Amount, used: Amount): Amount {
   return compare(used, cap) >= 0 ? ZERO : sub(cap, used);
-}
-
-export function formatCaps(caps: TierCaps): { orderMin: string; orderMax: string; dailyMax: string; lifetimeMax: string } {
-  return {
-    orderMin: formatAmount(caps.orderMin),
-    orderMax: formatAmount(caps.orderMax),
-    dailyMax: formatAmount(caps.dailyMax),
-    lifetimeMax: formatAmount(caps.lifetimeMax),
-  };
 }

@@ -8,9 +8,9 @@ import { QUANT_PARAM_OUT_OF_RANGE, QUANT_PARAM_UNSET, QUANT_SIZING_RULE_UNSET, Q
  */
 
 /** The history route answers at most 1000 bars a read, so a slower average than that could never warm up. */
-export const MAX_AVERAGE_BARS = 1000;
+const MAX_AVERAGE_BARS = 1000;
 /** Pyramiding: at most this many entries in one position. */
-export const MAX_PYRAMIDING = 100;
+const MAX_PYRAMIDING = 100;
 
 export interface RuleInput {
   readonly name: string;

@@ -63,7 +63,7 @@ export function parseWindowTime(raw: string | null | undefined, field: string): 
 }
 
 /** The drop count: blank refuses `drop.count_unset`; anything but a whole number from 1 to 1,000,000 is invalid. */
-export function parseDropCount(raw: string | null | undefined): number {
+function parseDropCount(raw: string | null | undefined): number {
   const value = raw?.trim();
   if (!value) throw new CampaignsError('drop.count_unset', 'The drop count is not set');
   if (!/^[1-9]\d{0,6}$/.test(value) || Number(value) > 1_000_000) {

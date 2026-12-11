@@ -31,7 +31,7 @@ interface VersionDbRow {
 }
 
 /** The label a stored version carries on the wire and in `feeScheduleVersion`. */
-export const feeVersionLabel = (version: string): string => `v${version}`;
+const feeVersionLabel = (version: string): string => `v${version}`;
 
 function scheduleOf(row: Pick<VersionDbRow, 'version' | 'schedule'>): OwnerFeeSchedule {
   const body = typeof row.schedule === 'string' ? (JSON.parse(row.schedule) as Record<string, unknown>) : row.schedule;

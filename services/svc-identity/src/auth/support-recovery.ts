@@ -33,8 +33,8 @@ import { revokeAllApiKeys } from './revoke-all-api-keys.js';
 import { assertNotSecurityLocked } from './security-lock.js';
 
 export const SUPPORT_RECOVERY_ACTION_TYPE = 'identity.support_recovery_link';
-export const SUPPORT_RECOVERY_TARGET_SERVICE = 'svc-identity';
-export const SUPPORT_RECOVERY_VERSION = '1';
+const SUPPORT_RECOVERY_TARGET_SERVICE = 'svc-identity';
+const SUPPORT_RECOVERY_VERSION = '1';
 
 /** One day. Longer than that is not a mailed link. */
 const MAX_LINK_TTL_SECONDS = 86_400;

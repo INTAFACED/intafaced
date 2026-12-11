@@ -103,7 +103,7 @@ async function listRestrictedCall(
   }
 }
 
-export async function controlCall<T>(fn: () => Promise<T>): Promise<T> {
+async function controlCall<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();
   } catch (error) {

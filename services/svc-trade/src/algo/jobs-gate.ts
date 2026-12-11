@@ -6,8 +6,8 @@
 import { TradeError, type TradeErrorCode } from '../spot/types.js';
 import type { TwapParent } from './types.js';
 
-export const ALGO_JOBS_DISABLED_CODE = 'trade.algo_jobs_disabled';
-export const ALGO_JOBS_UNKNOWN_CODE = 'trade.algo_jobs_unknown';
+const ALGO_JOBS_DISABLED_CODE = 'trade.algo_jobs_disabled';
+const ALGO_JOBS_UNKNOWN_CODE = 'trade.algo_jobs_unknown';
 
 /**
  * Same allowlist as `TRADE_ALGO_JOBS_ENABLED` in env.ts. Absent or blank is
@@ -23,7 +23,7 @@ export function readTradeAlgoJobsEnabled(env: NodeJS.ProcessEnv = process.env): 
   return ['1', 'true', 'on', 'yes'].includes(raw.trim().toLowerCase());
 }
 
-export function isFreshAlgoCreate(parent: TwapParent): boolean {
+function isFreshAlgoCreate(parent: TwapParent): boolean {
   return (
     parent.status === 'active' &&
     parent.nextSliceIndex === 0 &&
@@ -34,7 +34,7 @@ export function isFreshAlgoCreate(parent: TwapParent): boolean {
 }
 
 /** Same schedule, not a second parent hiding under the same client algo id. */
-export function sameAlgoSchedule(a: TwapParent, b: TwapParent): boolean {
+function sameAlgoSchedule(a: TwapParent, b: TwapParent): boolean {
   return (
     a.id === b.id &&
     a.userId === b.userId &&

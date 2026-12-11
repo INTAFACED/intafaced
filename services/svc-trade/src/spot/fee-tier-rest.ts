@@ -28,10 +28,10 @@ import { endExpiredPasses, passInForce, passesOf } from './tier-passes.js';
 import { nextSnapshotInstant, nextThreshold, tierForVolume, volumeWindow } from './fee-tiers.js';
 import { privateRead } from '../route-inventory.js';
 
-export const ACCOUNT_FEE_TIER_PATH = '/api/v1/account/fee-tier';
+const ACCOUNT_FEE_TIER_PATH = '/api/v1/account/fee-tier';
 
 /** Trial pass rows a read returns, newest grant first. */
-export const FEE_TIER_PASS_ROWS = 10;
+const FEE_TIER_PASS_ROWS = 10;
 
 /**
  * Each tier's published spot rates in the owner's default pair group, and its taker multiplier: the tier's taker rate
@@ -56,7 +56,7 @@ export function tierRates(
 }
 
 /** Snapshot rows a read returns, newest first. */
-export const FEE_TIER_SNAPSHOT_ROWS = 10;
+const FEE_TIER_SNAPSHOT_ROWS = 10;
 
 export interface FeeTierRestDeps {
   edgeSecret: string;

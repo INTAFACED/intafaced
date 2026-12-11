@@ -38,7 +38,7 @@ export type PreTradeCreditRefuseCode = typeof MAX_ORDER_UNSET | typeof MAX_POSIT
 export const LIMIT_MAX_ORDER = 'trade.limit_max_order' as const;
 export const LIMIT_MAX_POSITION = 'trade.limit_max_position' as const;
 export const LIMIT_MAX_LOSS = 'trade.limit_max_loss' as const;
-export const LIMIT_MAX_OPEN_ORDERS = 'trade.limit_max_open_orders' as const;
+const LIMIT_MAX_OPEN_ORDERS = 'trade.limit_max_open_orders' as const;
 export const MAX_OPEN_ORDERS_INVALID = 'trade.max_open_orders_invalid' as const;
 
 export type PreTradeLimitCode = typeof LIMIT_MAX_ORDER | typeof LIMIT_MAX_POSITION | typeof LIMIT_MAX_LOSS;

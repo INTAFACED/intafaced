@@ -83,7 +83,7 @@ class LiquidityRefusal extends Error {
     this.name = 'LiquidityRefusal';
   }
 }
-export const refuse = (trpcCode: TRPCError['code'], code: string, message: string) =>
+const refuse = (trpcCode: TRPCError['code'], code: string, message: string) =>
   new TRPCError({ code: trpcCode, message: `${code}: ${message}`, cause: new LiquidityRefusal(code, message) });
 
 const routerAbi = () => loadArtifact('LiquidityRouter').abi as Abi;

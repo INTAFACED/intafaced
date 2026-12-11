@@ -34,7 +34,7 @@ function asTxId(value: unknown): string | null {
   return typeof value === 'string' && value.trim().length > 0 ? value : null;
 }
 
-export function parseChargebackLedgerEffect(payload: unknown): ChargebackLedgerEffect | null {
+function parseChargebackLedgerEffect(payload: unknown): ChargebackLedgerEffect | null {
   if (!payload || typeof payload !== 'object') return null;
   const row = payload as Record<string, unknown>;
   return chargebackLedgerEffect({

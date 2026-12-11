@@ -37,7 +37,7 @@ export type RecoveryRedeemCode = 'auth.recovery_missing' | 'auth.recovery_spent'
 /** Builds the caller's own error class, so each module keeps its public error type. */
 export type RecoveryErrorFactory = (message: string, code: RecoveryRedeemCode) => Error;
 
-export function asStringList(value: unknown): string[] {
+function asStringList(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return value.filter((v): v is string => typeof v === 'string');
 }

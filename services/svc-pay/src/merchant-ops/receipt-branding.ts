@@ -135,7 +135,7 @@ function assertInteractive(caller: MerchantCaller): void {
   if (!caller.interactive) throw new MerchantOpsError('pay.receipt_interactive_only', 'forbidden');
 }
 
-export function assertReceiptAssetId(assetId: string): string {
+function assertReceiptAssetId(assetId: string): string {
   const id = assetId.trim();
   if (!/^[A-Z0-9]{1,16}$/.test(id)) throw new MerchantOpsError('pay.receipt_asset_invalid', 'bad_request');
   return id;

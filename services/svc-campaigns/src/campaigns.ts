@@ -321,7 +321,7 @@ const budgetRequired = (row: CampaignRow) => !(row.type === 'voucher' && Boolean
  * The activation gate (ENGINE LC-3): every blank by name, in order. Called by `submit` and `activate`, never a screen.
  * A `listed` campaign with a blank region list refuses `campaigns.region_list_unset`: the list is a compliance value.
  */
-export function gateOf(row: CampaignRow, timeZone: string | null): CampaignGate['missing'] {
+function gateOf(row: CampaignRow, timeZone: string | null): CampaignGate['missing'] {
   const missing: CampaignGate['missing'] = [];
   if (isParked(row.type)) missing.push({ code: 'owner.decision', field: 'type' });
   // A dividend waits for the owner's decision (OWNER 87); an airdrop of our own pool does not.
@@ -628,7 +628,7 @@ function toView(
 const isOpen = (state: CampaignState) => state === 'active' || state === 'paused' || state === 'scheduled';
 
 /** Whether a campaign's rules need identity's answer at all. A campaign open to every signed-in account does not. */
-export const needsParticipant = (rules: ParticipationRules) =>
+const needsParticipant = (rules: ParticipationRules) =>
   rules.exclusions.length > 0 || rules.regionScope === 'listed' || Boolean(rules.rule);
 
 /**
@@ -657,7 +657,7 @@ export const ELIGIBILITY_REFUSAL = {
 } as const;
 
 export const participationKeyOf = (campaignId: string, accountId: string) => `campaign:join:${campaignId}:${accountId}`;
-export const voucherKeyOf = (campaignId: string, code: string) => `voucher:issue:${campaignId}:${code}`;
+const voucherKeyOf = (campaignId: string, code: string) => `voucher:issue:${campaignId}:${code}`;
 export const reviewKeyOf = (campaignId: string, accountId: string) => `campaign:review:${campaignId}:${accountId}`;
 
 /** What each move needs and where it goes. `activate` lands on scheduled or active by the start time. */
@@ -717,7 +717,7 @@ function parseCampaignZone(raw: string | null | undefined, platform: string | nu
 }
 
 /** An operator definition, read field by field. Blanks stay blank for the gate to name; a malformed value refuses now. */
-export function parseDefinition(input: CampaignDefinitionInput, platformZone: string | null): Definition {
+function parseDefinition(input: CampaignDefinitionInput, platformZone: string | null): Definition {
   const type = input.type.trim();
   if (!(CAMPAIGN_TYPES as readonly string[]).includes(type)) {
     throw new CampaignsError('campaign.type_unknown', `Unknown campaign type: ${type || 'blank'}`);
@@ -1041,7 +1041,7 @@ function lockOf(lock: RewardLock | null): RewardLock | null {
 }
 
 /** The tasks a welcome checklist may hold (CM-rewards-hub-03): each first-time event once. */
-export const WELCOME_EVENTS = ['identity.verified', 'pay.deposit', 'trade.fill'] as const;
+const WELCOME_EVENTS = ['identity.verified', 'pay.deposit', 'trade.fill'] as const;
 
 /**
  * A welcome campaign's tasks: each of the first-time events at most once, one event each, on any market and side, with

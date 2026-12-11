@@ -9,8 +9,8 @@
  */
 import { STAKE_TIERS, type StakeTier } from './economics/staking.js';
 
-export const STAKING_ASSET_UNPUBLISHED = 'staking_asset_unpublished' as const;
-export const STAKE_MINIMUM_UNPUBLISHED = 'stake_minimum_unpublished' as const;
+const STAKING_ASSET_UNPUBLISHED = 'staking_asset_unpublished' as const;
+const STAKE_MINIMUM_UNPUBLISHED = 'stake_minimum_unpublished' as const;
 
 export interface PublishedStakeTier {
   readonly name: StakeTier;

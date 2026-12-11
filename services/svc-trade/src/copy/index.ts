@@ -11,13 +11,7 @@ export {
 } from './copy-service.js';
 export { MemoryCopyFollowStore, SqlCopyFollowStore } from './follow-store.js';
 export { CopyError, COPY_FEE_SHARE_RESIDUAL, COPY_JURISDICTION_RESIDUAL, COPY_LAW_RESIDUAL } from './errors.js';
-export {
-  generateCopySessionKey,
-  hashCopySessionKey,
-  requireUnrevokedCopySessionKey,
-  COPY_SESSION_KEY_MISSING_RESIDUAL,
-  COPY_SESSION_KEY_REVOKED_RESIDUAL,
-} from './session-key.js';
+export { generateCopySessionKey, hashCopySessionKey, requireUnrevokedCopySessionKey } from './session-key.js';
 export {
   autoMirrorPlaceStatus,
   COPY_AUTO_MIRROR_PLACE_RESIDUAL,
@@ -63,7 +57,6 @@ export {
 } from './copy-lifecycle.js';
 export {
   COPY_FLATTEN_DISPOSITION,
-  COPY_FLATTEN_PARTIAL_RESIDUAL,
   COPY_FLATTEN_REFUSED_RESIDUAL,
   applyCopyFlatten,
   flattenFollowerCopyPosition,

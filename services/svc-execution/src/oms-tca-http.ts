@@ -65,7 +65,7 @@ function handleOmsTcaClaimDoor(body: OmsTcaDoorBody): OmsTcaClaimRefusal | TcaRu
   });
 }
 
-export function handleOmsTcaRunDoor(body: OmsTcaDoorBody): TcaRunResult {
+function handleOmsTcaRunDoor(body: OmsTcaDoorBody): TcaRunResult {
   return runTcaRun({
     parentClientOrderId: body.parentClientOrderId,
     clientOrderId: body.clientOrderId,
@@ -79,7 +79,7 @@ export function handleOmsTcaRunDoor(body: OmsTcaDoorBody): TcaRunResult {
   });
 }
 
-export function handleOmsTcaParentDoor(body: OmsTcaDoorBody): TcaParentResult {
+function handleOmsTcaParentDoor(body: OmsTcaDoorBody): TcaParentResult {
   return runTcaForParent({
     parentClientOrderId: body.parentClientOrderId,
     emsStore: body.emsStore,
@@ -87,7 +87,7 @@ export function handleOmsTcaParentDoor(body: OmsTcaDoorBody): TcaParentResult {
   });
 }
 
-export function handleOmsTcaMarkoutsDoor(body: OmsTcaDoorBody): OmsMarkoutsResult {
+function handleOmsTcaMarkoutsDoor(body: OmsTcaDoorBody): OmsMarkoutsResult {
   return recordMarkoutsForParent({
     parentClientOrderId: body.parentClientOrderId,
     emsStore: body.emsStore,

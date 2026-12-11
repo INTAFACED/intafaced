@@ -21,7 +21,7 @@ export { HOUSE_BUYBACK_USER_UUID };
 export const BUYBACK_MATCHING_ACCOUNT_ID = 'house:buyback';
 
 /** Attribution stamped on the buyback's rows and posts: no session, a fixed house key id. */
-export const HOUSE_BUYBACK_API_KEY_ID = 'house-buyback' as const;
+const HOUSE_BUYBACK_API_KEY_ID = 'house-buyback' as const;
 
 /** The only service that may place a buyback buy. */
 export const BUYBACK_CALLER = 'svc-token' as const;

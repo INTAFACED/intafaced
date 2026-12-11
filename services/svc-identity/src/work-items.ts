@@ -82,7 +82,7 @@ export function newDeviceItem(noticeKey: string): WorkItem {
 }
 
 /** The person's still-trusted devices with an unanswered new-device sign-in, one item each, newest first. */
-export async function newDeviceItems(sql: Sql, userId: string, now = new Date()): Promise<WorkItem[]> {
+async function newDeviceItems(sql: Sql, userId: string, now = new Date()): Promise<WorkItem[]> {
   // One item per device: a device approved again before it was answered asks once, by its newest sign-in.
   const rows = await sql<Array<{ notice_key: string }>>`
     SELECT notice_key FROM (
@@ -98,7 +98,7 @@ export async function newDeviceItems(sql: Sql, userId: string, now = new Date())
   return rows.map((row) => newDeviceItem(row.notice_key));
 }
 
-export async function listVerificationItems(sql: Sql, userId: string, now = new Date()): Promise<WorkItemsOutput> {
+async function listVerificationItems(sql: Sql, userId: string, now = new Date()): Promise<WorkItemsOutput> {
   const rows = await sql<Array<NewestRecord & { live: boolean }>>`
     SELECT id, status, expires_at,
            EXISTS (

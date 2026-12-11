@@ -1,5 +1,5 @@
 import type { RankPerks, ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
-import { BASE_PERKS, rankPerksSchema } from '@intafaced/contracts/identity';
+import { rankPerksSchema } from '@intafaced/contracts/identity';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import { TradeError } from './types.js';
 
@@ -23,13 +23,6 @@ import { TradeError } from './types.js';
  */
 export interface RankPerksSource {
   perksOf(userId: string): Promise<RankPerks>;
-}
-
-/** Rank 0 for everyone. Used by tests and by a dev stack running without svc-identity. */
-export class BasePerks implements RankPerksSource {
-  async perksOf(): Promise<RankPerks> {
-    return BASE_PERKS;
-  }
 }
 
 /**

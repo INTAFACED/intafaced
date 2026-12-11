@@ -10,7 +10,7 @@
  */
 import type { MarkQuality, PublishedLiquidationLimits } from './mark-policy.js';
 
-export const TRADE_FUTURES_LIQUIDATION_LIMITS_ENV = 'TRADE_FUTURES_LIQUIDATION_LIMITS';
+const TRADE_FUTURES_LIQUIDATION_LIMITS_ENV = 'TRADE_FUTURES_LIQUIDATION_LIMITS';
 
 const LIQUIDATION_QUALITIES: readonly MarkQuality[] = ['index', 'mid'];
 

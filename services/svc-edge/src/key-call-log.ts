@@ -16,7 +16,7 @@ import { identityCallHeaders, type EdgeS2s } from './s2s.js';
 import { looksLikeApiKey } from './principal-exchange.js';
 
 /** How long a report may hold the reply. Identity is local to the edge; a slower answer is dropped and logged. */
-export const KEY_CALL_REPORT_TIMEOUT_MS = 1_000;
+const KEY_CALL_REPORT_TIMEOUT_MS = 1_000;
 
 /** The presented `ifc_…` key's hash, or null when the request carried no API key. */
 export function presentedKeyHash(authorization: string | string[] | undefined): string | null {

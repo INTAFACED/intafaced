@@ -17,7 +17,7 @@ import { formatAmount, type Amount, type Balance } from '@intafaced/ledger-clien
 import { TIER_ORDER, type Principal } from '@intafaced/auth';
 import { CopyError } from './errors.js';
 
-export const COPY_MIN_TIER_KEY = 'TRADE_COPY_MIN_TIER';
+const COPY_MIN_TIER_KEY = 'TRADE_COPY_MIN_TIER';
 
 export type CopyTier = Exclude<Principal['tier'], 'none'>;
 

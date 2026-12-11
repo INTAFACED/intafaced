@@ -19,15 +19,7 @@ import {
 import type { OptionStyle, OptionType } from './options-policy.js';
 import type { MarketKind } from './types.js';
 
-export {
-  OPTIONS_FIXING_UNCONFIGURED,
-  OPTIONS_SETTLEMENT_LAW_UNSET,
-  optionsAssignmentIdFor,
-  optionsExerciseIdFor,
-  optionsExpiryIdFor,
-  optionsOutcomeIdFor,
-  runOptionsExerciseJob,
-} from './options-exercise.js';
+export { optionsAssignmentIdFor, optionsExerciseIdFor, optionsExpiryIdFor, runOptionsExerciseJob } from './options-exercise.js';
 
 export interface OptionsExerciseMarkets {
   listExpiredOptions(now: Date): Promise<readonly OptionsExerciseMarket[]>;
@@ -92,7 +84,7 @@ function parseStrike(raw: string | null): Amount | null {
 }
 
 /** Expired option markets. Never invents a last-trade price or settlement asset. */
-export function sqlOptionsExerciseMarketLoader(sql: Sql): OptionsExerciseMarkets {
+function sqlOptionsExerciseMarketLoader(sql: Sql): OptionsExerciseMarkets {
   return {
     async listExpiredOptions(now) {
       const rows = await sql<
@@ -125,7 +117,7 @@ export function sqlOptionsExerciseMarketLoader(sql: Sql): OptionsExerciseMarkets
 }
 
 /** Open positions on one option market. Never invents size or side. */
-export function sqlOptionsExercisePositionLoader(sql: Sql): OptionsExercisePositions {
+function sqlOptionsExercisePositionLoader(sql: Sql): OptionsExercisePositions {
   return {
     async listOpenForMarket(marketId) {
       const rows = await sql<

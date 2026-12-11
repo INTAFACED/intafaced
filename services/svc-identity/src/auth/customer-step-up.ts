@@ -44,7 +44,7 @@ import { generateChallenge, type AuthenticationOptionsJSON, type AuthenticationR
 /** Begins per user inside the window. A person retrying a sheet fits; a spray does not. */
 const CUSTOMER_STEP_UP_BEGIN_MAX = 8;
 /** Ten minutes, the same window as the MFA guess budget, counted separately from it. */
-export const CUSTOMER_STEP_UP_BEGIN_WINDOW_SECONDS = 600;
+const CUSTOMER_STEP_UP_BEGIN_WINDOW_SECONDS = 600;
 
 export type StepUpErrorCode =
   | CustomerStepUpBindFailure

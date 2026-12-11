@@ -8,7 +8,7 @@
 
 import type { CaptureRecord } from './capture.js';
 
-export const LAKE_TICKS_INSERT_SQL = `
+const LAKE_TICKS_INSERT_SQL = `
 INSERT INTO connect_lake.lake_ticks (venue_id, symbol, captured_at, payload, seq)
 VALUES ($1, $2, $3, $4::jsonb, $5)
 `;

@@ -20,12 +20,12 @@ import type { ActionApprovalService } from '../auth/action-approval-service.js';
 import type { RankService } from './rank-service.js';
 
 export const FEE_TIER_BPS_REQUIRED = 'identity.fee_tier_bps_required' as const;
-export const FEE_TIER_BPS_INVALID = 'identity.fee_tier_bps_invalid' as const;
+const FEE_TIER_BPS_INVALID = 'identity.fee_tier_bps_invalid' as const;
 export const LIMIT_MULTIPLIER_REQUIRED = 'identity.limit_multiplier_required' as const;
-export const LIMIT_MULTIPLIER_INVALID = 'identity.limit_multiplier_invalid' as const;
+const LIMIT_MULTIPLIER_INVALID = 'identity.limit_multiplier_invalid' as const;
 export const RANK_REQUIRED = 'identity.rank_required' as const;
 export const RANK_NOT_FOUND = 'identity.rank_not_found' as const;
-export const PERKS_UNREADABLE = 'identity.perks_unreadable' as const;
+const PERKS_UNREADABLE = 'identity.perks_unreadable' as const;
 
 export type LimitFeeTierCode =
   | PrivilegedDualControlError['code']

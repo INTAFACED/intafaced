@@ -62,7 +62,7 @@ function environmentOf(raw: unknown): string {
   return raw.trim().toLowerCase();
 }
 
-export function readOwnerLiveDeployPin(env: NodeJS.ProcessEnv = process.env): unknown {
+function readOwnerLiveDeployPin(env: NodeJS.ProcessEnv = process.env): unknown {
   return env[QUANT_LIVE_DEPLOY_PIN_ENV];
 }
 

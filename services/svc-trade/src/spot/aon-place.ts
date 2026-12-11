@@ -15,8 +15,6 @@ type PlaceWithAon = PlaceOrderInput & {
   displayQty?: unknown;
 };
 
-export const AON_ICEBERG = 'aon_iceberg' as const;
-
 function wantsAon(rec: Record<string, unknown>): boolean {
   return rec.aon !== undefined;
 }

@@ -9,7 +9,7 @@ import { ChainUnavailableError, classifyChainError } from '../chain/evm/availabi
 const INDEXER_SEARCH_NETWORKS_INVALID = 'indexer.search_networks_invalid' as const;
 
 /** Each call to a node waits this long; a node slower than that did not answer. */
-export const SEARCH_TIMEOUT_MS = 5_000;
+const SEARCH_TIMEOUT_MS = 5_000;
 
 /**
  * One network's whole answer (its chain id check and up to two reads) waits no longer than this, well inside the edge's
@@ -18,7 +18,7 @@ export const SEARCH_TIMEOUT_MS = 5_000;
 const SEARCH_DEADLINE_MS = 6_000;
 
 /** A node that said which chain it is is believed this long, so a search costs one or two reads, not three. */
-export const CHAIN_ID_TTL_MS = 60_000;
+const CHAIN_ID_TTL_MS = 60_000;
 
 /** A search fans out to every listed node per request, so the list stays short. */
 const SEARCH_NETWORKS_MAX = 8;
@@ -89,7 +89,7 @@ export type ChainIdCheck = (client: PublicClient) => Promise<number>;
  * the same hash, and its answer is not this network's. Any failure is "not checked" with its typed code, never "not found".
  * A mined transaction whose receipt the node does not serve yet is found with its block and no outcome, never "not checked".
  */
-export async function findTxOn(
+async function findTxOn(
   client: PublicClient,
   network: SearchNetwork,
   hash: string,

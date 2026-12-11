@@ -36,9 +36,9 @@ import { payRefusal } from './record-refusal.js';
  */
 
 /** The copy key the customer app words. */
-export const PAYOUT_WAITING_TITLE = 'pay.payout_waiting';
+const PAYOUT_WAITING_TITLE = 'pay.payout_waiting';
 /** At most this many rows per answer; the contract caps an answer at 100. */
-export const PAYOUT_WAITING_LIMIT = 100;
+const PAYOUT_WAITING_LIMIT = 100;
 
 interface WaitingPayout {
   settlementId: string;

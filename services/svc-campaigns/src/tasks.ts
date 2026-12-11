@@ -158,14 +158,14 @@ const DECIMAL = /^(0|[1-9]\d{0,19})(\.\d{1,18})?$/;
 const ASSET = /^[A-Z0-9]{2,12}$/;
 const TIER_RANK: Record<CampaignParticipant['kycTier'], number> = { none: 0, basic: 1, full: 2, institutional: 3 };
 const GATE_RANK: Record<KycGate, number> = { none: 0, basic: 1, full: 2 };
-export const PERIOD_ONCE = 'once';
+const PERIOD_ONCE = 'once';
 /** How many rewards My Rewards lists, newest first. */
-export const MY_REWARDS_LIMIT = 200;
+const MY_REWARDS_LIMIT = 200;
 /** Seconds after a lock ends that a fill made inside it may still arrive and count, before the reward forfeits. */
 export const LOCK_FILL_GRACE_SECONDS = 60;
 
 /** A reward's plain status: an owed reward whose hold has not ended reads `on_hold`, as a held one does. */
-export function statusOf(state: RewardRecord['state'], holdUntil: Date | null, now: Date): MyRewards['rewards'][number]['status'] {
+function statusOf(state: RewardRecord['state'], holdUntil: Date | null, now: Date): MyRewards['rewards'][number]['status'] {
   if (state === 'owed' && holdUntil && holdUntil > now) return 'on_hold';
   return REWARD_STATUS_OF[state];
 }
@@ -180,7 +180,7 @@ export const rewardKeyOf = (campaignId: string, accountId: string, period: strin
  * intents that hold or spent value count, as for the budget.
  */
 /** Intent states that hold or spent none of a campaign's budget or limits: every other state counts against both. */
-export const NOT_HOLDING = ['failed', 'forfeited', 'withheld', 'cancelled'] as const;
+const NOT_HOLDING = ['failed', 'forfeited', 'withheld', 'cancelled'] as const;
 
 export async function limitRefusalOf(
   tx: Queryable,
@@ -226,7 +226,7 @@ export const welcomePeriodOf = (event: TaskEvent) => `welcome:${event}`;
 type WelcomeWindow = { opensAt: Date; closesAt: Date | null; state: 'open' | 'expired' | 'unset' };
 
 /** The welcome window of one account: from sign-up for the campaign's seconds. Blank seconds: `unset`, never a default. */
-export function welcomeWindowOf(signedUpAt: Date, tasks: CampaignTasks, now: Date): WelcomeWindow {
+function welcomeWindowOf(signedUpAt: Date, tasks: CampaignTasks, now: Date): WelcomeWindow {
   const seconds = tasks.welcomeWindowSeconds ?? null;
   if (seconds === null) return { opensAt: signedUpAt, closesAt: null, state: 'unset' };
   const closesAt = new Date(signedUpAt.getTime() + seconds * 1000);
@@ -234,7 +234,7 @@ export function welcomeWindowOf(signedUpAt: Date, tasks: CampaignTasks, now: Dat
 }
 
 /** When a task's first event happened, if that was inside the window; null otherwise. */
-export function doneInWindow(at: Date | undefined, window: WelcomeWindow): Date | null {
+function doneInWindow(at: Date | undefined, window: WelcomeWindow): Date | null {
   if (!at || !window.closesAt) return null;
   return at >= window.opensAt && at < window.closesAt ? at : null;
 }
@@ -256,12 +256,7 @@ type ProgressRow = { step_index: number; occurred_at: Date };
  * Each step's state from its counted events. A plain step is done at `count` events; a streak step at `streakDays`
  * consecutive days in the platform time zone (none while the zone is blank, and a campaign cannot go live then).
  */
-export function stepStates(
-  tasks: CampaignTasks,
-  events: readonly ProgressRow[],
-  timeZone: string | null,
-  now: Date,
-): TaskProgress['steps'] {
+function stepStates(tasks: CampaignTasks, events: readonly ProgressRow[], timeZone: string | null, now: Date): TaskProgress['steps'] {
   return tasks.steps.map((s, index) => {
     const mine = events.filter((e) => e.step_index === index);
     if (s.streakDays) {
@@ -297,7 +292,7 @@ export function stepStates(
 type LockTerms = { form: RewardRecord['form']; seconds: number | null };
 
 /** How this campaign gives its reward and for how long a lock lasts. Blank seconds refuse; nothing is written then. */
-export function lockTermsOf(tasks: CampaignTasks): LockTerms {
+function lockTermsOf(tasks: CampaignTasks): LockTerms {
   const lock = tasks.lock ?? null;
   if (!lock) return { form: 'paid', seconds: null };
   if (lock.kind === 'locked') {
@@ -338,7 +333,7 @@ export interface TaskServiceOptions {
 }
 
 /** The asset a welcome deposit is counted in: USDC, deposited from the person's own wallet into their venue account. */
-export const WELCOME_DEPOSIT_ASSET = 'USDC';
+const WELCOME_DEPOSIT_ASSET = 'USDC';
 
 /** How the welcome deposit task was read just now. */
 export type WelcomeDepositSource = { source: 'read' | 'unread' | 'no_wallet'; asOf: string | null };
@@ -1464,7 +1459,7 @@ export class TaskService {
 }
 
 /** An owed reward's rollback window: from when it was owed, closed at its payment or when the window ends, if earlier. */
-export function rollbackClosesAt(windowSeconds: number | null, owedAt: Date | null, paidAt: Date | null): string | null {
+function rollbackClosesAt(windowSeconds: number | null, owedAt: Date | null, paidAt: Date | null): string | null {
   if (!windowSeconds || !owedAt) return paidAt ? iso(paidAt) : null;
   const ends = owedAt.getTime() + windowSeconds * 1000;
   return iso(new Date(paidAt ? Math.min(ends, paidAt.getTime()) : ends));

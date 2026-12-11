@@ -35,7 +35,7 @@ export const RISK_STOP_INVALID = 'trade.risk_stop_invalid';
 export const RISK_STOP_REACHED = 'trade.risk_stop_reached';
 export const RISK_STOP_RATIO_UNKNOWN = 'trade.risk_stop_ratio_unknown';
 export const RISK_STOP_CLOSING = 'trade.risk_stop_closing';
-export const RISK_STOP_ISOLATED_ONLY = 'trade.risk_stop_isolated_only';
+const RISK_STOP_ISOLATED_ONLY = 'trade.risk_stop_isolated_only';
 export const RISK_STOP_TRIGGER_OFF = 'trade.conditional_trigger_off';
 export const RISK_STOP_PRICE_UNKNOWN = 'trade.risk_stop_price_unknown';
 
