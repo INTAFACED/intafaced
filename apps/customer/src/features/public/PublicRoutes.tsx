@@ -29,7 +29,7 @@ import { MyTierPage } from './MyTierPage';
 import { RulebookRoom } from './rulebook/RulebookRoom';
 import { SecurityRoom } from './security/SecurityRoom';
 import { StatusRoom } from './status-room/StatusRoom';
-import { StatusSubscriptionPage } from './StatusSubscription';
+import { statusPart } from './status-room/StatusLinkPart';
 import { GuestChat, GuestNewRequest, GuestRequest, GuestVerify } from '../more';
 import { isHiddenPath } from '../../app/feature-registry';
 
@@ -137,9 +137,7 @@ export function PublicRoutes({
         ) : path === '/developers' || path.startsWith('/developers/') ? (
           <DevelopersRoutes path={path} />
         ) : path === '/status' ? (
-          <StatusRoom />
-        ) : path === '/status/confirm' || path === '/status/manage' || path === '/status/unsubscribe' ? (
-          <StatusSubscriptionPage mode={path.slice('/status/'.length) as 'confirm' | 'manage' | 'unsubscribe'} />
+          <StatusRoom at={statusPart(search)} />
         ) : path === '/support/guest/verify' ? (
           <GuestVerify />
         ) : path === '/support/guest/request' ? (
