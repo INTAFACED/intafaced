@@ -2,13 +2,13 @@
 
 The payments core (§6.1): merchants, the payment lifecycle, settlement into the ledger, and the `RailAdapter` interface every external rail sits behind.
 
-It holds no balances and knows no processor by name; `src/rails/conformance.ts` keeps every adapter behind one interface, and a new adapter must pass `runRailAdapterConformance` before merge.
+No balances, no processor named; a new adapter must pass `runRailAdapterConformance` (`src/rails/conformance.ts`) before merge.
 
 - `payment_events` is the append-only history (trigger); `payments.status` is a projection. There is deliberately no `captured_amount` column. Order events by `seq`, not `ts`.
-- Idempotency keys are business keys, never random. `payment.refund:<paymentId>:<refundId>` needs a caller-supplied `refundId`. The settlement key `settlement:<merchantId>:<window>:<assetId>` includes the asset, or a second asset's settlement would strand its takings in clearing.
+- Idempotency keys are business keys, never random: `payment.refund:<paymentId>:<refundId>` needs a caller-supplied `refundId`; `settlement:<merchantId>:<window>:<assetId>` includes the asset or a second asset strands its takings in clearing.
 - Order: inbound rail first, ledger second; outbound ledger first, rail second, and a rail refusal reverses the posting in the same call. A refund id already in flight is refused, not re-sent.
 - Stranded funds: a deposit claimed but not booked is the user's at the rail (re-run the same `(rail, railRef)`); a withdrawal held but rail never asked is immobilised (re-run on the same `clientRef`); rail sent but settle not posted leaves the platform short, and re-run posts the settle once without re-asking the rail.
-- Webhook verification is constant-time over the raw body plus timestamp: check length first (`timingSafeEqual` throws), reject non-hex, treat stale timestamps as replays, never throw.
+- Webhook verification is constant-time over raw body plus timestamp: check length before `timingSafeEqual`, reject non-hex, stale timestamps are replays, never throw.
 - `module.pay` in the admin console beats every other flag. Halt auto-trip stays off until `PAY_HALT_AUTOTRIP_FAILURES` or `PAY_HALT_AUTOTRIP_RAIL_FAILURES` is a positive integer; adapter throws count per occurrence, fail-closed and intended.
 
 ## API
@@ -16,11 +16,11 @@ It holds no balances and knows no processor by name; `src/rails/conformance.ts` 
 Internal tRPC (`src/router.ts`). Money is a decimal string both ways; a JSON number is rejected, even in a signed webhook.
 
 - Reads of a merchant's own account also accept `pay:onboard`; second approval stays the owner's alone.
-- `merchant.statement.list`: 92 days and 2000 candidate ledger keys are safety bounds, not retention or quota; beyond the scan leases `pay.statement_busy`. TODO: svc-ledger should page entries by account so this stops guessing ledger keys from pay rows.
+- `merchant.statement.list`: 92 days and 2000 candidate ledger keys are safety bounds, not retention or quota; beyond the scan leases `pay.statement_busy`. TODO: svc-ledger should page entries by account.
 - `pay.submerchant_out_of_scope` and `pay.submerchant_permission_denied` are FORBIDDEN and differ on purpose; the conflict codes are CONFLICT; `pay.rail_not_live` is SERVICE_UNAVAILABLE, never a 500.
 - `sandboxFunds.fund`: where sandbox TEST balances are kept is the owner's decision; until made every call refuses `pay.sandbox_funds_unset`.
 - `deposit.credit` needs `admin:treasury` (interactive-only). Only rails on `PAY_OPERATOR_CREDIT_RAILS` (blank refuses; owner may set `card-sandbox`). No jurisdiction or tier check on the payee: money that reached a rail must be bookable.
-- `withdrawal.create` needs `trade:withdraw` (interactive-only, step-up token), gated as `{ module: 'ledger' }`, not `pay`, because gating a withdrawal above the admitting tier is a one-way door. It lives here, not in svc-trade, so bot API keys can never reach `trade:withdraw`. `clientRef` is required. A send needs `networkId`, an accepted `quoteRef`, a custody signer and a saved, approved, cooled address from svc-bank. No live signer exists. `PAY_TEST_*` chain knobs refuse to boot unless `APP_ENV` is exactly `dev` or `test`.
+- `withdrawal.create` needs `trade:withdraw` (interactive-only, step-up token), gated as `{ module: 'ledger' }`, not `pay`, because gating a withdrawal above the admitting tier is a one-way door. It lives here, not in svc-trade, so bot API keys never reach `trade:withdraw`. `clientRef` is required. A send needs `networkId`, an accepted `quoteRef`, a custody signer and a saved, approved, cooled address from svc-bank. No live signer exists. `PAY_TEST_*` chain knobs refuse to boot unless `APP_ENV` is exactly `dev` or `test`.
 - The outbound travel rule gate (`assertMayBroadcast`, W-withdraw-16) is not wired: deferred by the owner (owner decision 2026-10-27: no compliance work before launch).
 - The fee rides `withdrawHold`/`withdrawSettle`/`withdrawReverse` from the stored row, never a re-read quote; the rail is asked for the amount alone. The 24-hour limit counts amount plus fee.
 - `PAY_MIN_CONFIRMATIONS`, `PAY_WITHDRAW_ADVANCE_INTERVAL_MS`, `PAY_WITHDRAW_ADVANCE_BATCH_LIMIT` are owner-set; blank turns the worker off with a named blocker. A depth the chain cannot say leaves the hold, never reversed.
@@ -38,7 +38,7 @@ The owner must still obtain for production money: a production or public-testnet
 
 ### PayFac sub-merchant trees (§6.1)
 
-`merchants.settling_party` accepts `'self'` only (settling out of our account is acquiring, on the owner's list). The acting node comes from the token; delegation flows down and only what you hold. Money and merchant procedures call `assertMerchantAreaAccess`. `PERMISSION_AREAS` in `src/submerchants.ts` is eleven; the "14 permission areas" list never existed, do not pad it to match a title.
+`merchants.settling_party` accepts `'self'` only (settling out of our account is acquiring, on the owner's list). The acting node comes from the token; delegation flows down and only what you hold. Money and merchant procedures call `assertMerchantAreaAccess`. `PERMISSION_AREAS` in `src/submerchants.ts` is eleven; there is no "14 permission areas" list.
 
 ### Founder merchant controls and payout recovery
 
@@ -50,14 +50,14 @@ Live mode refuses to boot; `PAY_CONVERSION_MODE` defaults to off. A found late f
 
 ## Events
 
-svc-pay owns stream `INTAFACED_PAY` and publishes `intafaced.pay.deposit_credit.posted`, resent every 60 s if the bus was down. It consumes nothing. New subjects land in the `packages/events` catalog first.
+Owns stream `INTAFACED_PAY`; publishes `intafaced.pay.deposit_credit.posted`, resent every 60 s if the bus was down. Consumes nothing. New subjects land in the `packages/events` catalog first.
 
 ## Ledger
 
-Recipes: `paymentCapture`, `merchantSettlement`, `paymentRefund`, `paymentRefundReverse`, `withdrawHold`, `withdrawSettle`, `withdrawReverse`, `deposit`, `depositReverse`. The `withdraw*` recipes serve merchant payouts and user withdrawals. `sum(merchantClearing(m))` is what svc-pay owes merchant `m`.
+The `withdraw*` recipes serve merchant payouts and user withdrawals. `sum(merchantClearing(m))` is what svc-pay owes merchant `m`.
 
 ## Service keys
 
-With `S2S_AUTH_MODE` and the signing settings set, the ledger client and internal doors use the service key; a failed key-signed call is never retried on the shared secret. Setup: `crates/svc-ledger/CALLER-BINDING.md`.
+With `S2S_AUTH_MODE` and signing set, a failed key-signed call is never retried on the shared secret. Setup: `crates/svc-ledger/CALLER-BINDING.md`.
 
 Tests need Postgres on :5433 with `MemoryLedger`; the two Postgres suites own disjoint tables because re-asserting the same CHECK constraints at once deadlocks.
