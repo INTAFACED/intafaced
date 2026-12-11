@@ -166,6 +166,19 @@ describe('bar loop', () => {
     expect(spent > parseAmount('499.99')).toBe(true);
   });
 
+  // Catches: a percentage size taken of the starting capital instead of the cash held now (#15153); both are Amounts so types cannot tell them apart, and no other case sizes a second entry by percent.
+  it('sizes a percentage of the cash held now, not of the starting capital', () => {
+    const rules = { ...RULES, sizing: { kind: 'percent_equity' as const, value: '50' } };
+    const [buy1, sell1, buy2] = run(['100', '101', '99', '104', '98', '107', '95', '110'], { rules }).trades;
+    const amt = (t: { qty: string; price: string }) => mul(parseAmount(t.qty), parseAmount(t.price), 'half-up');
+    const held = add(sub(parseAmount('1000'), add(amt(buy1!), parseAmount(buy1!.fee))), sub(amt(sell1!), parseAmount(sell1!.fee)));
+    const budget = mul(held, parseAmount('0.5'), 'floor');
+    const spent = add(amt(buy2!), parseAmount(buy2!.fee));
+    expect(held).not.toBe(parseAmount('1000'));
+    expect(spent <= budget, `${formatAmount(spent)} <= ${formatAmount(budget)}`).toBe(true);
+    expect(spent > sub(budget, parseAmount('0.01')), `${formatAmount(spent)} near ${formatAmount(budget)}`).toBe(true);
+  });
+
   it('alternates buy and sell, starting with a buy: the shape the round-trip pairing in metrics.ts relies on', () => {
     const closes = ['100', '101', '99', '104', '98', '107', '95', '110', '90', '120', '85', '130'];
     const sides = run(closes).trades.map((t) => t.side);
