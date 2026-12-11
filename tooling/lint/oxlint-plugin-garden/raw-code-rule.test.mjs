@@ -1,7 +1,3 @@
-// garden/no-raw-code-on-screen on planted files, each a past mistake as it was written: it fires on the sign-in form before
-// its fix (#13187, PR #13202: a refusal's bare code under the form) and on the flatten verdict before its fix (#13366,
-// PR #13499: the all-clear time printed as the stored ISO string), and names the fix; it stays quiet on both fixed forms,
-// on a code that is not a failure's (a referral code made to be shared), and in a test file.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -16,7 +12,6 @@ const skip = !existsSync(OXLINT) && 'no node_modules';
 const RULE = 'garden(no-raw-code-on-screen)';
 const DIR = 'apps/customer/src/features/public';
 
-/** Each planted file's findings of this rule, as unix-format lines. */
 function findings(files) {
   const config = JSON.parse(readFileSync(join(ROOT, '.oxlintrc.json'), 'utf8'));
   const dir = mkdtempSync(join(tmpdir(), 'garden-raw-code-'));
@@ -39,7 +34,6 @@ function findings(files) {
 }
 const at = (out, file, line) => out.find((l) => l.startsWith(`${file}:${line}:`));
 
-// AuthForm.tsx before #13202 (#13187), the lines under the form.
 const AUTH_BEFORE = [
   'export function Note({ result }) {',
   '  return (',
@@ -50,7 +44,6 @@ const AUTH_BEFORE = [
   '}',
 ].join('\n');
 const AUTH_AFTER = AUTH_BEFORE.replace('<small lang="zxx">{result.code}</small>', '<RefusalReference code={result.code} />');
-// VenueFlatten.tsx before #13499 (#13366), the all-clear verdict.
 const FLATTEN_BEFORE = [
   'export function Verdict({ verdict, t, timeZone }) {',
   '  return (',
