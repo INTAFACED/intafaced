@@ -46,8 +46,8 @@ async function saveSignalStrategy(page, name, sizing = { kind: 'quantity', value
   await builder.getByLabel('Slow average (bars)').fill('2');
   await builder.getByRole('combobox', { name: /^Size each entry by/ }).selectOption(sizing.kind);
   await builder.getByLabel('Size', { exact: true }).fill(sizing.value);
-  if (exit.stopLoss) await builder.getByLabel('Stop loss (percent, optional)').fill(exit.stopLoss);
-  if (exit.takeProfit) await builder.getByLabel('Take profit (percent, optional)').fill(exit.takeProfit);
+  if (exit.stopLoss) await builder.getByLabel('Stop loss (percent, optional)', { exact: true }).fill(exit.stopLoss);
+  if (exit.takeProfit) await builder.getByLabel('Take profit (percent, optional)', { exact: true }).fill(exit.takeProfit);
   await page.getByRole('button', { name: 'Save to library', exact: true }).click();
   await expect(page.getByTestId('quant-save-state')).toHaveText('Saved as version 1.');
 }

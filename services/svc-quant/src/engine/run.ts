@@ -519,7 +519,7 @@ type Simulate = (
  * at the same costs, acting as often as the strategy did; the strategy again one bar late at twice the fee rate and
  * slippage; and, when the run filled an exit inside a bar, the strategy again with each such exit at the next bar's open.
  */
-export function chanceRunsOf({
+function chanceRunsOf({
   prepared,
   bars,
   ran,

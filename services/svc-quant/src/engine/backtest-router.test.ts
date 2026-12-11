@@ -487,7 +487,7 @@ describe('honest results: split, computed verdict, variant count (AL-backtest-04
     const before = await prepareBacktest(input, strategy, fees, NOW, NO_JUDGEMENT);
     const after = await prepareBacktest(input, strategy, fees, NOW, {
       ...NO_JUDGEMENT,
-      criteria: { minTrades: '1', minReturnPercent: '0', maxDrawdownPercent: '10', maxShortfallPercent: '5' },
+      criteria: { minTrades: '1', minReturnPercent: '0', maxDrawdownPercent: '10', maxShortfallPercent: '5', maxPValue: '0.05' },
       checks: { maxSampleGapPercent: '5', maxVariants: '3', maxOffsetShiftPercent: '1' },
     });
     expect(after.key).toBe(before.key);
