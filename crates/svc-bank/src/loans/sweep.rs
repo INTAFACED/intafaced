@@ -474,7 +474,7 @@ fn raise_margin_call(
         deliver(
             d,
             l,
-            (sequence, int4(sequence)?),
+            int4(sequence)?,
             call_ltv,
             amount_text(&call_cure)?,
             Instant(called_at),
@@ -512,14 +512,14 @@ fn raise_margin_call(
         .map(|_| ())
         .map_err(|e| pg(&e))
     })?;
-    deliver(d, l, (sequence, seq32), ltv, cure, now, grace_at);
+    deliver(d, l, seq32, ltv, cure, now, grace_at);
     Ok(())
 }
 
 fn deliver(
     d: &Deps<'_>,
     l: &Loan,
-    (sequence, seq32): (i64, i32),
+    seq32: i32,
     ltv: i64,
     cure: Amount,
     called_at: Instant,
@@ -528,7 +528,7 @@ fn deliver(
     let sent = d.margin_calls.send(&MarginCallNotice {
         loan_id: l.id.clone(),
         user_id: l.user_id.clone(),
-        sequence,
+        sequence: i64::from(seq32),
         ltv_bps: ltv,
         cure_collateral_amount: cure,
         collateral_asset_id: l.collateral_asset_id.clone(),

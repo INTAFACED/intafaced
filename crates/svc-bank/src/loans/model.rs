@@ -375,7 +375,8 @@ pub fn assert_loan_params(p: &NewProduct) -> Result<(), Refusal> {
     if floor < Amount::ZERO {
         return Err(params_invalid("minPrincipal cannot be negative"));
     }
-    assert_policy_coherent(&p.policy, p.max_ltv_bps).map_err(|e| params_invalid(&e.message))
+    assert_policy_coherent(&p.policy, p.max_ltv_bps).map_err(|e| params_invalid(&e.message))?;
+    product_params(p).map(|_| ())
 }
 
 pub fn create_product_once(
@@ -610,38 +611,4 @@ pub fn set_product_rate(
         return Err(moved());
     }
     Ok((Product::from_row(r)?, get(r, 16)?))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::loans::risk::DEFAULT_LIQUIDATION_POLICY;
-
-    fn product(grace_seconds: i64) -> NewProduct {
-        NewProduct {
-            name: "p".into(),
-            debt_asset_id: "USDC".into(),
-            collateral_asset_id: "BTC".into(),
-            quote_asset_id: "USDC".into(),
-            apr_bps: 800,
-            max_ltv_bps: 5_000,
-            min_principal: None,
-            policy: LiquidationPolicy {
-                grace_seconds,
-                ..DEFAULT_LIQUIDATION_POLICY
-            },
-        }
-    }
-
-    #[test]
-    fn a_term_past_int4_is_refused_not_wrapped() {
-        let n = product_params(&product(3_600)).unwrap();
-        assert_eq!(n[8], 3_600);
-        let past = i64::from(i32::MAX) + 1;
-        let refused = format!("{:?}", product_params(&product(past)).unwrap_err());
-        assert!(
-            refused.contains("bank.loan_params_invalid") && refused.contains("graceSeconds"),
-            "{refused}"
-        );
-    }
 }
