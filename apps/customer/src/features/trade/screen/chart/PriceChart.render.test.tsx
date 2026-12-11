@@ -1,11 +1,8 @@
 // @vitest-environment happy-dom
-// The trade price chart draws only with the page's resolved colours: an empty colour token never reaches the chart
-// library, which throws "Failed to parse color" from its own code, outside any caller.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// The vendored library sets window.LightweightCharts when it loads; here a recording stand-in is set instead.
 vi.mock('../../vendor/lightweight-charts.standalone.production.js', () => ({}));
 import { PriceChart, type ChartView } from './PriceChart';
 import { inheritedStyle } from '../../../../shared/inherited-style.fixtures';
@@ -30,14 +27,12 @@ const TOKENS = [
 interface Options {
   layout: { background: { color: string }; textColor: string };
 }
-// Any method the chart calls on the stand-in returns another stand-in, so the test asserts only what reaches createChart.
 const anything: unknown = new Proxy(() => anything, { get: (_t, key) => (key === 'then' ? undefined : anything), apply: () => anything });
 const win: { LightweightCharts?: unknown } = window;
 const createChart = vi.fn((_host: HTMLElement, _options: Options) => anything);
 
 let host: HTMLDivElement;
 let root: Root | null = null;
-// The chart reads its tokens from its own box; the tokens are set on the root, which the box inherits, as in a browser.
 beforeEach(() => {
   vi.spyOn(window, 'getComputedStyle').mockImplementation(inheritedStyle);
   createChart.mockClear();
@@ -90,7 +85,6 @@ async function mount(candles: Candle[] = [], view?: ChartView, keys?: string) {
       />,
     ),
   );
-  // The library's lazy load lands, deterministically, before the assertions.
   await act(async () => {
     await vi.dynamicImportSettled();
   });

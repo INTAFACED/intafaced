@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-// English source only (UI-SPEC 4.4). Convert on the person's own venue account (J-cex-spot-11): plain money words, no
-// partner or vendor named.
 const messages = {
   'Venue tagline': 'One order on your own trading account, signed by your wallet. We hold none of your money.',
   'Venue tagline session': 'One order on your own trading account, signed by your trading session. We hold none of your money.',

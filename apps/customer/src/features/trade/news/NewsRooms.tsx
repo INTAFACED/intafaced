@@ -22,10 +22,6 @@ import {
   type Priority,
 } from './news-model';
 
-/**
- * What the store holds. No vendor feed is connected and no content service is mounted, so nothing is read and both
- * lists are empty; the rooms, filters and notice are real. Items come from the store once it exists, never from a sample.
- */
 const STORED_NEWS: readonly NewsItem[] = [];
 const STORED_EVENTS: readonly CalendarEvent[] = [];
 
@@ -55,10 +51,6 @@ function Choice({
 const distinct = (values: readonly string[]): ReadonlyArray<readonly [string, string]> =>
   [...new Set(values)].sort().map((value) => [value, value] as const);
 
-/**
- * The categories and languages a person can filter by. They are the filter's own choices, not read from the store, so the
- * filters work on an empty store and read empty; a stored item with another value adds its own choice.
- */
 const CATEGORIES = [
   ['markets', 'categoryMarkets'],
   ['crypto', 'categoryCrypto'],
@@ -176,7 +168,6 @@ export function NewsRoom({ items = STORED_NEWS }: { items?: readonly NewsItem[] 
 }
 
 const PRIORITIES: readonly Priority[] = ['low', 'medium', 'high'];
-/** A published actual above its forecast reads up, below reads down (the kit colours `data-dir` inside a room). */
 const DIRECTION: Record<ReturnType<typeof surprise>, 'up' | 'down' | undefined> = {
   above: 'up',
   below: 'down',

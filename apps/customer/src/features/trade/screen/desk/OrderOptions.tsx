@@ -7,11 +7,6 @@ import type { OrderType } from './order-math';
 import type { TypeReasonKey } from './order-type-access';
 import { REFUSED_TAB_KEY, tifLabelKey, tifsFor, TYPE_TAB_KEY, UNSUPPORTED_TYPES, type Tif, type TifHelpKey } from './tif';
 
-/**
- * The order kinds the ticket does not offer here, listed in the strip's last slot but disabled (J-cex-spot-04 #1): the
- * ticket types this market, its state or this account's mode refuses (`refusedTypes`), then the kinds the service
- * never takes (trailing stop). Each row is greyed and names its own reason.
- */
 export function MoreOrderTypes({
   refused,
   regionReason,
@@ -59,14 +54,12 @@ export function MoreOrderTypes({
   );
 }
 
-/** Self-trade modes as the API names them. The engine does only the first; the others are listed, disabled, with why. */
 const SELF_TRADE = [
   ['cancel_maker', 'Self trade cancel maker'],
   ['cancel_taker', 'Self trade cancel taker'],
   ['cancel_both', 'Self trade cancel both'],
 ] as const;
 
-/** What an order does when it would match one of the person's own resting orders. Picked once for both tickets. */
 export function SelfTradeSelect() {
   const { t } = deskCopy.useCopy();
   return (
@@ -95,7 +88,6 @@ export function SelfTradeSelect() {
   );
 }
 
-/** The person's own label for the next order: up to 16 characters, the service's limit. Empty sends none. */
 export function TagField({ value, onChange }: { value: string; onChange: (next: string) => void }) {
   const { t } = deskCopy.useCopy();
   return (
@@ -113,7 +105,6 @@ export function TagField({ value, onChange }: { value: string; onChange: (next: 
   );
 }
 
-/** Time in force, picked once for the Buy and Sell tickets. Market orders offer only what an immediate order can use. */
 export function TifSelect({ type, tif, onTif }: { type: OrderType; tif: Tif; onTif: (tif: Tif) => void }) {
   const { t } = deskCopy.useCopy();
   const options = tifsFor(type);

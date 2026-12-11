@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// The perp desk's markets column (the watchlist: switcher, numbered rows, sorting, the picked row, + Add; the market
-// search with its chips and groups) and the account panel (equity, today's change, the value over a range), each
-// driven as a person does, against the venue's own figures.
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -71,7 +68,6 @@ vi.mock('../../venue/live-market', () => ({
     },
   },
 }));
-/** A venue ticker as svc-trade's `GET /venue/tickers` answers it: every figure the desk contract's quotes read, null unless given. */
 const ticker = (symbol: string, fig: Record<string, string | null> = {}) => ({
   symbol,
   last: null,
@@ -165,7 +161,6 @@ function render(node: React.ReactElement) {
   const mounted = root;
   act(() => mounted.render(node));
 }
-/** The column as the desk's frame holds it: the list it shows is the layout's, kept where a reload finds it. */
 function Column({ selected, kind }: { selected: VenueMarket; kind?: 'perpetual' | 'spot' }) {
   const [list, setList] = useState<string | undefined>(state.layoutList);
   const showList = (id: string) => {
@@ -186,7 +181,6 @@ function Column({ selected, kind }: { selected: VenueMarket; kind?: 'perpetual' 
   );
 }
 const column = (selected = BTC) => <Column selected={selected} />;
-// The page, not the column's host: the market search is the kit's popover, drawn in a portal over the workspace.
 const $ = <T extends Element = HTMLElement>(css: string) => document.body.querySelector<T>(css);
 const $$ = (css: string) => [...document.body.querySelectorAll<HTMLElement>(css)];
 const button = (name: string) => $$('button, a').find((b) => b.getAttribute('aria-label') === name || b.textContent?.trim() === name);
@@ -220,15 +214,12 @@ describe('the watchlist', () => {
     expect(picked.hasAttribute('data-selected')).toBe(true);
     expect(button('BTC-PERP · TEST Venue')?.getAttribute('aria-pressed')).toBe('true');
     expect(button('ETH-PERP · TEST Venue')?.getAttribute('aria-pressed')).toBe('false');
-    // The venue's own figures: mark, funding per interval as a percent, open interest; one TEST mark for the list.
     expect(picked.textContent).toContain('97,000.5');
     expect(picked.textContent).toContain('0.00125%');
     expect($('tr[data-symbol="ETH-PERP"]')!.textContent).toContain('-0.002%');
-    // Open interest is its value at the mark (1000 ETH at 3,100; 10 BTC at 97,000.5), so two markets compare.
     expect(cell('ETH-PERP', 'Open interest')).toBe('3.1M');
     expect(cell('BTC-PERP', 'Open interest')).toBe('970.0K');
     expect($$('[data-testid="venue-contract-list"] [data-testid="venue-test"]')).toHaveLength(1);
-    // The title says which list this is.
     expect($('[data-testid="perps-watchlist-switch"]')?.textContent).toBe('Perpetuals');
   });
 
@@ -256,7 +247,6 @@ describe('the watchlist', () => {
     expect(rowIds()).toEqual(['ETH-PERP', 'BTC-PERP']);
     const funding = () => button('Sort by Funding')!;
     click(funding());
-    // Highest first: BTC's positive rate over ETH's negative one.
     expect(rowIds()).toEqual(['BTC-PERP', 'ETH-PERP']);
     expect($('tr[data-symbol="BTC-PERP"] .lt-market-rank')?.textContent).toBe('1');
     expect(funding().closest('th')?.getAttribute('aria-sort')).toBe('descending');
@@ -291,7 +281,6 @@ describe('the watchlist', () => {
     expect(kept).toEqual({ 'watchlist:venue-perpetuals': { sort: ['openInterest'] } });
     press();
     expect(kept).toEqual({ 'watchlist:venue-perpetuals': { sort: [] } });
-    // A reload: the column drawn again from what was kept.
     act(() => root!.unmount());
     render(<TableViewsProvider value={views}>{column()}</TableViewsProvider>);
     expect(rowIds()).toEqual(['BTC-PERP', 'ETH-PERP']);
@@ -397,7 +386,6 @@ describe('the watchlist', () => {
       },
     ] satisfies WatchlistsValue;
     render(column());
-    // The venue's own list is nobody's to edit.
     expect(button('Remove ETH-PERP from Perpetuals')).toBeUndefined();
     click($('[data-testid="perps-watchlist-switch"]'));
     click([...host.querySelectorAll('[role="menuitemradio"]')][3]);
@@ -408,14 +396,12 @@ describe('the watchlist', () => {
     click(button('Move BTC-PERP up'));
     await flush();
 
-    // A reload: everything on the page is gone; what the account and the layout stored is read back.
     const gone = root!;
     act(() => gone.unmount());
     state.lists = JSON.parse(JSON.stringify(state.lists));
     render(column());
     expect($('[data-testid="perps-watchlist-switch"]')?.textContent).toBe('Majors');
     expect(rowIds()).toEqual(['BTC-PERP', 'ETH-PERP']);
-    // Sorted, the rows have no places to move between.
     click(button('Mark'));
     expect((button('Move ETH-PERP up') as HTMLButtonElement).disabled).toBe(true);
     expect(chosen).toEqual([]);
@@ -431,7 +417,6 @@ describe('the watchlist', () => {
 
   it('on a phone, where the headers step aside, a Sort group of its own sorts by market, mark, funding or open interest (#12251)', () => {
     render(column());
-    // The group sits outside the table, so hiding the header row on a phone leaves it standing.
     const group = $('[role="group"][aria-label="Sort the list"]')!;
     expect(group).not.toBeNull();
     expect(group.closest('table')).toBeNull();
@@ -439,7 +424,6 @@ describe('the watchlist', () => {
     expect(keys().map((k) => k.textContent)).toEqual(['Market', '24h chg', '24h %', 'Mark', 'Volume', 'Funding', 'Open interest']);
     expect(keys().every((k) => k.getAttribute('aria-pressed') === 'false')).toBe(true);
     const key = (name: string) => keys().find((k) => k.textContent === name)!;
-    // Open interest: highest value first (ETH 3.1M over BTC 970K), the key pressed and saying which way, the header agreeing.
     click(key('Open interest'));
     expect(rowIds()).toEqual(['ETH-PERP', 'BTC-PERP']);
     expect(key('Open interest').getAttribute('aria-pressed')).toBe('true');
@@ -448,7 +432,6 @@ describe('the watchlist', () => {
     click(key('Open interest'));
     expect(rowIds()).toEqual(['BTC-PERP', 'ETH-PERP']);
     expect(key('Open interest').getAttribute('aria-description')).toBe('Lowest first');
-    // Mark: highest first, then lowest. Market sorts by name, A to Z first; only the key in force is pressed.
     click(key('Mark'));
     expect(rowIds()).toEqual(['BTC-PERP', 'ETH-PERP']);
     click(key('Mark'));
@@ -523,7 +506,6 @@ describe('the watchlist', () => {
 });
 
 describe('the switcher’s lists: the venue’s, Gainers, Losers and Favourites (#13043, #12921)', () => {
-  // S01 draws the list's name alone, with no tabs under it: what the tabs offered is in the name's switcher.
   const items = () => $$('[data-testid="perps-watchlist-menu"] [role="menuitemradio"]');
   const tab = (name: string) => {
     if (!$('[data-testid="perps-watchlist-menu"]')) click($('[data-testid="perps-watchlist-switch"]'));
@@ -649,7 +631,6 @@ describe('the switcher’s lists: the venue’s, Gainers, Losers and Favourites 
 });
 
 describe('the market search', () => {
-  // The list's "+" opens it: S01's watchlist head has no magnifier.
   const open = () => click($('[data-testid="perps-watchlist-add"]'));
   const search = () => $('[data-testid="perps-market-search"]')!;
   const groupSymbols = (name: string) =>
@@ -659,7 +640,6 @@ describe('the market search', () => {
     localStorage.setItem('intafaced.customer.perps.recent.v1', JSON.stringify(['ETH-PERP']));
     render(column());
     open();
-    // Drawn outside the column, so a column narrower than the search never clips it.
     expect(host.contains(search())).toBe(false);
     expect(search().getAttribute('role')).toBe('dialog');
     expect(search().getAttribute('aria-label')).toBe('Search markets');
@@ -675,7 +655,6 @@ describe('the market search', () => {
       ['Spot', 'false'],
     ]);
     expect(groupSymbols('Recent')).toEqual(['ETH-PERP']);
-    // ETH 1000 × 3100, BTC 10 × 97000.5, PURR 1 × 0.2.
     expect(groupSymbols('Popular')).toEqual(['ETH-PERP', 'BTC-PERP', 'PURR-USDC']);
     expect(search().textContent).toContain('Most open interest on TEST Venue');
   });
@@ -732,7 +711,6 @@ describe('the market search', () => {
     click($('[data-testid="perps-watchlist-add"]'));
     const eth = search().querySelector<HTMLButtonElement>('section[aria-label="Popular"] li[data-symbol="ETH-PERP"] .pdm-hit-open')!;
     expect(eth.getAttribute('aria-label')).toBe('Add ETH-PERP to Majors');
-    // A market already on the list is greyed out, never opened from here.
     const btc = search().querySelector<HTMLButtonElement>('section[aria-label="Popular"] li[data-symbol="BTC-PERP"] .pdm-hit-open')!;
     expect(btc.disabled).toBe(true);
     expect(btc.getAttribute('aria-label')).toBe('BTC-PERP is on Majors');
@@ -791,7 +769,6 @@ describe('the market search', () => {
         sections: [{ id: 'main', title: 'Main', collapsed: false, symbols: ['ETH-PERP'] }],
       },
     ]);
-    // Re-read the store: the column now shows the new list.
     act(() => root!.render(column()));
     expect($('[data-testid="perps-watchlist-switch"]')?.textContent).toBe('Watchlist');
     expect(rowIds()).toEqual(['ETH-PERP']);
@@ -846,7 +823,6 @@ describe('the account panel', () => {
     render(<AccountInfo status={STATUS} owner={OWNER} />);
     const panel = host;
     expect($('[data-testid="perps-account-equity"]')?.textContent).toBe('1,769.417 USDC');
-    // The day's change over the account's value where the day began, the same 00:00 point: 69.417 / 1700 = 4.0834%.
     expect($('[data-testid="perps-account-today"]')?.textContent).toBe('+69.417 USDC (+4.08%) Today');
     expect($('[data-testid="perps-account-today"]')?.getAttribute('data-sign')).toBe('up');
     expect(panel.querySelector('[aria-label^="Account value over"]')?.getAttribute('aria-label')).toBe('Account value over One day');
@@ -855,7 +831,6 @@ describe('the account panel', () => {
     expect(panel.querySelector('[aria-label^="Account value over"]')?.getAttribute('aria-label')).toBe('Account value over One week');
     expect(panel.querySelector('figure')?.getAttribute('data-empty')).toBeNull();
     expect($$('.overview-row').map((row) => row.textContent)).toEqual(['Free to trade1.00 USDC', 'Margin in use0.00 USDC']);
-    // Deposit opens the trading account's move-money sheet over the desk: the desk's own address, asking for it.
     expect(button('Deposit')?.getAttribute('href')).toBe('/trade/futures?open=account');
   });
 
@@ -881,15 +856,12 @@ describe('the account panel', () => {
     state.polled[`perps-account-summary:${OWNER}`] = summary;
     state.polled[`perps-account-history:${OWNER}:day`] = history('day', ['2000', '1950'], ['10', '-40']);
     render(<AccountInfo status={STATUS} owner={OWNER} />);
-    // −50 over the 2000 the account was worth at 00:00: −2.50%, down.
     expect($('[data-testid="perps-account-today-pct"]')?.textContent).toBe('(−2.50%)');
     expect($('[data-testid="perps-account-today"]')?.getAttribute('data-sign')).toBe('down');
-    // No account value published at that point: the change stands alone, never a % from another time's value.
     state.polled[`perps-account-history:${OWNER}:day`] = history('day', null, ['10', '-40']);
     render(<AccountInfo status={STATUS} owner={OWNER} />);
     expect($('[data-testid="perps-account-today"]')?.textContent).toContain('Today');
     expect($('[data-testid="perps-account-today-pct"]')).toBeNull();
-    // A start worth zero has no %.
     state.polled[`perps-account-history:${OWNER}:day`] = history('day', ['0', '1950'], ['10', '-40']);
     render(<AccountInfo status={STATUS} owner={OWNER} />);
     expect($('[data-testid="perps-account-today-pct"]')).toBeNull();
@@ -964,9 +936,7 @@ describe('the account panel', () => {
     const yesterday = { at: '2026-11-30T09:00:00.000Z', value: '-99' };
     const of = (...value: { at: string; value: string }[]) => todayChange({ known: true, value });
     expect(of(yesterday, at('00:00', '-13240.583'), at('12:00', '-13240.6'))).toBe('-0.017');
-    // The last point at or before 00:00 UTC within 90 minutes marks the start, never the rolling window's first point.
     expect(of(yesterday, { at: '2026-11-30T22:40:00.000Z', value: '0.1' }, at('01:00', '0.2'), at('12:00', '0.3'))).toBe('0.2');
-    // With none before it, the first after it within 90 minutes.
     expect(of(yesterday, { at: '2026-11-30T22:00:00.000Z', value: '0.1' }, at('01:20', '0.2'), at('12:00', '0.3'))).toBe('0.1');
     expect(of(yesterday, at('01:31', '0.2'), at('12:00', '0.3'))).toBeNull();
     expect(of({ at: '2026-11-30T22:29:00.000Z', value: '0.1' }, at('12:00', '0.3'))).toBeNull();
@@ -977,7 +947,6 @@ describe('the account panel', () => {
 });
 
 describe('J-12921 Select row: ↑ and ↓ pick the row before or after the picked one (S08)', () => {
-  /** The column in its panel on the desk, the desk's market following each pick as the frame's does. */
   function Desk({ from = BTC }: { from?: VenueMarket }) {
     const [picked, setPicked] = useState(from);
     const [list, setList] = useState<string | undefined>(state.layoutList);
@@ -1000,7 +969,6 @@ describe('J-12921 Select row: ↑ and ↓ pick the row before or after the picke
       </div>
     );
   }
-  /** A key pressed where the focus is, then handed to the frame's widget keys as the window's listener does. */
   const press = (init: KeyboardEventInit) => {
     const at = document.activeElement as HTMLElement;
     const e = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });

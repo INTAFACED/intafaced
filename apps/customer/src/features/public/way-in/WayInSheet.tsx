@@ -32,10 +32,6 @@ const TITLES = {
   checks: 'aboutTitle',
 } as const satisfies Record<Step, string>;
 
-/**
- * The way in, one sheet over the page the person is on: email and code, "About you" for a
- * new address, the wallet, "You're in.". Someone who already has an account is back where they were after the code.
- */
 export default function WayInSheet({ way }: { way: WayIn }) {
   const { t } = wayInCopy.useCopy();
   const { userId, renew } = useSession();
@@ -44,7 +40,6 @@ export default function WayInSheet({ way }: { way: WayIn }) {
   const [left, setLeft] = useState<number | undefined>(undefined);
   const context: { returnTo?: string | undefined; invite?: string | undefined } = way.step === 'checks' ? {} : way;
 
-  /** Back to the page the person was on or headed to; `to` names another. */
   const leave = (to?: string) => {
     const onSignIn = location.pathname.startsWith('/login');
     const back =
@@ -83,7 +78,6 @@ export default function WayInSheet({ way }: { way: WayIn }) {
           }}
         />
       ) : step === 'about' && signUp ? (
-        // An account the trading checks hold or could not clear ends back on the desk, never on the wallet.
         <AboutYou signUp={signUp} invite={context.invite} onOpened={(cleared) => (cleared ? setStep('wallet') : leave())} />
       ) : step === 'signedIn' ? (
         <SignedIn left={left} onDone={() => leave()} onSecurity={() => leave('/uc/safe')} />
@@ -91,7 +85,6 @@ export default function WayInSheet({ way }: { way: WayIn }) {
         <VerificationTradingChecks
           disabled={!userId}
           onDone={(state) => {
-            // The cleared account's next token trades: no second sign-in (J-cex-spot-01 #2).
             if (state === 'cleared') void renew().then(() => leave());
           }}
         />
@@ -102,7 +95,6 @@ export default function WayInSheet({ way }: { way: WayIn }) {
   );
 }
 
-/** After a sign-in: a spent recovery code and the person's own freeze are said first (J-identity-05 #1, J-identity-11 #3). */
 function SignedIn({ left, onDone, onSecurity }: { left: number | undefined; onDone: () => void; onSecurity: () => void }) {
   const { api, userId } = useSession();
   const [toldCodes, setToldCodes] = useState(false);
@@ -128,7 +120,6 @@ function WalletStep({ onReady, onOpen, invited }: { onReady: () => void; onOpen:
   );
 }
 
-/** "You're in." (J-wallet-22 #4): the beta sends test money by itself; anywhere else the person adds their own. */
 function YouAreIn({
   wallet,
   onReady,

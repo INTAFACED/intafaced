@@ -1,4 +1,3 @@
-// Issue 14397: the review's slippage line describes the order sent, from its worst price and the best price it meets.
 import { describe, expect, it } from 'vitest';
 import { widerThanCap, worstPriceSlippageBps } from './order-slippage';
 

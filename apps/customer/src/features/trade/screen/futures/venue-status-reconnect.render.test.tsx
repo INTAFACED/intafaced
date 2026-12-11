@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// A signed-in tester whose venue status read fails for longer than the whole retry schedule never sees the house
-// futures desk; the screen says it is reconnecting, keeps reading, and opens the new desk when the read answers, with no reload.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -69,7 +67,6 @@ describe('/trade/futures while the venue status read keeps failing (#13000)', ()
     act(() => root.render(<FuturesScreen path="/trade/futures" search="" params={{}} />));
     await flush();
 
-    // The whole schedule (1 + 2 + 4 + 8 + 15 s = 30 s) and two more minutes of failures.
     for (let elapsed = 0; elapsed < 150_000; elapsed += 1_000) {
       await act(async () => void vi.advanceTimersByTime(1_000));
       await flush();

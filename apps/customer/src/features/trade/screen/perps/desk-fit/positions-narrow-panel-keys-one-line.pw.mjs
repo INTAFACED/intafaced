@@ -4,11 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// Issue 12921 (finding 1 of the picture review on 62bb771): in a Positions panel narrower than a position's one line, the
-// redesign's table (S01, S21) gives each position its figures' line and nothing stacked under it. Ours put the keys in the
-// width of the first four columns, so Breakeven, Exit orders and Reverse broke onto two lines and the close control took a
-// third: each position stood about 128 tall. Now the keys keep one line across the panel, every key whole and seen with
-// nothing scrolled, and the close control the line under them.
 const PRESETS = ['Trade', 'Options'];
 const WINDOWS = [
   { width: 1710, height: 985 },

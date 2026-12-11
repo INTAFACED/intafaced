@@ -8,7 +8,6 @@ const NOW = 1_800_000_000_000;
 const BAR: Candle = { t: NOW - 60_000, o: '1', h: '1', l: '1', c: '1', v: '1', filled: false };
 const retry = () => undefined;
 
-/** The chip the room's rule gives the desk's feed alone, on an open market whose owner values are blank. */
 const chipOf = (feed: ReturnType<typeof deskFeed>) =>
   dataStatus({
     now: NOW,

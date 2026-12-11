@@ -4,21 +4,11 @@ import { openDesk, publishLiveFigures, useDemoNode } from '../testing/desk-fit.t
 
 useDemoNode();
 
-// The Asset panel used on the desk (intafaced issue 13327): the browser checks measured it and never pressed its tabs.
-// Each tab shows its own figures for the desk's market and follows the market when it changes; Who's trading names the
-// window its figures cover, and a refused read says so with no figure drawn. Every read is answered with TEST figures
-// that differ per market and window, so a panel that keeps the last market's or window's figures fails here.
-
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
 const iso = (ms) => new Date(ms).toISOString();
 const today = Math.floor(DEMO_NOW / DAY_MS) * DAY_MS;
 
-/**
- * Each market's TEST candles: 100 days, each opening at `open` and swinging between `low` and `high` (BTC 4% of its
- * open, ETH 3%), one closing up at `rise` and one down at `fall`; and 24 hours flat at `hour`, one reaching
- * `hourHigh` and one `hourLow`.
- */
 const CANDLES = {
   'BTC-PERP': {
     open: '50000',
@@ -69,7 +59,6 @@ function candlesOf(symbol, interval) {
   );
 }
 
-/** Who took liquidity: bought, sold, the differential, trades, buy-initiated, sell-initiated. ETH-PERP's 24 hours is refused. */
 const WHOS = {
   'BTC-PERP': { '1h': ['12.5', '7.25', '5.25', 40, 25, 15], '24h': ['310.5', '402.75', '-92.25', 912, 401, 511] },
   'ETH-PERP': { '1h': ['220', '180.5', '39.5', 61, 33, 28] },
@@ -104,7 +93,6 @@ async function routeAssetReads(page) {
   });
 }
 
-/** A window's line as Who's trading names it: its words, then its first and last minute in UTC. */
 const windowLine = (words, window) =>
   `Window: ${words}, ${iso(DEMO_NOW - WINDOW_MS[window])
     .slice(0, 16)
@@ -125,8 +113,6 @@ test('desk at 1440x900: each Asset tab shows its own figures for the desk market
     asset.locator('.scan-section', { has: page.getByRole('heading', { name: head, exact: true }) }).locator('.range-labels');
   const windowKey = (name) => asset.getByRole('group', { name: 'Window' }).getByRole('button', { name, exact: true });
 
-  // BTC-PERP, the market the desk opens on. Summary: the day's range from its hours, the year's from its days held open
-  // to the mark (59,990), volume averaged over whole days, and open interest, each in BTC.
   await tab('BTC-PERP', 'Summary').click();
   await expect(range('24h')).toContainText('L 58,000');
   await expect(range('24h')).toContainText(/61,000(\.0+)? H/);
@@ -135,16 +121,13 @@ test('desk at 1440x900: each Asset tab shows its own figures for the desk market
   await expect(figure('7D avg')).toHaveText('1.2K BTC');
   await expect(figure('30D avg')).toHaveText('1.2K BTC');
   await expect(figure('Open interest')).toHaveText('28.4K BTC');
-  // Volatility: a day's swing is 2,000 on a 50,000 open; the year's largest day rose to 55,000 and fell to 47,500.
   await tab('BTC-PERP', 'Volatility').click();
   await expect(figure('7D')).toHaveText('4.00%');
   await expect(figure('30D')).toHaveText('4.00%');
   await expect(figure('Rise')).toHaveText('+10.00%');
   await expect(figure('Fall')).toHaveText('−5.00%');
-  // Contract: the venue's hourly funding for BTC-PERP, paid by longs.
   await tab('BTC-PERP', 'Contract').click();
   await expect(figure('Funding 1h')).toHaveText('+0.0013%');
-  // Who's trading: the last hour's takers, its window named; the last 24 hours read again and named for themselves.
   await tab('BTC-PERP', 'Who’s trading').click();
   await expect(asset.getByTestId('perps-whos-window')).toHaveText(windowLine('Last 1 hour', '1h'));
   await expect(figure('Aggressor differential')).toHaveText('5.25 BTC');
@@ -158,7 +141,6 @@ test('desk at 1440x900: each Asset tab shows its own figures for the desk market
   await expect(figure('Bought by takers')).toHaveText('310.5 BTC');
   await expect(figure('Trades')).toHaveText('912');
 
-  // The desk moves to ETH-PERP from its market search: the panel follows, and no BTC figure stays on it.
   const field = page.getByTestId('perps-chart').locator('input.chart-symbol').first();
   await page.locator('body').click({ position: { x: 1, y: 1 } });
   await page.keyboard.press('Control+k');
@@ -168,7 +150,6 @@ test('desk at 1440x900: each Asset tab shows its own figures for the desk market
   await expect(asset.getByRole('group', { name: 'ETH-PERP detail' })).toBeVisible();
   await expect(asset).not.toContainText('BTC');
 
-  // Who's trading on ETH-PERP: the venue refuses the last 24 hours, and the tab says so with no figure, never a zero.
   await tab('ETH-PERP', 'Who’s trading').click();
   await windowKey('Last 24 hours').click();
   await expect(asset.getByTestId('perps-whos-refused')).toHaveText(
@@ -182,7 +163,6 @@ test('desk at 1440x900: each Asset tab shows its own figures for the desk market
   await expect(figure('Bought by takers')).toHaveText('220 ETH');
   await expect(figure('Trades')).toHaveText('61');
 
-  // ETH-PERP's own Summary, Volatility and Contract.
   await tab('ETH-PERP', 'Summary').click();
   await expect(range('24h')).toContainText('L 2,900');
   await expect(range('24h')).toContainText(/3,100(\.0+)? H/);

@@ -36,7 +36,6 @@ async function pick(select: HTMLSelectElement, value: string) {
   });
 }
 
-// TEST items only.
 const items: NewsItem[] = [
   {
     id: 'n1',

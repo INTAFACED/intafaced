@@ -17,8 +17,6 @@ import { readTableView, withTableView } from '../table-views';
 import { perpsCopy } from '../copy';
 import { AccountPrivacy } from '../DeskAccount';
 import { drawsContract, type DeskOptions } from '../options-state';
-// The option contract's chart's styles (with the options panel's it read), where its import put them in the cascade: it
-// loads when first drawn, its styles with the desk
 import '../redesign-panels.css';
 import '../options.css';
 import '../scanner.css';
@@ -59,38 +57,24 @@ export type PanelProps = {
   options: DeskOptions;
   desk: DeskWorkspaceV2;
   deskMarket: DeskLinkContext;
-  /** The room's root inside the palette scope, where the menus' lists are drawn so they keep Lime A. */
   layer: React.RefObject<HTMLDivElement | null>;
   setDesk: (next: DeskWorkspaceV2) => void;
-  /** Keeps a layout a panel was moved or resized to, then settles each panel from its old place and size. */
   settle: (next: DeskWorkspaceV2) => void;
   updateDesk: (change: (now: DeskWorkspaceV2) => DeskWorkspaceV2) => void;
   applyLink: (change: LinkChange) => void;
   drag: Drag | null;
   setDrag: (next: Drag | null) => void;
-  /** Opens the alert dialog on the market of the chart whose alert control was pressed, at a price when one was named. */
   openAlert: (symbol: string, price?: string) => void;
-  /** The address, where it is the desk's Orders place (orders-place.ts): the Orders panel then holds every view and filter. */
   ordersAt: string | null;
-  /** The venue order whose side sheet the address opens over the Orders panel. */
   orderShown: string | null;
-  /** Every chart id a layout still names, so a full record of charts' own settings drops only the ones nobody uses. */
   liveCharts: () => ReadonlySet<string>;
-  /** Tells the desk a chart panel's drawn chart (null when it goes), so the charts of a link group can follow each other. */
   onChartHost: (panelId: string, host: SyncChartHost | null) => void;
 };
 
-/** The least chart panel, in pixels, that holds the candles and the book side by side. */
 const BOOK_BESIDE = 760;
 
-/** The colours' spoken names: the link colours by number, as the squares draw them from the kit's link roles. */
 const COLOUR_NUMBER: Record<DeskLinkColour, 1 | 2 | 3 | 4> = { green: 1, blue: 2, amber: 3, red: 4 };
 
-/**
- * One panel of the layout, in the shared chrome (`Panel`, the chart's `PerpsChart`): its link group's square, its
- * name, a search field on the market it shows (a market chosen there travels through its link group), and a ⋮ menu that
- * joins a group, unlinks a chart and puts the borders back.
- */
 export function LayoutPanel({
   parts,
   options,
@@ -125,13 +109,9 @@ export function LayoutPanel({
     viewOfSettings(panel.settings) ?? deviceView,
     (next) => {
       setDeviceView(next);
-      // The charts that follow this one's interval take it too (J-charts-desk-08 #3).
       setDesk(withChartView(desk, panel.id, settingsOfView(next)));
     },
   ];
-  // The chart's own id: none until it first keeps an indicator, a comparison or a drawing of its own, then made once and
-  // written into this panel's settings, so it follows the layout to every device. Two writes before the layout redraws
-  // take the same id.
   const pendingChart = useRef<string | null>(null);
   const keptChart = typeof panel.settings.chartId === 'string' ? panel.settings.chartId : null;
   if (keptChart !== null) pendingChart.current = null;
@@ -160,8 +140,6 @@ export function LayoutPanel({
   const isChart = panel.type === 'chart';
   const wide = useMediaQuery(WIDE);
   const roomForBook = useMediaQuery(`(min-width: ${Math.ceil((BOOK_BESIDE * DESK_GRID_COLUMNS) / panel.grid.w)}px)`);
-  // A visitor's first screen at a desk's width is the venue's chart and its order book (J-cex-spot-01 #1): their chart
-  // opens with its book however narrow the panel, the candles narrower. A phone keeps the chart alone in its tab.
   const visitor = usePublicStep() === 'sign-in' && wide;
   const same = desk.panels.filter((one) => one.type === panel.type);
   const testId = same[0] !== panel ? `perps-${panel.id}` : wordsOf(panel).testId;
@@ -185,7 +163,6 @@ export function LayoutPanel({
           },
         ]
       : [];
-  // A chart's sync switches: on for the chart and its whole link group at once; refused, with why, while it is in none.
   const sync = chartSyncOf(panel);
   const syncItems = isChart
     ? CHART_SYNC_PARTS.map((part) => ({
@@ -352,8 +329,6 @@ export function LayoutPanel({
   );
 }
 
-/** The panels whose name is drawn as their title; the others' bodies open with a heading of their own, or none, as the
-    ladder's opens on its P&L lines under its head (the redesign's ladder, S18). */
 const TITLED: readonly string[] = ['orders', 'order-entry', 'tape', 'pnl', 'closed-trades', 'option-payoff', 'social'];
 
 const SYNC_WORD: Record<ChartSyncPart, 'Sync interval' | 'Sync crosshair' | 'Sync range'> = {

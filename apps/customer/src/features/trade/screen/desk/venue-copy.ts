@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-// The spot desk's words in venue mode (B1, J-cex-spot-01). English source only; the shared venue words are in
-// features/trade/venue/venue-copy.ts, and the ticket's own words are today's desk's (copy.ts).
 export const spotVenueCopy = defineCopy('trade.desk.venue', {
   'Spot on venue': '{symbol} spot',
   'Order ticket': 'Order ticket',
@@ -41,7 +39,6 @@ export const spotVenueCopy = defineCopy('trade.desk.venue', {
   'Positions not applicable': 'Not applicable: cash spot holds balances, not positions',
   'Market not offered': 'This venue does not list this market.',
 
-  // The venue market's own ticker, book, chart and tape (J-cex-spot-01 #5)
   'Venue market': 'The venue’s market',
   'Last price': 'Last price',
   'Best bid': 'Best bid',
@@ -66,7 +63,6 @@ export const spotVenueCopy = defineCopy('trade.desk.venue', {
   'Spread value': '{spread} · {bps} bps',
   'Pick price': 'Put {price} on the ticket',
 
-  // The venue account panel
   'Venue account': 'Your venue account',
   'Venue account note': 'Your own account on the venue. These are the venue’s figures; INTAFACED holds none of it.',
   'Venue account verify': 'Your own account on the venue. Verify for trading to see the venue’s figures, deposit and withdraw.',
@@ -78,7 +74,6 @@ export const spotVenueCopy = defineCopy('trade.desk.venue', {
   Withdraw: 'Withdraw',
   Connected: 'Connected',
 
-  // The ticket
   'No price protection': 'Market orders are closed: protection not set, so nothing bounds the price they fill at.',
   'Worst price line': 'Worst price: {price} {quote}',
   'No book side': 'The venue shows no price to meet on this side, so no market order can be placed now.',
@@ -90,7 +85,6 @@ export const spotVenueCopy = defineCopy('trade.desk.venue', {
   'Not a step': '{field} must be a multiple of {step}.',
   'Too small': 'Too small: the smallest order is {min} {quote}. Nothing was previewed or sent.',
 
-  // The market's rules, as the venue publishes them (J-cex-spot-04 #2)
   'Rules title': 'Market rules',
   'Rules source': 'As {venue} publishes them',
   'Rule tick': 'Price step',
@@ -113,7 +107,6 @@ export const spotVenueCopy = defineCopy('trade.desk.venue', {
   'Not enough free': 'Not enough {asset} free on your venue account: this order locks {lock} {asset} and {free} {asset} is free.',
   'Not placeable': 'This order can’t be placed: {detail}.',
 
-  // An earlier order with no definite answer (J-cex-spot-02 #3, #4)
   'Pending title': 'Checking your earlier order with the venue',
   'Pending checking': 'Looking up your {side} of {amount} {asset} on the venue by its client id {id}…',
   'Pending missing': 'The venue has no order under client id {id} so far. It may still arrive; nothing is sent again unless you ask.',
@@ -140,7 +133,6 @@ export const spotVenueCopy = defineCopy('trade.desk.venue', {
   'Partly traded': 'Filled {filled} {asset}; the rest ended without resting, and the venue released what it locked for it.',
   'Post only refused': 'Not placed: a post-only order that would trade at once is refused, so nothing was placed and nothing moved.',
 
-  // The review
   'Review intro': 'These are the venue’s own figures for this order. Nothing is signed until you confirm.',
   'Amount review': 'Amount',
   'Venue locks': 'The venue locks',
@@ -171,7 +163,6 @@ export const spotVenueCopy = defineCopy('trade.desk.venue', {
   'Numbers changed':
     'The venue’s numbers for this order changed since you reviewed it. Nothing was sent: check the new numbers and confirm again.',
 
-  // Changing and cancelling resting orders (J-cex-spot-05)
   Select: 'Select',
   'Select order': 'Select order {id}',
   Close: 'Close',
@@ -250,7 +241,6 @@ export const spotVenueCopy = defineCopy('trade.desk.venue', {
   'Flatten unsold':
     '{left} {asset} stays unsold: it is under the venue’s step of {lot} {asset}, so this sell can’t include it. It stays in your venue account; this order doesn’t sell or move it.',
 
-  // Deposit
   'Deposit title': 'Deposit into your venue account',
   'Deposit why':
     'Your wallet sends {asset} from your own address to the venue’s deposit address. The venue credits your account; INTAFACED moves nothing.',
@@ -275,7 +265,6 @@ export const spotVenueCopy = defineCopy('trade.desk.venue', {
   'Deposit failed': 'Nothing was sent: {detail}',
   'Deposit rejected': 'You cancelled in your wallet. Nothing was sent.',
 
-  // Withdraw
   'Withdraw title': 'Withdraw to your wallet',
   'Withdraw amount': 'Amount ({asset})',
   'Withdraw to': 'To your wallet',
@@ -286,7 +275,6 @@ export const spotVenueCopy = defineCopy('trade.desk.venue', {
     other: 'Enter an amount of {asset} with at most {count} decimals.',
   },
 
-  // Dead-man switch on the venue (J-cex-spot-07): the venue's own scheduled cancel
   'Dead man off': 'Auto-cancel: off',
   'Dead man on': 'Auto-cancel at {time}',
   'Dead man checking': 'Auto-cancel: checking…',
@@ -322,7 +310,6 @@ export const spotVenueCopy = defineCopy('trade.desk.venue', {
   'Dead man rejected': 'You cancelled in your wallet. Auto-cancel didn’t change.',
   'Dead man unknown answer': 'The venue’s answer didn’t arrive. Check auto-cancel before you change it again.',
 
-  // Statement on the venue's own records (J-cex-spot-07 #5)
   'Statement open': 'Statement…',
   'Statement title': 'Download a statement',
   'Statement intro':
@@ -333,7 +320,6 @@ export const spotVenueCopy = defineCopy('trade.desk.venue', {
   'Statement money movements': { one: '{count} money movement', other: '{count} money movements' },
   'Statement failed': 'We couldn’t make that statement: {reason}.',
 
-  // Market states on the venue spot desk (J-cex-spot-14 #3–#7, #11)
   'Mode limit only': 'Limit only',
   'Mode limit only reason': 'This market is taking limit orders only right now.',
   'Mode cancel only': 'Cancel only, no new orders on this desk',

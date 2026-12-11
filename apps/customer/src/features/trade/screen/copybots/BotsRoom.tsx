@@ -28,7 +28,6 @@ type TabId = 'catalogue' | 'paper';
 const TABS: readonly TabId[] = ['catalogue', 'paper'];
 const SETUP_KINDS: readonly BotKind[] = ['twap', 'vwap', 'pov'];
 
-/** A bot's kind as the hub and My bots name it. */
 interface CatalogueRow {
   id: 'twap' | 'vwap' | 'pov' | 'grid' | 'dca' | 'studio';
   name: string;
@@ -74,7 +73,6 @@ const CATALOGUE: readonly CatalogueRow[] = [
   },
 ];
 
-/** Each bot type in the hub, its own room or setup, and the name the hub gives it. */
 const TYPE_LINK: Record<CatalogueRow['id'], { name: string; href: string }> = {
   twap: { name: 'Time-weighted (TWAP)', href: '/trade/bots?setup=twap' },
   vwap: { name: 'Volume-weighted (VWAP)', href: '/trade/bots?setup=vwap' },
@@ -91,13 +89,10 @@ const UNKNOWN_KIND = { title: 'Trading bots', reason: 'No bot type has that addr
 export function BotsRoom({ path }: { path: string }) {
   const pathname = new URL(path, 'http://x').pathname.replace(/\/+$/, '');
   if (pathname === TYPE_LINK.grid.href) return <GridRoom path={path} />;
-  // The recurring buy (J-copy-bots-otc-16): its rules and their share pages.
   if (pathname === TYPE_LINK.dca.href || pathname.startsWith(`${TYPE_LINK.dca.href}/`)) return <RecurringRoom path={path} />;
   if (pathname === '/trade/bots/webhooks') return <WebhooksRoom />;
-  // The deploy wizard of a saved Quant Studio strategy (AL-live-02): `/trade/bots/new?from=<strategyId>`.
   if (pathname === '/trade/bots/new') return <LiveDeployWizard path={path} />;
   if (pathname === '/trade/bots/signals' || pathname.startsWith('/trade/bots/signals/')) return <SignalsRoom path={path} />;
-  // Only grid and the recurring buy have rooms of their own; any other /trade/bots/<kind> is an address with no bot type behind it.
   if (pathname.startsWith('/trade/bots/')) return <ParkedBotRoom title={UNKNOWN_KIND.title} reason={UNKNOWN_KIND.reason} />;
   return <BotsHub path={path} />;
 }
@@ -125,8 +120,6 @@ function BotsHub({ path }: { path: string }) {
   const params = new URL(path, 'http://x').searchParams;
   const requested = params.get('tab');
   const tab: TabId = TABS.find((id) => id === requested) ?? 'catalogue';
-  // Each change reads the address as it is now, so one never undoes another (a create opens its bot, then the wizard
-  // closes) and the tab survives opening and closing a bot.
   const go = (patch: Record<string, string | null>) => {
     const next = new URLSearchParams(window.location.search);
     for (const [name, value] of Object.entries(patch))
@@ -142,7 +135,6 @@ function BotsHub({ path }: { path: string }) {
   const pauses = useLive((signal) => api.platformPauses(signal), 'bots-platform-pauses', 30_000);
   const markets = useLive((signal) => tradeApi.markets(signal), 'bots-markets', 300_000);
   const studio = useLive((signal) => api.studio(signal), 'bots-studio', 60_000);
-  // The grid service answers for this person: below the owner's verification level (or with none set) it refuses.
   const gridSetup = useLive(
     (signal) => (session ? api.gridSetup(signal) : Promise.resolve({ ok: true as const, data: null })),
     `bots-grid-setup:${session ? (userId ?? 'in') : 'out'}`,
@@ -153,11 +145,9 @@ function BotsHub({ path }: { path: string }) {
     `bots-grids:${session ? (userId ?? 'in') : 'out'}`,
     10_000,
   );
-  // My bots is the service's own list of this person's bots, so a new browser shows the same bots.
   const [mineLimit, setMineLimit] = useState(BOT_LIST_PAGE);
   const mine = useLive(
     (signal) => (session ? api.algoList(mineLimit, signal) : Promise.resolve({ ok: true as const, data: { rows: [], nextCursor: null } })),
-    // The limit stays out of the key: showing more is a reload of the same list, so the rows on screen stay.
     `bots-mine:${session ? (userId ?? 'in') : 'out'}`,
     10_000,
   );
@@ -168,7 +158,6 @@ function BotsHub({ path }: { path: string }) {
   };
   const openId = params.get('bot');
   const setOpenId = (id: string | null) => go({ bot: id });
-  // An ID the service refused is not polled again; Retry reads it once more.
   const [refusedId, setRefusedId] = useState<string | null>(null);
   const opened = useLive<OpenBot | null>(
     async (signal) => {
@@ -186,10 +175,8 @@ function BotsHub({ path }: { path: string }) {
     `bots-open:${openId ?? 'none'}`,
     openId !== null && openId === refusedId ? null : 10_000,
   );
-  // Only the service's own answer about this ID (a 4xx) stops the poll; a network error or a 5xx keeps reading.
   const openFailure = opened.data !== null && !opened.data.algo ? opened.data.failure : null;
   const openRefused = openFailure !== null && openFailure.status !== undefined && openFailure.status >= 400 && openFailure.status < 500;
-  // The read above stops polling once the ID it shows is refused, so the refused ID is kept as the answer lands.
   const nowRefused = openRefused ? openId : null;
   if (refusedId !== nowRefused) setRefusedId(nowRefused);
   const guard = useWriteGuard();
@@ -200,7 +187,6 @@ function BotsHub({ path }: { path: string }) {
   const [verdict, setVerdict] = useState<string | null>(null);
 
   const spot = (markets.data ?? []).filter((m) => m.spot && m.active && !m.paper && m.orderable);
-  // The wizard asks for one asset's balance at a time; the data layer's balance read answers for the asset it is given.
   const balanceOf = useBalanceLookup();
 
   const open = opened.data;
@@ -218,12 +204,10 @@ function BotsHub({ path }: { path: string }) {
     const pending = guard.pending;
     if (!pending) return;
     if (pending.kind !== 'algo') {
-      // Another room's unconfirmed request: only its own room can settle it, so nothing is cleared here.
       setVerdict(t('That request belongs to the spot desk or another room. Check it there; it stays locked until then.'));
       return;
     }
     setChecking(true);
-    // A create is remembered by the id we chose; the service stores it as algo-<first 8 of your user id>-<that id>.
     const serviceId = algoServiceId(userId ?? null, pending);
     const result = await api.algoGet(serviceId);
     setChecking(false);
@@ -243,11 +227,9 @@ function BotsHub({ path }: { path: string }) {
     }
   };
 
-  // `worded` marks a reason already in customer words (a refusal from refusals.ts), so it is shown as it is.
   const catalogueStatus = (
     row: CatalogueRow,
   ): { tone: BadgeTone; word: string; reason: string | null; ready: boolean; worded?: boolean } => {
-    // The platform paused new bots of this type (CB-ops-03): running ones keep running, a new one is refused.
     if (pauses.data?.botTypes.includes(row.id)) {
       const words = roomRefusal({ ok: false, reason: 'forbidden', message: '', code: 'trade.bots_paused_by_platform' });
       return { tone: 'warn', word: words.title, reason: words.body, ready: false, worded: true };
@@ -276,13 +258,10 @@ function BotsHub({ path }: { path: string }) {
       }
       return { tone: 'lime', word: gridSetup.data ? 'Ready' : 'Checking', reason: null, ready: true };
     }
-    // The recurring buy trades on the person's own venue account: it is set up from a coin page.
     if (!session) return { tone: 'neutral', word: 'Sign in', reason: 'Sign in to set up a bot.', ready: false };
     return { tone: 'lime', word: 'Ready', reason: null, ready: true };
   };
 
-  // A setup link opens the wizard only where the catalogue's Set up button would, once the policy has answered; where it
-  // can't, the hub says why.
   const setupStatus = setupKind ? catalogueStatus(CATALOGUE.find((row) => row.id === setupKind)!) : null;
   const setupBlocked = !setupStatus
     ? null
@@ -292,7 +271,6 @@ function BotsHub({ path }: { path: string }) {
         ? t('Not available: {reason}', { reason: t((setupStatus.reason ?? setupStatus.word) as 'Ready') })
         : null;
   const setupReady = setupKind !== null && setupBlocked === null && policy.data !== null;
-  // The wizard opens each time a setup link becomes ready to open it; closing it leaves the link as it is.
   const setupOpens = setupKind && setupReady ? setupKind : null;
   const [setupSeen, setSetupSeen] = useState<BotKind | null>(null);
   if (setupSeen !== setupOpens) {
@@ -328,8 +306,6 @@ function BotsHub({ path }: { path: string }) {
               {t('See strategies')}
             </Button>
           );
-        // A bot that can't be set up now says so in words a person can read (the status beside it says why); a faded
-        // button there was unreadable once the catalogue stacks on a phone.
         if (!s.ready) return <span className="lt-muted">{t('Not available')}</span>;
         if (r.id === 'twap' || r.id === 'vwap' || r.id === 'pov')
           return (
@@ -343,7 +319,6 @@ function BotsHub({ path }: { path: string }) {
               {t('Set up')}
             </Button>
           );
-        // The recurring buy: its room lists the person's rules; a new one is set up from a coin page.
         return (
           <Button tone="primary" size="sm" onClick={() => navigate(TYPE_LINK.dca.href)}>
             {t('Set up')}
@@ -671,7 +646,6 @@ function BotsHub({ path }: { path: string }) {
   );
 }
 
-/** Free balance by asset, from the data layer's portfolio read; null while it is unknown. */
 function useBalanceLookup() {
   const portfolio = usePortfolio();
   return useCallback(

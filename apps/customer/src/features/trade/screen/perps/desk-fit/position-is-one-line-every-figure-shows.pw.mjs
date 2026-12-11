@@ -4,10 +4,6 @@ import { connectDemoWallet, LOADING, prepareDemoPage } from '../../../../../../t
 
 useDemoNode();
 
-// A positions panel wide enough for the redesign's one line (issue 12900), Chart focus at 1710x985 and 1920x1080, draws
-// each position on one line under one header line, and as the desk opens every figure and its header shows whole and
-// uncovered with nothing scrolled, none on another. A narrower panel keeps the figures on one line, cuts its headings
-// short and puts the keys under the figures (positions-narrow-panel-one-line-as-redesign).
 for (const [width, height] of [
   [1710, 985],
   [1920, 1080],
@@ -36,8 +32,6 @@ for (const [width, height] of [
         const b = range.getBoundingClientRect();
         return { left: b.left, right: b.right, top: b.top, bottom: b.bottom };
       };
-      // One line: the middles of every word drawn in the row (its close control's field aside) lie within half a line of
-      // each other, and the row is no taller than the desk's row with its keys (2.75rem).
       const oneLine = (tr) => {
         const middles = [...tr.children]
           .filter((cell) => cell.dataset.cell !== 'actions')

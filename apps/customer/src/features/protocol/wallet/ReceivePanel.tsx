@@ -11,11 +11,6 @@ import { receivePayload } from './transfer';
 import { useWallet } from './WalletProvider';
 import { useWalletFrame } from './wallet-frame';
 
-/**
- * Receive (/wallet/receive) on the monitor template, inside the wallet's sections: the connected wallet's address, a code
- * a phone wallet can scan (EIP-681 on the app's network) and the network named, because tokens sent on another network
- * do not arrive (D-portfolio-wallet-03).
- */
 export function ReceiveRoom() {
   const frame = useWalletFrame('receive');
   return (

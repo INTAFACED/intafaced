@@ -40,7 +40,6 @@ afterEach(() => {
 });
 const text = (id: string) => host.querySelector(`[data-testid="${id}"]`)?.textContent;
 
-/** Closing at a price nets this, here before fees (the strip shows what it is given, after fees on the desk). */
 const net = (p: VenuePosition, price: string) => str(times(sub(dec(price)!, dec(p.entryPrice)!), dec(p.size)!));
 
 describe('RiskStrip', () => {

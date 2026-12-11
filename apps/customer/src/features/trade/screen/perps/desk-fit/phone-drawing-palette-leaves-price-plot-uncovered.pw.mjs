@@ -4,9 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// On a 390x844 phone, opening Drawing tools and picking Horizontal line leaves the price plot open for drawing:
-// the drawing palette does not cover the plot, a real pointer click in the middle of the plot places the line, and
-// Undo turns enabled.
 test('desk at 390x844: the drawing palette leaves the price plot uncovered so tapping its middle places a line and enables Undo', async ({
   page,
 }) => {
@@ -37,7 +34,6 @@ test('desk at 390x844: the drawing palette leaves the price plot uncovered so ta
   const undo = fly.getByRole('button', { name: 'Undo', exact: true });
   await expect(undo).toBeDisabled();
 
-  // Bring the price plot into view so a real tap lands where a person taps it while the palette stays open.
   await plot.scrollIntoViewIfNeeded();
   const sample = await chart.evaluate((panel) => {
     const host = panel.querySelector('[data-testid="pc-host"]');

@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// The spot ticket with its size in dollars (the person's order default): the coin amount is worked out from the price the
-// order pays, rounded down to the market's step, shown in the field and in the review; under the venue's smallest order the
-// ticket says so and opens no review.
 import { act, createRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -14,7 +11,6 @@ import { recordedVenueAccount, type RecordedVenueAccount } from '../../../../sha
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const { preview, venue } = vi.hoisted(() => {
-  // TEST: the venue takes every order asked of it; its fees read as not known.
   const preview = vi.fn(async (_owner: string, intent: { symbol: string; amount: string }) => ({
     ok: true,
     data: {
@@ -92,7 +88,6 @@ const ACCOUNT: VenueAccount = {
 };
 
 let recorded: RecordedVenueAccount;
-/** The recorded spot pair, with a step fine enough to show the rounding. */
 let market: VenueMarket;
 beforeAll(async () => {
   recorded = await recordedVenueAccount('J-cex-spot-01-hl-venue');
@@ -240,7 +235,6 @@ describe('the spot ticket sized in dollars', () => {
 
 describe('a preview the venue was too busy to answer (#13525)', () => {
   it('fails the first preview, answers the second by itself, and the Buy key comes on with nothing edited', async () => {
-    // TEST: the door's answer while the venue's rate limit holds reads (503 trade.venue.venue_down), once.
     preview.mockImplementationOnce(
       async () =>
         ({

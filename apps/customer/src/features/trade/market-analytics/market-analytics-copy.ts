@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// Market analytics (SP-markets-data-03 b; J-cex-spot-14 #9). English source; other languages fall back to English.
 const en = {
   title: 'Market analytics',
   description: 'Who took liquidity in a named window, read from the public trades. Nothing here is a forecast.',

@@ -44,11 +44,6 @@ const withSign = (value: string) => (value.startsWith('-') ? value : `+${value}`
 const pointsOf = (series: { known: true; value: readonly TimePoint[] } | { known: false } | undefined): readonly TimePoint[] =>
   series?.known ? series.value : [];
 
-/**
- * The P&L layout's account panel: the venue account's value now, and its value and P&L over a day, a week, a month or all
- * time, each the venue's own series and worked out as the account panel does. A series the venue doesn't publish says so,
- * never a zero. Its other view is the calendar of daily results (DeskCalendar.tsx). Privacy mode masks every figure and the P&L's colour; each line keeps its shape.
- */
 export function AccountPnl({
   status,
   owner,
@@ -58,9 +53,7 @@ export function AccountPnl({
 }: {
   status: VenueUp;
   owner: string | null;
-  /** The asset daily results are counted in; null where the venue doesn't settle its perpetuals in one. */
   asset: string | null;
-  /** Which view the panel shows, kept with the layout. */
   view: PnlView;
   showView: (view: PnlView) => void;
 }) {
@@ -150,13 +143,6 @@ function OwnPnl({ status, owner, viewKeys }: { status: VenueUp; owner: string; v
   );
 }
 
-/**
- * The P&L layout's closed trades, the journal's place on the desk: what the trade journal reads for this wallet, newest
- * first, each opening in the journal, and under them the rules line, what keeping your own rules would have made beside
- * what you made. The journal returns a bounded number of trades and days, and the panel says which. A result the venue
- * didn't report reads as not reported, never zero. Where the address is `/trade/journal` the panel holds the whole
- * journal (Journal.tsx); in privacy mode it keeps this masked list instead, and says why.
- */
 export function ClosedTrades({ status, owner }: { status: VenueUp; owner: string | null }) {
   const { t } = pnlCopy.useCopy();
   const { userId } = useSession();
@@ -184,12 +170,10 @@ export function ClosedTrades({ status, owner }: { status: VenueUp; owner: string
 }
 
 const DAY_MS = 86_400_000;
-/** The journal refuses a start past its limit: five minutes inside it, for a clock a little behind the service's. */
 const CLOCK_MS = 300_000;
 
 const NO_TRADES: JournalTrade[] = [];
 
-/** The closed trades' sortable and filterable columns: the market, its side, when it closed and its net result. */
 const TRADE_SORT: DeskColumnKeys<JournalTrade> = {
   market: { type: 'text', value: (r) => r.symbol },
   side: { type: 'text', value: (r) => r.side },

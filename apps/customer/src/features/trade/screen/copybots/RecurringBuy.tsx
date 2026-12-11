@@ -18,13 +18,6 @@ import type { Failure } from './guard';
 import { InfoNote, RefusalNote } from './notes';
 import { KitDialog, KitState, LinkButton, typedDecimal } from '../kit-parts';
 
-/**
- * The recurring buy of a basket on the person's own venue account (J-copy-bots-otc-16; svc-trade
- * src/recurring/recurring-buys.ts). INTAFACED holds and moves nothing: each slot buys each coin as one venue order on the
- * person's own account, placed by the recurring-buy agent permission their wallet signs once. The form opens from a coin
- * page; the rules are managed at /trade/bots/dca, and each has a share page at /trade/bots/dca?share=<ruleId>.
- */
-
 type RecurringRule = z.output<typeof recurringRuleSchema>;
 type RoomApi = ReturnType<typeof createRoomApi>;
 
@@ -60,7 +53,6 @@ const OUTCOME_WORD: Record<RecurringRule['slots'][number]['outcome'], string> = 
 const failed = (code: string): Failure => ({ ok: false, reason: 'error', message: '', code });
 const newRequestKey = () => `recurring-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
-/** The scaled sum of typed percentages, two decimals; null when one is not a number. */
 function weightTotal(weights: readonly string[]): string | null {
   let cents = 0n;
   for (const w of weights) {
@@ -78,7 +70,6 @@ function useRoomApi(): RoomApi {
   return useMemo(() => createRoomApi(transport), [transport]);
 }
 
-/** The wallet signs what the service asks for: our builder fee once, then the recurring-buy agent permission. */
 function useWalletSteps(api: RoomApi, status: VenueUp, onSigning: (signing: boolean) => void) {
   const wallet = useWallet();
   const venue = useVenueApi();
@@ -133,7 +124,6 @@ function useWalletSteps(api: RoomApi, status: VenueUp, onSigning: (signing: bool
   return { owner, connected, approveBuilder, permit };
 }
 
-/** On a coin page: the button that opens the recurring buy form with the page's coin as the first row. */
 export function RecurringBuyButton({ asset }: { asset: string }) {
   const { t } = roomCopy.useCopy();
   const { session } = useSession();
@@ -145,7 +135,6 @@ export function RecurringBuyButton({ asset }: { asset: string }) {
   const description = t(
     'Buy a basket of coins on a schedule, on your own venue account. Each time, each coin is bought as one order there.',
   );
-  // Mounted when the form opens, so each opening is a new request with its own key.
   const dialog = !open ? null : venueUp ? (
     <RecurringEditor asset={asset} status={venueUp} title={title} description={description} onClose={() => setOpen(false)} />
   ) : (
@@ -165,7 +154,6 @@ export function RecurringBuyButton({ asset }: { asset: string }) {
 
 type Row = { symbol: string; weight: string; lowest: string; highest: string };
 
-/** A decimal box with its words above it and its unit under it; it refuses a keystroke past `places` decimals. */
 function DecimalField({
   label,
   value,
@@ -215,8 +203,6 @@ function RecurringEditor({
   const { t } = roomCopy.useCopy();
   const api = useRoomApi();
   const venue = useVenueApi();
-  // While the wallet asks, its own "Check before you sign" sheet is the only thing on screen: this modal would hide it from
-  // the accessibility tree and block pointer input to it. The form keeps its state and comes back once the wallet answers.
   const [signing, setSigning] = useState(false);
   const steps = useWalletSteps(api, status, setSigning);
   const frame = (body: ReactNode) =>
@@ -286,7 +272,6 @@ function RecurringEditor({
     setBusy(false);
     if (made.ok) return setSaved(made.data);
     setFailure(made);
-    // Which total or which row, in the words of what the person typed: the service refused it for that.
     if (made.code === 'trade.recurring_weights_not_100') {
       const total = weightTotal(rows.map((r) => r.weight));
       if (total !== null) setDetail(t('The weights add up to {total}%. They must add up to 100%.', { total }));
@@ -400,7 +385,6 @@ function RecurringEditor({
   );
 }
 
-/** `/trade/bots/dca`: the person's recurring buys, each managed in place; `/trade/bots/dca?share=<id>`: its share page. */
 export function RecurringRoom({ path }: { path: string }) {
   const { t } = roomCopy.useCopy();
   const { session } = useSession();
@@ -419,8 +403,6 @@ export function RecurringRoom({ path }: { path: string }) {
   ) : (
     <RecurringList />
   );
-  // A room of the kit's (`lt-room`) keeps the page's gutter and content width (app/volt.css): drawn as a bare stack, its
-  // heading and rows ran from the window's edge to its edge.
   return (
     <div className="lt-room">
       <header>
@@ -431,7 +413,6 @@ export function RecurringRoom({ path }: { path: string }) {
   );
 }
 
-/** A titled block of the room: its heading names the section. */
 function Section({ title, children }: { title: string; children: ReactNode }) {
   const titleId = useId();
   return (
@@ -442,7 +423,6 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** A rule's state in words, with the kit's mark: active reads done, waiting and suspended pending, finished and ended neutral. */
 function RuleState({ status }: { status: RecurringRule['status'] }) {
   const { t } = roomCopy.useCopy();
   return <StatusChip status={STATUS_MARK[status]} label={t(STATUS_WORD[status] as 'Active')} />;
@@ -738,10 +718,6 @@ function Slots({ rule }: { rule: RecurringRule }) {
   );
 }
 
-/**
- * The share page: cost is always shown; value reads Not set while a coin has no mark on the venue, and the profit
- * percentage appears only with a value. Sharing writes nothing: the sheet only offers the words and the link to copy.
- */
 function RecurringShare({ ruleId }: { ruleId: string }) {
   const { t } = roomCopy.useCopy();
   const api = useRoomApi();

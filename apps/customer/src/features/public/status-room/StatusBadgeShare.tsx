@@ -3,16 +3,11 @@ import { Button, Field, Select, TextArea } from '@intafaced/ui/lit';
 import type { StatusPage } from '../status';
 import { statusCopy } from '../status-copy';
 
-/** Where the service draws the badge; Edge serves it on the site's own origin. */
 const statusBadgeUrl = (origin: string, componentId: string | null) =>
   `${origin}/api/notify/status/badge.svg${componentId ? `?component=${encodeURIComponent(componentId)}` : ''}`;
 
 const escapeAttr = (text: string) => text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
-/**
- * "Share this status" on /status (SP-status-05): an image another page can show, for the whole page or one component,
- * with a plain link back here. Image and link only, never a frame.
- */
 export function StatusBadgeShare({ components }: { components: StatusPage['components'] }) {
   const copy = statusCopy.useCopy();
   const [componentId, setComponentId] = useState<string | null>(null);
