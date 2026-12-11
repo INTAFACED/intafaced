@@ -51,7 +51,7 @@ pnpm --filter @intafaced/svc-protocol test
 pnpm --filter @intafaced/svc-protocol dev
 ```
 
-The dev chain is not a decision about what chain ships. Its genesis start makes `chain:deploy` land at the same addresses `docker-compose.apps.yml` names. With it stopped, chain paths refuse `protocol.chain_unreachable` (503). Tests marked "needs a chain" skip without it. It has no EntryPoint and no bundler.
+The dev chain is not a decision about what chain ships. Its genesis start makes `chain:deploy` land at the same addresses `docker-compose.apps.yml` names. With it stopped, chain paths refuse `protocol.chain_unreachable` (503). Tests marked "needs a chain" skip without it. It has no EntryPoint and no bundler. A missing bundler degrades convenience, never access: the user submits the operation themselves.
 
 ## AMM
 

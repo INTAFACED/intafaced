@@ -8,7 +8,7 @@ Internal house execution remains blocked by the accepted owner ruling.
 
 - OMS mutations, `execution.arb.*`, `execution.mm.*`, `execution.tenant.kill` and HTTP OMS POSTs need service HMAC as `svc-execution`; session `admin:write` is not a writer.
 - A blank `EXECUTION_EMS_STORE_PATH` refuses boot (`execution.algo_store_path_unset`); never run with in-memory parents, pauses or fills.
-- Venue observations are external evidence, never internal order, balance, position or finality truth. A lost acknowledgement keeps the reservation; a partially filled cancel stays unknown until the venue reports terminal status. `execution.arb.executeLegs` is not atomic.
+- Venue observations are external evidence, never internal order, balance, position or finality truth. A lost acknowledgement keeps the reservation; a partially filled cancel stays unknown until the venue reports terminal status. `execution.arb.executeLegs` is not atomic. The journals assume one service process owns their paths, with no atomic update across files and no exactly-once venue guarantee.
 
 ## Events
 

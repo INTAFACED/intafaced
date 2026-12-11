@@ -1,6 +1,6 @@
 # Public invitation
 
-Independent React/Vite public invitation app: no Vue, iView, exchange shell or customer session in its assets. It builds the existing public intake, encrypted draft storage, countries, review formatting and API client from source, and keeps the five audience schemas and public bare-JSON POST routes unchanged. Original Cult/Magic sources are locally modified; MIT notices (and Paper Shaders, Apache-2.0) are in `src/components`.
+Independent React/Vite public invitation app: no Vue, iView, exchange shell or customer session in its assets. It builds the existing public intake, encrypted draft storage, countries, review formatting and API client from source, and keeps the five audience schemas and public bare-JSON POST routes unchanged. Original Cult/Magic sources are locally modified; MIT notices (and Paper Shaders, Apache-2.0) are in `src/components`. The shared intake stays the single implementation of contact capture, continuation, UUID intent retries and revisions; this app adds no identity or money book.
 
 - Serve only `dist/` over HTTPS at exact `join.intafaced.com`; `/`, `/join`, `/invest`, `/trade`, `/merchant`, `/academy`, `/partner`, `/waitlist` and `/join/*` return its index. Never serve the legacy exchange index there.
 - `/api/ops/trpc/*` and `/api/identity/trpc/*` proxy to the edge without prefix rewrites. The Vercel project selects `apps/invitation` and includes the build-time source outside that root; `vercel.json` supplies only the cold-route fallback. `INVITATION_EDGE_URL` changes the local dev proxy only.
