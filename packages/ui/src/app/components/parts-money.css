@@ -627,10 +627,6 @@
   justify-content: center;
   gap: var(--app-sp-3);
 }
-/* how an order works: each step says all of itself, over as many lines as it needs */
-.app-p2p-how .app-row__sub {
-  white-space: normal;
-}
 /* "Open a specific offer": a quiet link that opens its field */
 .app-p2p-known {
   padding: 0 var(--app-pad) var(--app-sp-3);

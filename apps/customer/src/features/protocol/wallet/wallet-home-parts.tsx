@@ -230,7 +230,7 @@ export function KeysPanel({ snapshot, t, tp }: { snapshot: ProtocolSnapshot; t: 
         <li>
           <Row name={t('linkTitle')} sub={t('linkNote')} href={has('venue') ? WALLET_SECTIONS.venue : undefined} chevron={has('venue')} />
         </li>
-        <li role="note" data-blocker="dex_auth">
+        <li data-blocker="dex_auth">
           <Row name={t('enableTitle')} sub={t('enableBlocked')} />
         </li>
         <li data-action="smartAccount">

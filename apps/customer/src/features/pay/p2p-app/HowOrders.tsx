@@ -10,15 +10,13 @@ export function HowOrders() {
   ] as const;
   return (
     <Panel title={t('howTitle')}>
-      <div className="app-p2p-how">
-        <Rows>
-          {steps.map(([icon, name, sub]) => (
-            <li key={name}>
-              <Row lead={<Icon name={icon} small />} name={name} sub={sub} />
-            </li>
-          ))}
-        </Rows>
-      </div>
+      <Rows>
+        {steps.map(([icon, name, sub]) => (
+          <li key={name}>
+            <Row lead={<Icon name={icon} small />} name={name} sub={sub} />
+          </li>
+        ))}
+      </Rows>
     </Panel>
   );
 }

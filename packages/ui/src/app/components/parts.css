@@ -368,17 +368,13 @@
   font-size: var(--app-t-body);
   line-height: var(--app-lh-body);
   font-weight: var(--app-w-body);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 .app-row__sub {
   font-size: var(--app-t-label);
   line-height: var(--app-lh-label);
   color: var(--app-text-2);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 .app-row__end {
   display: grid;
