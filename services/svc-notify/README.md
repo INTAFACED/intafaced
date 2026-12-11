@@ -1,6 +1,6 @@
 # svc-notify
 
-Event-driven notification fan-out for `ops.notifications`: bus events become inbox rows, attempted on every channel for which the user has a confirmed address. No balances, no ledger posts.
+Event-driven notification fan-out for `ops.notifications`: bus events become inbox rows, attempted on every channel for which the user has a confirmed address; it holds no balances and posts no ledger transactions. No balances, no ledger posts.
 
 An attempt and an outcome are different facts and are never collapsed: each (notification, channel) row in `notify.deliveries` has `attempted_at`, `accepted_at` (a CHECK ties it to `status = 'accepted'`) and `refusal_code`. `accepted` means a gateway answered 2xx, not that the mail server, handset or human got it; there are no delivery receipts. svc-bank runs the liquidation grace clock off a margin call's `notified_at`: nothing downstream may read `accepted` as "the borrower knows".
 

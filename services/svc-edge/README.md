@@ -1,6 +1,6 @@
 # svc-edge
 
-Turns a bearer token into the signed principal every mounted service requires, and refuses to carry anything else.
+Turns a bearer token into the signed principal every mounted service requires, and refuses to carry anything else a caller tried to smuggle in.
 
 ## API
 
