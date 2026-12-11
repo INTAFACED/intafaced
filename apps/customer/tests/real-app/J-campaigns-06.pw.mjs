@@ -376,7 +376,15 @@ test(`${J} #2 an invitee finishes the last step: the summary moves from in progr
   await consumersCaughtUp('campaigns-referral-deposit-credited', 'campaigns-referral-fill-settled');
   const after = await inviteesOf(referrer);
   expect(after.total).toBe(1);
-  expect(after.invitees[0]).toEqual(qualified);
+  // A reward's waiting reason moves on its own as the payer looks at it (no wallet yet): the invitee and each reward's state do not.
+  const settled = (row) => ({
+    ...row,
+    rewards: row.rewards && {
+      mine: { ...row.rewards.mine, reason: undefined },
+      theirs: { ...row.rewards.theirs, reason: undefined },
+    },
+  });
+  expect(settled(after.invitees[0])).toEqual(settled(qualified));
   await page.reload();
   await expect(page.getByTestId('referral-invitee')).toHaveCount(1);
   await expect(page.getByTestId('referral-invitee')).toHaveAttribute('data-state', 'qualified');
