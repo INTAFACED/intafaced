@@ -88,6 +88,8 @@ function sameNounForOne(one: string[], many: string[], n: number): string | null
 }
 
 describe('a count and its noun agree in every trading-room message', () => {
+  // Catches: a trading-room message added or reworded with one noun form after its count and no #one variant, so the
+  // screen says "1 open spot orders"; types and lint never read copy, and the example tests check named messages only.
   it('says one thing in the singular: for every other count n, the noun after "1" is not the noun after n', () => {
     expect(countMessages.length).toBeGreaterThan(20);
     fc.assert(
