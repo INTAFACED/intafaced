@@ -262,12 +262,19 @@ test(`${J} #3 grants part of a customer's limit request: the owner value changes
   await expect(c.page.getByRole('region', { name: 'Usage', exact: true })).toContainText(`${granted.toLocaleString('en')} a minute`);
 });
 
-// #4: one breaking entry, written and published on the founders' changelog desk.
+// #4: one breaking entry, written and published on the founders' changelog desk. "Until the date": a second breaking entry
+// whose release date has already passed, published the same way, is under its area with the flag but off the upcoming page.
 const releaseOn = utcDay(Date.now() + 30 * 86_400_000);
 const ENTRY = {
   title: `TEST ${RUN}: order replies change shape`,
   body: `TEST ${RUN}: the order reply names its fills in a list.`,
   migration: `TEST ${RUN}: read fills from the list.`,
+};
+const passedOn = utcDay(Date.now() - 86_400_000);
+const PASSED = {
+  title: `TEST ${RUN}: cancel replies change shape`,
+  body: `TEST ${RUN}: the cancel reply names the order it cancelled.`,
+  migration: `TEST ${RUN}: read the cancelled order from the reply.`,
 };
 
 test(`${J} #4 publishes a breaking changelog entry with a release date: it shows under its area with the flag and on the upcoming page until the date; publish without the role is refused`, async ({
@@ -279,25 +286,42 @@ test(`${J} #4 publishes a breaking changelog entry with a release date: it shows
   const a = await founderOn(founders, '/notify/changelog', 'a');
   const b = await founderOn(founders, '/notify/changelog', 'b');
   const outcome = (page) => page.getByTestId('changelog-desk-outcome');
-  const card = (page) => page.getByTestId('changelog-entry').filter({ has: page.getByRole('heading', { name: ENTRY.title }) });
+  const card = (page, entry = ENTRY) =>
+    page.getByTestId('changelog-entry').filter({ has: page.getByRole('heading', { name: entry.title }) });
   const readAgain = (page) => page.getByRole('button', { name: 'Read again', exact: true }).click();
+  /** A breaking Trading entry drafted on A's desk, with its release date. */
+  const draftEntry = async (entry, on) => {
+    const draft = a.getByTestId('changelog-draft');
+    await draft.getByLabel('Title', { exact: true }).fill(entry.title);
+    await draft.getByLabel('What changes', { exact: true }).fill(entry.body);
+    await draft.getByLabel('Area', { exact: true }).selectOption('trading');
+    await draft.getByRole('checkbox', { name: 'Breaking: callers must change their code', exact: true }).check();
+    await draft.getByLabel('Release date (UTC, blank: not set)', { exact: true }).fill(on);
+    await draft.getByLabel('Migration note', { exact: true }).fill(entry.migration);
+    await draft.getByRole('button', { name: 'Save draft', exact: true }).click();
+    await expect(outcome(a)).toContainText('Done: drafted');
+    await expect(card(a, entry)).toHaveAttribute('data-status', 'draft');
+    await expect(card(a, entry)).toHaveAttribute('data-breaking', 'true');
+    await expect(card(a, entry).getByTestId('changelog-filing')).toContainText(`Trading · Breaking. In effect ${on}.`);
+  };
+  /** A asks, B approves, A publishes. */
+  const publishEntry = async (entry) => {
+    await card(a, entry).getByRole('button', { name: 'Ask for approval', exact: true }).click();
+    await expect(outcome(a)).toContainText('Done: requested');
+    await readAgain(b);
+    await card(b, entry).getByRole('button', { name: 'Approve', exact: true }).click();
+    await expect(outcome(b)).toContainText('Done: approved');
+    await readAgain(a);
+    await card(a, entry).getByRole('button', { name: 'Publish', exact: true }).click();
+    await expect(outcome(a)).toContainText('Done: published');
+    await expect(card(a, entry)).toHaveAttribute('data-status', 'published');
+  };
   let staff = null;
   try {
     await expect(a.getByRole('heading', { level: 1, name: 'Developer changelog', exact: true })).toBeVisible();
     // The desk read svc-notify's entries: a list it could not read would hide the entry this step writes.
     await expect(a.getByText('Changelog entries could not be read', { exact: true })).toHaveCount(0);
-    const draft = a.getByTestId('changelog-draft');
-    await draft.getByLabel('Title', { exact: true }).fill(ENTRY.title);
-    await draft.getByLabel('What changes', { exact: true }).fill(ENTRY.body);
-    await draft.getByLabel('Area', { exact: true }).selectOption('trading');
-    await draft.getByRole('checkbox', { name: 'Breaking: callers must change their code', exact: true }).check();
-    await draft.getByLabel('Release date (UTC, blank: not set)', { exact: true }).fill(releaseOn);
-    await draft.getByLabel('Migration note', { exact: true }).fill(ENTRY.migration);
-    await draft.getByRole('button', { name: 'Save draft', exact: true }).click();
-    await expect(outcome(a)).toContainText('Done: drafted');
-    await expect(card(a)).toHaveAttribute('data-status', 'draft');
-    await expect(card(a)).toHaveAttribute('data-breaking', 'true');
-    await expect(card(a).getByTestId('changelog-filing')).toContainText(`Trading · Breaking. In effect ${releaseOn}.`);
+    await draftEntry(ENTRY, releaseOn);
     const noticeId = await card(a).getAttribute('data-notice-id');
 
     // Without the role: a TEST support staff member, signed in to the console, sends the publish and is refused.
@@ -326,16 +350,11 @@ test(`${J} #4 publishes a breaking changelog entry with a release date: it shows
     await expect(publicRead.getByRole('heading', { name: ENTRY.title, exact: true })).toHaveCount(0);
     await publicRead.context().close();
 
-    // A asks, B approves, A publishes.
-    await card(a).getByRole('button', { name: 'Ask for approval', exact: true }).click();
-    await expect(outcome(a)).toContainText('Done: requested');
-    await readAgain(b);
-    await card(b).getByRole('button', { name: 'Approve', exact: true }).click();
-    await expect(outcome(b)).toContainText('Done: approved');
-    await readAgain(a);
-    await card(a).getByRole('button', { name: 'Publish', exact: true }).click();
-    await expect(outcome(a)).toContainText('Done: published');
-    await expect(card(a)).toHaveAttribute('data-status', 'published');
+    // With the role: A asks, B approves, A publishes.
+    await publishEntry(ENTRY);
+    // The second entry, its release date already passed, published the same way.
+    await draftEntry(PASSED, passedOn);
+    await publishEntry(PASSED);
   } finally {
     await staff?.context().close();
   }
@@ -352,12 +371,19 @@ test(`${J} #4 publishes a breaking changelog entry with a release date: it shows
     await expect(page.getByRole('heading', { name: ENTRY.title, exact: true })).toBeVisible();
     await page.getByRole('combobox', { name: 'Area', exact: true }).selectOption('websocket');
     await expect(page.getByRole('heading', { name: ENTRY.title, exact: true })).toHaveCount(0);
-    // On the upcoming page until its date: the date is still ahead, so it is listed with its cutover.
+    // The entry whose date has passed is published under its area with the flag too.
+    await page.getByRole('combobox', { name: 'Area', exact: true }).selectOption('trading');
+    const passed = page.locator('article').filter({ has: page.getByRole('heading', { name: PASSED.title, exact: true }) });
+    await expect(passed).toHaveAttribute('data-breaking', 'true');
+    await expect(passed).toContainText('Trading · Breaking');
+    await expect(passed).toContainText(`In effect ${passedOn}`);
+    // On the upcoming page until its date: the date still ahead is listed with its cutover; the date passed is not.
     await page.goto('/developers/changelog/upcoming');
     await expect(page.getByRole('heading', { name: 'Upcoming breaking changes', level: 1, exact: true })).toBeVisible();
     const upcoming = page.locator('article').filter({ has: page.getByRole('heading', { name: ENTRY.title, exact: true }) });
     await expect(upcoming).toContainText(`In effect ${releaseOn}`);
     await expect(upcoming).toContainText(ENTRY.migration);
+    await expect(page.getByRole('heading', { name: PASSED.title, exact: true })).toHaveCount(0);
     await stepPicture(page);
   } finally {
     await page.context().close();
