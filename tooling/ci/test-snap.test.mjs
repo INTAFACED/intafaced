@@ -621,6 +621,8 @@ test('a case whose vitest name names a journey, in any form, stays', () => {
   );
 });
 
+// Catches: a freed test file (90-day list) deleted whole though a case in it names a journey or cites a fixed bug;
+// file mode never read case names, and the first cut of intafaced#15190 deleted 9 such files (venue-sim J-derivatives-07, #12976).
 test('a freed file whose case names a journey or cites an issue keeps those cases, not the file (venue-sim liquidation, svc-trade skip-log)', () => {
   const src = [
     "describe('TEST venue liquidation (J-derivatives-07)', () => {",
@@ -646,6 +648,8 @@ test('a freed file whose case names a journey or cites an issue keeps those case
   assert.equal(cutCases('a.test.ts', src, []).src, null, 'outside a freed file, no listed case still keeps the file whole');
 });
 
+// Catches: a freed file deleted whole because its naming describe sits inside an if block the case cut does not visit
+// (svc-identity handle-lookup.pg.test.ts, #4689, in the first cut of intafaced#15190).
 test('a title naming a journey or an issue is seen where the case cut cannot reach it, inside an if block (svc-identity handle-lookup.pg, #4689)', () => {
   const src =
     "if (!url) {\n  describe.skip('off', () => {});\n} else {\n  describe('the shared budget (real Postgres, #4689)', () => {\n    it('x', () => {});\n  });\n}\n";
