@@ -275,6 +275,73 @@ function runStep(name, { keys, plan, edit = (s) => s, setup = () => {} }) {
 }
 const reviewEdit = (s) => s.replaceAll('node "$GITHUB_WORKSPACE/tooling/ci/ci-review.mjs" read "$dir"', 'echo READ-ANSWER');
 
+// The credit keys (project-state#4724): a stand-in api-review.mjs in place of the real caller, logging the key it got and
+// any other key it could see, answering on c-ok, refused on c-spent as a spent org is, cut short on c-turns.
+const FAKE_API = (log) =>
+  `const e = process.env, k = e.ANTHROPIC_API_KEY, fs = await import('node:fs');
+fs.readFileSync(0);
+const out = process.argv.includes('stream-json') ? 'stream' : 'json';
+fs.appendFileSync(${JSON.stringify(log)}, 'api ' + k + ' ' + out + ' others:' + Object.keys(e).filter((n) => /^(CLAUDE_CODE_OAUTH_TOKEN|ANTHROPIC_API_KEY_)/.test(n)).join(',') + '\\n');
+const r = k === 'c-ok' ? { type: 'result', subtype: 'success', is_error: false, structured_output: { verdict: 'PASS', findings: [] }, modelUsage: { m: { inputTokens: 7 } } }
+  : { type: 'result', subtype: k === 'c-turns' ? 'error_max_turns' : 'error_during_execution', is_error: true, num_turns: 1, result: k === 'c-turns' ? 'Reached the maximum number of turns (40)' : 'API Error: 400 Your credit balance is too low', modelUsage: {} };
+console.log(JSON.stringify(r));
+process.exit(r.is_error ? 1 : 0);
+`;
+const creditStep = (keys, setup) => {
+  let fakeApi = '';
+  return runStep('Review', {
+    keys: { CLAUDE_CODE_OAUTH_TOKEN: 'k1', CLAUDE_CODE_OAUTH_TOKEN_2: 'k2', ...keys },
+    plan: { k1: LIMIT, k2: ANSWER },
+    setup: (dir) => {
+      fakeApi = join(dir, '..', 'fake-api.mjs');
+      writeFileSync(fakeApi, FAKE_API(join(dir, '..', '..', 'calls.log')));
+      setup?.(dir);
+    },
+    edit: (s) => reviewEdit(s).replace('"$GITHUB_WORKSPACE/.github/workflows/ci-review/api-review.mjs"', '"$RUNNER_TEMP/fake-api.mjs"'),
+  });
+};
+
+test('the Review step: a credit key answers first, through the API caller, and no subscription key is asked (project-state#4724)', () => {
+  const r = creditStep({ ANTHROPIC_API_KEY_1: 'c-ok' });
+  assert.equal(r.code, 0, r.stdout);
+  assert.deepEqual(r.calls, ['api c-ok json others:'], 'the caller sees ANTHROPIC_API_KEY alone');
+  assert.match(r.stdout, /answered by ANTHROPIC_API_KEY_1 \(credit\)\n[\s\S]*READ-ANSWER/);
+  assert.match(r.outputs, /^called=true$/m);
+  assert.doesNotMatch(r.outputs, /^key=/m, 'no subscription key answered, so the key record is left alone');
+  assert.ok(!/c-ok|k1|k2/.test(r.stdout), 'no key in the log');
+});
+
+test('the Review step: spent credit keys are passed over in order, then the subscription keys answer as before', () => {
+  const r = creditStep({ ANTHROPIC_API_KEY_1: 'c-spent', ANTHROPIC_API_KEY_3: 'c-spent2' });
+  assert.equal(r.code, 0, r.stdout);
+  assert.deepEqual(r.calls, ['api c-spent json others:', 'api c-spent2 json others:', 'k1 spares-in-env:', 'k2 spares-in-env:']);
+  assert.match(
+    r.stdout,
+    /::warning::ANTHROPIC_API_KEY_1 \(credit\) gave no answer \(exit 1\): API Error: 400 Your credit balance is too low/,
+  );
+  assert.match(r.outputs, /^key=second$/m);
+});
+
+test('the Review step: a credit call cut short skips the other credit keys; a split review asks each part on credit once', () => {
+  const r = creditStep({ ANTHROPIC_API_KEY_1: 'c-turns', ANTHROPIC_API_KEY_2: 'c-ok' });
+  assert.equal(r.code, 0, r.stdout);
+  assert.deepEqual(r.calls, ['api c-turns json others:', 'k1 spares-in-env:', 'k2 spares-in-env:']);
+  const parts = creditStep({ ANTHROPIC_API_KEY_2: 'c-ok' }, (dir) => {
+    execFileSync('mkdir', ['-p', join(dir, 'parts', '1')]);
+    writeFileSync(join(dir, 'parts', '1', 'schema.json'), '{}');
+    writeFileSync(join(dir, 'parts', '1', 'prompt.txt'), 'p');
+  });
+  assert.equal(parts.code, 0, parts.stdout);
+  assert.deepEqual(parts.calls, ['api c-ok json others:', 'api c-ok json others:']);
+  assert.doesNotMatch(parts.outputs, /^key=/m);
+});
+
+test("the Review step: the look gate's stream input goes to the credit key as a stream, its answer where the read step reads it", () => {
+  const r = creditStep({ ANTHROPIC_API_KEY_1: 'c-ok' }, (dir) => writeFileSync(join(dir, 'input.jsonl'), '{"type":"user"}\n'));
+  assert.equal(r.code, 0, r.stdout);
+  assert.deepEqual(r.calls, ['api c-ok stream others:']);
+});
+
 test('the Review step: a usage refusal on the first key is asked again on the second, and the record says so', () => {
   const r = runStep('Review', {
     keys: { CLAUDE_CODE_OAUTH_TOKEN: 'k1', CLAUDE_CODE_OAUTH_TOKEN_2: 'k2' },
