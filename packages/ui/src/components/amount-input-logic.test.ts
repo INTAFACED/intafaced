@@ -150,6 +150,7 @@ describe('parsePasted (paste and locale separators)', () => {
     expect(parsePasted("1'234.56", en)).toBe('1234.56');
     expect(parsePasted('1\u2009234,56', de)).toBe('1234.56');
     expect(parsePasted('1 234\t5', de)).toBeNull();
+    expect(parsePasted('12\u202834', { precision: 2 })).toBeNull();
   });
 
   it('strips currency symbols and units', () => {
