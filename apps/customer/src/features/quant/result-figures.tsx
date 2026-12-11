@@ -1,4 +1,5 @@
 import type { QuantBacktestLogLine, QuantBacktestMetrics, QuantCheck, QuantMetric } from '@intafaced/contracts/quant-algo';
+import { QUANT_CHANCE_CHECKS } from '@intafaced/contracts/quant-algo';
 import { backtestCopy } from './backtest-copy';
 import { checkData, checkDetail, logText, type MetricKey, metricGroups, metricView } from './result-words';
 
@@ -21,7 +22,13 @@ export function ChecksTab({ checks }: { checks: readonly QuantCheck[] }) {
               <strong>{t(`s_${check.status}`)}</strong>
             </p>
             <p>{checkDetail(t, check)}</p>
-            {check.threshold !== null && <p className="lt-muted">{t('checkThreshold', { threshold: check.threshold })}</p>}
+            {check.threshold !== null && (
+              <p className="lt-muted">
+                {(QUANT_CHANCE_CHECKS as readonly string[]).includes(check.name)
+                  ? t('checkPValue', { threshold: check.threshold })
+                  : t('checkThreshold', { threshold: check.threshold })}
+              </p>
+            )}
           </li>
         ))}
       </ul>

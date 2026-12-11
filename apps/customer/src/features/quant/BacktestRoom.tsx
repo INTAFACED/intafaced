@@ -32,6 +32,7 @@ import { ReportTab, ShareTab, type CreatedShare } from './ReportShare';
 import { MonteCarloPanel } from './MonteCarloPanel';
 import { researchCopy } from './research-copy';
 import { ChecksTab, LogText, MetricsTab } from './result-figures';
+import { ChanceTogether, InsideBarNotice, SearchPanel } from './ChancePanels';
 import { reportCopy } from './report-copy';
 import { RunHistory } from './RunHistory';
 import './algo.css';
@@ -123,23 +124,25 @@ export function BacktestRoom() {
       setFailure(null);
     };
 
+  const requestOf = (strategy: QuantStrategyHead) => ({
+    strategyId: strategy.id,
+    strategyVersion: strategy.version,
+    cash,
+    from: utcInput(from) ?? from,
+    to: utcInput(to) ?? to,
+    fillTiming,
+    costs: { feeRole, slippageBps: slippage, delayBars: delay },
+    ...(split ? { split: { preset: split, ...(split === 'custom' ? { outOfSampleFrom: utcInput(oosFrom) ?? oosFrom } : {}) } } : {}),
+    ...(enforceHoldout ? { enforceHoldout: true } : {}),
+    ...(onMargin ? { simulatedAccount: { leverage } } : {}),
+  });
+
   async function run(strategy: QuantStrategyHead) {
     if (busy) return;
     setBusy(true);
     setRefusal(null);
     setFailure(null);
-    const res = await api.call(QUANT_BACKTEST_START, {
-      strategyId: strategy.id,
-      strategyVersion: strategy.version,
-      cash,
-      from: utcInput(from) ?? from,
-      to: utcInput(to) ?? to,
-      fillTiming,
-      costs: { feeRole, slippageBps: slippage, delayBars: delay },
-      ...(split ? { split: { preset: split, ...(split === 'custom' ? { outOfSampleFrom: utcInput(oosFrom) ?? oosFrom } : {}) } } : {}),
-      ...(enforceHoldout ? { enforceHoldout: true } : {}),
-      ...(onMargin ? { simulatedAccount: { leverage } } : {}),
-    });
+    const res = await api.call(QUANT_BACKTEST_START, requestOf(strategy));
     setBusy(false);
     if (res.ok) {
       setResult(res.data);
@@ -307,6 +310,7 @@ export function BacktestRoom() {
                   </Button>
                   {busy && <Loading label={t('running')} />}
                   {failure && <QuotaAwareFailure result={failure} retry={() => strategy && void run(strategy)} />}
+                  <SearchPanel request={strategy?.modules ? requestOf(strategy) : null} onOpen={setResult} />
                 </form>
               );
             }}
@@ -408,6 +412,7 @@ function BacktestResult({ result, strategyName }: { result: QuantBacktestResult;
     <section aria-label={t('resultTitle')} data-testid="quant-bar-result" data-run-id={result.runId}>
       <h3>{t('resultTitle')}</h3>
       <p className="lt-muted">{t('simulated')}</p>
+      <InsideBarNotice result={result} />
       <VerdictCard result={result} />
       <Tabs
         items={RESULT_TABS}
@@ -428,7 +433,12 @@ function BacktestResult({ result, strategyName }: { result: QuantBacktestResult;
       />
       {tab === 'summary' && <ResultSummary result={result} />}
       {tab === 'metrics' && <MetricsTab metrics={result.metrics} />}
-      {tab === 'checks' && <ChecksTab checks={result.checks} />}
+      {tab === 'checks' && (
+        <>
+          <ChecksTab checks={result.checks} />
+          <ChanceTogether result={result} />
+        </>
+      )}
       {tab === 'charts' && <ResultCharts result={result} />}
       {tab === 'trades' && <ResultTrades result={result} strategyName={strategyName} />}
       {tab === 'montecarlo' && <MonteCarloPanel runId={result.runId} />}
@@ -447,6 +457,8 @@ const WHY = [
   'return_below_minimum',
   'drawdown_above_maximum',
   'shortfall_above_maximum',
+  'not_distinguishable_from_chance',
+  'chance_not_run',
 ] as const;
 
 function VerdictCard({ result }: { result: QuantBacktestResult }) {
@@ -454,11 +466,13 @@ function VerdictCard({ result }: { result: QuantBacktestResult }) {
   const { verdict, sections } = result;
   const why = (reason: string) => ((WHY as readonly string[]).includes(reason) ? t(`why_${reason as (typeof WHY)[number]}`) : reason);
   const percent = (metric: QuantMetric) => metric.value ?? t('notSet');
+  // A result that fails any chance test reads not distinguishable from chance, never passed (J-algo-dev-02 #8).
+  const luck = verdict.reasons.includes('not_distinguishable_from_chance');
   return (
-    <section aria-label={t('verdictTitle')} data-testid="quant-verdict" data-status={verdict.status}>
+    <section aria-label={t('verdictTitle')} data-testid="quant-verdict" data-status={verdict.status} data-chance={String(!luck)}>
       <h4>{t('verdictTitle')}</h4>
       <p data-testid="quant-verdict-status">
-        <strong>{t(`v_${verdict.status}`)}</strong>
+        <strong>{luck ? t('v_chance') : t(`v_${verdict.status}`)}</strong>
       </p>
       <p className="lt-muted">{t('verdictComputed')}</p>
       <ul data-testid="quant-verdict-reasons">

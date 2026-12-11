@@ -244,11 +244,16 @@ const en = {
   why_return_below_minimum: 'The out-of-sample return after costs is below the minimum.',
   why_drawdown_above_maximum: 'The out-of-sample drawdown is above the maximum.',
   why_shortfall_above_maximum: 'The out-of-sample return falls further below the in-sample return than allowed.',
+  why_not_distinguishable_from_chance:
+    'At least one chance test (the deflated Sharpe, the random-signal controls or the late, costly run) is over the maximum p-value.',
+  why_chance_not_run: 'This run was stored before the chance tests existed, so it cannot pass; run it again to make them.',
+  v_chance: 'Not distinguishable from chance',
   criteriaTitle: 'Criteria as they stood when the run finished',
   c_minTrades: 'Minimum round trips out of sample',
   c_minReturnPercent: 'Minimum out-of-sample return (%)',
   c_maxDrawdownPercent: 'Maximum out-of-sample drawdown (%)',
   c_maxShortfallPercent: 'Maximum shortfall against in sample (percentage points)',
+  c_maxPValue: 'Maximum p-value of each chance test',
   notSet: 'not set',
   unsetNamed: 'Not set by the owner: {names}.',
   variants: 'Variants tried: {count}',
@@ -269,7 +274,7 @@ const en = {
     'A position still open at the cut is carried into the out-of-sample part: its return and drawdown include it, but its round trip counts in sample, where it was entered.',
   tabChecks: 'Checks',
   checksIntro:
-    'Overfitting, look-ahead and repainting checks on this run, each with what it measured. Every check is listed. Thresholds are the owner’s, as they stood when the run finished.',
+    'Overfitting, look-ahead, repainting and chance checks on this run, each with what it measured. Every check is listed. Thresholds are the owner’s, as they stood when the run finished.',
   k_sample_gap: 'In sample against out of sample',
   k_variant_count: 'Variants tried',
   k_bar_offset: 'Starting one bar later',
@@ -298,6 +303,50 @@ const en = {
   na_other: 'Not checked ({reason}).',
   d_bar_type_other: 'Bars of {barSize} are not a standard time bar size, so the result may not match the market’s own bars.',
   na_not_run: 'This run was stored before the check existed; run it again to make it.',
+  k_deflated_sharpe: 'Sharpe deflated for the trials',
+  k_random_control: 'Against random signals',
+  k_late_and_costly: 'One bar late, at double costs',
+  k_inside_bar_fills: 'Fills assumed inside a bar',
+  checkPValue: 'Fails above a p-value of {threshold}.',
+  d_deflated_sharpe:
+    'Raw Sharpe {raw} per bar. The best of {trials} trials with no skill would show {benchmark} by luck alone, so the deflated Sharpe is {deflated}. The chance luck alone shows this much: p = {p}.',
+  d_deflated_sharpe_flat: 'The equity never moved, so there is no Sharpe to deflate over {trials} trials: p = {p}.',
+  d_random_control:
+    '{controls} random-signal controls on the same bars and costs, entering and leaving as often as this strategy: median return {median} %. This run returned {own} %; {asGood} of them did as well or better: p = {p}.',
+  d_late_and_costly:
+    'Run again {delay} bar(s) late, at {fee} basis points of fees and {slippage} of slippage, it returned {stressed} % (against {own} % as run). {asGood} of the random-signal controls did as well or better: p = {p}.',
+  d_inside_bar_fills:
+    '{fills} exit(s) filled at a stop or target inside a bar. With each filled at the next bar’s open instead, the run returns {nextOpen} % against {own} %.',
+  d_inside_bar_fills_none: 'Every fill was at a bar’s open; none was assumed inside a bar.',
+  insideBarNotice:
+    'Fills assumed inside a bar overstate grid, martingale and scalping strategies. This run filled {fills} exit(s) inside a bar and returned {own} %; run again with every fill at the next bar’s open, it returns {nextOpen} %.',
+  togetherTitle: 'Check strategies together',
+  togetherIntro:
+    'Testing several strategies at once makes a lucky one more likely. Pick runs to check with this one: each p-value is Holm-corrected for how many are checked.',
+  togetherPick: 'Check {label} with this run',
+  togetherRun: 'Check together',
+  togetherRunId: 'Run',
+  togetherP: 'p-value',
+  togetherHolm: 'Holm-corrected',
+  togetherReading: 'Reading',
+  togetherYes: 'Distinguishable from chance',
+  togetherNo: 'Not distinguishable from chance',
+  togetherMax: 'Each corrected p-value is held to the owner’s maximum of {max}.',
+  togetherUnset: 'Not set: the owner has not set the maximum p-value, so runs cannot be checked together.',
+  togetherNone: 'No other finished run to check with this one yet.',
+  searchTitle: 'Search the averages',
+  searchIntro:
+    'Runs every fast average from the first list with every longer slow one from the second, each in full on the inputs above and stored as its own run. Every variant counts all the trials the search makes.',
+  searchFast: 'Fast averages to try (bars, comma-separated)',
+  searchSlow: 'Slow averages to try (bars, comma-separated)',
+  searchRun: 'Run search',
+  searchRunning: 'Running every variant…',
+  searchVariants: '{count} variants tried',
+  searchPair: 'Fast / slow',
+  searchReturn: 'Return (%)',
+  searchVerdict: 'Verdict',
+  searchOpen: 'Open',
+  searchInvalid: 'Search refused: {detail}',
 } as const;
 
 export const backtestCopy = defineCopy('quant.backtest', en);
