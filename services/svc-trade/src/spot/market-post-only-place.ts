@@ -4,12 +4,6 @@ import { TradeService, type PlaceOrderInput } from './trade-service.js';
 import type { EngineSubmitResult } from './matching-client.js';
 import type { Market } from './types.js';
 
-/**
- * Matching operator post-only of one market (`market_post_only`).
- * Non-post-only submits refuse. Post-only that would take still refuses
- * (existing PO law). Cancel stays. Trade does not swallow the refuse as a fill.
- */
-
 const MARKET_POST_ONLY = 'market_post_only' as const;
 
 const MARKET_POST_ONLY_MESSAGE = 'market is post-only — non-post-only submits are refused; trade does not swallow this as a fill';

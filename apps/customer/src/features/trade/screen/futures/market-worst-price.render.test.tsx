@@ -350,6 +350,19 @@ describe('a corrected stop clears the refusal for the old one', () => {
     expect(note?.textContent).toContain('At the stop it loses 10.59 USDC, after the venue’s fee');
     expect(preview).not.toHaveBeenCalled();
   });
+
+  // Catches: the below-one-step refusal naming its loss with raw decimals, or rounding it down under the true loss; copy params are strings, so no type holds them.
+  it('#14972: a risk too small for one step names the loss of that step in cents, never its raw decimals', async () => {
+    render({ ...STATUS, builder: { address: '0x7e57000000000000000000000000000000000b1d', feeBps: '0.5' } });
+    await chooseType('Market');
+    await press(button(ticket(), 'More order options'));
+    await press(ticket().querySelector<HTMLButtonElement>('button[role="switch"][aria-label="Size from my risk"]')!);
+    type(riskField(), '1');
+    type(ticketField('Stop loss (optional)'), '89000');
+    const note = ticket().querySelector<HTMLElement>('[data-testid="venue-risk-size"]');
+    expect(note?.dataset.reason).toBe('below_minimum');
+    expect(note?.textContent).toContain('which loses 1.52 USDC at this stop');
+  });
 });
 
 describe('size from risk while the venue holds the fee read', () => {

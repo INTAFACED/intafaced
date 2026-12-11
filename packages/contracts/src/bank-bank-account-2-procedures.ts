@@ -3,9 +3,6 @@ import { defineProcedure } from './procedure.js';
 import { forProfile, iso, unset } from './bank-bank-account-procedures.js';
 import { assetIdSchema } from './asset-id.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-bank `bankAccount.*`, one record per call: svc-bank mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
 
 export const closureOut = z
@@ -23,7 +20,6 @@ export const closureOut = z
   })
   .strict();
 
-/** Whether the account is open, closing (restricted) or closed, every closure newest first, and the reopen window (#5, #6). */
 export const BANK_BANK_ACCOUNT_CLOSURE = defineProcedure({
   ...base,
   name: 'bank.bankAccount.closure',

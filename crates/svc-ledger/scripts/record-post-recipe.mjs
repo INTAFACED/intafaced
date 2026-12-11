@@ -1,61 +1,3 @@
-// Records, from `@intafaced/ledger-client` in this checkout, what the Rust ledger's `postRecipe` door is held to now
-// that the TypeScript svc-ledger is gone (`record-door.mjs` recorded the rest before it was deleted, and its files are
-// the reference for what they hold):
-//
-// - `src/door/schemas.json`: the `postRecipe` input and the `postRecipeReply` output, as the record
-//   (`post-recipe-record.ts`) writes them, in the tree of zod 4 parts the kit's schema engine runs; and the
-//   `operatorReverse` input and `operatorReverseReply` output from that door's record (`operator-reverse-record.ts`),
-//   a door the TypeScript service never had. Every other part is kept as recorded; a part nothing names any more is
-//   dropped.
-// - `tests/fixtures/input-parity.golden.json`: zod's verdict on each `postRecipe` and `postRecipeReply` input there,
-//   and on the record's own samples; the same for the `operatorReverse` record's samples.
-// - `tests/fixtures/post-recipe-bank.golden.jsonl`: what the door answers each caller for bodies made to reach each
-//   check of svc-bank's recipes (`bankTransfer`, `payReceivedHold`, `payReceivedRelease`, `payReceivedReturn`,
-//   `earnDeposit`, `earnWithdraw`, `earnPoolFund`, `earnInterest`): its refusal on the wire, or the post it hands the
-//   ledger. Same shape as `post-recipe.golden.jsonl`.
-// - `tests/fixtures/post-recipe-bank-2.golden.jsonl`: the same for svc-bank's other recipes (`BANK_RECIPES_2`: loans,
-//   business approvals and payroll, ramps and card holds, cashback), in its own file so each stays reviewable.
-// - `tests/fixtures/post-recipe-ops.golden.jsonl`: the same for svc-ops' staff holds (`OPS_RECIPES`), recorded for svc-ops
-//   and for callers with no grant for them.
-// - `tests/fixtures/post-recipe-token.golden.jsonl`: the same for svc-token's staking, burn and emission
-//   (`TOKEN_RECIPES`), recorded for svc-token and for callers with no grant for them.
-// - `tests/fixtures/post-recipe-campaigns.golden.jsonl`: the same for svc-campaigns' locked rewards and the launch path's
-//   budget, Owe, Pay and reclaim (`CAMPAIGNS_RECIPES`), recorded for svc-campaigns and for callers with no grant for them.
-// - `tests/fixtures/post-recipe-p2p.golden.jsonl`: the same for svc-p2p's escrow (`P2P_RECIPES`), recorded for svc-p2p and
-//   for callers with no grant for them.
-// - `tests/fixtures/post-recipe-market.golden.jsonl`: the same for svc-market's purchases (`MARKET_RECIPES`), recorded for
-//   svc-market and for callers with no grant for them.
-// - `tests/fixtures/post-recipe-trade.golden.jsonl`: the same for svc-trade's builder fees, own-funds sweep, copy fee
-//   share, house-maker quotes, futures insurance top-up, futures payout and futures close legs (`TRADE_RECIPES`), recorded for svc-trade and for callers with no grant for them.
-// - `tests/fixtures/post-recipe-trade-2.golden.jsonl`: the same for svc-trade's futures margin (`TRADE_RECIPES_2`: a
-//   position's lock and top-ups, an order's hold, fill and release) and funding (a period's payment between two
-//   positions), kept apart so neither file's first line outgrows what one review reads.
-// - `tests/fixtures/post-recipe-trade-3.golden.jsonl`: the same for svc-trade's spot holds (`TRADE_RECIPES_3`: the token
-//   buyback's hold and its release) and for a call's `attribution` (the session and API key ids the door writes into the
-//   post's meta) on the spot holds and on another recipe.
-// - `tests/fixtures/post-recipe-trade-4.golden.jsonl`: the same for svc-trade's spot fills (`TRADE_RECIPES_4`: two
-//   customers matched, the maker's rebate, the token buyback taking a resting ask) and a fill's `attribution` (one stamp
-//   for the maker and one for the taker).
-// - `tests/fixtures/post-recipe-trade-5.golden.jsonl`: the same for the fee charge in both modes (`TRADE_RECIPES_5`:
-//   svc-agents' usage charge in the asset, svc-trade's spot fee in the token), recorded for both and for a caller with
-//   no grant for it; it holds the frozen `feeCharge` bodies too.
-// - `tests/fixtures/post-recipe-pay.golden.jsonl`: the same for svc-pay's ramps (`PAY_RECIPES`: a deposit the chain
-//   took back, and svc-pay's deposits and withdrawals with the quoted network fee on the recipes svc-bank's recording
-//   holds), recorded for svc-pay and for callers with no grant for them.
-// - `tests/fixtures/post-recipe-pay-chargebacks.golden.jsonl`: the same for svc-pay's chargebacks (`PAY_CHARGEBACK_RECIPES`:
-//   a chargeback's debit, the fund's cover, a won representment and the fund's repayment).
-// - `tests/fixtures/post-recipe-pay-fx.golden.jsonl`: the same for svc-pay's FX conversions (`PAY_FX_RECIPES`:
-//   holds, releases, fills, below-minimum settlements and late fills), in its own recording so no golden hunk outgrows review.
-//
-// The door is `handleS2sPostRecipe` as the deleted service ran it up to `ledger.post` (read it in git history:
-// `git show 653924e16^:services/svc-ledger/src/s2s-http.ts`), over this package's own record, gate and recipes. Before
-// it writes anything, it replays every body of the frozen `post-recipe.golden.jsonl` and stops unless it gives each
-// recorded caller the very answer the TypeScript service gave: the stand-in is held to the service it replaces.
-//
-// Run from the repository root, with the workspace packages built (`pnpm --filter "@intafaced/ledger-client^..." build`):
-//   TZ=UTC node --import tsx crates/svc-ledger/scripts/record-post-recipe.mjs          writes the files
-//   TZ=UTC node --import tsx crates/svc-ledger/scripts/record-post-recipe.mjs --check  fails when a written file is stale
-
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -70,14 +12,12 @@ if (process.env.TZ !== 'UTC') {
   process.exit(2);
 }
 
-// Literal paths, so the dead-code scan (knip.jsonc) sees what this reads.
 const record = await import('../../../packages/ledger-client/src/post-recipe-record.ts');
 const { LEDGER_OPERATOR_REVERSE } = await import('../../../packages/ledger-client/src/operator-reverse-record.ts');
 const gate = await import('../../../packages/ledger-client/src/gate/index.ts');
 const { LedgerError, postRequestSchema } = await import('../../../packages/ledger-client/src/types.ts');
 const { ledgerPostWire } = await import('../../../packages/ledger-client/src/http-client.ts');
 const { formatAmount, parseAmount } = await import('../../../packages/ledger-client/src/money.ts');
-// zod as the ledger client resolves it, so a refusal of its schemas is this zod's error.
 const { z } = await import(
   pathToFileURL(createRequire(fileURLToPath(new URL('../../../packages/ledger-client/src/types.ts', import.meta.url))).resolve('zod')).href
 );
@@ -87,21 +27,12 @@ const { LEDGER_POST_RECIPE, POST_RECIPE_NAMES, POST_RECIPE_UNKNOWN, POST_RECIPE_
   record;
 const { CALLER_FORBIDDEN, CALLER_UNBOUND, RECIPE_REQUIRED_CODE, assertKnownRecipePost, grantFor, judgeCallerPost } = gate;
 
-// ── The door, up to `ledger.post` ──────────────────────────────────────────────────────────────────────────────────
-
-/** `caller-binding.ts` `violationMessage`. */
 function violationMessage(v) {
   if (v.code === CALLER_UNBOUND) return 'Ledger post requires a per-service key.';
   if (v.reason === 'module') return `Caller ${v.service} may not post module ${v.module}${v.recipe ? ` as ${v.recipe}` : ''}.`;
   return `Caller ${v.service} may not post recipe ${v.recipe ?? 'unknown'} (module ${v.module}).`;
 }
 
-/**
- * `handleS2sPostRecipe` then `postChecked` up to `ledger.post`, with no binding options (no keys configured): only a
- * proven caller is held to the allowlist. The four binding checks that read the book run inside `ledger.post`, after
- * this: on both doors alike. Of the door's recipes only svc-campaigns' locked rewards meet one (`campaign_lock`: an
- * unlock or forfeit is bound to its posted lock), and `tests/post_recipe_pg.rs` books them through the door.
- */
 function door(caller, body) {
   const named = isRecord(body) ? body.recipe : undefined;
   if (!isPostRecipeName(named)) throw new LedgerError(`postRecipe does not post ${JSON.stringify(named ?? null)}.`, POST_RECIPE_UNKNOWN);
@@ -117,7 +48,6 @@ function door(caller, body) {
     if (!judged.ok && caller.kind === 'bound') throw new LedgerError(violationMessage(judged.violation), judged.violation.code);
   }
   assertKnownRecipePost(input);
-  // What `ledger.post` was handed, written as the recording writes it.
   return {
     post: {
       idempotencyKey: input.idempotencyKey,
@@ -130,7 +60,6 @@ function door(caller, body) {
   };
 }
 
-/** `s2s-http.ts` `httpError`, for the refusals the door raises before the ledger; any other stops the recording. */
 const STATUS = {
   [POST_RECIPE_UNKNOWN]: 400,
   [POST_RECIPE_INPUT_INVALID]: 400,
@@ -187,11 +116,8 @@ const BANK_RECIPES_2 = [
   'rewardPay',
   'sweepFeesToRewards',
 ];
-// svc-ops' staff holds, recorded below.
 const OPS_RECIPES = ['staffHoldPlace', 'staffHoldRelease', 'staffHoldConfirm'];
-// svc-token's staking, buyback burn and emission, recorded below.
 const TOKEN_RECIPES = ['stake', 'unstake', 'burn', 'mintEmission'];
-// svc-campaigns' locked rewards and the launch path, recorded below.
 const CAMPAIGNS_RECIPES = [
   'campaignRewardLock',
   'campaignRewardUnlock',
@@ -201,11 +127,8 @@ const CAMPAIGNS_RECIPES = [
   'rewardPayOut',
   'rewardReclaim',
 ];
-// svc-p2p's escrow, recorded below.
 const P2P_RECIPES = ['escrowLock', 'escrowRelease', 'escrowRefund'];
-// svc-market's purchases, recorded below.
 const MARKET_RECIPES = ['marketPurchase', 'marketPurchaseHold', 'marketPurchaseRefund', 'marketPurchaseRelease'];
-// svc-trade's builder fees, own-funds sweep, copy fee share, house-maker quotes, futures insurance top-up, futures payout and close legs, recorded below.
 const TRADE_RECIPES = [
   'builderFeeEarn',
   'builderFeeReceive',
@@ -222,7 +145,6 @@ const TRADE_RECIPES = [
   'futuresRealizeLoss',
   'futuresMarginRelease',
 ];
-// svc-trade's futures margin, recorded below in a file of its own.
 const TRADE_RECIPES_2 = [
   'futuresMarginLock',
   'futuresMarginAdd',
@@ -231,20 +153,13 @@ const TRADE_RECIPES_2 = [
   'futuresOrderMarginApply',
   'futuresFundingPay',
 ];
-// svc-trade's spot holds, recorded below in a file of its own.
 const TRADE_RECIPES_3 = ['buybackOrderHold', 'buybackOrderHoldRelease'];
-// svc-trade's spot fills, recorded below in a file of its own.
 const TRADE_RECIPES_4 = ['tradeFill', 'tradeFillMakerRebate', 'buybackTakerFill'];
 const TRADE_RECIPES_5 = ['feeCharge'];
-// svc-pay's ramps, recorded below. Its deposit and withdrawals are svc-bank's recipes, held there by name.
 const PAY_RECIPES = ['depositReverse'];
-// svc-pay's chargebacks, in their own recording so no golden hunk outgrows review.
 const PAY_CHARGEBACK_RECIPES = ['chargebackOpen', 'chargebackShortfall', 'chargebackWon', 'chargebackShortfallRecovered'];
-// svc-pay's FX conversions, in their own recording so no golden hunk outgrows review.
 const PAY_FX_RECIPES = ['fxConversionHold', 'fxConversionRelease', 'fxConversion', 'fxConversionReverse', 'fxConversionLateFill'];
-// svc-pay's payment capture, outside-custody fees and refunds, in their own recording so no golden diff outgrows review.
 const PAY_RECIPES_2 = ['paymentCapture', 'merchantFeeEarn', 'partnerFeeEarn', 'paymentRefund', 'paymentRefundReverse'];
-// svc-pay's settlements, merchant proceeds payouts and returned withdrawals, in their own recording so no golden diff outgrows review.
 const PAY_RECIPES_3 = [
   'merchantSettlement',
   'merchantProceedsPayoutHold',
@@ -252,14 +167,8 @@ const PAY_RECIPES_3 = [
   'merchantProceedsPayoutReverse',
   'withdrawReturned',
 ];
-// A frozen body that names one of svc-bank's recipes (the deleted service did not post `deposit`) is held by svc-bank's
-// recording instead: the frozen answer was the door before it took the recipe.
 const SUPERSEDED = [];
-// A frozen `feeCharge` body is held by the fee charge's own recording: the frozen answer was the door before it took the
-// token mode, so a token body it refused for its mode alone is now refused for its fields.
 const FEE_SUPERSEDED = [];
-
-// ── The frozen recording, replayed ─────────────────────────────────────────────────────────────────────────────────
 
 const FROZEN = `${CRATE}tests/fixtures/post-recipe.golden.jsonl`;
 {
@@ -308,8 +217,6 @@ const FROZEN = `${CRATE}tests/fixtures/post-recipe.golden.jsonl`;
     `${replayed} frozen answers replayed, all the same; ${SUPERSEDED.length} bodies held by svc-bank's recording, ${FEE_SUPERSEDED.length} by the fee charge's`,
   );
 }
-
-// ── svc-bank's bodies ──────────────────────────────────────────────────────────────────────────────────────────────
 
 const CALLERS = [
   { kind: 'bound', service: 'svc-bank' },
@@ -485,7 +392,6 @@ FIELDS.earnInterest = {
 };
 
 const BODIES = [
-  // Every key space as svc-bank books it, in the kind that goes with it.
   { recipe: 'bankTransfer', input: { ...TRANSFER, keySpace: 'own', to: space(SPACE) } },
   { recipe: 'bankTransfer', input: { ...TRANSFER, keySpace: 'own', from: space(SPACE), to: user(USER) } },
   { recipe: 'bankTransfer', input: { ...TRANSFER, occurrence: 4, kind: 'scheduled', keySpace: 'sched' } },
@@ -502,24 +408,20 @@ const BODIES = [
   },
   { recipe: 'bankTransfer', input: { ...TRANSFER, occurrence: 4, kind: 'scheduled', keySpace: 'p2p' } },
   { recipe: 'bankTransfer', input: { ...TRANSFER, kind: 'manual', keySpace: 'sched' } },
-  // A longest key: the record's widest transfer id and occurrence.
   { recipe: 'bankTransfer', input: { ...TRANSFER, transferId: 't'.repeat(160), occurrence: 2_147_483_647, keySpace: 'recovery' } },
   { recipe: 'payReceivedHold', input: { ...HOLD, holdId: 'h'.repeat(119), assetId: 'U'.repeat(16) } },
   { recipe: 'payReceivedRelease', input: { ...OUTCOME, amount: '5' } },
   { recipe: 'payReceivedReturn', input: { ...RETURN, amount: '12.50', heldAmount: '12.5' } },
   { recipe: 'payReceivedReturn', input: { ...RETURN, payerUserId: PAYEE } },
-  // Another service's recipe and body, and svc-bank's recipe with another's inputs.
   { recipe: 'academyPurchase', input: { ...TRANSFER } },
   { recipe: 'bankTransfer', input: HOLD },
   { recipe: 'payReceivedHold', input: TRANSFER },
   { recipe: 'payReceivedHold', input: OUTCOME },
   { recipe: 'payReceivedRelease', input: RETURN },
-  // The earn recipes' own mix-ups: one's inputs under another's name.
   { recipe: 'earnPoolFund', input: POSITION },
   { recipe: 'earnInterest', input: FUND },
   { recipe: 'earnDeposit', input: FUND },
   { recipe: 'bankTransfer', input: POSITION },
-  // svc-bank's own shapes: a funding id at its widest, a position in another asset.
   { recipe: 'earnPoolFund', input: { ...FUND, fundingId: `ops:${'x'.repeat(60)}` } },
   { recipe: 'earnDeposit', input: { ...POSITION, assetId: 'BTC', amount: '0.000000000000000001' } },
   { recipe: 'earnWithdraw', input: { ...POSITION, amount: MAX } },
@@ -544,12 +446,7 @@ for (const [recipe, base] of [
   BODIES.push({ recipe, input: { ...base, extra: 1 } }, { recipe, input: base, idempotencyKey: 'mine' });
 }
 
-// svc-bank's loans (`loans/service.rs`, `loans/sweep.rs`), business (`business/service.rs`), ramps and card holds
-// (`ramps/`, `cards/moves/`, `partner_account/cash_out/ledger.rs`) and cashback (`cards/moves/cashback.rs`), as it
-// sends them.
 const LOAN = '55555555-5555-4555-8555-555555555555';
-// Shorter lists than the earlier recipes' (the schema engine is held field by field by the zod verdicts): each still
-// reaches the record's bound, a value the recipe refuses, and one the book cannot hold.
 const SEQUENCES = [1, 2_147_483_648, -1, '0'];
 const ASSETS = ['BTC', 'U'.repeat(16), 'U'.repeat(17), ' USDC', ''];
 const SOME_AMOUNTS = ['0', '12.50', '0.000000000000000001', MAX, `1${'0'.repeat(20)}`, '-1', 12.5];
@@ -692,8 +589,6 @@ FIELDS.sweepFeesToRewards = {
 };
 
 const BODIES_2 = [
-  // svc-bank's own shapes for the rest: a repayment of only interest or only principal, a liquidation with no house share
-  // or no surplus, a release from a named space, the widest payroll run, a card hold on its issuer's rail.
   { recipe: 'loanRepay', input: { ...REPAY, principal: '0' } },
   { recipe: 'loanRepay', input: { ...REPAY, interest: '0' } },
   { recipe: 'loanRepay', input: { ...REPAY, principal: '0', interest: '0' } },
@@ -708,8 +603,6 @@ const BODIES_2 = [
   { recipe: 'deposit', input: { ...DEPOSIT, railRef: `cash-out-return:${SPACE}` } },
   { recipe: 'deposit', input: { ...DEPOSIT, rail: 'r'.repeat(60), railRef: 'r'.repeat(131) } },
   { recipe: 'deposit', input: { ...DEPOSIT, rail: 'r'.repeat(60), railRef: 'r'.repeat(132) } },
-  // svc-identity's affiliate payout (`affiliates/payout-engine.ts`): one sweep from the fee's own module and one payout
-  // per row, both keyed by the row (`affiliate:<feeEventId>:<beneficiary>:h<hop>`).
   ...['trade', 'pay', 'identity'].map((sourceModule) => ({
     recipe: 'sweepFeesToRewards',
     input: { windowId: `affiliate:fill-7:${PAYEE}:h1`, sourceModule, assetId: 'USDT', amount: '1.25' },
@@ -724,16 +617,13 @@ const BODIES_2 = [
       reason: 'identity.affiliate.commission',
     },
   },
-  // One recipe's inputs under another's name.
   { recipe: 'loanDraw', input: COLLATERAL },
   { recipe: 'loanCollateralLock', input: DRAW },
   { recipe: 'withdrawHold', input: DEPOSIT },
   { recipe: 'deposit', input: WITHDRAW },
   { recipe: 'businessApprovalSettle', input: APPROVE },
-  // The frozen bodies that name one of these recipes.
   ...SUPERSEDED,
 ];
-/** Each recipe's own body, then each field missing and each of its values, then an extra field and a key of its own. */
 function fuzz(bodies, recipe, base) {
   bodies.push({ recipe, input: base });
   for (const [field, values] of Object.entries(FIELDS[recipe])) {
@@ -766,8 +656,6 @@ for (const [recipe, base] of [
   fuzz(BODIES_2, recipe, base);
 }
 
-// svc-ops' staff holds (`services/svc-ops/src/staff-holds/desk.ts`), as it sends them: a hold's own number, the
-// customer, and each movement's stored number. Recorded for svc-ops first, then for a caller with no grant for them.
 const OPS_CALLERS = [
   { kind: 'bound', service: 'svc-ops' },
   { kind: 'bound', service: 'svc-bank' },
@@ -810,12 +698,10 @@ FIELDS.staffHoldConfirm = {
   confirmAccount: ['a', 'a'.repeat(63), 'a'.repeat(64), 'a'.repeat(65), 'Ops', '1ops', 'ops_review', 'ops review', '', 7, null],
 };
 const OPS_BODIES = [
-  // svc-ops' own shapes: a release in part, a confirm of the whole remainder at its widest, the expiry worker.
   { recipe: 'staffHoldRelease', input: { ...STAFF_RELEASE, amount: '0.000000000000000001', releaseNo: '4' } },
   { recipe: 'staffHoldConfirm', input: { ...STAFF_CONFIRM, amount: MAX, heldRemaining: MAX } },
   { recipe: 'staffHoldConfirm', input: { ...STAFF_CONFIRM, amount: '25.5', heldRemaining: '25.50' } },
   { recipe: 'staffHoldRelease', input: { ...STAFF_RELEASE, cause: { kind: 'expiry', expiresAt: '2026-11-30T15:00:00.000Z' } } },
-  // One recipe's inputs under another's name.
   { recipe: 'staffHoldPlace', input: STAFF_RELEASE },
   { recipe: 'staffHoldRelease', input: STAFF_CONFIRM },
   { recipe: 'staffHoldConfirm', input: STAFF_HOLD },
@@ -829,9 +715,6 @@ for (const [recipe, base] of [
   fuzz(OPS_BODIES, recipe, base);
 }
 
-// svc-token's staking, buyback burn and emission (`services/svc-token/src/token-service.ts`), as it sends them: a stake
-// row's own id, a buyback run's id, an epoch's number. Burn and mint name no account: the door holds them to the rewards
-// engine. Recorded for svc-token first, then for a caller with no grant for them.
 const TOKEN_CALLERS = [
   { kind: 'bound', service: 'svc-token' },
   { kind: 'bound', service: 'svc-ops' },
@@ -858,14 +741,11 @@ FIELDS.mintEmission = {
   amount: SOME_AMOUNTS,
 };
 const TOKEN_BODIES = [
-  // svc-token's own shapes: the widest key it can make, the smallest stake, the first epoch.
   { recipe: 'burn', input: { ...BURN, assetId: 'U'.repeat(16), runId: 'r'.repeat(160) } },
   { recipe: 'unstake', input: { ...STAKE, amount: '0.000000000000000001', tier: 'm3' } },
   { recipe: 'mintEmission', input: { ...MINT, epoch: 0, amount: MAX } },
-  // An account the door does not take: burn and mint name none.
   { recipe: 'burn', input: { ...BURN, from: { ownerType: 'user', ownerId: USER, assetId: 'IFC', kind: 'available' } } },
   { recipe: 'mintEmission', input: { ...MINT, destination: { ownerType: 'user', ownerId: USER, assetId: 'IFC', kind: 'available' } } },
-  // One recipe's inputs under another's name.
   { recipe: 'stake', input: BURN },
   { recipe: 'burn', input: MINT },
   { recipe: 'mintEmission', input: STAKE },
@@ -880,9 +760,6 @@ for (const [recipe, base] of [
   fuzz(TOKEN_BODIES, recipe, base);
 }
 
-// svc-campaigns' rewards (`services/svc-campaigns/src/payouts.ts`, `reward-payer.ts`, `risk.ts`), as it sends them: the
-// stored reward key for a locked reward, the decision record's id (`ledgerRewardId`) for the launch path, our own-funds
-// place and the chain transaction for a payment. Recorded for svc-campaigns first, then for a caller with no grant.
 const CAMPAIGNS_CALLERS = [
   { kind: 'bound', service: 'svc-campaigns' },
   { kind: 'bound', service: 'svc-ops' },
@@ -1005,7 +882,6 @@ FIELDS.rewardReclaim = {
   amount: SOME_AMOUNTS,
 };
 const CAMPAIGNS_BODIES = [
-  // svc-campaigns' own shapes: the longest reward key and reward id it can send, the smallest amount.
   { recipe: 'campaignRewardForfeit', input: { ...LOCK, rewardKey: `task:${'k'.repeat(177)}`, amount: '0.000000000000000001' } },
   { recipe: 'rewardReclaim', input: { ...RECLAIM, rewardId: `campaign:${CAMPAIGN}:${'r'.repeat(152)}` } },
   { recipe: 'rewardOwe', input: { ...OWE, rewardId: `campaign:${CAMPAIGN}:${'r'.repeat(150)}` } },
@@ -1028,7 +904,6 @@ const CAMPAIGNS_BODIES = [
     recipe: 'sweepFeesToRewards',
     input: { windowId: `campaigns:${'f'.repeat(40)}`, sourceModule: 'trade', assetId: 'USDC', amount: '10' },
   },
-  // One recipe's inputs under another's name.
   { recipe: 'campaignRewardLock', input: OWE },
   { recipe: 'rewardOwe', input: LOCK },
   { recipe: 'rewardPayOut', input: RECLAIM },
@@ -1046,9 +921,6 @@ for (const [recipe, base] of [
   fuzz(CAMPAIGNS_BODIES, recipe, base);
 }
 
-// svc-p2p's escrow (`services/svc-p2p/src/p2p-service.ts` `ensureEscrowed`, `settleOnce`), as it sends them: the trade's
-// stored id, seller and buyer, its stored fee bps on a release, its stored resolution reason on a refund. Recorded for
-// svc-p2p first, then for a caller with no grant for them.
 const P2P_CALLERS = [
   { kind: 'bound', service: 'svc-p2p' },
   { kind: 'bound', service: 'svc-ops' },
@@ -1094,17 +966,14 @@ FIELDS.escrowRefund = {
   ],
 };
 const P2P_BODIES = [
-  // svc-p2p's own shapes: the smallest release whose fee rounds up, a fee that leaves the buyer nothing, the widest.
   { recipe: 'escrowRelease', input: { ...RELEASE, amount: '0.000000000000000001', feeBps: 1 } },
   { recipe: 'escrowRelease', input: { ...RELEASE, amount: '0.000000000000000001', feeBps: 9_999 } },
   { recipe: 'escrowRelease', input: { ...RELEASE, amount: '0.000000000000000002', feeBps: 9_999 } },
   { recipe: 'escrowRelease', input: { ...RELEASE, amount: MAX, feeBps: 9_999 } },
   { recipe: 'escrowRelease', input: { ...RELEASE, amount: '12.345678901234567891', feeBps: 0 } },
   { recipe: 'escrowLock', input: { ...ESCROW, amount: MAX, assetId: 'U'.repeat(16) } },
-  // A dispute ruling: svc-p2p sends none, and the door takes none.
   { recipe: 'escrowRelease', input: { ...RELEASE, ruling: { disputeId: 'd1', rulingBy: USER } } },
   { recipe: 'escrowRefund', input: { ...REFUND, ruling: { disputeId: 'd1', rulingBy: USER } } },
-  // One recipe's inputs under another's name.
   { recipe: 'escrowLock', input: RELEASE },
   { recipe: 'escrowRelease', input: REFUND },
   { recipe: 'escrowRefund', input: ESCROW },
@@ -1118,9 +987,6 @@ for (const [recipe, base] of [
   fuzz(P2P_BODIES, recipe, base);
 }
 
-// svc-market's purchases (`services/svc-market/src/commerce/commerce-service.ts` `purchase`, `held-purchase.ts`), as it
-// sends them: the purchase row's id, listing, buyer, seller and asset, its snapshotted price and commission, refund number
-// 1, and a release of the whole held price. Recorded for svc-market first, then for callers with no grant for them.
 const MARKET_CALLERS = [
   { kind: 'bound', service: 'svc-market' },
   { kind: 'bound', service: 'svc-p2p' },
@@ -1156,8 +1022,6 @@ FIELDS.marketPurchaseRelease = {
   commissionBps: BPS,
 };
 const MARKET_BODIES = [
-  // svc-market's own shapes: the smallest sale and release whose commission rounds down to nothing, the widest, a
-  // release after a part refund, a remainder left behind, and a release larger than the pot could have held.
   { recipe: 'marketPurchase', input: { ...SALE, price: '0.000000000000000001', commissionBps: 9_999 } },
   { recipe: 'marketPurchase', input: { ...SALE, price: '0.000000000000000002', commissionBps: 9_999 } },
   { recipe: 'marketPurchase', input: { ...SALE, price: MAX, commissionBps: 9_999 } },
@@ -1180,7 +1044,6 @@ const MARKET_BODIES = [
     recipe: 'marketPurchaseRelease',
     input: { ...MARKET_RELEASE, amount: '12.345678901234567891', heldAmount: '12.345678901234567891', commissionBps: 333 },
   },
-  // One recipe's inputs under another's name.
   { recipe: 'marketPurchase', input: MARKET_RELEASE },
   { recipe: 'marketPurchaseHold', input: MARKET_REFUND },
   { recipe: 'marketPurchaseRefund', input: MARKET_HOLD },
@@ -1196,10 +1059,6 @@ for (const [recipe, base] of [
   fuzz(MARKET_BODIES, recipe, base);
 }
 
-// svc-trade's builder fees (`services/svc-trade/src/builder-fee/builder-fee-poster.ts`, `builder-fee-collect.ts`) and
-// own-funds sweep (`own-funds-sweep.ts`), as it sends them: a venue fill of one of our users' venue accounts
-// (`<owner>/<subAccount>`), one claim the venue paid us, and a done withdrawal from our builder account to our wallet with
-// the venue's fee and the network fee. Recorded for svc-trade first, then for callers with no grant for them.
 const TRADE_CALLERS = [
   { kind: 'bound', service: 'svc-trade' },
   { kind: 'bound', service: 'svc-market' },
@@ -1279,8 +1138,6 @@ FIELDS.ownFundsMove = {
   ],
 };
 const TRADE_BODIES = [
-  // svc-trade's own shapes: the smallest fee and claim, the largest, a fill and a claim whose key is too long for the
-  // book, a sweep that cost nothing, a sweep whose total leaving the source does not fit the book, and one that just does.
   { recipe: 'builderFeeEarn', input: { ...EARN, amount: '0.000000000000000001' } },
   { recipe: 'builderFeeEarn', input: { ...EARN, amount: MAX, assetId: 'U'.repeat(16) } },
   { recipe: 'builderFeeEarn', input: { ...EARN, venueId: 'v'.repeat(32), venueAccount: 'a'.repeat(85), fillId: 'f'.repeat(69) } },
@@ -1302,15 +1159,11 @@ const TRADE_BODIES = [
   },
   { recipe: 'ownFundsMove', input: { ...MOVE, to: MOVE.from } },
   { recipe: 'ownFundsMove', input: { ...MOVE, from: { kind: 'treasury-wallet', walletId: 'w'.repeat(128) }, reference: 'r'.repeat(128) } },
-  // One recipe's inputs under another's name.
   { recipe: 'builderFeeEarn', input: CLAIM },
   { recipe: 'builderFeeReceive', input: EARN },
   { recipe: 'ownFundsMove', input: CLAIM },
   { recipe: 'rewardPayOut', input: MOVE },
 ];
-// svc-trade's copy fee share on a venue copy (`services/svc-trade/src/copy/venue-fee-share.ts`): a claim's set-aside for
-// the lead's shares, and one lead's share on one copied fill, at the owner's rate; and the protocol-fee share on a
-// follower fill (`copy/fee-share.ts`), a sweep from `trade`'s fee pot and the lead's pay.
 const LEAD = 'abcdef12-3456-4789-8abc-def012345678';
 const SHARE_FUND = { venueId: 'test-venue-sim', claimId: 'claim-1', assetId: 'USDC', claimAmount: '0.65', amount: '0.13' };
 const OWE_SHARE = {
@@ -1358,29 +1211,22 @@ FIELDS.feeShareOwe = {
   sharedSoFarOnFill: SOME_AMOUNTS,
 };
 TRADE_BODIES.push(
-  // A set-aside of the whole claim, one unit past it, and the smallest.
   { recipe: 'feeShareBudgetFund', input: { ...SHARE_FUND, amount: '0.65' } },
   { recipe: 'feeShareBudgetFund', input: { ...SHARE_FUND, amount: '0.650000000000000001' } },
   { recipe: 'feeShareBudgetFund', input: { ...SHARE_FUND, amount: '0.000000000000000001', claimAmount: MAX } },
   { recipe: 'feeShareBudgetFund', input: { ...SHARE_FUND, venueId: 'v'.repeat(32), claimId: 'c'.repeat(128) } },
-  // A share at the rate exactly, one unit past it, at a rate of nothing, and at the whole fee.
   { recipe: 'feeShareOwe', input: { ...OWE_SHARE, amount: '0.05' } },
   { recipe: 'feeShareOwe', input: { ...OWE_SHARE, amount: '0.050000000000000001' } },
   { recipe: 'feeShareOwe', input: { ...OWE_SHARE, rate: { bps: 0 }, amount: '0.000000000000000001' } },
   { recipe: 'feeShareOwe', input: { ...OWE_SHARE, rate: { bps: 10_000 }, amount: '0.25' } },
-  // The rate rounds down: 1 bps of the smallest fee is nothing.
   { recipe: 'feeShareOwe', input: { ...OWE_SHARE, feeEarned: '0.000000000000000001', rate: { bps: 1 }, amount: '0.000000000000000001' } },
-  // Shares on one fill up to the fee, and one unit past it.
   { recipe: 'feeShareOwe', input: { ...OWE_SHARE, sharedSoFarOnFill: '0.2' } },
   { recipe: 'feeShareOwe', input: { ...OWE_SHARE, sharedSoFarOnFill: '0.200000000000000001' } },
-  // What would be shared does not fit the book.
   {
     recipe: 'feeShareOwe',
     input: { ...OWE_SHARE, feeEarned: MAX, rate: { bps: 10_000 }, amount: MAX, sharedSoFarOnFill: '0.000000000000000001' },
   },
-  // The rate unset with an amount past the fee: unset is answered first.
   { recipe: 'feeShareOwe', input: { ...OWE_SHARE, rate: { bps: null }, amount: '1' } },
-  // The longest key the book takes, and one past it.
   { recipe: 'feeShareOwe', input: { ...OWE_SHARE, venueId: 'v'.repeat(32), venueAccount: 'a'.repeat(85), fillId: 'f'.repeat(10) } },
   { recipe: 'feeShareOwe', input: { ...OWE_SHARE, venueId: 'v'.repeat(32), venueAccount: 'a'.repeat(85), fillId: 'f'.repeat(11) } },
   {
@@ -1393,20 +1239,15 @@ TRADE_BODIES.push(
       fillId: 'f'.repeat(10),
     },
   },
-  // One recipe's inputs under another's name.
   { recipe: 'feeShareBudgetFund', input: OWE_SHARE },
   { recipe: 'feeShareOwe', input: SHARE_FUND },
   { recipe: 'feeShareOwe', input: CLAIM },
-  // The protocol-fee share as svc-trade sends it: a sweep from `trade`'s fee pot, then the lead's pay.
   { recipe: 'sweepFeesToRewards', input: { windowId: 'copy-fee:fill-1', sourceModule: 'trade', assetId: 'USDT', amount: '0.5' } },
   {
     recipe: 'rewardPay',
     input: { rewardId: `copy-leader-share:fill-1:${LEAD}`, userId: LEAD, assetId: 'USDT', amount: '0.5', reason: 'trade.copy.fee_share' },
   },
 );
-// svc-trade's house-maker quotes (`services/svc-trade/src/otc/settle.ts`, `mm/seed-market.ts`, `convert/settle.ts`), as
-// it sends them: the customer's order hold and its release, the house maker's inventory hold and its release, and the
-// fill where the house is the maker, all on ids `spot/ids.ts` derives (lowercase UUIDs).
 const TAKER_ORDER = '0a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d';
 const MM_ORDER = '1a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d';
 const ORDER_HOLD = { orderId: TAKER_ORDER, userId: USER, assetId: 'USDT', amount: '100' };
@@ -1447,28 +1288,21 @@ FIELDS.marketMakerMakerFill = {
   product: ['convert', 'otc', '', null],
 };
 TRADE_BODIES.push(
-  // A release under a later sequence, and the largest.
   { recipe: 'marketMakerOrderHoldRelease', input: { ...MM_RELEASE, sequence: 7 } },
   { recipe: 'marketMakerOrderHoldRelease', input: { ...MM_RELEASE, sequence: 2_147_483_647 } },
-  // Convert's release of the customer's hold, under a later sequence, the largest, and at the smallest amount.
   { recipe: 'orderHoldRelease', input: { ...ORDER_RELEASE, sequence: 7 } },
   { recipe: 'orderHoldRelease', input: { ...ORDER_RELEASE, sequence: 2_147_483_647 } },
   { recipe: 'orderHoldRelease', input: { ...ORDER_RELEASE, amount: '0.000000000000000001' } },
-  // The holds at the largest and smallest amounts the book takes.
   { recipe: 'orderHold', input: { ...ORDER_HOLD, amount: MAX } },
   { recipe: 'marketMakerOrderHold', input: { ...MM_HOLD, amount: '0.000000000000000001' } },
-  // A sell, a Convert quote, and fees on each side (rounded up; no leg at zero).
   { recipe: 'marketMakerMakerFill', input: { ...MM_FILL, takerSide: 'sell' } },
   { recipe: 'marketMakerMakerFill', input: { ...MM_FILL, product: 'convert' } },
   { recipe: 'marketMakerMakerFill', input: { ...MM_FILL, makerFeeBps: 10, takerFeeBps: 25 } },
   { recipe: 'marketMakerMakerFill', input: { ...MM_FILL, takerSide: 'sell', makerFeeBps: 1, takerFeeBps: 0 } },
   { recipe: 'marketMakerMakerFill', input: { ...MM_FILL, qty: '0.000000000000000003', makerFeeBps: 1, takerFeeBps: 1 } },
-  // A fee that would leave a side nothing, on each side.
   { recipe: 'marketMakerMakerFill', input: { ...MM_FILL, qty: '0.000000000000000001', takerFeeBps: 9_999 } },
   { recipe: 'marketMakerMakerFill', input: { ...MM_FILL, quoteAmount: '0.000000000000000001', makerFeeBps: 9_999 } },
-  // The largest fill the book takes, with fees.
   { recipe: 'marketMakerMakerFill', input: { ...MM_FILL, qty: MAX, quoteAmount: MAX, makerFeeBps: 9_999, takerFeeBps: 9_999 } },
-  // One recipe's inputs under another's name.
   { recipe: 'orderHold', input: MM_HOLD },
   { recipe: 'orderHoldRelease', input: ORDER_HOLD },
   { recipe: 'orderHoldRelease', input: MM_RELEASE },
@@ -1476,8 +1310,6 @@ TRADE_BODIES.push(
   { recipe: 'marketMakerOrderHoldRelease', input: MM_HOLD },
   { recipe: 'marketMakerMakerFill', input: MM_RELEASE },
 );
-// svc-trade's operator top-up of the futures insurance fund (`services/svc-trade/src/admin/insurance-topup.ts`), keyed by
-// the operator's request id.
 const TOPUP = { topupId: 'ops-topup-2026-12-01', assetId: 'USDT', amount: '250' };
 FIELDS.futuresInsuranceTopup = {
   topupId: ['x', 't'.repeat(128), 't'.repeat(129), 'top up', ' t', 'a:b', '', 7, null],
@@ -1485,15 +1317,11 @@ FIELDS.futuresInsuranceTopup = {
   amount: SOME_AMOUNTS,
 };
 TRADE_BODIES.push(
-  // The smallest and largest amounts the book takes, and the longest id.
   { recipe: 'futuresInsuranceTopup', input: { ...TOPUP, amount: '0.000000000000000001' } },
   { recipe: 'futuresInsuranceTopup', input: { ...TOPUP, amount: MAX, topupId: 't'.repeat(128) } },
-  // One recipe's inputs under another's name.
   { recipe: 'futuresInsuranceTopup', input: ORDER_HOLD },
   { recipe: 'orderHold', input: TOPUP },
 );
-// svc-trade's futures payout (`services/svc-trade/src/futures/futures-payouts.ts`): a winner paid from the clearing pot,
-// keyed by the close's, reduce fill's or ADL pair's profit id.
 const PROFIT = {
   profitId: `fill:${TAKER_ORDER}:profit`,
   positionId: '3a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d',
@@ -1509,15 +1337,11 @@ FIELDS.futuresRealizeProfit = {
   amount: SOME_AMOUNTS,
 };
 TRADE_BODIES.push(
-  // The smallest and largest amounts the book takes, and the longest ids.
   { recipe: 'futuresRealizeProfit', input: { ...PROFIT, amount: '0.000000000000000001' } },
   { recipe: 'futuresRealizeProfit', input: { ...PROFIT, amount: MAX, profitId: 'p'.repeat(185), positionId: 'p'.repeat(128) } },
-  // One recipe's inputs under another's name.
   { recipe: 'futuresRealizeProfit', input: ORDER_HOLD },
   { recipe: 'orderHold', input: PROFIT },
 );
-// svc-trade's futures close legs (`matched-orders.ts`, `adl-pairing.ts`, `position-service.ts`): a loss from the
-// position's margin and the insurance fund into the clearing pot, and the margin pot's release with a closing fee.
 const LOSS = {
   lossId: `fill:BTC-PERP:7:${PROFIT.positionId}:loss`,
   positionId: PROFIT.positionId,
@@ -1551,7 +1375,6 @@ FIELDS.futuresMarginRelease = {
   fee: SOME_AMOUNTS,
 };
 TRADE_BODIES.push(
-  // Each leg alone, both zero, and the largest amounts the book takes with the longest ids.
   { recipe: 'futuresRealizeLoss', input: { ...LOSS, fromInsurance: '0' } },
   { recipe: 'futuresRealizeLoss', input: { ...LOSS, fromMargin: '0' } },
   { recipe: 'futuresRealizeLoss', input: { ...LOSS, fromMargin: '0', fromInsurance: '0' } },
@@ -1560,14 +1383,12 @@ TRADE_BODIES.push(
     input: { ...LOSS, fromMargin: MAX, fromInsurance: '0', lossId: 'l'.repeat(187), positionId: 'p'.repeat(128) },
   },
   { recipe: 'futuresRealizeLoss', input: { ...LOSS, fromMargin: MAX, fromInsurance: MAX } },
-  // A release with no fee, a fee alone, neither, and a sum the book cannot hold.
   { recipe: 'futuresMarginRelease', input: { ...MARGIN_RELEASE, fee: undefined, releaseId: '2' } },
   { recipe: 'futuresMarginRelease', input: { ...MARGIN_RELEASE, fee: '0' } },
   { recipe: 'futuresMarginRelease', input: { ...MARGIN_RELEASE, amount: '0' } },
   { recipe: 'futuresMarginRelease', input: { ...MARGIN_RELEASE, amount: '0', fee: '0' } },
   { recipe: 'futuresMarginRelease', input: { ...MARGIN_RELEASE, amount: MAX, fee: '0.000000000000000001' } },
   { recipe: 'futuresMarginRelease', input: { ...MARGIN_RELEASE, amount: MAX, releaseId: 'r'.repeat(112), positionId: 'p'.repeat(64) } },
-  // One recipe's inputs under another's name.
   { recipe: 'futuresRealizeLoss', input: MARGIN_RELEASE },
   { recipe: 'futuresMarginRelease', input: LOSS },
   { recipe: 'futuresRealizeProfit', input: LOSS },
@@ -1591,8 +1412,6 @@ for (const [recipe, base] of [
 ]) {
   fuzz(TRADE_BODIES, recipe, base);
 }
-// svc-trade's futures margin (`position-service.ts`, `matched-orders.ts`): a position's lock and top-ups, and an order's
-// hold, fill and release, on the uuids svc-trade derives.
 const FUT_ORDER = '4a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d';
 const MARGIN_LOCK = { positionId: PROFIT.positionId, userId: USER, assetId: 'USDT', amount: '40' };
 const MARGIN_ADD = { ...MARGIN_LOCK, amount: '5', sequence: 2 };
@@ -1623,27 +1442,22 @@ FIELDS.futuresOrderMarginApply = {
 };
 const TRADE_BODIES_2 = [];
 TRADE_BODIES_2.push(
-  // A top-up's first and zero sequence, the longest ids, and the largest amounts the book takes.
   { recipe: 'futuresMarginAdd', input: { ...MARGIN_ADD, sequence: 1 } },
   { recipe: 'futuresMarginAdd', input: { ...MARGIN_ADD, sequence: 0 } },
   { recipe: 'futuresMarginAdd', input: { ...MARGIN_ADD, amount: '0', sequence: 0 } },
   { recipe: 'futuresMarginLock', input: { ...MARGIN_LOCK, amount: MAX, positionId: 'p'.repeat(128) } },
   { recipe: 'futuresOrderMarginRelease', input: { ...FUT_RELEASE, sequence: 3 } },
-  // A fill with no fee, a zero fee, a fee past the book's sum, and the longest fill id.
   { recipe: 'futuresOrderMarginApply', input: { ...FUT_APPLY, fee: undefined } },
   { recipe: 'futuresOrderMarginApply', input: { ...FUT_APPLY, fee: '0' } },
   { recipe: 'futuresOrderMarginApply', input: { ...FUT_APPLY, amount: '0' } },
   { recipe: 'futuresOrderMarginApply', input: { ...FUT_APPLY, amount: MAX, fee: '0.000000000000000001' } },
   { recipe: 'futuresOrderMarginApply', input: { ...FUT_APPLY, fillId: 'f'.repeat(187), positionId: 'p'.repeat(128) } },
-  // One recipe's inputs under another's name.
   { recipe: 'futuresMarginLock', input: MARGIN_ADD },
   { recipe: 'futuresMarginAdd', input: MARGIN_LOCK },
   { recipe: 'futuresOrderMarginHold', input: FUT_RELEASE },
   { recipe: 'futuresOrderMarginRelease', input: FUT_HOLD },
   { recipe: 'futuresOrderMarginApply', input: FUT_HOLD },
 );
-// svc-trade's funding (`funding-settlement.ts`): one period's payment from a payer position's pot to the payee's
-// available, keyed on `<periodId>:<payerPositionId>:<payeePositionId>`.
 const PAYEE_POSITION = '5b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e';
 const FUNDING = {
   fundingId: `BTC-PERP:2026-09-03T00:00:00.000Z:${PROFIT.positionId}:${PAYEE_POSITION}`,
@@ -1664,7 +1478,6 @@ FIELDS.futuresFundingPay = {
   amount: SOME_AMOUNTS,
 };
 TRADE_BODIES_2.push(
-  // A payment to oneself, the longest funding id, and another recipe's inputs under its name and its own under another's.
   { recipe: 'futuresFundingPay', input: { ...FUNDING, payeeUserId: USER } },
   { recipe: 'futuresFundingPay', input: { ...FUNDING, fundingId: 'f'.repeat(184), payerPositionId: 'p'.repeat(128) } },
   { recipe: 'futuresFundingPay', input: MARGIN_LOCK },
@@ -1681,9 +1494,6 @@ for (const [recipe, base] of [
   fuzz(TRADE_BODIES_2, recipe, base);
 }
 
-// svc-trade's spot holds (`spot/trade-service/`): the token buyback's IOC order holds the rewards engine's quote in its
-// own hold and returns what did not fill, keyed on the order id; and the session and API key ids a call names, which the
-// door writes into the post's meta as svc-trade stamped a post it built (`auth-attribution.ts`).
 const BUYBACK_HOLD = { orderId: TAKER_ORDER, quoteAsset: 'USDT', amount: '100' };
 const BUYBACK_RELEASE = { ...BUYBACK_HOLD, amount: '12.5', sequence: 0 };
 FIELDS.buybackOrderHold = { orderId: ORDER_IDS, quoteAsset: ASSETS, amount: SOME_AMOUNTS };
@@ -1706,12 +1516,10 @@ const ATTRIBUTIONS = [
   'house-mm',
 ];
 const TRADE_BODIES_3 = [
-  // A later release, the largest sequence, and the smallest and largest amounts the book takes.
   { recipe: 'buybackOrderHoldRelease', input: { ...BUYBACK_RELEASE, sequence: 7 } },
   { recipe: 'buybackOrderHoldRelease', input: { ...BUYBACK_RELEASE, sequence: 2_147_483_647 } },
   { recipe: 'buybackOrderHold', input: { ...BUYBACK_HOLD, amount: MAX } },
   { recipe: 'buybackOrderHold', input: { ...BUYBACK_HOLD, amount: '0.000000000000000001' } },
-  // One recipe's inputs under another's name.
   { recipe: 'buybackOrderHold', input: ORDER_HOLD },
   { recipe: 'orderHold', input: BUYBACK_HOLD },
   { recipe: 'buybackOrderHoldRelease', input: BUYBACK_HOLD },
@@ -1722,7 +1530,6 @@ for (const [recipe, base] of [
 ]) {
   fuzz(TRADE_BODIES_3, recipe, base);
 }
-// Every attribution on the spot holds, and the first three on a recipe from each other recording.
 for (const attribution of ATTRIBUTIONS) {
   for (const [recipe, input] of [
     ['orderHold', ORDER_HOLD],
@@ -1741,15 +1548,11 @@ for (const attribution of ATTRIBUTIONS.slice(0, 3)) {
     { recipe: 'bankTransfer', input: TRANSFER, attribution },
   );
 }
-// An attribution on a body the recipe refuses, and an attribution named before the recipe.
 TRADE_BODIES_3.push(
   { recipe: 'buybackOrderHold', input: { ...BUYBACK_HOLD, amount: '0' }, attribution: ATTRIBUTIONS[0] },
   { attribution: ATTRIBUTIONS[1], recipe: 'orderHold', input: ORDER_HOLD },
 );
 
-// svc-trade's spot fills (`spot/trade-service/fills.ts`): two customers' orders matched on the book, the maker's rebate
-// from that fill's taker fee, and the token buyback's IOC order taking a customer's resting ask; and a fill's stamps, one
-// for each side's order, which the door writes into the post's meta as svc-trade stamped a fill it built.
 const MAKER = '33333333-3333-4333-8333-333333333333';
 const MAKER_ORDER = '4a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d';
 const TRADE_FILL = { ...MM_FILL, makerId: MAKER, makerOrderId: MAKER_ORDER, makerFeeBps: 10, takerFeeBps: 20 };
@@ -1780,15 +1583,12 @@ FIELDS.buybackTakerFill = {
   makerFeeBps: FILL_BPS,
 };
 const TRADE_BODIES_4 = [
-  // The taker sells; no fees; a fee that leaves a side nothing; the smallest fill with a fee.
   { recipe: 'tradeFill', input: { ...TRADE_FILL, takerSide: 'sell' } },
   { recipe: 'tradeFill', input: { ...TRADE_FILL, makerFeeBps: 0, takerFeeBps: 0 } },
   { recipe: 'tradeFill', input: { ...TRADE_FILL, qty: '0.000000000000000001', takerFeeBps: 1 } },
   { recipe: 'tradeFill', input: { ...TRADE_FILL, qty: '0.000000000000000001', takerFeeBps: 0, makerFeeBps: 0 } },
   { recipe: 'tradeFill', input: { ...TRADE_FILL, qty: MAX, quoteAmount: MAX } },
-  // A maker and taker who are the same person on two orders.
   { recipe: 'tradeFill', input: { ...TRADE_FILL, makerId: USER } },
-  // The rebate: the taker sells, a rate at the taker fee, above it, a maker fee, a rate that rounds to nothing.
   { recipe: 'tradeFillMakerRebate', input: { ...REBATE, takerSide: 'sell' } },
   { recipe: 'tradeFillMakerRebate', input: { ...REBATE, makerRebateBps: 20 } },
   { recipe: 'tradeFillMakerRebate', input: { ...REBATE, makerRebateBps: 21 } },
@@ -1796,11 +1596,9 @@ const TRADE_BODIES_4 = [
   { recipe: 'tradeFillMakerRebate', input: { ...REBATE, qty: '0.000000000000000001' } },
   { recipe: 'tradeFillMakerRebate', input: { ...REBATE, qty: '0', makerRebateBps: 0 } },
   { recipe: 'tradeFillMakerRebate', input: { ...REBATE, takerFeeBps: 0 } },
-  // The buyback: no fee, one asset on both sides, a fee that leaves the maker nothing.
   { recipe: 'buybackTakerFill', input: { ...BUYBACK_FILL, makerFeeBps: 0 } },
   { recipe: 'buybackTakerFill', input: { ...BUYBACK_FILL, baseAsset: 'USDT' } },
   { recipe: 'buybackTakerFill', input: { ...BUYBACK_FILL, quoteAmount: '0.000000000000000001', makerFeeBps: 1 } },
-  // One recipe's inputs under another's name.
   { recipe: 'tradeFill', input: MM_FILL },
   { recipe: 'tradeFill', input: REBATE },
   { recipe: 'tradeFillMakerRebate', input: TRADE_FILL },
@@ -1825,7 +1623,6 @@ const FILL_ATTRIBUTIONS = [
   { maker: STAMPS[0], taker: STAMPS[1], sessionId: STAMPS[0].sessionId },
   { ...STAMPS[0], maker: STAMPS[0], taker: STAMPS[1] },
 ];
-// Every fill stamp on each fill, a single stamp on each fill, and a fill stamp on a hold and on the house maker's fill.
 for (const attribution of FILL_ATTRIBUTIONS) {
   for (const [recipe, input] of [
     ['tradeFill', TRADE_FILL],
@@ -1846,9 +1643,6 @@ TRADE_BODIES_4.push(
   { recipe: 'orderHold', input: ORDER_HOLD, attribution: FILL_ATTRIBUTIONS[0] },
   { recipe: 'tradeFill', input: { ...TRADE_FILL, takerFeeBps: 10_000 }, attribution: FILL_ATTRIBUTIONS[0] },
 );
-
-// ── The fee charge in both modes (`TRADE_RECIPES_5`): svc-agents' usage charge in the asset, svc-trade's spot fee in the
-// token at the payer's stake discount (`fee-ifc.ts`) ────────────────────────────────────────────────────────────────
 
 const FEE_CALLERS = [
   { kind: 'bound', service: 'svc-trade' },
@@ -1883,13 +1677,10 @@ FIELDS.feeCharge = {
   discountBps: FILL_BPS,
 };
 const FEE_BODIES = [
-  // The discount rounds up, in the payer's favour; the smallest net; a net of nothing; the largest gross; no discount.
   { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: '100.000000000000000001' } },
   { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: '0.000000000000000003', discountBps: 3_333 } },
   { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: '0.000000000000000001', discountBps: 1 } },
   { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: MAX, discountBps: 9_999 } },
-  // The column's limit is the net's: a gross past it whose net fits, the same with no discount, a gross past 128 bits at
-  // half off, the largest gross whose net fits at the largest discount and one unit more, and a gross past 256 bits.
   { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: `1${'0'.repeat(20)}` } },
   { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: `1${'0'.repeat(20)}`, discountBps: 0 } },
   { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: `18${'0'.repeat(19)}`, discountBps: 5_000 } },
@@ -1898,23 +1689,17 @@ const FEE_BODIES = [
   { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: '9'.repeat(64), discountBps: 9_999 } },
   { recipe: 'feeCharge', input: { ...TOKEN_FEE, discountBps: 0 } },
   { recipe: 'feeCharge', input: (({ reason: _r, ...rest }) => rest)(TOKEN_FEE) },
-  // One mode's fields under the other mode, and both at once.
   { recipe: 'feeCharge', input: { ...ASSET_FEE, mode: 'token' } },
   { recipe: 'feeCharge', input: { ...TOKEN_FEE, mode: 'asset' } },
   { recipe: 'feeCharge', input: { ...TOKEN_FEE, assetId: 'IFC', amount: '80' } },
   { recipe: 'feeCharge', input: ASSET_FEE },
-  // The frozen bodies that name the fee charge.
   ...FEE_SUPERSEDED,
 ];
 fuzz(FEE_BODIES, 'feeCharge', TOKEN_FEE);
-// The order's stamp on the token charge, as svc-trade stamps it, and each malformed stamp.
 for (const attribution of [...ATTRIBUTIONS, FILL_ATTRIBUTIONS[0]]) {
   FEE_BODIES.push({ recipe: 'feeCharge', input: TOKEN_FEE, attribution });
 }
 
-// svc-pay's ramps (`services/svc-pay/src/user-money-service.ts`, `rails/deposit-reorg.ts`), as it sends them: a custody
-// deposit keyed by its chain output (`<network>:<tx>:<index>`) and its reversal by `<rail>:<railRef>`, and a withdrawal
-// attempt (`<id>:<attempt>`) with the network fee it was quoted. Recorded for svc-pay first, then for callers with no grant.
 const PAY_CALLERS = [
   { kind: 'bound', service: 'svc-pay' },
   { kind: 'bound', service: 'svc-bank' },
@@ -1931,8 +1716,6 @@ FIELDS.depositReverse = {
   depositId: ['d', 'd'.repeat(184), 'd'.repeat(185), 'a b', ' d', '', 7, null],
 };
 const PAY_BODIES = [
-  // svc-pay's own shapes: the smallest and widest reversal, one whose key only just fits, a withdrawal's fee at its
-  // smallest and widest, a hold whose total no longer fits the book, and the settle and reverse of the fee-carrying hold.
   { recipe: 'depositReverse', input: { ...PAY_REVERSE, amount: '0.000000000000000001' } },
   { recipe: 'depositReverse', input: { ...PAY_REVERSE, amount: MAX, assetId: 'U'.repeat(16) } },
   { recipe: 'depositReverse', input: { ...PAY_REVERSE, depositId: 'd'.repeat(184) } },
@@ -1946,16 +1729,12 @@ const PAY_BODIES = [
     { recipe, input: { ...PAY_WITHDRAW, amount: `${'9'.repeat(19)}`, fee: `${'9'.repeat(19)}` } },
     { recipe, input: { ...PAY_WITHDRAW, amount: '0', fee: '1' } },
   ]),
-  // One recipe's inputs under another's name.
   { recipe: 'depositReverse', input: PAY_DEPOSIT },
   { recipe: 'deposit', input: PAY_REVERSE },
   { recipe: 'depositReverse', input: PAY_WITHDRAW },
 ];
 fuzz(PAY_BODIES, 'depositReverse', PAY_REVERSE);
 
-// svc-pay's chargebacks (`services/svc-pay/src/chargeback-ledger.ts`), as it sends them: a dispute split across the
-// unsettled window and settled proceeds (or the owner's available, `settledPot: 'user'`), the fund's cover and its
-// repayment.
 const MERCHANT = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 const PAY_CHARGEBACK = {
   disputeId: 'dsp_1',
@@ -1995,7 +1774,6 @@ FIELDS.chargebackShortfallRecovered = FIELDS.chargebackShortfall;
 const PAY_CHARGEBACK_BODIES = [];
 for (const recipe of ['chargebackOpen', 'chargebackWon']) {
   PAY_CHARGEBACK_BODIES.push(
-    // Each leg alone, both zero, the settled leg on the owner's available, and two legs whose total no longer fits.
     { recipe, input: { ...PAY_CHARGEBACK, fromMerchantBalance: '0' } },
     { recipe, input: { ...PAY_CHARGEBACK, fromClearing: '0' } },
     { recipe, input: { ...PAY_CHARGEBACK, fromClearing: '0', fromMerchantBalance: '0' } },
@@ -2003,7 +1781,6 @@ for (const recipe of ['chargebackOpen', 'chargebackWon']) {
     { recipe, input: { ...PAY_CHARGEBACK, settledPot: 'user', fromMerchantBalance: '0' } },
     { recipe, input: { ...PAY_CHARGEBACK, fromClearing: MAX, fromMerchantBalance: '0.000000000000000001' } },
     { recipe, input: { ...PAY_CHARGEBACK, fromClearing: `${'9'.repeat(19)}`, fromMerchantBalance: `${'9'.repeat(19)}` } },
-    // A shortfall's inputs under its name.
     { recipe, input: PAY_SHORTFALL },
   );
   fuzz(PAY_CHARGEBACK_BODIES, recipe, PAY_CHARGEBACK);
@@ -2013,8 +1790,6 @@ for (const recipe of ['chargebackShortfall', 'chargebackShortfallRecovered']) {
   fuzz(PAY_CHARGEBACK_BODIES, recipe, PAY_SHORTFALL);
 }
 
-// svc-pay's FX conversions (`services/svc-pay/src/conversion/service.ts`): clearing holds, releases (with or without
-// sequence), booked fills, under-minimum reversals onto house inventory, and late fills (merchant or inventory funded).
 const CONVERSION_ID_SAMPLE = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
 const PAY_FX_HOLD = {
   conversionId: CONVERSION_ID_SAMPLE,
@@ -2082,7 +1857,6 @@ fuzz(PAY_FX_BODIES, 'fxConversionHold', PAY_FX_HOLD);
 fuzz(PAY_FX_BODIES, 'fxConversionRelease', PAY_FX_HOLD);
 for (const recipe of ['fxConversion', 'fxConversionReverse']) {
   PAY_FX_BODIES.push(
-    // Zero fee, zero spread, both zero, same assets, and grossTo overflow.
     { recipe, input: { ...PAY_FX_FILL, feeAmount: '0' } },
     { recipe, input: { ...PAY_FX_FILL, spreadAmount: '0' } },
     { recipe, input: { ...PAY_FX_FILL, feeAmount: '0', spreadAmount: '0' } },
@@ -2105,7 +1879,6 @@ PAY_FX_BODIES.push(
 );
 fuzz(PAY_FX_BODIES, 'fxConversionLateFill', PAY_FX_LATE);
 
-// svc-pay's payment capture, outside-custody fees and refunds (`payment-service/lifecycle.ts`, `refunds.ts`).
 const PAY_CAPTURE = {
   paymentId: 'pay-cap-1',
   merchantId: MERCHANT,
@@ -2196,7 +1969,6 @@ const PAY_BODIES_2 = [
   { recipe: 'paymentCapture', input: { ...PAY_CAPTURE, amount: MAX } },
   { recipe: 'paymentCapture', input: { ...PAY_CAPTURE, amount: '0.000000000000000001' } },
   { recipe: 'paymentCapture', input: PAY_REFUND },
-  // Outside-custody fees: canonical grossAmount formatting, rounding to zero, blank rate refusal, and 200-char key edge.
   { recipe: 'merchantFeeEarn', input: { ...PAY_MERCHANT_FEE, grossAmount: '100.00' } },
   { recipe: 'merchantFeeEarn', input: { ...PAY_MERCHANT_FEE, grossAmount: '0.000000000000000001', rate: { bps: 1 } } },
   { recipe: 'merchantFeeEarn', input: { ...PAY_MERCHANT_FEE, grossAmount: MAX, rate: { bps: 10_000 } } },
@@ -2220,7 +1992,6 @@ for (const recipe of ['paymentRefund', 'paymentRefundReverse']) {
     { recipe, input: { ...PAY_REFUND, source: 'settled', settledPot: 'user' } },
     { recipe, input: { ...PAY_REFUND, source: 'clearing', settledPot: 'user' } },
     { recipe, input: { ...PAY_REFUND, amount: MAX } },
-    // Key length boundary: `payment.refund.reverse:` (23) + 60 + `:` (1) + 116 = 200 vs 117 = 201.
     { recipe, input: { ...PAY_REFUND, paymentId: 'p'.repeat(60), refundId: 'r'.repeat(116) } },
     { recipe, input: { ...PAY_REFUND, paymentId: 'p'.repeat(60), refundId: 'r'.repeat(117) } },
     { recipe, input: PAY_CAPTURE },
@@ -2228,8 +1999,6 @@ for (const recipe of ['paymentRefund', 'paymentRefundReverse']) {
   fuzz(PAY_BODIES_2, recipe, PAY_REFUND);
 }
 
-// svc-pay's settlements (`payment-service/settlement.ts`), merchant proceeds payouts (`settlement-ledger.ts`,
-// `payment-service/payouts.ts`), and returned withdrawals (`withdrawals/returns/service.ts`).
 const PAY_SETTLEMENT = {
   merchantId: MERCHANT,
   window: '2026-12-02',
@@ -2281,7 +2050,6 @@ const PAY_BODIES_3 = [
   { recipe: 'merchantSettlement', input: { ...PAY_SETTLEMENT, gross: '10', fee: '10' } },
   { recipe: 'merchantSettlement', input: { ...PAY_SETTLEMENT, gross: '10', fee: '11' } },
   { recipe: 'merchantSettlement', input: { ...PAY_SETTLEMENT, merchantUserId: USER } },
-  // Key length boundary: `settlement:` (11) + 100 + `:` (1) + 83 + `:` (1) + 4 (`USDT`) = 200 vs 84 = 201.
   { recipe: 'merchantSettlement', input: { ...PAY_SETTLEMENT, merchantId: 'm'.repeat(100), window: 'w'.repeat(83) } },
   { recipe: 'merchantSettlement', input: { ...PAY_SETTLEMENT, merchantId: 'm'.repeat(100), window: 'w'.repeat(84) } },
   { recipe: 'merchantSettlement', input: PAY_PROCEEDS_PAYOUT },
@@ -2302,7 +2070,6 @@ for (const recipe of ['merchantProceedsPayoutHold', 'merchantProceedsPayoutSettl
 }
 fuzz(PAY_BODIES_3, 'withdrawReturned', PAY_WITHDRAW_RETURNED);
 
-/** Each distinct body's answer for each caller; every recipe must book for the first caller at least once. */
 function recording(recipes, bodies, callers = CALLERS) {
   const answers = [];
   const answerIndex = new Map();
@@ -2325,7 +2092,6 @@ function recording(recipes, bodies, callers = CALLERS) {
     if (!booked) throw new Error(`${NAME}: no body books ${recipe} for ${JSON.stringify(callers[0])}`);
   }
   const posts = answers.filter((a) => a.startsWith('{"post"')).length;
-  // One line each: the recipes, the callers and the distinct answers, then one body a line (`[body, [answer per caller]]`).
   const text = `${[JSON.stringify({ recipes, callers, answers }), ...cases.map((c) => JSON.stringify(c))].join('\n')}\n`;
   return { cases: cases.length, posts, text };
 }
@@ -2347,8 +2113,6 @@ const payFx = recording(PAY_FX_RECIPES, PAY_FX_BODIES, PAY_CALLERS);
 const pay2 = recording(PAY_RECIPES_2, PAY_BODIES_2, PAY_CALLERS);
 const pay3 = recording(PAY_RECIPES_3, PAY_BODIES_3, PAY_CALLERS);
 
-// ── The record's schemas, in the door's tree ───────────────────────────────────────────────────────────────────────
-
 const SCHEMAS = `${CRATE}src/door/schemas.json`;
 const tree = JSON.parse(readFileSync(SCHEMAS, 'utf8'));
 const canon = (v) => JSON.stringify(v);
@@ -2356,7 +2120,6 @@ const byContent = new Map();
 tree.nodes.forEach((n, i) => {
   if (!byContent.has(canon(n))) byContent.set(canon(n), i);
 });
-/** A part already in the tree with this content, or a new one at its end. */
 function place(n) {
   const key = canon(n);
   if (!byContent.has(key)) byContent.set(key, tree.nodes.push(n) - 1);
@@ -2385,12 +2148,10 @@ function checkOf(c) {
       if (d.format !== 'safeint') throw new Error(`number format ${d.format}`);
       return { k: 'int' };
     default:
-      // A record is portable: no refine reaches here (`defineProcedure` refuses one).
       throw new Error(`check ${d.check}`);
   }
 }
 
-/** One schema as the door's flat parts (`record-door.mjs` `build`, for what a portable record holds). */
 function node(s) {
   const d = s._zod.def;
   if (d.error) throw new Error(`a ${d.type} schema with its own error`);
@@ -2442,7 +2203,6 @@ tree.inputs.postRecipeReply = node(LEDGER_POST_RECIPE.output);
 tree.inputs.operatorReverse = node(LEDGER_OPERATOR_REVERSE.input);
 tree.inputs.operatorReverseReply = node(LEDGER_OPERATOR_REVERSE.output);
 
-// Drop the parts no input reaches any more, keeping the order of the rest.
 const reached = new Set();
 const visit = (id) => {
   if (reached.has(id)) return;
@@ -2476,9 +2236,6 @@ const nodesOut = nodes.map((n) => {
 });
 const inputsOut = Object.fromEntries(Object.entries(tree.inputs).map(([k, id]) => [k, re(id)]));
 
-// ── zod's verdicts on the door's inputs ────────────────────────────────────────────────────────────────────────────
-
-/** `record-door.mjs` `verdict`: `ok <output>` (`ok =` when the output is the input as sent), `issues <zod's issues>`. */
 function verdict(schema, text) {
   const input = text === null ? undefined : JSON.parse(text);
   let r;
@@ -2507,7 +2264,6 @@ for (const { input } of LEDGER_POST_RECIPE.samples) {
   parityCases.push(['postRecipe', text, null]);
   known.add(text);
 }
-// The operatorReverse door's record: its samples, the edges of each field, and replies the door may and may not give.
 const REVERSE_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const reverseBase = { originalTxId: REVERSE_ID, ordinal: '1', reason: 'LOCAL TEST', caseRef: 'case-1' };
 const replyBase = {
@@ -2545,8 +2301,6 @@ const casesOut = parityCases.map(([door, text, kept]) => {
   if (!verdictIndex.has(v)) verdictIndex.set(v, verdictsOut.push(v) - 1);
   return [door, text, verdictIndex.get(v)];
 });
-
-// ── Writing ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const PRETTIER = fileURLToPath(new URL('../../../node_modules/.bin/prettier', import.meta.url));
 const pretty = (file, text) => execFileSync(PRETTIER, ['--stdin-filepath', file], { input: text, encoding: 'utf8', maxBuffer: 1 << 28 });

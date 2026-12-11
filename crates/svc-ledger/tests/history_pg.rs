@@ -1,11 +1,3 @@
-//! The `history` slice against a real Postgres, each test in its own throwaway database (`support`). Without a URL it
-//! skips; with `REQUIRE_POSTGRES=1` it fails.
-//!
-//! The TypeScript proofs it ports, case for case: `history-postgres.test.ts`, `history-page-postgres.test.ts`,
-//! `history-page-order-id-postgres.test.ts`, `holdings-history-postgres.test.ts` and `holdings-history-door.test.ts`
-//! (there against a stand-in ledger, here against the book). Each books what its TypeScript test posts: the same
-//! recipes with the same arguments, recorded by `scripts/record-door.mjs` into `fixtures/history-book.golden.json`,
-//! stored as `PostgresLedger.post` stores them.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -61,9 +53,6 @@ fn migrated() -> Option<TestDb> {
     Some(db)
 }
 
-/// One post as `PostgresLedger.post` stores it: the transaction, each entry against its account (opened on first use),
-/// and the balance each leaves. A pause after it keeps every post on its own millisecond, as the TypeScript tests'
-/// windows assume.
 fn post(c: &mut Client, p: &Json) {
     let mut tx = c.transaction().unwrap();
     let key = s(p, "idempotency");
@@ -123,7 +112,6 @@ fn post(c: &mut Client, p: &Json) {
     std::thread::sleep(std::time::Duration::from_millis(3));
 }
 
-/// Books every post of the named list, in order.
 fn book(db: &TestDb, name: &str) {
     let Some(Json::Array(posts)) = BOOK.get(name) else {
         panic!("no book {name}")
@@ -186,7 +174,6 @@ fn code_of(e: ReadError) -> &'static str {
     }
 }
 
-/// The door over this database, with per-service keys for `svc-bank` and `svc-tax` in `keypair` mode.
 struct Doors {
     door: LedgerDoor,
     signers: Vec<(String, ServiceSigner)>,
@@ -265,7 +252,6 @@ fn doors(db: &TestDb) -> Doors {
 }
 
 impl Doors {
-    /// A signed `POST /trpc/<door>` from `service`: its status and parsed body.
     fn send(&self, service: &str, door: &str, body: &Json) -> (u16, Json) {
         let path = format!("/trpc/{door}");
         let text = body.compact();
@@ -305,13 +291,10 @@ fn obj(pairs: &[(&str, Json)]) -> Json {
     )
 }
 
-// ── history-postgres.test.ts ───────────────────────────────────────────────────────────────────────────────────────
-
 const SPENDER: &str = "11111111-1111-4111-8111-111111111111";
 const STRANGER: &str = "22222222-2222-4222-8222-222222222222";
 const QUIET: &str = "33333333-3333-4333-8333-333333333333";
 
-/// The spender's book and the window around it.
 fn spender() -> Option<(TestDb, Store, HistoryRange)> {
     let db = migrated()?;
     book(&db, "history");
@@ -337,7 +320,6 @@ fn history_returns_exactly_the_shape_svc_bank_parses() {
     );
     assert_eq!(first.direction, "debit");
     assert_eq!(format_amount(first.amount), "100.123456789012345678");
-    // On the wire: a bare array, these six keys, the amount a decimal string, the time ISO.
     let (status, body) = doors(&db).send(
         "svc-bank",
         "history",
@@ -469,7 +451,6 @@ fn history_answers_honest_empties() {
     };
     let refunded = posted_ms(&db, "hist-refund-1");
     let deposited = posted_ms(&db, "hist-deposit-1");
-    // An account that moved nothing in the window, and a zero-width window.
     assert_eq!(
         read(
             &store,
@@ -486,7 +467,6 @@ fn history_answers_honest_empties() {
         ),
         []
     );
-    // An account nobody has posted to: empty, and the read creates nothing.
     let never = "44444444-4444-4444-8444-444444444444";
     assert_eq!(read(&store, &available(never, "USDT"), wide), []);
     assert_eq!(
@@ -506,7 +486,6 @@ fn history_answers_honest_empties() {
     store.end();
 }
 
-/// `bulkEntries`: rows inserted in bulk, not posted (the test is about the limit, not the chain).
 fn bulk_entries(db: &TestDb, user: &str, count: i32) {
     let mut c = db.client();
     let id: String = c
@@ -545,8 +524,6 @@ fn bulk_window() -> HistoryRange {
     )
 }
 
-/// The window's two ends on moments the book holds exactly (whole seconds), which a posted entry's microseconds never
-/// are: `from` admits the entry at it, `to` holds back the entry at it.
 #[test]
 fn history_window_ends_are_exact_on_whole_moments() {
     let Some(db) = migrated() else { return };
@@ -604,7 +581,6 @@ fn history_refuses_one_row_past_the_cap_and_a_narrower_window_answers() {
         ),
         "{message}"
     );
-    // At the door it is 400 with its own message, never a short array.
     let (status, body) = doors(&db).send(
         "svc-bank",
         "history",
@@ -635,8 +611,6 @@ fn history_refuses_one_row_past_the_cap_and_a_narrower_window_answers() {
     store.end();
 }
 
-// ── history-page-postgres.test.ts ──────────────────────────────────────────────────────────────────────────────────
-
 const PAGER: &str = "71111111-1111-4111-8111-111111111111";
 const OTHER: &str = "72222222-2222-4222-8222-222222222222";
 const EMPTY: &str = "73333333-3333-4333-8333-333333333333";
@@ -660,7 +634,6 @@ fn page(store: &Store, input: &PageInput) -> Page {
     history::history_page(store, input).unwrap()
 }
 
-/// Every page from the first, following `nextCursor` (at most 50 pages).
 fn walk(store: &Store, base: &PageInput, limit: i64) -> (Vec<PageEntry>, usize) {
     let mut seen = Vec::new();
     let mut cursor = None;
@@ -687,7 +660,6 @@ fn tx_ids(entries: &[PageEntry]) -> Vec<String> {
     entries.iter().map(|e| e.entry.tx_id.clone()).collect()
 }
 
-/// The pager's book: three moves, another owner's, then seven entries tied on one timestamp after them.
 fn pager() -> Option<(TestDb, Store, i64, Vec<String>)> {
     let db = migrated()?;
     balance_trigger_off(&db);
@@ -868,7 +840,6 @@ fn page_answers_an_empty_history_empty_with_no_cursor_and_creates_nothing() {
         )),
         0
     );
-    // A page that ends exactly on the last entry has no next cursor; one entry of ten has one.
     let ten = page(&store, &scope(PAGER, 10));
     assert_eq!((ten.entries.len(), ten.next_cursor), (10, None));
     let one = page(&store, &scope(PAGER, 1));
@@ -930,7 +901,6 @@ fn page_refuses_garbage_cursors_with_a_typed_error() {
         );
         assert_eq!(code_of(refused.unwrap_err()), CURSOR_INVALID, "{cursor}");
     }
-    // At the door: 400 with the code the record names.
     let (status, body) = doors(&db).send(
         "svc-trade",
         "historyPage",
@@ -1101,7 +1071,6 @@ fn page_leaves_the_old_history_as_it_was() {
     let mut sorted = times.clone();
     sorted.sort_unstable();
     assert_eq!(times, sorted);
-    // The door still refuses a cursor on `history`, before its schema would strip it.
     let (status, body) = doors(&db).send(
         "svc-bank",
         "history",
@@ -1127,8 +1096,6 @@ fn page_leaves_the_old_history_as_it_was() {
     assert!(s(&body, "message").contains("socket"));
     store.end();
 }
-
-// ── history-page-order-id-postgres.test.ts ─────────────────────────────────────────────────────────────────────────
 
 mod oid {
     pub const TAKER: &str = "81111111-1111-4111-8111-111111111111";
@@ -1230,7 +1197,6 @@ fn order_ids_name_each_sides_own_order_on_fills_holds_amends_and_releases() {
         .collect();
     maker_hold_ids.sort_unstable();
     assert_eq!(maker_hold_ids, [oid::MAKER_ORDER, oid::MAKER_ORDER_2]);
-    // Against the house market maker, the customer's own order.
     let mm = by_reason(&taker, "trade.fill.mm_maker");
     assert_eq!(mm.len(), 1);
     assert_eq!(
@@ -1252,7 +1218,6 @@ fn order_ids_on_a_self_trade_follow_the_asset_each_line_received() {
     let on = |asset: &str| own.iter().find(|e| e.asset_id == asset).unwrap().clone();
     assert_eq!(order_of(&on("BTC")), Some(oid::SELF_BUY));
     assert_eq!(order_of(&on("USDT")), Some(oid::SELF_SELL));
-    // On an order-hold account page, the id is that account's own order.
     for order in [oid::SELF_BUY, oid::SELF_SELL] {
         let entries = hold_lines(&store, oid::SELF, order);
         assert!(entries.len() >= 2, "{order}");
@@ -1262,7 +1227,6 @@ fn order_ids_on_a_self_trade_follow_the_asset_each_line_received() {
         );
         assert!(entries.iter().any(|e| e.entry.reason == "trade.fill"));
     }
-    // The fee each line names is in the asset it received.
     assert_eq!(on("BTC").fee, Some(amt("0.002")));
     assert_eq!(on("USDT").fee, Some(amt("0.9")));
     store.end();
@@ -1290,7 +1254,6 @@ fn order_ids_are_null_on_a_line_with_no_order_on_the_wire_too() {
     let find = |reason: &str| entries.iter().find(|e| s(e, "reason") == reason).unwrap();
     assert_eq!(find("deposit.credited").get("orderId"), Some(&Json::Null));
     assert_eq!(s(find("order.hold.amend"), "orderId"), oid::TAKER_ORDER);
-    // The fee as a decimal string, and null as null.
     let fills: Vec<String> = entries
         .iter()
         .filter(|e| s(e, "reason") == "trade.fill")
@@ -1321,13 +1284,11 @@ fn a_fills_receiving_line_names_its_own_fee_and_every_other_line_none() {
         .collect();
     maker.sort_unstable();
     assert_eq!(maker, [Some(amt("0.6")), Some(amt("0.62"))]);
-    // Against the market maker, the customer's fee alone.
     let mm = by_reason(&taker, "trade.fill.mm_maker");
     assert_eq!(
         (mm[0].entry.amount, mm[0].fee),
         (amt("0.998"), Some(amt("0.002")))
     );
-    // A fill that booked no fee says 0.
     let free = by_reason(&lines(&store, oid::FREE), "trade.fill");
     assert_eq!(
         (free[0].asset_id.as_str(), free[0].entry.amount, free[0].fee),
@@ -1342,7 +1303,6 @@ fn a_fills_receiving_line_names_its_own_fee_and_every_other_line_none() {
         ),
         ("USDT", amt("300"), Some(Amount::ZERO))
     );
-    // Every other line: none, the paying leg on an order-hold page included.
     assert!(
         taker
             .iter()
@@ -1408,14 +1368,11 @@ fn order_ids_leave_paging_unchanged() {
     store.end();
 }
 
-// ── holdings-history-postgres.test.ts ──────────────────────────────────────────────────────────────────────────────
-
 const H_TAKER: &str = "91111111-1111-4111-8111-111111111111";
 const H_MAKER: &str = "92222222-2222-4222-8222-222222222222";
 const H_BB_MAKER: &str = "94444444-4444-4444-8444-444444444444";
 const DAY_MS: i64 = 86_400_000;
 
-/// The start of the day before now, on the UTC day boundary: every movement booked here is after it.
 fn day_before() -> i64 {
     (system_ms() / DAY_MS) * DAY_MS - DAY_MS
 }
@@ -1423,7 +1380,6 @@ fn day_before() -> i64 {
 fn holdings_book() -> Option<(TestDb, Store)> {
     let db = migrated()?;
     book(&db, "holdings");
-    // `clearOfMinuteEnd`: the transfers next share one 60 s bucket.
     let left = 60_000 - system_ms() % 60_000;
     if left < 10_000 {
         std::thread::sleep(std::time::Duration::from_millis(
@@ -1468,7 +1424,6 @@ fn held_of(read: &HoldingsHistory, asset: &str) -> Amount {
         .map_or(Amount::ZERO, |h| h.amount)
 }
 
-/// `[inflow, outflow, fee]` of each row under one asset and reason.
 fn flows(read: &HoldingsHistory, asset: &str, reason: &str) -> Vec<[String; 3]> {
     read.movements
         .iter()
@@ -1502,7 +1457,6 @@ fn holdings_are_every_account_of_the_owner_locks_included_and_replay_to_nothing(
     }
     assert_eq!(format_amount(held_of(&got, "BTC")), "0.00698");
     assert_eq!(format_amount(held_of(&got, "USDT")), "400");
-    // Holdings less every movement since before the first one is zero.
     let maker = holdings(&store, H_MAKER);
     for asset in ["USDT", "BTC"] {
         assert_eq!(
@@ -1560,7 +1514,6 @@ fn holdings_leave_out_moves_between_the_owners_own_accounts() {
         flows(&got, "BTC", "withdraw.settled"),
         [row("0", "0.003", "0")]
     );
-    // Money in and money out under one reason in one bucket stay apart.
     assert_eq!(
         flows(&got, "USDT", "bank.transfer.manual"),
         [row("50", "50", "0")]
@@ -1705,8 +1658,6 @@ fn holdings_refuse_a_start_in_the_future_or_off_its_bucket() {
     }
 }
 
-// ── holdings-history-door.test.ts, and the wire form ───────────────────────────────────────────────────────────────
-
 fn holdings_ask(owner: &str, from: &str, bucket: i64) -> Json {
     obj(&[
         ("ownerType", Json::str("user")),
@@ -1778,7 +1729,6 @@ fn the_holdings_door_answers_svc_bank_with_decimal_strings_and_iso_bucket_starts
             assert!(decimal(&s(m, k)), "{k} {m:?}");
         }
     }
-    // The wire is the read, field for field.
     let direct = holdings(&store, H_TAKER);
     assert_eq!(moved.len(), direct.movements.len());
     store.end();
@@ -1816,7 +1766,6 @@ fn the_holdings_door_refuses_a_caller_it_does_not_list_and_a_window_or_owner_it_
         ("bucketSeconds", Json::int(3_600)),
     ]);
     assert_eq!(d.send("svc-bank", "holdingsHistory", &house).0, 400);
-    // A start this door can answer, for an owner with no book: nothing held, nothing moved.
     let (status, body) = d.send(
         "svc-bank",
         "holdingsHistory",

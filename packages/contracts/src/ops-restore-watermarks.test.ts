@@ -52,7 +52,6 @@ describe('jointWatermark', () => {
     expect(r.agree).toBe(true);
   });
   it('refuses a read whose integrity differs from a stamped one, though its position matches (#7044)', () => {
-    // An approval revoked after the stamp keeps identity's row count and moves only its per-status digest.
     const stamped = stamps.map((s) => (s.service === 'identity' ? { ...s, integrity: 'digest-before' } : s));
     const revoked = reads.map((r) => (r.service === 'identity' ? { ...r, integrity: 'digest-after' } : r));
     const r = jointWatermark({ cutOff, stamps: stamped, reads: revoked });

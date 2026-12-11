@@ -2,9 +2,6 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { NAV_METRIC_DAYS_MAX } from './notify-call-schemas.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-notify `navMetrics.*`, one record per call: svc-notify mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-notify', module: 'notify', transport: 'trpc' } as const;
 
 export const NOTIFY_NAV_METRICS_SEARCH_MISSES = defineProcedure({
@@ -20,7 +17,6 @@ export const NOTIFY_NAV_METRICS_SEARCH_MISSES = defineProcedure({
     from: z.string(),
     to: z.string(),
     days: z.array(z.object({ day: z.string(), count: z.number().int().nonnegative() })),
-    /** Sent once with no retry (a lost count stays lost) to a public write anyone can call: neither floor nor ceiling. */
     approximate: z.literal(true),
   }),
   samples: [

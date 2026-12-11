@@ -2,9 +2,6 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { assetIdSchema } from './asset-id.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-bank `cashOut.*`, one record per call, written from its router while its Rust port is in flight: every app caller calls it by its record, and the router keeps its own schemas until the port's switch. */
-
 const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
 
 export const CASH_OUT_STATUSES = ['refused', 'processing', 'completed', 'failed', 'cancelled', 'returned'] as const;
@@ -36,11 +33,6 @@ export const request = z
   })
   .strict();
 
-/**
- * `bank.cashOut.quote/start/requests` (BK-ord-01, J-bank-03): cash out to one of the customer's linked bank accounts
- * (`./cash-out.ts`). Asking takes `trade:withdraw`, the step-up scope, as every money-out door does. Only a request the
- * banking partner can take is held; the partner's answers come through its signed job doors, never through this router.
- */
 export const amount = z
   .string()
   .trim()
@@ -50,7 +42,6 @@ export const ask = { assetId: assetIdSchema.trim().min(1).max(16), amount, linke
 
 export const LINKED_ACCOUNT_STATES = ['unverified', 'verified'] as const;
 
-/** Why an account cannot be used, in the order they are checked. */
 export const LINKED_ACCOUNT_BLOCKERS = [
   'bank.linked_account_unverified',
   'bank.offramp_cooling_unset',
@@ -73,7 +64,6 @@ export const account = z
   })
   .strict();
 
-/** The customer's own cash-out requests, newest first. */
 export const BANK_CASH_OUT_REQUESTS = defineProcedure({
   ...base,
   name: 'bank.cashOut.requests',
@@ -89,8 +79,6 @@ export const BANK_CASH_OUT_REQUESTS = defineProcedure({
   ],
 });
 
-/** The signed receipt of a cash-out that was paid out: its text, SHA-256, signature, and the ledger
- * transaction or (partner-held) the partner's move that paid it. */
 export const BANK_CASH_OUT_RECEIPT = defineProcedure({
   ...base,
   name: 'bank.cashOut.receipt',
@@ -115,7 +103,6 @@ export const BANK_CASH_OUT_RECEIPT = defineProcedure({
   ],
 });
 
-/** The entry checks, the account and what stands in the way, or the partner's fee and what arrives. None is invented. */
 export const BANK_CASH_OUT_QUOTE = defineProcedure({
   ...base,
   name: 'bank.cashOut.quote',
@@ -145,7 +132,6 @@ export const BANK_CASH_OUT_QUOTE = defineProcedure({
   ],
 });
 
-/** Ask to cash out, behind the step-up scope. The request id is the business key of one ask. */
 export const BANK_CASH_OUT_START = defineProcedure({
   ...base,
   name: 'bank.cashOut.start',

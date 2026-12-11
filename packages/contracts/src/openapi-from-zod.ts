@@ -1,10 +1,3 @@
-/**
- * G-developer (PTX-M19-R02, PTX-M19-R04, PTX-M19-R05, PTX-M05-R08).
- * OpenAPI from existing Zod 4 via @asteasolutions/zod-to-openapi@8.5.0.
- * Changelog/deprecation is contractual. SDK money is an explicit decimal
- * string. FIX is reached through an adapter, not a recut — FIX OpenAPI refuses here.
- */
-
 import { createRequire } from 'node:module';
 import { z } from 'zod';
 import { instrumentIdSchema, instrumentSchema, quoteConventionSchema } from './instruments.js';
@@ -78,7 +71,6 @@ export function refuseFixOpenApiThisPr(surface?: string | null): DeveloperRefusa
   return null;
 }
 
-/** SDK decimal handling is explicit. IEEE / JS number money refuses. */
 export function refuseIeeeSdkMoney(input: {
   readonly wireType?: string | null;
   readonly format?: string | null;
@@ -97,7 +89,6 @@ export function refuseIeeeSdkMoney(input: {
   return null;
 }
 
-/** Changelog/deprecation is contractual. A removed field without both refuses. */
 export function refuseSilentContractBreak(input: {
   readonly previousFields: readonly string[];
   readonly nextFields: readonly string[];
@@ -182,7 +173,7 @@ export function generateOpenApiFromZod(
     adapter.extendZodWithOpenApi(z);
     const registry = new adapter.OpenAPIRegistry();
     for (const [name, schema] of Object.entries(schemas)) {
-      // zod-to-openapi 8 only adds `.openapi()` to schemas built after
+      // External: zod-to-openapi 8 only adds `.openapi()` to schemas built after
       // extendZodWithOpenApi; a clone is built now, so it has the method.
       if (schema) registry.register(name, schema.clone());
     }

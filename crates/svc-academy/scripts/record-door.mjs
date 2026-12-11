@@ -1,19 +1,3 @@
-// Records, from the TypeScript svc-academy in this checkout, what the Rust crate's door is held to:
-//
-// - `src/door/calls.rs`: every call's path, query or mutation, who may call it (the scope or public), whether its
-//   handler turns a refusal into an answer through `guard()` or lets it out raw, and which slice owns it.
-// - `src/door/schemas.json`: every call's input schema, as the tree of zod 4 parts the Rust zod engine runs.
-// - `src/door/errors_table.rs`: each academy refusal code with the tRPC code and the message `toTrpcError` sends.
-// - `tests/fixtures/input-parity.golden.json`: zod's own verdict on a few thousand inputs, made from each schema.
-// - `tests/fixtures/env-parity.golden.json`: what `env.ts` answers for a set of environments.
-//
-// Run from the repository root, with the workspace packages built (`pnpm --filter "@intafaced/svc-academy^..." build`):
-//   TZ=UTC node --import tsx crates/svc-academy/scripts/record-door.mjs          writes the files
-//   TZ=UTC node --import tsx crates/svc-academy/scripts/record-door.mjs --check  fails when a written file is stale
-//
-// It reads the TypeScript service and `services/svc-academy/src/wire-replay.golden.json`; it never writes there. It
-// stops being runnable when the TypeScript service is deleted, and from then on what it wrote is the reference.
-
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -23,8 +7,6 @@ const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const CRATE = fileURLToPath(new URL('../', import.meta.url));
 const SVC = `${ROOT}services/svc-academy/src/`;
 const NAME = 'record-door';
-// The TypeScript service was deleted when svc-academy switched to this crate (weed project-state#3343): what this script
-// wrote is now the reference, and a change to it is made in the recorded file itself. Read the TypeScript in git history.
 if (!existsSync(SVC)) {
   console.error(
     `${NAME}: services/svc-academy no longer exists (the Rust crate replaced it); nothing to record from. The files it wrote are the reference now.`,
@@ -52,9 +34,6 @@ const refusing = new Proxy(() => undefined, {
 const procedures = createAcademyRouter(refusing)._def.procedures;
 const paths = Object.keys(procedures).sort((a, b) => a.localeCompare(b));
 
-// ── Who owns each call ─────────────────────────────────────────────────────────────────────────────────────────────
-
-/** The slices (one Rust module each), and the calls each owns: exact paths, then `prefix*` patterns. */
 const SLICES = {
   door: ['health', 'admin.settingsStatus'],
   curriculum: [
@@ -329,7 +308,6 @@ function sliceOf(path) {
   const exact = Object.entries(SLICES).filter(([, list]) => list.includes(path));
   if (exact.length === 1) return exact[0][0];
   if (exact.length > 1) throw new Error(`${path} is named by two slices`);
-  // The longest matching pattern wins: `videoProgress.*` over `video*`.
   const matches = Object.entries(SLICES)
     .flatMap(([slice, list]) => list.filter((p) => p.endsWith('*') && path.startsWith(p.slice(0, -1))).map((p) => [p.length, slice]))
     .sort((a, b) => b[0] - a[0]);
@@ -339,9 +317,6 @@ function sliceOf(path) {
   return matches[0][1];
 }
 
-// ── The door table ─────────────────────────────────────────────────────────────────────────────────────────────────
-
-/** The calls whose handler does not run `guard()` (router.ts and the spread routers), read by hand. */
 const UNGUARDED = new Set([
   'admin.abortReport',
   'admin.bulkEmail',
@@ -377,7 +352,6 @@ const UNGUARDED = new Set([
   'setCourseEmails',
 ]);
 
-/** The calls whose handler consumes an identity-issued approval first (`consumeApproval`). */
 const APPROVAL_GATED = new Set([
   'appointAmbassador',
   'freezeAmbassador',
@@ -391,12 +365,10 @@ const APPROVAL_GATED = new Set([
 const CALLERS = ['anon', 'read', 'write', 'operator'];
 const bodyOf = (group, request, caller) => golden.bodies[golden.answers[group][request][CALLERS.indexOf(caller)]];
 
-/** The scope a call requires, from which of the replay's callers it refused and how it named the scope. */
 function scopeOf(path) {
   const named = CALLERS.map((c) => bodyOf(path, 'store-down valid', c)).map((b) => /Scope \\"([a-z:]+)\\" is required/.exec(b)?.[1]);
   const first = named.find(Boolean);
   if (first) return first;
-  // The read caller holds only academy:read; a call it was not refused requires exactly that.
   return 'academy:read';
 }
 
@@ -426,9 +398,6 @@ const table = callers.map((c) => {
   };
 });
 
-// ── The input schemas ──────────────────────────────────────────────────────────────────────────────────────────────
-
-/** Each refine's function source, named: the Rust crate implements each by its name (`src/door/refines.rs`). */
 const REFINES = {
   'value=>(value.grantId?1:0)+(value.publicId?1:0)===1': 'grant_or_public_id',
   '(n) => !ACADEMY_BUILTIN_ROLES.includes(n)': 'not_builtin_role',
@@ -581,11 +550,8 @@ for (const path of paths) {
   if (ins.length === 1) inputs[path] = node(ins[0]);
 }
 
-// ── zod's verdicts ─────────────────────────────────────────────────────────────────────────────────────────────────
-
 const byNode = [...ids.entries()].reduce((m, [s, id]) => m.set(id, s), new Map());
 
-/** `ok <output>`, `issues <zod's issues>`, or `throws <message>` when a refine itself throws (tRPC answers 400 with it). */
 function verdict(schema, input, text) {
   let r;
   try {
@@ -595,11 +561,9 @@ function verdict(schema, input, text) {
   }
   if (!r.success) return `issues ${JSON.stringify(r.error.issues)}`;
   const out = JSON.stringify(r.data) ?? 'undefined';
-  // `ok =`: the output is the input as sent.
   return out === text ? 'ok =' : `ok ${out}`;
 }
 
-/** Strings tried for each string part: what one accepts is a valid sample of it, the rest probe its checks. */
 const POOL = [
   '',
   ' ',
@@ -678,14 +642,12 @@ const POOL = [
   'x'.repeat(41),
 ];
 
-/** How a long probe is written in the parity file: `["repeat", before, unit, count, after]`, read back the same way. */
 const LONG = new Map();
 function long(before, unit, count, after = '') {
   const s = before + unit.repeat(count) + after;
   if (s.length > 64) LONG.set(s, ['repeat', before, unit, count, after]);
   return s;
 }
-/** `["many", element as JSON text, count]`: an array of one element repeated. */
 const MANY = new WeakMap();
 function many(el, count) {
   const arr = Array.from({ length: count }, () => el);
@@ -743,7 +705,6 @@ const DATES = [
   {},
 ];
 
-/** A value the part accepts, when one is found; `undefined` otherwise. */
 function sample(id, depth = 0) {
   const s = byNode.get(id);
   const n = nodes[id];
@@ -782,7 +743,6 @@ function sample(id, depth = 0) {
         if (sv !== undefined) out[k] = sv;
       }
       if (ok(out)) return out;
-      // Try the refines' usual escape: every nullable field null, every optional left out.
       const lean = {};
       for (const [k, v] of n.shape) {
         const inner = nodes[v];
@@ -797,7 +757,6 @@ function sample(id, depth = 0) {
       if (el === undefined) return [];
       const arr = Array.from({ length: Math.max(min, 1) }, () => structuredClone(el));
       if (ok(arr)) return arr;
-      // Unique ids: number each element's string fields.
       const numbered = arr.map((e, i) => (typeof e === 'object' && e && !Array.isArray(e) ? { ...e, id: `${e.id ?? 'id'}-${i}` } : e));
       return ok(numbered) ? numbered : arr;
     }
@@ -815,7 +774,6 @@ function sample(id, depth = 0) {
   }
 }
 
-/** Values to put at one place in a sample, chosen from the part found there. */
 function probes(id) {
   const s = byNode.get(id);
   const n = nodes[id];
@@ -847,7 +805,6 @@ function probes(id) {
   }
 }
 
-/** Every place in a value's tree, with the part that checks it: [path, nodeId]. */
 function places(id, value, path = [], depth = 0, out = []) {
   if (depth > 4) return out;
   let n = nodes[id];
@@ -883,7 +840,6 @@ function setAt(value, path, v) {
   return copy;
 }
 
-/** A cheap deterministic shuffle, so a schema's many probes are thinned the same way on every run. */
 function pick(list, max, seed) {
   if (list.length <= max) return list;
   const scored = list.map((v, i) => [createHash('sha256').update(`${seed}:${i}`).digest().readUInt32BE(0), v]);
@@ -894,11 +850,6 @@ function pick(list, max, seed) {
 }
 
 const recordedCalls = new Map(golden.calls.map((c) => [c.path, c]));
-/**
- * Each case is `[path, input, verdict]`; an input is null (none), JSON text, or `[base, at, value]`: base `bases[base]`
- * with the value at path `at` replaced by `value`, or removed when `value` is null. `value` is JSON text, or a long one
- * written short: `["repeat", before, unit, count, after]` (a string) or `["many", element JSON text, count]` (an array).
- */
 const cases = [];
 const bases = [];
 const seenRoots = new Map();
@@ -908,7 +859,6 @@ for (const path of paths) {
     cases.push([path, null, verdict({ safeParse: () => ({ success: true, data: undefined }) }, undefined, null)]);
     continue;
   }
-  // Calls sharing one schema share its cases: the first one carries them, the rest one each.
   const schema = byNode.get(id);
   const texts = new Set();
   const add = (v, encoded) => {
@@ -938,7 +888,6 @@ for (const path of paths) {
     path,
   ))
     add(m, [base, p, encodeProbe(v)]);
-  // Two faults at once, so the order issues come in is held too.
   const ps = places(id, mine);
   if (ps.length >= 2) {
     const [[p1], [p2]] = [ps[0], ps.at(-1)];
@@ -946,8 +895,6 @@ for (const path of paths) {
     if (both !== undefined) add(both);
   }
 }
-
-// ── The error table ────────────────────────────────────────────────────────────────────────────────────────────────
 
 const STATUS_CODE = {
   400: 'BAD_REQUEST',
@@ -970,8 +917,6 @@ const errors = ACADEMY_ERROR_CODES.map((code) => {
   if (!STATUS_CODE[status]) throw new Error(`${code}: status ${status}`);
   return { code, trpc: STATUS_CODE[status], send, copy };
 });
-
-// ── The environment ────────────────────────────────────────────────────────────────────────────────────────────────
 
 const ENV_BASE = {
   EDGE_PRINCIPAL_SECRET: 'placeholder-academy-env-parity-edge-secret',
@@ -1038,15 +983,6 @@ const envCases = ENV_CASES.map((overrides) => {
   return { env: vars, answer: JSON.parse(out) };
 });
 
-/**
- * The parity file: each distinct verdict once (`verdicts`), and each case as `[path, input as JSON text or null, verdict
- * index]`, one per line, so a changed verdict reads as a one-line difference.
- */
-/**
- * The parity fixture, in files the CI review can read: the distinct verdicts and base inputs once
- * (`input-parity/verdicts.golden.json`), and each slice's cases (`input-parity/<slice>.golden.json`), each case naming
- * its verdict by index.
- */
 function parityFiles() {
   const verdicts = [];
   const at = new Map();
@@ -1061,8 +997,6 @@ function parityFiles() {
     ...Object.entries(bySlice).map(([slice, rows]) => [`${dir}${slice}.golden.json`, `{"cases":[${rows.join(',')}]}`]),
   ];
 }
-
-// ── Writing ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const HEADER = '// @generated by crates/svc-academy/scripts/record-door.mjs from the TypeScript svc-academy. Do not edit by hand.\n';
 const rustStr = (s) => JSON.stringify(s);
@@ -1119,7 +1053,6 @@ const outputs = [
   [`${CRATE}tests/fixtures/env-parity.golden.json`, `${JSON.stringify({ cases: envCases }, null, 1)}\n`],
 ];
 
-/** Each file leaves in the shape the repo's checks hold it to: `cargo fmt --check` for Rust, `format:check` for JSON. */
 const PRETTIER = fileURLToPath(new URL('../../../node_modules/.bin/prettier', import.meta.url));
 const formatted = (file, text) => {
   if (file.endsWith('.rs')) return execFileSync('rustfmt', ['--edition', '2024', '--emit', 'stdout'], { input: text, encoding: 'utf8' });

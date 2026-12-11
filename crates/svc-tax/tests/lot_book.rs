@@ -1,4 +1,3 @@
-//! `lot-book.test.ts`, case for case. Every figure here is hand-computed TEST data.
 #![allow(
     clippy::unwrap_used,
     clippy::indexing_slicing,

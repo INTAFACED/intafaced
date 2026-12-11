@@ -172,16 +172,220 @@ function type(label: string, value: string) {
   });
 }
 
+function renderFramed() {
+  root = createRoot(host);
+  const mounted = root;
+  act(() =>
+    mounted.render(
+      <VenueFuturesDesk
+        mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}
+        symbol="BTC-PERP"
+        frame={(parts) => (
+          <>
+            {parts.ticket}
+            <button
+              type="button"
+              data-testid="ladder-ask"
+              onClick={() => parts.toTicketOn(parts.market)('buy', { size: '0.006', price: '60010' })}
+            />
+            <button type="button" data-testid="ladder-short" onClick={() => parts.toTicketOn(parts.market)('sell', { size: '0.006' })} />
+            <button type="button" data-testid="key-buy-limit" onClick={() => parts.keys.trade('buy', 'limit')} />
+            <button type="button" data-testid="key-sell-market" onClick={() => parts.keys.trade('sell', 'market')} />
+            <button type="button" data-testid="key-size" onClick={() => parts.keys.focusSize()} />
+          </>
+        )}
+      />,
+    ),
+  );
+}
+
+const previewInput = (label: string) =>
+  host.querySelector<HTMLInputElement>(`[data-testid="venue-ticket-preview"] input[aria-label="${label}"]`);
+
+describe('the ladder feeds the order form before any wallet (#12311)', () => {
+  it('a price click carries its price and the ladder size into the form, as a limit there', () => {
+    renderFramed();
+    act(() => host.querySelector<HTMLButtonElement>('[data-testid="ladder-ask"]')!.click());
+    expect(previewInput('Size (BTC)')?.value).toBe('0.006');
+    expect(previewInput('Price')?.value).toBe('60010');
+    const summary = host.querySelector('[data-testid="venue-ticket-preview-summary"]')!.textContent;
+    expect(summary).toContain('360.06');
+    expect(summary).toContain('0.054009');
+  });
+
+  it('a picked price cleared from its field is a market order again, at the best ask', () => {
+    renderFramed();
+    act(() => host.querySelector<HTMLButtonElement>('[data-testid="ladder-ask"]')!.click());
+    type('Price', '');
+    expect(host.querySelector('[data-testid="venue-ticket-preview-summary"]')!.textContent).toContain('375.72');
+  });
+
+  it('Short carries the ladder size and the side, and no price', () => {
+    renderFramed();
+    act(() => host.querySelector<HTMLButtonElement>('[data-testid="ladder-short"]')!.click());
+    expect(previewInput('Size (BTC)')?.value).toBe('0.006');
+    expect(previewInput('Price')).toBeNull();
+    const pressed = [...host.querySelectorAll('[data-testid="venue-ticket-preview"] [aria-pressed="true"]')];
+    expect(pressed.map((x) => x.textContent)).toEqual(['Short']);
+  });
+
+  it('on a market the venue takes no limit on, the price click says why it was not carried', () => {
+    world.markets = [{ ...BTC, orderTypes: ['market'] }];
+    renderFramed();
+    act(() => host.querySelector<HTMLButtonElement>('[data-testid="ladder-ask"]')!.click());
+    expect(previewInput('Size (BTC)')?.value).toBe('0.006');
+    expect(previewInput('Price')).toBeNull();
+    expect(host.querySelector('[data-testid="venue-ticket-preview"] [role="alert"]')?.textContent).toContain('60010');
+  });
+});
+
+describe("the desk's trading keys reach the order form before any wallet", () => {
+  const click = (id: string) => act(() => host.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!.click());
+
+  it('a limit buy key puts Long and a limit at the best ask; a market sell key puts Short and no price', () => {
+    renderFramed();
+    click('key-buy-limit');
+    expect(previewInput('Price')?.value).toBe('62620');
+    const pressed = () =>
+      [...host.querySelectorAll('[data-testid="venue-ticket-preview"] [aria-pressed="true"]')].map((x) => x.textContent);
+    expect(pressed()).toEqual(['Long']);
+    click('key-sell-market');
+    expect(previewInput('Price')).toBeNull();
+    expect(pressed()).toEqual(['Short']);
+  });
+
+  it('on a market the venue takes no limit on, the limit key says so and carries no price', () => {
+    world.markets = [{ ...BTC, orderTypes: ['market'] }];
+    renderFramed();
+    click('key-buy-limit');
+    expect(previewInput('Price')).toBeNull();
+    expect(host.querySelector('[data-testid="venue-ticket-preview"] [role="alert"]')?.textContent).toContain(
+      'takes no Limit orders on BTC-PERP',
+    );
+  });
+});
+
 describe('the futures order form before any wallet or session', () => {
+  it('shows size, leverage, the order value, margin and fee at the venue rates, and one action: make a wallet', () => {
+    render();
+    const form = host.querySelector('[data-testid="venue-ticket-preview"]');
+    expect(form).not.toBeNull();
+    expect(form!.textContent).toContain('Long');
+    expect(form!.textContent).toContain('Short');
+    type('Size (BTC)', '0.01');
+    type('Leverage (times)', '5');
+    const summary = form!.querySelector('[data-testid="venue-ticket-preview-summary"]')!.textContent;
+    expect(summary).toContain('626.2');
+    expect(summary).toContain('Margin at 5x');
+    expect(summary).toContain('125.24');
+    expect(summary).toContain('0.28179');
+    expect(form!.querySelector('[data-testid="venue-ticket-preview-fees"]')!.textContent).toContain('0.045%');
+    expect(form!.querySelector('[data-testid="venue-ticket-preview-fees"]')!.textContent).toContain('0.015%');
+    const actions = form!.querySelectorAll('[data-testid="venue-ticket-preview-go"]');
+    expect(actions).toHaveLength(1);
+    expect(actions[0]!.getAttribute('href')).toBe('/wallet/embedded');
+    expect(form!.textContent).toContain('start a trading session');
+  });
+
+  it('with a wallet in this browser, the one action connects it', () => {
+    world.wallets = [{ info: { uuid: 'w1', name: 'INTAFACED wallet' } }];
+    render();
+    const go = host.querySelector<HTMLButtonElement>('[data-testid="venue-ticket-preview-go"]');
+    expect(go?.textContent).toContain('INTAFACED wallet');
+    act(() => go!.click());
+    expect(world.connect).toHaveBeenCalledWith(world.wallets[0]);
+  });
+
+  it('a wallet connected on another network than the venue’s is switched, never connected again', () => {
+    world.wallets = [{ info: { uuid: 'w1', name: 'INTAFACED wallet (TEST)' } }];
+    world.wrongNetwork = true;
+    render();
+    const go = host.querySelector<HTMLButtonElement>('[data-testid="venue-ticket-preview-go"]');
+    expect(go?.textContent).toBe('Switch your wallet to the venue’s network to trade');
+    act(() => go!.click());
+    expect(world.switchNetwork).toHaveBeenCalledTimes(1);
+    expect(world.connect).not.toHaveBeenCalled();
+  });
+
   it('J-derivatives-01 #6 (#14642): before any wallet, a typed size shows a liquidation price, with its condition', () => {
     world.markets = [{ ...BTC, maintenanceMarginRate: { known: true, value: '0.02' } }];
     render();
     type('Size (BTC)', '0.01');
     type('Leverage (times)', '5');
     const summary = host.querySelector('[data-testid="venue-ticket-preview-summary"]')!.textContent;
-    expect(summary).toContain('Liquidation price51,348.4 USDC');
+    expect(summary).toContain('Liquidation price51,348If only');
     expect(summary).toContain('If only this order’s margin backs it.');
     expect(summary).not.toContain('At review');
+  });
+
+  it('leverage above the venue maximum is refused in words, and the summary waits', () => {
+    render();
+    type('Size (BTC)', '0.01');
+    type('Leverage (times)', '41');
+    const form = host.querySelector('[data-testid="venue-ticket-preview"]')!;
+    expect(form.querySelector('[role="alert"]')?.textContent).toContain('40x');
+    expect(form.querySelector('[data-testid="venue-ticket-preview-summary"]')!.textContent).not.toContain('Margin at 41x');
+  });
+
+  it('with no account the venue names no rate of its own: the fee waits for review, never a guessed one', () => {
+    world.markets = [{ ...BTC, takerFeeBps: { known: false }, makerFeeBps: { known: false } }];
+    render();
+    type('Size (BTC)', '0.01');
+    const form = host.querySelector('[data-testid="venue-ticket-preview"]')!;
+    expect(form.querySelector('[data-testid="venue-ticket-preview-fees"]')!.textContent).toContain('by your fee tier on the venue');
+    const summary = form.querySelector('[data-testid="venue-ticket-preview-summary"]')!.textContent;
+    expect(summary).toContain('626.2');
+    expect(summary).toMatch(/Opening fee\s*At review/);
+  });
+});
+
+describe('the leverage setting beside the order form', () => {
+  const margin = () => host.querySelector<HTMLElement>('[data-testid="venue-margin"]')!;
+  function typeLeverage(value: string) {
+    const input = margin().querySelector<HTMLInputElement>('input[aria-label="Leverage (times)"]');
+    expect(input).not.toBeNull();
+    act(() => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      set.call(input, value);
+      input!.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
+  async function sign() {
+    const button = [...margin().querySelectorAll('button')].find((b) => b.textContent === 'Sign this leverage setting')!;
+    await act(async () => button.click());
+  }
+
+  it('above the cap, with no trading session, is refused naming the cap before anything is asked', async () => {
+    world.owner = '0x1111111111111111111111111111111111111111';
+    render();
+    typeLeverage('50');
+    await sign();
+    expect(margin().querySelector('[role="alert"]')?.textContent).toBe(
+      '50x is above the venue’s cap: BTC-PERP allows at most 40x. Nothing was signed or sent.',
+    );
+    expect(world.run).not.toHaveBeenCalled();
+    expect(margin().querySelector('[data-testid="venue-outcome"]')).toBeNull();
+  });
+
+  it('on an open position, states the venue’s margin difference before the setting is signed', () => {
+    world.owner = '0x1111111111111111111111111111111111111111';
+    world.leverageChange = {
+      symbol: 'BTC-PERP',
+      leverageBps: 50_000,
+      marginMode: 'isolated',
+      maxLeverageBps: 400_000,
+      positionSize: '0.01',
+      marginNow: '62.62',
+      marginAfter: '125.24',
+      difference: '62.62',
+    };
+    render();
+    typeLeverage('5');
+    const diff = margin().querySelector('[data-testid="venue-leverage-difference"]')!;
+    expect(diff.querySelector('[data-line="margin-now"]')?.textContent).toBe('62.62');
+    expect(diff.querySelector('[data-line="margin-after"]')?.textContent).toBe('125.24');
+    expect(diff.querySelector('[data-line="difference"]')?.textContent).toBe('Posted from your free balance when you sign: 62.62');
+    expect(world.run).not.toHaveBeenCalled();
   });
 });
 

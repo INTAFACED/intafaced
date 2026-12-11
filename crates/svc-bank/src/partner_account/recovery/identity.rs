@@ -14,7 +14,6 @@ use service_kit::s2s::CallSigner;
 use crate::errors::Refusal;
 use crate::partner_account::refuse;
 
-/// One account the heir may claim (`RecoveryEstate`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Estate {
     pub user_id: String,
@@ -24,14 +23,12 @@ pub struct Estate {
     pub live_keys: i64,
 }
 
-/// Identity's verdict on one claim (`RecoveryClaimVerdict`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Verdict {
     Ok { notice_id: String },
     Refused { code: String },
 }
 
-/// How the slice asks identity.
 pub trait IdentityRecovery: Send + Sync {
     /// The accounts `heir` may claim now, or `bank.recovery_unavailable`.
     fn estates(&self, heir: &str) -> Result<Vec<Estate>, Refusal>;
@@ -59,7 +56,6 @@ impl IdentityRecovery for Unconfigured {
     }
 }
 
-/// zod's `guid()`: 8-4-4-4-12 hex digits, any case.
 pub fn is_guid(s: &str) -> bool {
     let parts: Vec<&str> = s.split('-').collect();
     parts.len() == 5
@@ -69,7 +65,6 @@ pub fn is_guid(s: &str) -> bool {
             .all(|(p, n)| p.len() == n && p.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
-/// zod's `number().int()` with a floor: a safe integer at least `min`.
 pub fn int_at_least(v: Option<&Json>, min: i64) -> Option<i64> {
     let Some(Json::Number(n)) = v else {
         return None;
@@ -79,7 +74,6 @@ pub fn int_at_least(v: Option<&Json>, min: i64) -> Option<i64> {
     (i >= min && i.unsigned_abs() <= 9_007_199_254_740_991).then_some(i)
 }
 
-/// A strict object: these keys and no other.
 pub fn only_keys(v: &Json, keys: &[&str]) -> bool {
     match v {
         Json::Object(fields) => fields.iter().all(|(k, _)| keys.contains(&k.as_str())),
@@ -94,7 +88,6 @@ fn string(v: Option<&Json>) -> Option<String> {
     }
 }
 
-/// `recoveryEstatesSchema`.
 fn parse_estates(body: &Json) -> Option<Vec<Estate>> {
     if !only_keys(body, &["estates"]) {
         return None;
@@ -124,7 +117,6 @@ fn parse_estates(body: &Json) -> Option<Vec<Estate>> {
         .collect()
 }
 
-/// `RECOVERY_CLAIM_REFUSALS`.
 const CLAIM_REFUSALS: [&str; 10] = [
     "identity.recovery_notice_unconfirmed",
     "identity.recovery_account_changed",
@@ -138,7 +130,6 @@ const CLAIM_REFUSALS: [&str; 10] = [
     "identity.recovery_signatures_short",
 ];
 
-/// `recoveryClaimVerdictSchema`.
 fn parse_verdict(body: &Json) -> Option<Verdict> {
     match body.get("ok") {
         Some(Json::Bool(true)) => {
@@ -165,7 +156,6 @@ fn parse_verdict(body: &Json) -> Option<Verdict> {
     }
 }
 
-/// `encodeURIComponent`.
 pub fn encode_uri_component(s: &str) -> String {
     use std::fmt::Write as _;
     let mut out = String::new();
@@ -196,7 +186,6 @@ impl HttpIdentity {
     /// `ask`: the reply's body as JSON, or why identity is unavailable.
     fn ask(&self, req: &HttpRequest) -> Result<Json, Refusal> {
         let res = self.fetch.fetch(req).map_err(|e| {
-            // `err.name`: the timeout's DOMException, or undici's TypeError.
             let name = if e.message == TIMED_OUT {
                 "TimeoutError"
             } else {

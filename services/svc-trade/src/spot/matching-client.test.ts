@@ -15,15 +15,6 @@ import { decideMarketAction } from '../market-lifecycle.js';
 import { createLifecycleAdmissionProof } from '../lifecycle-proof.js';
 import type { MarketStateSnapshot } from '@intafaced/exchange-contract';
 
-/**
- * Empty ≠ failed ≠ zero.
- *
- * Matching GET /depth 404 is MarketNotFound (`engine.depth === null`), not a
- * live empty ladder. Fabricating `{ bids:[], asks:[], sequence:0 }` made a
- * listed market with no engine book look live. 200 empty arrays stay 200.
- * Engine down stays MatchingUnavailableError.
- */
-
 const SECRET = 'matching-client-test-secret-at-least-32-chars';
 const MARKET = '00000000-0000-4000-8000-000000000001';
 
@@ -31,7 +22,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** Stub `fetch` with a fixed response, and capture what was requested. */
 function stubFetch(response: Response | (() => never)) {
   const calls: string[] = [];
   vi.stubGlobal(
@@ -86,8 +76,6 @@ describe('depth — 404 is no book, not a live empty ladder', () => {
   });
 
   it('a 401 is NOT an empty book — a rejected signature must stay loud', async () => {
-    // The engine's order routes are service-only. If our credentials stop
-    // verifying, an empty book would present as a quiet, permanent outage.
     stubFetch(new Response('unauthenticated', { status: 401 }));
     const client = createMatchingClient('http://matching:4005', SECRET);
 

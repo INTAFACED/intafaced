@@ -1,19 +1,3 @@
-/**
- * D26-P1-T7 public doors — COMPLETE refuse-closed forex product.
- *
- * Done bar (until P0-05 + fiat rails): explicit socket/refuse on public doors,
- * never invent settlement asset. Break class: one-liner status query or
- * helper-only asserts that never cross mounted Fastify+tRPC / private REST.
- *
- * Proofs:
- *   · GET forex.settlementStatus → published=false, socket + blockers named
- *   · POST forex.assertProductionListing → production FX refuse on wire
- *   · POST /api/v1/orders → REAL assertSettlementRails refuse (no stub code)
- *   · crypto / paper paths stay open (honest residual, not blanket kill)
- *
- * Leverage: createTradeRouter + registerPrivateRest + forex-settlement
- * (Phase A — extend refuse surface; no second book / invent FX prices).
- */
 import { describe, expect, it, vi } from 'vitest';
 import Fastify from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
@@ -169,7 +153,6 @@ function privateDeps(overrides: Partial<PrivateRestDeps> = {}): PrivateRestDeps 
   };
 }
 
-/** Real place-path seal: tradable + settlement rails (no invented hold). */
 function realSettlementPlaceOrder(opts: {
   marketBySymbol: (symbol: string) => Promise<Market | null>;
   fundHold: () => void;
@@ -185,7 +168,6 @@ function realSettlementPlaceOrder(opts: {
     }
     assertTradable(market);
     assertSettlementRails(market);
-    // Session open assumed mid-week so the settlement refuse is what we prove.
     opts.fundHold();
     const orderType = input.type as OrderType;
     return fakeOrder({
@@ -247,7 +229,6 @@ describe('D26-P1-T7 public doors — complete refuse-closed forex product', () =
       paper: false,
     });
     expect(crypto.statusCode).toBe(200);
-    // Gate identity with the service helper — same function listMarket uses.
     expect(() => assertProductionUnsettledAssetClassListing({ assetClass: 'forex', status: 'pending', paper: false })).not.toThrow();
     await app.close();
   });

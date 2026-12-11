@@ -47,7 +47,7 @@ export function settledAddress(
   return market && (bare || market.symbol.toUpperCase() !== symbol.toUpperCase()) ? `/trade/spot/${market.symbol}${search}` : null;
 }
 
-function spotGateChoice(
+export function spotGateChoice(
   available: boolean,
   markets: { status: 'loading' } | { status: 'failed'; code?: string } | { status: 'ready'; listed: boolean },
 ): 'loading' | 'today' | 'down' | 'verify' | 'venue' {

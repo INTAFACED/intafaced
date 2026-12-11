@@ -1,37 +1,11 @@
 #!/usr/bin/env node
-/**
- * The MCP server for a person's own outside assistant (DV-tools-02, J-agents-21 #7). The assistant runs it on its own
- * machine over stdio, with the person's agent key, and calls its tools; each tool is one call to our API through Edge,
- * signed with the key's signing secret exactly as any API client signs it (INTAFACED-REQ-V1). It holds no state and no
- * money: what an agent key may do is decided by our services, never here.
- *
- *   INTAFACED_API_URL=<Edge base URL> INTAFACED_AGENT_KEY=<key> INTAFACED_AGENT_SIGNING_SECRET=<secret> \
- *     node packages/assistant-mcp/src/server.ts
- *
- * One file with only Node's own modules and erasable types, so Node runs the source as it is (type stripping) and the
- * build only adds the compiled copy.
- *
- * Tools:
- *   place_order   the assistant's spot or perpetual order on its own agent account (POST /api/v1/venue/agent/orders):
- *                 the agent key reaches that route and no other (a move, withdrawal, bank, card or other-account call
- *                 refuses `auth.scope_denied` at our API, J-agents-21 #9). An order past the person's caps, or one the
- *                 venue refuses, comes back as the tool's error with our typed code and words.
- *
- * Protocol: MCP over stdio, one JSON-RPC 2.0 message per line (initialize, ping, tools/list, tools/call). Amounts are
- * decimal strings, never numbers. Nothing here prints the key or its secret; a refusal carries only what our API said.
- */
 import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 
 export const SERVER_NAME = 'intafaced-assistant';
 export const SERVER_VERSION = '0.0.0';
-/**
- * The dated API version this release was written against, sent on every call (`intafaced-version`, J-developer-16 #5).
- * A pin, not the newest: a later API version does not change what this release sends.
- */
 export const API_VERSION = '2026-11-20';
-/** The protocol revisions this server speaks, newest first; a client asking for another gets the newest. */
 export const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'] as const;
 export const AGENT_ORDERS_ROUTE = '/api/v1/venue/agent/orders';
 
@@ -39,7 +13,6 @@ export interface AssistantConfig {
   /** Edge's base URL, e.g. `https://api.example`; no trailing path. */
   readonly apiUrl: string;
   readonly agentKey: string;
-  /** The key's signing secret, shown once with the key; `null` for a key made without one. */
   readonly signingSecret: string | null;
 }
 
@@ -57,7 +30,6 @@ export interface JsonRpcResponse {
   readonly error?: { readonly code: number; readonly message: string; readonly data?: unknown };
 }
 
-/** JSON-RPC's own error codes. */
 const PARSE_ERROR = -32700;
 const INVALID_REQUEST = -32600;
 const METHOD_NOT_FOUND = -32601;
@@ -66,7 +38,6 @@ const INVALID_PARAMS = -32602;
 const DECIMAL = '^(0|[1-9][0-9]*)(\\.[0-9]+)?$';
 const DECIMAL_RE = new RegExp(DECIMAL);
 
-/** The one tool: its name, words and input schema, as tools/list shows them. */
 export const PLACE_ORDER_TOOL = {
   name: 'place_order',
   title: 'Place an order on your agent account',
@@ -94,7 +65,6 @@ export const PLACE_ORDER_TOOL = {
 
 const ORDER_FIELDS = Object.keys(PLACE_ORDER_TOOL.inputSchema.properties);
 
-/** Why an order's arguments can't be sent, in words, or `null` when they can. */
 export function orderArgumentsProblem(args: unknown): string | null {
   if (typeof args !== 'object' || args === null || Array.isArray(args)) return 'arguments must be an object';
   const a = args as Record<string, unknown>;
@@ -104,7 +74,6 @@ export function orderArgumentsProblem(args: unknown): string | null {
   for (const key of ['clientOrderId', 'symbol', 'side', 'type', 'amount', 'price', 'timeInForce', 'leverage'] as const) {
     const value = a[key];
     if (value === undefined) continue;
-    // Never a number: an amount travels as a decimal string, so nothing is rounded on the way.
     if (typeof value !== 'string') return `${key} must be a string`;
     const prop = props[key] as { enum?: readonly string[]; pattern?: string; minLength?: number; maxLength?: number };
     if (prop.enum && !prop.enum.includes(value)) return `${key} must be one of ${prop.enum.join(', ')}`;
@@ -116,7 +85,6 @@ export function orderArgumentsProblem(args: unknown): string | null {
   return null;
 }
 
-/** The request-signing headers our API checks on a key with a signing secret (INTAFACED-REQ-V1). */
 export function signedHeaders(
   secret: string,
   req: { method: string; path: string; body: string },
@@ -132,7 +100,6 @@ export function signedHeaders(
   };
 }
 
-/** The server's configuration from its environment; a blank one refuses in words, naming what is missing. */
 export function configFromEnv(env: Record<string, string | undefined>): AssistantConfig | { readonly missing: readonly string[] } {
   const apiUrl = (env.INTAFACED_API_URL ?? '').trim().replace(/\/+$/, '');
   const agentKey = (env.INTAFACED_AGENT_KEY ?? '').trim();
@@ -154,10 +121,6 @@ const textResult = (value: Json, isError: boolean): ToolResult => ({
   isError,
 });
 
-/**
- * The server: one handler per JSON-RPC message, its answer or `null` for a notification. `fetchImpl` is the network,
- * so a test can stand in for our API.
- */
 export function createAssistantServer(config: AssistantConfig | { readonly missing: readonly string[] }, fetchImpl: typeof fetch = fetch) {
   async function placeOrder(args: unknown): Promise<ToolResult> {
     if ('missing' in config) {
@@ -179,7 +142,6 @@ export function createAssistantServer(config: AssistantConfig | { readonly missi
         body,
       });
     } catch {
-      // Unknown, not refused: the same clientOrderId sent again is the same order, never a second one.
       return textResult(
         { code: 'assistant.api_unreachable', message: 'our API did not answer; send the same clientOrderId again to retry' },
         true,
@@ -201,7 +163,6 @@ export function createAssistantServer(config: AssistantConfig | { readonly missi
     if (!req || typeof req !== 'object' || req.jsonrpc !== '2.0' || typeof req.method !== 'string') {
       return { jsonrpc: '2.0', id, error: { code: INVALID_REQUEST, message: 'not a JSON-RPC 2.0 request' } };
     }
-    // A notification (no id) is never answered.
     const notification = req.id === undefined;
     const reply = (result: unknown): JsonRpcResponse | null => (notification ? null : { jsonrpc: '2.0', id, result });
     const fail = (code: number, text: string): JsonRpcResponse | null =>
@@ -236,7 +197,6 @@ export function createAssistantServer(config: AssistantConfig | { readonly missi
   };
 }
 
-/** Run over stdio: one message per line in, one answer per line out; what goes wrong goes to stderr. */
 export function serveStdio(handle: ReturnType<typeof createAssistantServer>): void {
   const lines = createInterface({ input: process.stdin });
   const out = (response: JsonRpcResponse) => process.stdout.write(`${JSON.stringify(response)}\n`);

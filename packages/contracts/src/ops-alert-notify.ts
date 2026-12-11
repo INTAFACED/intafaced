@@ -1,7 +1,3 @@
-/**
- * OPS-alerts-02 wire shapes. Blank owner values stay optional so svc-ops can
- * refuse them by name. Nothing here chooses a contact, a wait or a secret.
- */
 import { z } from 'zod';
 
 export const OPS_ALERT_DEFAULT_CONTACT_UNSET = 'ops.alert_default_contact_unset' as const;
@@ -63,7 +59,6 @@ export const opsAlertTimingSchema = z.object({
   flapSeconds: z.number().int().nullable(),
 });
 
-/** Days of the month, months, years, a clock range and a time zone. Every part is the owner's. */
 export const opsAlertNoticeWindowSchema = z.object({
   days: z.array(z.number().int()),
   months: z.array(z.number().int()),
@@ -118,7 +113,6 @@ export const opsAlertRouteTreeSchema = z.object({
 });
 export type OpsAlertRouteTree = z.infer<typeof opsAlertRouteTreeSchema>;
 
-/** Input leaves every owner value optional. svc-ops refuses a blank; this schema does not fill one. */
 export const opsAlertPolicyInputSchema: z.ZodType<OpsAlertPolicyInput> = z.lazy(() =>
   z.object({
     id: z.string().optional(),

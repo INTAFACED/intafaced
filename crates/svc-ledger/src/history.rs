@@ -1,19 +1,3 @@
-//! The `history` slice: the three reads of one owner's movements (`ledger/history.ts`, `ledger/holdings-history.ts` and
-//! `PostgresLedger.history`, `historyPage` and `holdingsHistory` in `ledger/postgres-ledger.ts`).
-//!
-//! Each is a read and only a read: no lock, no write, no path into a post.
-//!
-//! - [`history`]: every entry against one account in the half-open window `[from, to)`, oldest first. Over
-//!   [`HISTORY_MAX_ENTRIES`] it refuses rather than answer short: a clipped history reads as a complete one.
-//! - [`history_page`]: one page of an owner's entries in one account kind, newest first by entry id, resumed by an
-//!   opaque cursor that carries a position and never an account. Each line names its allow-listed rail and product,
-//!   the page owner's own order, the fee taken from the owner's receiving line of a fill, and a withdrawal line's id.
-//! - [`holdings_history`]: what the owner holds now and what crossed its edge since `from`, per asset, reason and
-//!   bucket, both read in one repeatable-read snapshot so the holdings are exactly what the movements lead up to.
-//!
-//! Moments cross as milliseconds since the epoch, as a JavaScript `Date` holds them: the database's microseconds are
-//! cut to milliseconds the way `new Date(<timestamptz text>)` cuts them.
-
 use base64::Engine;
 use base64::alphabet::URL_SAFE;
 use base64::engine::DecodePaddingMode;
@@ -26,18 +10,14 @@ use service_kit::time::Instant;
 
 use crate::db::{Store, StoreError, transaction, with_client};
 
-/// Entries per (account, window) read: `HISTORY_MAX_ENTRIES`, the same bound as the journal's.
 pub const HISTORY_MAX_ENTRIES: usize = 10_000;
-/// `LEDGER_HOLDINGS_HISTORY_MAX_ROWS`: a technical bound on one answer, never a business limit.
 pub const HOLDINGS_HISTORY_MAX_ROWS: usize = 10_000;
-/// `HISTORY_RAILS`: the rails a page may echo from `ledger_tx.meta.rail`.
 pub const HISTORY_RAILS: [&str; 4] = [
     "crypto-native",
     "card-sandbox",
     "bank-crypto-ledger",
     "local-test",
 ];
-/// `HISTORY_PRODUCTS`: the products a page may echo from `ledger_tx.meta.product`.
 pub const HISTORY_PRODUCTS: [&str; 1] = ["convert"];
 
 pub const RANGE_INVALID: &str = "ledger.history_range_invalid";
@@ -48,12 +28,9 @@ pub const HOLDINGS_WINDOW_INVALID: &str = "ledger.holdings_history_window_invali
 pub const HOLDINGS_TOO_LARGE: &str = "ledger.holdings_history_too_large";
 pub const INVALID_ENTRY: &str = "ledger.invalid_entry";
 
-/// Why a read did not answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReadError {
-    /// A `LedgerError`: its code and its own message.
     Refused { code: &'static str, message: String },
-    /// The database failed.
     Store(StoreError),
 }
 
@@ -76,40 +53,33 @@ fn refused(code: &'static str, message: impl Into<String>) -> ReadError {
     }
 }
 
-/// `parseStoredAmount`: a stored decimal string as a scaled integer; anything else is `ledger.invalid_entry`.
 fn stored(text: &str, field: &str) -> Result<Amount, ReadError> {
     parse_amount(text).map_err(|e| refused(INVALID_ENTRY, format!("{field}: {e}")))
 }
 
-/// A `timestamptz` column as `new Date(...)` holds it: milliseconds since the epoch, the fraction cut.
 fn ms(column: &str) -> String {
     format!("floor(extract(epoch FROM {column}) * 1000)::bigint")
 }
 
-/// A millisecond parameter as a `timestamptz`, exactly.
 fn at(param: &str) -> String {
     format!("(timestamptz 'epoch' + {param}::bigint * interval '1 millisecond')")
 }
 
-/// One account, as `accountRefSchema` names it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AccountRef {
     pub owner_type: String,
     pub owner_id: String,
     pub asset_id: String,
     pub kind: String,
-    /// As sent; [`AccountRef::purpose`] is the canonical one.
     pub purpose: Option<String>,
 }
 
 impl AccountRef {
-    /// `accountPurpose(ref)`: the purpose trimmed, `''` when absent.
     pub fn purpose(&self) -> String {
         js_trim(self.purpose.as_deref().unwrap_or("")).to_owned()
     }
 }
 
-/// One entry against one account, as the book recorded it. The sign lives in `direction`, never in `amount`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HistoryEntry {
     pub tx_id: String,
@@ -120,14 +90,12 @@ pub struct HistoryEntry {
     pub posted_at: Instant,
 }
 
-/// `HistoryRange`: `from` inclusive, `to` exclusive, in milliseconds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HistoryRange {
     pub from: Instant,
     pub to: Instant,
 }
 
-/// `parseHistoryRange`: a window, refusing an inverted one. `from == to` is empty and legal.
 pub fn history_range(from: Instant, to: Instant) -> Result<HistoryRange, ReadError> {
     if to.0 < from.0 {
         return Err(refused(
@@ -142,14 +110,11 @@ pub fn history_range(from: Instant, to: Instant) -> Result<HistoryRange, ReadErr
     Ok(HistoryRange { from, to })
 }
 
-/// `refuseHistoryCursor`: the paged-history field a `history` body names, if any (`after` first). The door refuses it
-/// before the schema would strip it, so a page is never answered as if it were the whole window.
 pub fn page_socket_field<'a>(keys: impl IntoIterator<Item = &'a str>) -> Option<&'static str> {
     let keys: Vec<&str> = keys.into_iter().collect();
     ["after", "cursor"].into_iter().find(|f| keys.contains(f))
 }
 
-/// `HistoryPageSocketError`.
 pub fn page_socket(field: &str) -> ReadError {
     refused(
         PAGE_SOCKET,
@@ -159,8 +124,6 @@ pub fn page_socket(field: &str) -> ReadError {
     )
 }
 
-/// `PostgresLedger.history`: every entry against one account in `[from, to)`, oldest first by time then entry id. An
-/// account nobody has posted to answers `[]`, and the read creates nothing.
 pub fn history(
     store: &Store,
     account: &AccountRef,
@@ -183,7 +146,6 @@ pub fn history(
         let Some(account_id) = accounts.first().map(|r| r.get::<_, String>(0)) else {
             return Ok(None);
         };
-        // One row past the cap is the whole detection, and keeps what this process holds bounded.
         let limit = i64::try_from(HISTORY_MAX_ENTRIES + 1).unwrap_or(i64::MAX);
         let rows = c.query(
             &format!(
@@ -229,32 +191,25 @@ pub fn history(
         .collect()
 }
 
-// ── historyPage ────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// `historyPageInputSchema`'s output: the scope comes from here alone, never from the cursor.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PageInput {
     pub owner_type: String,
     pub owner_id: String,
     pub kind: String,
     pub purpose: Option<String>,
-    /// Omitted: every asset the owner holds in that kind.
     pub asset_id: Option<String>,
     pub limit: i64,
     pub cursor: Option<String>,
 }
 
-/// One line of a page: the history line, its asset and entry id, and what the book may say about it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PageEntry {
     pub entry: HistoryEntry,
     pub asset_id: String,
-    /// `ledger_entries.id` (bigserial) as a decimal string.
     pub entry_id: String,
     pub rail: Option<String>,
     pub product: Option<String>,
     pub order_id: Option<String>,
-    /// On the owner's receiving line of a fill: the trade-fee leg in that asset (0 when none was booked); else none.
     pub fee: Option<Amount>,
     pub withdrawal_id: Option<String>,
 }
@@ -262,11 +217,9 @@ pub struct PageEntry {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Page {
     pub entries: Vec<PageEntry>,
-    /// Passed back as `cursor` for the next (older) page; none on the last.
     pub next_cursor: Option<String>,
 }
 
-/// `HistoryCursorInvalidError`.
 fn cursor_invalid() -> ReadError {
     refused(
         CURSOR_INVALID,
@@ -274,13 +227,10 @@ fn cursor_invalid() -> ReadError {
     )
 }
 
-/// `encodeHistoryCursor`: base64url of `v2.<entry id>`.
 pub fn encode_cursor(entry_id: &str) -> String {
     URL_SAFE_NO_PAD.encode(format!("v2.{entry_id}"))
 }
 
-/// Node's `Buffer.from(text, 'base64url')` on text of the base64url alphabet alone: no padding needed, a dangling last
-/// character dropped, trailing bits ignored.
 const NODE_BASE64URL: GeneralPurpose = GeneralPurpose::new(
     &URL_SAFE,
     GeneralPurposeConfig::new()
@@ -288,8 +238,6 @@ const NODE_BASE64URL: GeneralPurpose = GeneralPurpose::new(
         .with_decode_padding_mode(DecodePaddingMode::Indifferent),
 );
 
-/// `decodeHistoryCursor`: the entry id a cursor this door issued names, from 1 to the largest `bigint`. Anything else is
-/// refused, never read as page one.
 pub fn decode_cursor(cursor: &str) -> Result<i64, ReadError> {
     if cursor.is_empty()
         || !cursor
@@ -313,20 +261,17 @@ pub fn decode_cursor(cursor: &str) -> Result<i64, ReadError> {
     }
 }
 
-/// `ORDER_ID_PATTERN` and its kin: 1 to `max` characters of `[A-Za-z0-9._-]`.
 fn plain_id(s: &str, max: usize) -> bool {
     (1..=max).contains(&s.len())
         && s.bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
 }
 
-/// `orderIdFromHoldPurpose`: `order:<id>` to `<id>`; anything that is not a plain id is none.
 pub fn order_id_from_hold_purpose(purpose: Option<&str>) -> Option<String> {
     let id = purpose?.strip_prefix("order:")?;
     plain_id(id, 128).then(|| id.to_owned())
 }
 
-/// `allowedHistoryWithdrawalId`: a `ledger / withdraw.*` line's own `<withdrawal id>:<attempt>`, else none.
 pub fn allowed_withdrawal_id(module: &str, reason: &str, raw: Option<&str>) -> Option<String> {
     if module != "ledger" || !reason.starts_with("withdraw.") {
         return None;
@@ -343,14 +288,10 @@ fn allowed(list: &[&str], raw: Option<String>) -> Option<String> {
     raw.filter(|r| list.contains(&r.as_str()))
 }
 
-/// A string-valued key of `ledger_tx.meta`, or none when it is absent or not a string (`typeof raw === 'string'`).
 fn meta_text(key: &str) -> String {
     format!("CASE WHEN jsonb_typeof(t.meta -> '{key}') = 'string' THEN t.meta ->> '{key}' END")
 }
 
-/// `PostgresLedger.historyPage`: keyset paging on the entry id, each account walked backwards along
-/// `ledger_entries_account_idx` (`LIMIT n + 1` per account) and merged; the order and fee lookups run after the page's
-/// limit. One row past `limit` says a next page exists.
 pub fn history_page(store: &Store, input: &PageInput) -> Result<Page, ReadError> {
     let cursor = input.cursor.as_deref().map(decode_cursor).transpose()?;
     let purpose = js_trim(input.purpose.as_deref().unwrap_or("")).to_owned();
@@ -470,9 +411,6 @@ pub fn history_page(store: &Store, input: &PageInput) -> Result<Page, ReadError>
     })
 }
 
-// ── holdingsHistory ────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// `HoldingsHistoryInput`: a customer or a Space, a start on its bucket's boundary, and the bucket.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HoldingsInput {
     pub owner_type: String,
@@ -481,8 +419,6 @@ pub struct HoldingsInput {
     pub bucket_seconds: i64,
 }
 
-/// `parseHoldingsHistoryInput`'s checks past the schema: `from` (as `new Date` reads it; none is an invalid date) not
-/// ahead of `now_ms`, and on a whole bucket, so no bucket is cut.
 pub fn holdings_window(
     from: Option<i64>,
     bucket_seconds: i64,
@@ -511,7 +447,6 @@ pub struct Holding {
     pub amount: Amount,
 }
 
-/// What crossed the owner's edge under one asset, reason and bucket.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Movement {
     pub asset_id: String,
@@ -525,10 +460,8 @@ pub struct Movement {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HoldingsHistory {
-    /// The database's clock at the read.
     pub as_of: Instant,
     pub holdings: Vec<Holding>,
-    /// Oldest bucket first, then asset, module and reason.
     pub movements: Vec<Movement>,
 }
 
