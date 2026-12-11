@@ -256,7 +256,6 @@ export function IdentitySessions() {
                       </span>
                     ) : null}
                   </div>
-                  {/* Signing out the session this browser uses would end this visit: Sign out below does that on purpose. */}
                   {mine ? null : (
                     <Button tone="secondary" disabled={blocked} aria-label={t('reviewSeat', { time: started })} onClick={() => open(seat)}>
                       <Copy k="reviewAction" />

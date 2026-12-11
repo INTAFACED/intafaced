@@ -164,7 +164,6 @@ try {
     }));
     assert.deepEqual(state, { mode: 'photo', img: true, canvas: false, decoded: true });
     assert.equal(await draws(page), 0, 'photo variant never touches WebGL');
-    // Asked for on purpose, so it moves: this is the control that shows the still check below can fail.
     const motion = await photoMotion(page);
     assert.equal(motion.still, '0');
     assert.deepEqual([...motion.running].sort(), ['lb-drift', 'lb-sweep'], 'the requested photo drifts and sweeps');

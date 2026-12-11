@@ -122,9 +122,7 @@ const createBodySchema = {
   properties: {
     merchantId: { type: 'string', format: 'uuid' },
     profileId: { type: 'string', format: 'uuid', nullable: true },
-    // No `type: string` here on purpose: Fastify/Ajv coerceTypes would turn a
-    // JSON number into `"1.1"` before the handler runs, and ADR §2.3 would be
-    // decorative. `requireDecimalString` enforces the wire shape.
+    // External: Fastify/Ajv coerceTypes would turn a JSON number into "1.1" before the handler runs, so no `type: string` here.
     amount: { description: 'Decimal string. Never a JSON number (ADR §2.3).' },
     assetId: { type: 'string', minLength: 1, maxLength: 16 },
     method: { type: 'string', minLength: 1 },

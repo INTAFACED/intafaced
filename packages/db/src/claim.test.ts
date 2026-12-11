@@ -1,8 +1,3 @@
-/**
- * `claimRow` against a real Postgres: two writers of one row, interleaved on purpose. The hand copy (read, then write
- * what it read) loses the other writer's change; through `claimRow` the second writer waits for the lock and decides
- * from the row the first one left.
- */
 import type { Sql } from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { claimRow, UnlockedClaimError } from './claim.js';

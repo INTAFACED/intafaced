@@ -650,13 +650,6 @@ export function createPayRouter(
         payRefusal,
       ),
 
-      /**
-       * What we owe this merchant but have not settled, and the settled proceeds
-       * they can pay out. Not the owner's trading balance. Both read from the
-       * LEDGER, not from svc-pay's tables —
-       * the two are independent on purpose, which is what makes reconciliation
-       * meaningful (Doctrine §0.6).
-       */
       balances: mountRecord(
         PAY_MERCHANT_BALANCES,
         ({ ctx, input }) =>
@@ -1897,11 +1890,6 @@ function toDepositOut(row: Awaited<ReturnType<UserMoneyService['credit']>>) {
   };
 }
 
-/**
- * `creditedBy` is absent from the wire shape on purpose: which operator credited
- * a balance is an internal audit fact, and naming them to the beneficiary serves
- * nobody. Same reasoning as `reviewedBy` on a KYC record.
- */
 function toWithdrawalOut(row: WithdrawalRecord): WithdrawalViewOut {
   return {
     id: row.id,
