@@ -1,11 +1,3 @@
-//! svc-agents' own ledger client against this door: the Rust `LedgerHttp` (`crates/svc-agents/src/metering/ports.rs`)
-//! signs each window's charge as svc-agents and sends it to `/trpc/postRecipe` on a real Rust svc-ledger over a fresh
-//! Postgres book (`support`), and gets its receipt. Without a URL it skips; with `REQUIRE_POSTGRES=1` it fails.
-//!
-//! The door is mounted as at launch: per-service keys in `keypair` mode, the body bound, svc-agents' own key, and the
-//! custody layer off, where the window is earned and collected (`chargeEarn`, `chargeCollect`) and the custodial
-//! `feeCharge` is refused; then with the custody layer on, where the fee charge books. Only the HTTP transport is in
-//! process (`Fetch` hands the request to the door): the signing, the body, the door and the book are the real ones.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -61,7 +53,6 @@ impl Fetch for DoorFetch {
     }
 }
 
-/// The door over a fresh book, and svc-agents' client to it, signed with svc-agents' own key (`main.rs`).
 fn wired(custody_on: bool) -> Option<(TestDb, Arc<Kit>, LedgerHttp)> {
     let db = migrated()?;
     let kit = Arc::new(Kit::new(

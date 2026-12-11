@@ -4,8 +4,8 @@
 //   node tooling/comments/cut.mjs <path>... [--write] [--family js,rust,c,css]
 // A surprise (comments.mjs SURPRISE) and the reason above a suppression stay; they are listed as MUST KILL work.
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseSync } from 'oxc-parser';
 import { SURPRISE, classify, commentsOf, familyOf, langOf } from './comments.mjs';
@@ -13,30 +13,44 @@ import { SURPRISE, classify, commentsOf, familyOf, langOf } from './comments.mjs
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const WS = /^[ \t]*$/u;
 
-// A Rust test that reads a source file and asserts `.contains("…")` on it reads its comments too: those words stay.
+// A Rust test that reads a source file (include_str!, read_to_string) and asserts `.contains("…")` on it reads that
+// file's comments too: those words stay in the files it reads. A test that walks a directory (read_dir) reads its crate.
 let asserted = null;
-function assertedWords() {
-  if (asserted) return asserted;
-  const out = execFileSync('git', ['grep', '-hoE', '\\.contains\\("[^"]{8,}"\\)', '--', '*.rs'], {
-    cwd: ROOT,
-    encoding: 'utf8',
-    maxBuffer: 1 << 28,
-  });
-  asserted = [
-    ...new Set(
-      out
-        .split('\n')
-        .filter(Boolean)
-        .map((l) => l.slice(11, -2)),
-    ),
-  ];
-  return asserted;
+const crateOf = (p) => {
+  let d = dirname(p);
+  while (d !== '.' && d !== '/' && !existsSync(join(ROOT, d, 'Cargo.toml'))) d = dirname(d);
+  return d;
+};
+function assertedWordsFor(path) {
+  if (!asserted) {
+    asserted = new Map();
+    const tests = execFileSync('git', ['grep', '-lE', '\\.contains\\("[^"]{8,}"\\)', '--', '*.rs'], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      maxBuffer: 1 << 28,
+    })
+      .split('\n')
+      .filter(Boolean);
+    for (const t of tests) {
+      const text = readFileSync(join(ROOT, t), 'utf8');
+      const words = [...new Set([...text.matchAll(/\.contains\("([^"]{8,})"\)/gu)].map((m) => m[1]))];
+      const reads = [t];
+      for (const m of text.matchAll(/include_str!\(\s*"([^"]+\.rs)"/gu)) reads.push(normalize(join(dirname(t), m[1])));
+      for (const m of text.matchAll(/read_to_string\([^;]*?"([^"]+\.rs)"/gu)) reads.push('*' + m[1].replace(/^(?:\.\.?\/)+/u, '/'));
+      if (/read_dir\(/u.test(text)) reads.push(crateOf(t) + '/');
+      for (const r of reads) asserted.set(r, [...(asserted.get(r) ?? []), ...words]);
+    }
+  }
+  const words = [];
+  for (const [r, w] of asserted)
+    if (r === path || (r.endsWith('/') && path.startsWith(r)) || (r.startsWith('*') && path.endsWith(r.slice(1)))) words.push(...w);
+  return words;
 }
 
 /** The comments a file loses: outside the keep-list, not a surprise, not a suppression's reason. */
 function doomed(path, text) {
   const cs = classify(path, text);
-  const words = path.endsWith('.rs') ? assertedWords() : [];
+  const words = path.endsWith('.rs') ? assertedWordsFor(path) : [];
   return cs.filter((c, i) => {
     if (c.keep) return false;
     if (words.length && words.some((w) => text.slice(c.start, c.end).includes(w))) return false;

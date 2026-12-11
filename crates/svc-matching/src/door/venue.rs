@@ -49,7 +49,6 @@ fn switch_of(route: &Route) -> Option<(Switch, &'static str, &'static str)> {
     })
 }
 
-/// The answer's body: `accepted`, the market on a market's door, its mode, the two operators, and the refusal.
 pub(super) fn switch_body(
     switch: Switch,
     market_id: &str,
@@ -226,8 +225,6 @@ fn switch_door(
             ));
         }
     };
-    // `emergencyCmd(authz)` hands the halts and the expiry the approval as their evidence; the other doors hand the
-    // two operators alone, and a delisting names no owner policy.
     let evidence = matches!(
         switch,
         Switch::Halt | Switch::Resume | Switch::HaltAll | Switch::ResumeAll | Switch::Expire

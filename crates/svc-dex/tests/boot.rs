@@ -1,10 +1,3 @@
-//! How svc-dex is started: the fleet's compose file runs this crate's binary in its own image, with the owner's blanks
-//! left blank, and the binary itself refuses local-test stand-ins outside an explicit dev or test. It holds the pins the
-//! TypeScript service's tests held on how it was started: `quote-depth-compose-pin.test.ts`,
-//! `quote-max-age-compose-pin.test.ts` and `quote/dex-fee-compose-wiring.test.ts` (each owner value passed through once
-//! from the host, no invented default), and `local-test-fixture-boot.e2e.test.ts` (#4611): the real binary, booted,
-//! exits non-zero without ever serving `/health` and prints the stable refusal code on a `ZZ:` screening list or
-//! screening fail-closed switched off, under APP_ENV staging, prod, unset and empty, and starts under dev and test.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

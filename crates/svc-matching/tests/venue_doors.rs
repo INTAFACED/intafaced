@@ -1,37 +1,3 @@
-//! The `venue` slice's doors, proven with the TypeScript's own tests ported test for test (all under
-//! `services/svc-matching/src/`): `action-approval-consume.test.ts`, `four-eyes-open.test.ts`, `halt.router.test.ts`,
-//! `venue-kill.router.test.ts`, `prelaunch.router.test.ts`, `expire.router.test.ts`, `reduce-only-market.router.test.ts`,
-//! `post-only-market.router.test.ts`, `session.router.test.ts`, `cod-fence.router.test.ts`,
-//! `surveillance.router.test.ts` and `halt-stress.router.test.ts`. Each test is named after the TypeScript `it` it
-//! ports, prefixed with its file's topic. Each request is signed as the TypeScript signs it
-//! (`serviceAuthHeadersForBody`, the body-bound v1 signature) and sent to one `MatchingDoor`, as `app.inject` sends it
-//! to one Fastify app; an approval consumer is injected the way the TypeScript passes `options.approvals`.
-//!
-//! Where the port differs from what a TypeScript file tests, and why:
-//!
-//! - `action-approval-consume.test.ts`'s founder-attestation tests call `consumeMatchingApproval`, a helper no door
-//!   calls: every venue door runs `router.ts`'s own `consumeVenueKill`, which checks the approval's action and target
-//!   (`action_approval.wrong_action`) and a distinct approver (`action_approval.missing`) before the founder
-//!   attestation. Here each case goes through a door, so a mismatched target or action answers `wrong_action` and a
-//!   same-person approver `missing`, as `router.ts` 484-501 answers them; the attestation's own refusals stay
-//!   `not_founders`. The acting operator must be on `MATCHING_OPERATOR_IDS` to reach the consume at all (`router.ts`
-//!   467-472), so each case lists its people.
-//! - The identity client's two tests run against `svc_matching::approval::Identity` over a fake `Fetch`; the client
-//!   itself is `service_kit::approvals::IdentityClient`, whose own tests (`crates/service-kit/src/approvals.rs`) hold
-//!   every reply shape.
-//! - `expire.router.test.ts` mounts a bare `MatchingEngine`, without the wrappers `index.ts` installs. Production
-//!   installs `rulebook-refuse.ts` (`index.ts` 53), whose `delist` refuses without an owner policy, and the delist door
-//!   passes none (`router.ts` 1211). The Rust engine always runs that gate, as production does, so the two delist tests
-//!   that expect `accepted: true` assert the production answer: `delist_policy_missing`, nothing journalled, and
-//!   submits still taken.
-//! - `halt-stress.router.test.ts` calls `engine.restart(marketId)`, a method `halt-law.ts` adds that no door reaches;
-//!   the port has no such call. The halt law it holds (a cold start never reopens a halted market) is asserted here
-//!   through the remount itself.
-//! - `surveillance.router.test.ts`'s `recordOpenSurveillanceCase(engine, ...)` journals an `open_surveillance` record;
-//!   the port keeps no such call, so the record is journalled and the engine starts cold on it, as `hydrateFromJournal`
-//!   reads it.
-//! - Assertions that a constant is its string (`expect(MISSING_OPERATOR).toBe('missing_operator')`) are held by
-//!   `svc_matching::engine::venue::MISSING_OPERATOR` and asserted where they appear.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -100,7 +66,6 @@ fn bare_door(engine: MatchingEngine) -> MatchingDoor {
     venue_door(engine, Box::new(Unwired), Vec::new())
 }
 
-/// The door with this approval consumer and operator list.
 fn venue_door(
     engine: MatchingEngine,
     approvals: Box<dyn Approvals>,
@@ -122,7 +87,6 @@ fn venue_door(
     .unwrap()
 }
 
-/// `registerRoutes(app, engine, SECRET, { bodyBind: 'require', approvals, operatorIds })`.
 fn door_with(approvals: Box<dyn Approvals>, operators: &str) -> MatchingDoor {
     venue_door(
         engine_on(Box::new(MemoryJournal::new())),
@@ -138,12 +102,10 @@ fn stub() -> Box<dyn Approvals> {
     })
 }
 
-/// The mount most files use: `stubApprovalConsumer('ops-confirm')`, `operatorIds: ['ops-1', 'ops-confirm']`.
 fn mount() -> MatchingDoor {
     door_with(stub(), "ops-1, ops-confirm")
 }
 
-/// `registerRoutes(app, engine, SECRET, { bodyBind: 'require' })`: the unwired consumer and nobody an operator.
 fn mount_plain() -> MatchingDoor {
     bare_door(engine_on(Box::new(MemoryJournal::new())))
 }
@@ -341,7 +303,6 @@ fn order(door: &MatchingDoor, market: &str, over: Vec<(&str, Json)>) -> Answer {
     )
 }
 
-/// The operator body with an approval: `{ operatorId, confirmOperatorId, approvalId, operationId }`.
 fn approved(operator: &str, confirm: &str) -> Json {
     Json::obj([
         ("operatorId", s(operator)),
@@ -2625,9 +2586,6 @@ fn halt_stress_burst_of_n_clips_fills_the_taker_once_each_no_double_live_no_inve
     assert!(live_ids(&door).is_empty());
 }
 
-/// `consumeVenueKill` checks both people identity recorded against the operator list: an approver without an operator
-/// seat refuses, whoever typed the request. No TypeScript test holds this line (`router.ts`'s
-/// `!isOperator(consumed.requesterId) || !isOperator(approverId)`).
 #[test]
 fn approval_an_approver_off_the_operator_list_refuses_and_nothing_switches() {
     let door = door_with(stub(), "ops-1");

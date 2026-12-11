@@ -15,7 +15,6 @@ pub struct AccountRef {
 }
 
 impl AccountRef {
-    /// `userAvailable` and the sweep's `{ ownerType, ownerId, assetId, kind: 'available' }`.
     pub fn available(owner_type: &str, owner_id: &str, asset_id: &str) -> AccountRef {
         AccountRef {
             owner_type: owner_type.to_owned(),

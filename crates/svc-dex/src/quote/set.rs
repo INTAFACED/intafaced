@@ -1,7 +1,3 @@
-//! The venue set (`quote/venue-set.ts`): built per request from the caller's screened region. The on-chain CLOB only
-//! when both its cost knobs are set; the internal book (custodial, and disclosed as such) only with its fee; then the
-//! operator's external venues. No quote freshness published: no venue.
-
 use std::sync::Arc;
 
 use service_kit::http::Fetch;

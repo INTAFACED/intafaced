@@ -734,7 +734,6 @@ impl Money<'_> {
             .map_err(Refusal::Other)
     }
 
-    /// `heldMain`: what the person holds in their main balance above zero, optionally in one asset.
     pub fn held_main(
         &self,
         user_id: &str,
@@ -849,7 +848,6 @@ fn rows_of(
         .collect()
 }
 
-/// `fundedArchived`: archived named spaces whose balance is still above zero.
 pub fn funded_archived(
     pool: &Store,
     money: &Money<'_>,

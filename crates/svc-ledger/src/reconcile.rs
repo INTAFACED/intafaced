@@ -1,28 +1,3 @@
-//! Reconciliation (`services/svc-ledger/src/ledger/reconcile.ts`, and `service.ts`'s `reconcile`): the proof that the
-//! book is whole, read from one REPEATABLE READ snapshot, and what a run writes.
-//!
-//! The proof's checks, each catching what the others cannot:
-//! - **balances**: every `accounts.balance` against a replay of its `ledger_entries` (a bug in posting);
-//! - **chain**: every hash recomputed from its predecessor, each row's posted-key claim, and `chain_tip` naming the last
-//!   row by sequence and hash (tampering, even by someone with database access);
-//! - **totals**: every asset nets to zero across all accounts (value made or destroyed by any route);
-//! - **customer balances**: with the custodial layer off, every customer account is at zero (customer money on our
-//!   book by a route the per-post refusal and the static scan missed). With it on this reads nothing.
-//!
-//! A stored amount that cannot be read as `numeric(38,18)` (NaN, or a sum past the column) is corruption: a mismatch,
-//! never an unfinished proof. Any other failure is incomplete: one does not freeze; the tick freezes after N in a row.
-//!
-//! The run (`runSnapshotReconciliation`) holds its own connection and takes no `chain_tip` lock: posts go on while it
-//! reads, and are not part of its verdict. One run at a time across every replica and the operator door, by an
-//! advisory lock keyed on the schema. Outcomes:
-//! - `ok`: the snapshot's balances are copied to a session temp table inside the snapshot, then written to
-//!   `balance_snapshots` with the `ok` run row in a short READ COMMITTED transaction (an FK check inside the snapshot
-//!   would fail with 40001 on a live book);
-//! - `mismatch`: a finished not-ok proof, or proven corruption thrown before the proof returned ok. Its run row and
-//!   the posting freeze commit together; the caller freezes again if that commit failed;
-//! - `incomplete`: everything else, recorded best effort on a fresh transaction;
-//! - `skipped`: another run holds the lock. Nothing is read or written.
-
 use postgres::{Client, GenericClient, IsolationLevel, NoTls};
 use service_kit::json::{self, Json};
 use service_kit::money::{Amount, format_amount, format_difference, parse_amount};
@@ -874,7 +849,6 @@ fn insert_run_row(c: &mut impl GenericClient, row: &RunRow<'_>) -> Result<String
     Ok(r.try_get(0)?)
 }
 
-/// `freezeMismatch`: the halt, in the caller's transaction. An operator freeze already standing is left standing.
 fn freeze_mismatch(c: &mut impl GenericClient) -> Result<(), StoreError> {
     match freeze::write_in(
         c,

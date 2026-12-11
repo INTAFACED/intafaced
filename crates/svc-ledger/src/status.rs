@@ -1,11 +1,3 @@
-//! `GET /health` and `GET /ready` (`services/svc-ledger/src/status-http.ts`), and the reads under them: the posting
-//! freeze as the database holds it (`ledger/freeze.ts` `readFreeze`, every time, no cached copy) and when the book was
-//! last proved consistent (`ledger/reconcile.ts` `readLastVerified`).
-//!
-//! `/health` stays 200 while frozen (the process is alive) and names why (`frozenCause`). `/ready` answers 503 while
-//! frozen, so a frozen replica leaves the load balancer's rotation. A failed freeze read is Fastify's 500; a failed
-//! last-verified read leaves both fields null and never takes liveness down.
-
 use postgres::GenericClient;
 use service_kit::json::Json;
 use service_kit::server::Response;

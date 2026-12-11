@@ -13,12 +13,8 @@ impl Settings {
         matches!(self.0.get(key), Some(Json::String(s)) if !js_trim(s).is_empty())
     }
 
-    #[allow(
-        clippy::float_cmp,
-        reason = "Number.isInteger: a whole number compares equal to its truncation"
-    )]
     fn positive_int(&self, key: &str) -> bool {
-        matches!(self.0.get(key), Some(Json::Number(n)) if n.is_finite() && n.trunc() == *n && *n >= 1.0)
+        matches!(self.0.get(key), Some(Json::Number(n)) if n.is_finite() && n.fract() == 0.0 && *n >= 1.0)
     }
 
     fn number(&self, key: &str) -> bool {

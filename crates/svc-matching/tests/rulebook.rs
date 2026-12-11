@@ -1,17 +1,3 @@
-//! The `rulebook` slice, test for test against the TypeScript:
-//!
-//! - `rulebook.router.test.ts`: every test, through the door, with the stub identity counting what it consumes.
-//! - `engine/rulebook-refuse.test.ts`: its gates (operator and evidence before an emergency action, operator and owner
-//!   policy before a delisting). The engine calls they guard (halt, resume, the venue halt, expiry, delisting) are the
-//!   `venue` slice's, and its tests run them there; `listMarket`'s permissionless refusal is not ported: nothing calls
-//!   it.
-//! - `rulebook-version-compose-pin.test.ts`: the crate reads no rulebook version from its environment.
-//!
-//! Not ported, and why: `rulebook.test.ts` and `engine/cert-refuse.test.ts` test helpers nothing calls
-//! (`readRulebook`, `presentRulebook`, the best-execution, certified-venue, certified and testnet-parity claims);
-//! `rulebook-doors.router.test.ts` tests the `venue` and `operator` slices' doors.
-//!
-//! Beside them, the approval a door spends (`consumeVenueKill`): each refusal, in the TypeScript's order.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -294,8 +280,6 @@ fn the_crate_reads_no_rulebook_version_from_its_environment_the_journal_is_the_o
         );
     }
 }
-
-// POST /operator/rulebook/check and /publish
 
 #[test]
 fn six_of_seven_sections_check_and_publish_refuse_and_no_approval_is_spent() {
@@ -751,7 +735,6 @@ fn each_refusal_of_the_approval_in_the_typescripts_order() {
         OPERATOR,
         Some(CONFIRM),
     );
-    // No operator: 200, refused, nothing consumed.
     assert!(matches!(
         spend_with(&Answer(Ok(good.clone())), &operators(), Some("  ")),
         Err(Denied::Refused { .. })

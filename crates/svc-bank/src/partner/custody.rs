@@ -1,13 +1,3 @@
-//! Who holds each person's bank money, and the guarded partner every move goes through (`bank-root.ts`:
-//! `stopGuardedCustody(freezeGuardedCustody(testPartnerCustody(...)))`).
-//!
-//! A person the TEST partner holds money for (`custody: 'off'`) reads and moves it at the partner; everyone else has
-//! no partner bank. Before each move or payment the guarded partner asks, in this order, the operator's partner stop
-//! (`bank.partner_stops`; a stopped kind refuses `bank.partner_stopped`, an unreadable state
-//! `bank.partner_stop_unreadable`) and then svc-ledger's posting freeze (`GET <LEDGER_URL>/health`; frozen, unreadable
-//! or not wired refuses `bank.posting_frozen`). Each refusal by either is counted for the desk
-//! (`bank.partner_refusal_counts`), and a count that cannot be written never changes the refusal. Reads stay open.
-
 use service_kit::http::{Fetch, HttpRequest};
 use service_kit::json::{self, Json};
 use service_kit::time::Instant;

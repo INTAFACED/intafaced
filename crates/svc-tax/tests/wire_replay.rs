@@ -1,14 +1,3 @@
-//! The wire replay. `fixtures/wire-replay.golden.json` holds what the TypeScript svc-tax answered to a matrix of
-//! requests (every call, seven inputs, four callers, a blank and a set jurisdiction map), recorded by its
-//! `wire-replay.test.ts` before the Rust service replaced it. This sends the same requests, built the same way, to the
-//! Rust service, and every one must get the recorded status and body, byte for byte.
-//!
-//! The rows replay. `fixtures/wire-replay.rows.golden.json` holds the same matrix (set map) as the TypeScript svc-tax
-//! answered it wired to its real Postgres stores: each request's status and body, and the rows it added to or removed
-//! from the `tax` tables (`storedRows`, `@intafaced/db/testing`). The Rust service, wired to its own Postgres stores, must
-//! leave the same rows after the same inputs: a second row where a save should replace, a value stored differently, or
-//! a read that writes shows here as a difference. It needs a Postgres (`TEST_DATABASE_URL_TAX` or `TEST_DATABASE_URL`);
-//! without one it skips, and with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -136,7 +125,6 @@ fn serve_with(
     .unwrap()
 }
 
-/// `encodePrincipal` of the replay's principal: its keys in that function's order.
 fn headers(scopes: Option<&[&str]>, region: &str) -> Vec<(String, String)> {
     let Some(scopes) = scopes else {
         return Vec::new();

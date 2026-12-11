@@ -1,30 +1,3 @@
-//! Slice `business`'s customer procedures against the Rust door on a real Postgres. Ports the TypeScript's
-//! `business/business-procedures.db.test.ts` (all of it: the describe "business team, history and dual control"),
-//! each test named after the TypeScript test's words. Every call there goes through the TypeScript router
-//! (`createBankRouter(...).createCaller`), so every call here is a door call (tRPC path `business.*`) as that
-//! person, with the same principal (scopes `bank:read`, `bank:write`, session `SID`).
-//!
-//! The directory is the kit's `People` seeded with the TypeScript's `PEOPLE` (the frozen person is inactive, so never
-//! found); a deposit (`recipes.deposit`) is the kit's `fund_user`; `ledger.balance(userAvailable(...))` is
-//! `Book::available`. Each test has its own migrated database, as the TypeScript truncates the tables before each.
-//! Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
-//!
-//! Not ported as written:
-//! - `memoryBusinessDirectory` looks a handle or an email up case-insensitively ("Exact, case-insensitive"); the door
-//!   here is the kit's door with the kit's directory read through `Folded`, which looks up that way itself, and the
-//!   step-up gate on or off.
-//! - "requires a fresh confirmation to remove a teammate when step-up is on": the TypeScript builds one bank and calls it
-//!   once without the step-up gate (to open the account) and once with it. The Rust door's gate is set when it is mounted
-//!   (`BANK_STEP_UP_MONEY_OUT`), so the gated caller is a second door over the same database, ledger and identity
-//!   (`door_for(&b, true)`). The approval is issued by the kit's same-person consume (`FakeIdentity`) for the
-//!   same action type and fields the TypeScript's `approvingIdentity` hashes.
-//! - "stops recipient lookup after the caller budget": the TypeScript mounts `BusinessLookupLimiter({ max: 2 })`; the
-//!   Rust `Lookups` has no constructor but its default (30 a minute per caller, the production budget), and the kit
-//!   mounts the default. So the caller spends the whole budget of 30 misses, and the next lookup is refused with the
-//!   same code and message the TypeScript checks.
-//! - "refuses handle reads when the directory is not connected": the TypeScript mounts no directory; here the kit's
-//!   directory answers every read as unset (`People::fail(Some(DirError::Unset))`), which is what
-//!   `unconfiguredBusinessDirectory` (Rust `NoDirectory`) answers.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -435,7 +408,6 @@ fn requires_a_fresh_confirmation_for_propose_transfer_approve_and_run_payroll_wh
     let gated = door_for(&b, true);
     let posts_before = b.ledger.keys().len();
 
-    // 1. business.proposeTransfer without step-up refuses bank.step_up_required and posts nothing.
     let client_id = uuid();
     let bare_propose = call_door(
         &gated,
@@ -482,7 +454,6 @@ fn requires_a_fresh_confirmation_for_propose_transfer_approve_and_run_payroll_wh
     let pending_id = s(field(&proposed, "approval"), "id");
     let posts_after_hold = b.ledger.keys().len();
 
-    // 2. business.approve without step-up refuses bank.step_up_required and posts nothing.
     let bare_approve = call_door(
         &gated,
         CHECKER,
@@ -517,7 +488,6 @@ fn requires_a_fresh_confirmation_for_propose_transfer_approve_and_run_payroll_wh
     assert!(!s(&approved, "ledgerTxId").is_empty());
     let posts_after_approve = b.ledger.keys().len();
 
-    // 3. business.runPayroll without step-up refuses bank.step_up_required and posts nothing.
     let payroll_id = uuid();
     let bare_payroll = call_door(
         &gated,

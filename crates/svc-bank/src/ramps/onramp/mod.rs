@@ -1,16 +1,3 @@
-//! The on-ramp and add money (`PORT.md`, slice `ramps`): the programme, quotes, on-ramps and add money, the operator's
-//! credit and the desk's ramp reads, the pay-in partner's job doors, its TEST page and its loopback record doors.
-//!
-//! - `rails`, `ports`: the programme and what a quote, a payment and a fee are asked of (`rails.ts`,
-//!   `pay-fiat-adapter.ts`, `customer-ports.ts`).
-//! - `quotes`: the customer's quotes and on-ramp instructions (the quote half of `customer-ramps.ts`).
-//! - `service`: the programme probes, the lists and the operator's credit (`ramp-service.ts`).
-//! - `add_money`: the ways to pay in and the customer's requests (`add-money.ts`).
-//! - `ops`: the desk's ramp calls (`ops/ramp-health.ts`, `ramp-metrics.ts`, `onramp-quotes.ts`).
-//! - `sim`, `payin`, `wallet`: the TEST rate stand-in, the TEST pay-in partner and its book, and the wallet signature
-//!   check (`onramp-sim.ts`, `payin-sim*.ts`, `ramp-partner-book.ts`, `test-ramp-partner-record.ts`,
-//!   `wallet-ownership.ts`'s signer).
-
 pub mod add_money;
 pub mod ops;
 pub mod payin;
@@ -397,10 +384,6 @@ fn decoded(raw: &str) -> String {
 
 const PAGE_BASE: &str = "/test/payin-sim/pay/";
 
-/// The TEST page and its approve button. Mounted only with the pay-in partner.
-///
-/// The page goes as `text/html` with `cache-control: no-store` and its content security policy (the approve form posts
-/// here and is redirected to the app, so the app's origin is a form target too); the approve answers 303 to the app.
 fn page_door(
     door: &BankDoor,
     partner: &payin::PayinSim,
