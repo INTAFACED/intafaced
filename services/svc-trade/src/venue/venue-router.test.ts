@@ -14,9 +14,6 @@ import { UserVenueDoor, UserVenueDoorError } from './user-venue-door.js';
 import { UserVenueRouter, parseUserVenueUrls } from './venue-router.js';
 import { HOUSE_EXPOSURE_ROUTED, routingReport, routingReportWire } from './routing-report.js';
 
-// J-derivatives-28 #1 to #5 against two TEST venue simulators over loopback HTTP: A with a thin TEST ladder (1 BTC a
-// level, as the stack's first venue) and B with a deep one (5 BTC a level). Every figure is TEST.
-
 const USER = { userId: '11111111-1111-4111-8111-1111111128a1', sid: 's-28', scopes: ['trade:read', 'trade:write'] } as Principal;
 const key = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade venue router')));
 const owner = key.address.toLowerCase();
@@ -72,10 +69,8 @@ function router(published: { builder?: typeof BUILDER | null; builderAddress?: s
         stepUp: { require: async () => ({ stepUpEventId: 'x', consumedAt: null, replayed: false }) },
         builder: published.builder === undefined ? BUILDER : published.builder,
         ...(published.builderAddress !== undefined ? { builderAddress: published.builderAddress } : {}),
-        // A labelled TEST bound, the widest; the bound is proven in user-venue-protection.test.ts.
         slippageCapBps: TEST_SLIPPAGE_CAP_BPS,
         closeSlippageBps: 1000,
-        // A labelled TEST spread limit, wide of the TEST books here.
         spreadLimitBps: 5000,
         now: () => new Date(),
         listings,
@@ -84,7 +79,6 @@ function router(published: { builder?: typeof BUILDER | null; builderAddress?: s
   return { router: new UserVenueRouter({ doors, store, now: () => new Date() }), store, doors };
 }
 
-/** TEST: the owner's market price protection on these doors, the widest the owner setting takes (5000, 50%), so routing, not protection, decides here. */
 const TEST_SLIPPAGE_CAP_BPS = 5_000;
 
 const buy = (amount: string, n: string): PlaceUserOrderIntent => ({
@@ -129,14 +123,12 @@ describe('UserVenueRouter', () => {
       );
       expect(v.market!.takerFeeBps).toEqual({ known: true, value: parseAmount('3.5') });
     }
-    // A spot buy carries no builder fee; a sell carries ours.
     expect(read.venues[0]!.builderFee).toEqual({ published: true, carries: false });
     expect((await r.marketVenues(who, 'BTC-USDC', 'sell')).venues[0]!.builderFee).toEqual({
       published: true,
       carries: true,
       feeBps: BUILDER.feeBps,
     });
-    // A fee the venue does not publish reads as not known, never zero.
     sim(B).setMarketFees('BTC-USDC', { makerFeeBps: { known: false }, takerFeeBps: { known: false } });
     try {
       expect((await r.marketVenues(who, 'BTC-USDC')).venues[1]!.market!.takerFeeBps).toEqual({ known: false });
@@ -155,7 +147,6 @@ describe('UserVenueRouter', () => {
     const aBest = (await sim(A).book('BTC-USDC', 1)).value.asks[0]!;
     const size = formatAmount(aBest.amount + parseAmount('0.5'));
     const p = await r.routePreview(USER, owner, buy(size, 'p2'));
-    // A fills it only by walking past its shown best level; B fills all of it at its best: B costs less.
     expect(p.chosen?.venueId).toBe(B);
     expect(p.reason).toBe('lowest_cost');
     expect(p.others.map((o) => o.venueId)).toEqual([A]);
@@ -176,7 +167,6 @@ describe('UserVenueRouter', () => {
       });
     }
 
-    // A size both fill whole at the same best ask: the cost decides, and equal cost is decided by id, stably.
     const small = await r.routePreview(USER, owner, buy('0.01', 'p2c'));
     expect(small.chosen?.venueId).toBe(A);
     expect(['tie_by_id', 'lowest_cost']).toContain(small.reason);
@@ -191,7 +181,6 @@ describe('UserVenueRouter', () => {
     const prep = await d.prepare(USER, { owner, signer: { role: 'owner', address: owner }, intent });
     expect(prep.prepared.venueId).toBe(B);
     const signature = await sign(prep.prepared);
-    // The primary door refuses to send B's action; the router sends it on B.
     await expect(r.primary.submit(USER, prep.actionKey, signature)).rejects.toMatchObject({ code: 'trade.venue_action_other_venue' });
     const first = await r.submit(USER, prep.actionKey, signature);
     expect(first.outcome).toMatchObject({ definite: true, accepted: true });
@@ -201,7 +190,6 @@ describe('UserVenueRouter', () => {
     const fills = (await sim(B).fills(acct, new Date(0))).value.filter((f) => f.venueClientOrderId === prep.prepared.venueClientOrderId);
     expect(fills.reduce((s, f) => s + f.amount, 0n)).toBe(parseAmount('0.2'));
     expect((await sim(A).orderByClientId({ venueId: A, owner, subAccount: null }, prep.prepared.venueClientOrderId!)).value).toBeNull();
-    // A second prepare of the key is the stored action: no second prompt.
     expect((await d.prepare(USER, { owner, signer: { role: 'owner', address: owner }, intent })).reused).toBe(true);
   });
 
@@ -239,7 +227,6 @@ describe('UserVenueRouter', () => {
     fund(B, owner, 'USDC', '1000000', 'r11753:b');
     fund(A, owner, 'BTC', '1', 'r11753:a:btc');
     fund(B, owner, 'BTC', '1', 'r11753:b:btc');
-    // Another trader rests a TEST bid at 59995 on A, inside the seeded 59990 / 60010 spread; B has none there.
     const other = privateKeyToAccount(keccak256(toHex('router #11753 other trader')));
     const otherAddr = other.address.toLowerCase();
     fund(A, otherAddr, 'USDC', '100000', 'r11753:other');
@@ -253,7 +240,6 @@ describe('UserVenueRouter', () => {
       definite: true,
       accepted: true,
     });
-    // A post-only sell at 59995: A's preview names submit's refusal (it would take that bid); B's would rest.
     const postOnly: PlaceUserOrderIntent = {
       ...buy('0.1', 'p11753'),
       side: 'sell',
@@ -282,7 +268,6 @@ describe('UserVenueRouter', () => {
     expect((await sim(A).builderFeeApproval(account, BUILDER.address)).value).toBe(BUILDER.feeBps);
 
     const revoke = { ...approve, maxFeeBps: 0n };
-    // An agent key signs no revoke: refused before anything is prepared, and the approval stands.
     const agent = { role: 'agent' as const, address: '0x00000000000000000000000000000000000a6e70' };
     await expect(
       d.prepare(USER, { owner, signer: agent, intent: revoke, actionKey: `builder-revoke:${owner}:${A}:j30-agent` }),
@@ -291,12 +276,10 @@ describe('UserVenueRouter', () => {
     });
     expect((await sim(A).builderFeeApproval(account, BUILDER.address)).value).toBe(BUILDER.feeBps);
 
-    // The fee blank, the address still published: the status names the address, and the revoke prepares and lands.
     const blank = router({ builder: null, builderAddress: BUILDER.address });
     const bd = await blank.router.door(A);
     const status = await bd.status();
     expect(status).toMatchObject({ builder: null, builderAddress: BUILDER.address });
-    // An approval needs the fee published; a revoke needs only the address.
     await expect(
       bd.prepare(USER, { owner, signer, intent: approve, actionKey: `builder-approval:${owner}:${A}:j30-blank` }),
     ).rejects.toMatchObject({
@@ -309,7 +292,6 @@ describe('UserVenueRouter', () => {
       accepted: true,
     });
     expect((await sim(A).builderFeeApproval(account, BUILDER.address)).value).toBe(0n);
-    // Sent once: the same key again is the stored answer, never a second signed action.
     const again = await bd.prepare(USER, { owner, signer, intent: revoke, actionKey: `builder-revoke:${owner}:${A}:j30` });
     expect(again).toMatchObject({ actionKey: rv.actionKey, reused: true, signed: true, lastOutcome: { definite: true, accepted: true } });
   });
@@ -329,7 +311,6 @@ describe('UserVenueRouter', () => {
       amount: parseAmount('100'),
       moveKey: `vault-move:${owner}:${vault}:deposit:j31`,
     };
-    // An agent key moves nothing into a vault: refused before anything is prepared.
     const agent = { role: 'agent' as const, address: '0x00000000000000000000000000000000000a6e71' };
     await expect(
       d.prepare(USER, { owner, signer: agent, intent: { ...deposit, moveKey: `${deposit.moveKey}-agent` } }),
@@ -339,18 +320,15 @@ describe('UserVenueRouter', () => {
     const dp = await d.prepare(USER, { owner, signer, intent: deposit });
     expect(dp.actionKey).toBe(deposit.moveKey);
     expect((await r.submit(USER, dp.actionKey, await sign(dp.prepared))).outcome).toMatchObject({ definite: true, accepted: true });
-    // Sent once: the same key again is the stored answer, and the venue holds one deposit.
     const again = await d.prepare(USER, { owner, signer, intent: deposit });
     expect(again).toMatchObject({ actionKey: dp.actionKey, reused: true, signed: true, lastOutcome: { definite: true, accepted: true } });
     const held = (await sim(A).vaultHoldings(account)).value;
     expect(held.positions.map((p) => formatAmount(p.equity))).toEqual(['100']);
     expect(held.transfers).toHaveLength(1);
-    // Before the lock-up ends the withdrawal is refused at prepare, naming the time it ends: nothing to sign.
     const withdraw = { ...deposit, direction: 'withdraw' as const, moveKey: `vault-move:${owner}:${vault}:withdraw:j31` };
     await expect(d.prepare(USER, { owner, signer, intent: withdraw })).rejects.toMatchObject({
       refusal: { code: 'venue_rejected', detail: expect.stringContaining(held.positions[0]!.lockUpEndsAt.toISOString()) },
     });
-    // After it, one signed withdrawal brings the amount back to free USDC.
     sim(A).testVaultLockUpPassed(account, vault);
     const wd = await d.prepare(USER, { owner, signer, intent: { ...withdraw, moveKey: `${withdraw.moveKey}-after` } });
     expect((await r.submit(USER, wd.actionKey, await sign(wd.prepared))).outcome).toMatchObject({ definite: true, accepted: true });
@@ -406,10 +384,8 @@ describe('UserVenueRouter', () => {
     const d = await r.door(B);
     const signer = { role: 'owner' as const, address: owner };
     const sell: PlaceUserOrderIntent = { ...buy('0.3', 'p6'), side: 'sell', price: parseAmount('59900') };
-    // Never approved: the venue refuses the order before anything is signed for it.
     const refused = await d.prepare(USER, { owner, signer, intent: sell }).catch((e: unknown) => e);
     expect(refused).toMatchObject({ refusal: { code: 'builder_fee_not_approved', venueId: B } });
-    // An agent key can't sign the approval.
     const agent = { role: 'agent' as const, address: '0x00000000000000000000000000000000000a6e70' };
     const approve = { kind: 'approve_builder_fee' as const, builder: BUILDER.address, maxFeeBps: BUILDER.feeBps };
     await expect(
@@ -438,7 +414,6 @@ describe('UserVenueRouter', () => {
     expect(rowB.builderFees).toEqual([{ asset: fills[0]!.feeAsset, amount: fees }]);
     expect(report.venues.find((v) => v.venueId === A)).toMatchObject({ orders: 0, volume: [], builderFees: [] });
     expect(report.houseExposure).toBe('none: routed');
-    // As the operator console reads it over tRPC: plain JSON, every amount a decimal string, never a bigint.
     const wire = JSON.parse(JSON.stringify(routingReportWire(report)));
     const wireB = wire.venues.find((v: { venueId: string }) => v.venueId === B);
     expect(wireB.volume).toEqual([{ asset: 'USDC', amount: formatAmount(volume) }]);

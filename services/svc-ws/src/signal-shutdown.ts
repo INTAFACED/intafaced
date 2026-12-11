@@ -1,14 +1,3 @@
-/**
- * SIGTERM / SIGINT shutdown for svc-ws.
- *
- * Stop producing before closing sockets, so nothing is written to a socket
- * that is mid-close. Callers pass `WS_COPY.shuttingDown` as the close reason.
- *
- * A rejection from stop or any close still exits non-zero. The listener
- * promise does not reject. The listener stays registered with `on`, so a
- * second signal while the first shutdown is in flight still exits.
- */
-
 export interface SignalShutdownSteps {
   disable(): void;
   stopPoller(): void;
