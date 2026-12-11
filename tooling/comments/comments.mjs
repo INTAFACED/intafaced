@@ -191,7 +191,7 @@ const EXTERNAL = /^[\s*/#-]*External:/u;
 // An owner setting's doc block is the owner settings list's source (tooling/scripts/owner-settings.mjs scanEnvFile).
 const OWNER_SETTING_FILE = /(?:^|\/)src\/env\.ts$/u;
 const OWNER_SETTING = /NO DEFAULT|Never invent|_unset/u;
-// scanEnvFile reads the doc block straight above a setting; cutting one hands the block above to the next setting.
+// scanEnvFile reads only the block straight above a setting's name; one above nothing describes no setting.
 const SETTING_NEXT = /^\s*\n\s*[A-Z][A-Z0-9_]*\s*:/u;
 // A crate's `//!` header is its row in the services map (tooling/scripts/services-map.mjs rustPurpose).
 const CRATE_LIB = /^crates\/[^/]+\/src\/lib\.rs$/u;
@@ -213,7 +213,6 @@ function keepOf(path, body, { hashbang = false, frozen = false } = {}) {
   if (DIRECTIVE.test(body)) return 'directive';
   if (LICENCE.test(body)) return 'licence';
   if (EXTERNAL.test(body)) return 'external';
-  if (OWNER_SETTING_FILE.test(path) && body.startsWith('/**') && OWNER_SETTING.test(body)) return 'directive';
   if (CRATE_LIB.test(path) && body.startsWith('//!')) return 'directive';
   if (TEST_FILE.test(path) && GUARD_ASSERT.test(body)) return 'directive';
   if (LINK.test(body)) return 'link';
@@ -270,8 +269,8 @@ export function classify(path, text) {
     const body = text.slice(c.start, c.end);
     const first = lineOf(c.start);
     const last = lineOf(Math.max(c.start, c.end - 1));
-    const setting = OWNER_SETTING_FILE.test(path) && body.startsWith('/**') && SETTING_NEXT.test(text.slice(c.end, c.end + 200));
-    const keep = (setting ? 'directive' : null) ?? keepOf(path, body, { ...c, frozen }) ?? c.parts.map((p) => keepOf(path, text.slice(p.start, p.end), { ...p, frozen })).find(Boolean) ?? null;
+    const owner = OWNER_SETTING_FILE.test(path) && body.startsWith('/**') && OWNER_SETTING.test(body) && SETTING_NEXT.test(text.slice(c.end, c.end + 200));
+    const keep = (owner ? 'directive' : null) ?? keepOf(path, body, { ...c, frozen }) ?? c.parts.map((p) => keepOf(path, text.slice(p.start, p.end), { ...p, frozen })).find(Boolean) ?? null;
     return { start: c.start, end: c.end, hashbang: c.hashbang, first, last, keep };
   });
 }

@@ -1,17 +1,4 @@
 #!/usr/bin/env node
-/**
- * SERVICES MAP. One table of every service, built from the code.
- *
- *   pnpm services:map          write docs/SERVICES.md
- *   pnpm services:map --check  fail if docs/SERVICES.md is stale (CI's check is services-map.test.mjs, run by tooling-tests)
- *
- * Sources: each `services/<name>/README.md` (purpose), `docker-compose.apps.yml` (port, host
- * publishing, profile) and each `src/env.ts` zod schema plus the shared slices in
- * `packages/config/src/env.ts` (required env). The env column is a text scan, not a run of the
- * schema: a field is listed when neither its own text nor a helper it calls (resolved in the same
- * file, to any depth) has `.default()`, `.optional()`, `.nullish()`, `.nullable()`, `.catch()` or `z.undefined()`.
- * Conditional rules (`superRefine`) are not seen, so read `src/env.ts` before relying on it.
- */
 import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,30 +7,22 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OUTPUT = join(ROOT, 'docs', 'SERVICES.md');
 const read = (rel) => readFileSync(join(ROOT, rel), 'utf8');
 
-/** Removes block and line comments so words inside them cannot change a verdict. */
 function stripComments(src) {
   return src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
 }
 
-// `blankAsUnset(` is @intafaced/service-kit's helper: it wraps its schema in `.optional()` in another package.
 const OPTIONAL_MARK = /\.(default|optional|nullish|nullable|catch)\(|z\.undefined\(|\bblankAsUnset\(/;
 
-/**
- * Top-level helpers of one env file: `const name = ...` and `function name(...)`, each with its own text.
- * A field written as `NAME: ownerInt` or `NAME: bool(true)` takes its default or optionality from the helper.
- */
 export function helpersOf(src) {
   const helpers = new Map();
   const chunks = src.split(/^(?=(?:export\s+)?(?:const|let|function|type|interface|class)\b|import\b)/m);
   for (const chunk of chunks) {
     const m = /^(?:export\s+)?(?:const|let|function)\s+([a-z]\w*)/.exec(chunk);
-    // Only a helper that builds a schema counts; a plain parser function that mentions `.default(` does not.
     if (m && m[1] !== 'schema' && /\bz\./.test(chunk)) helpers.set(m[1], chunk);
   }
   return helpers;
 }
 
-/** Helpers a file imports from its own folder (`import { x } from './y.js'`), so `NAME: x` resolves through them. */
 function importedHelpers(src, rel) {
   const out = new Map();
   for (const m of src.matchAll(/^import\s*\{([^}]*)\}\s*from\s*'(\.\/[^']+)'/gm)) {
@@ -61,7 +40,6 @@ function importedHelpers(src, rel) {
   return out;
 }
 
-/** True when the expression, or a helper it uses (resolved recursively in the same file), has a default or is optional. */
 function hasOptionalMark(expr, helpers, seen = new Set()) {
   if (OPTIONAL_MARK.test(expr)) return true;
   for (const m of expr.matchAll(/(?<![.\w])([a-z]\w*)\b/g)) {
@@ -73,10 +51,6 @@ function hasOptionalMark(expr, helpers, seen = new Set()) {
   return false;
 }
 
-/**
- * Fields written as `NAME: <expression>` inside a z.object. The expression runs to the next field at
- * the same or shallower indent. Returns [{ name, required }].
- */
 export function fieldsOf(body, helpers = new Map()) {
   const lines = body.split('\n');
   const key = /^(\s*)([A-Z][A-Z0-9_]*)\s*:/;
@@ -92,7 +66,6 @@ export function fieldsOf(body, helpers = new Map()) {
       if (lines[j].trim() && (lead < indent || (next && lead <= indent))) break;
       expr += '\n' + lines[j];
     }
-    // `.default('')` with a superRefine is a blank the schema then refuses (MATCHING_OPERATOR_IDS), so it counts as required.
     const blankRefused = /\.default\(''\)/.test(expr) && /\.superRefine\(/.test(expr);
     const optional = !blankRefused && hasOptionalMark(expr, helpers);
     out.push({ name: m[2], required: !optional });
@@ -100,14 +73,12 @@ export function fieldsOf(body, helpers = new Map()) {
   return out;
 }
 
-/** Shared slices exported from packages/config: { schemaName: fields }. */
 function sharedSlices() {
   const src = stripComments(read('packages/config/src/env.ts'));
   const helpers = helpersOf(src);
   const slices = new Map();
   const re = /export const (\w+EnvSchema) = z\.object\(\{([\s\S]*?)\n\}\);/g;
   for (const m of src.matchAll(re)) slices.set(m[1], fieldsOf(m[2], helpers));
-  // serviceEnvSchema is baseEnvSchema merged with five more slices.
   const compose = /export const serviceEnvSchema = ([\s\S]*?);/.exec(src);
   if (compose) {
     const parts = [...compose[1].matchAll(/\b(\w+EnvSchema)\b/g)].map((x) => x[1]);
@@ -119,7 +90,6 @@ function sharedSlices() {
   return slices;
 }
 
-/** Required env of one service: its own z.object fields plus every merged shared slice. null = no env.ts. */
 function requiredEnv(service, slices) {
   const rel = `services/${service}/src/env.ts`;
   if (!existsSync(join(ROOT, rel))) return null;
@@ -135,12 +105,11 @@ function requiredEnv(service, slices) {
   const own = /z\.object\(\{([\s\S]*)\}\)/.exec(src);
   if (own) fields.push(...fieldsOf(own[1], helpers));
   const byName = new Map();
-  for (const f of fields) byName.set(f.name, f); // later (service-level) definitions win
+  for (const f of fields) byName.set(f.name, f);
   const names = [...byName.values()].filter((f) => f.required).map((f) => f.name);
   return { names: names.sort(), unresolved };
 }
 
-/** Per compose service: HTTP port, host publishing, profile. */
 function composeServices() {
   const text = read('docker-compose.apps.yml');
   const out = new Map();
@@ -163,12 +132,10 @@ function composeServices() {
   return out;
 }
 
-/** First sentence of the README, past the title. A short label lead ("THE BALANCE (§4.2).") takes the next sentence too. */
 function purpose(service) {
   const rel = `services/${service}/README.md`;
   if (!existsSync(join(ROOT, rel))) return 'No README.';
   const text0 = read(rel);
-  // A title like "# svc-dex — the Protocol Plane's front door" already states the purpose.
   const titled = /^# svc-[\w-]+ [—-] (.+)$/m.exec(text0);
   if (titled) return titled[1].replace(/\|/g, '\\|').trim();
   const paragraphs = text0.split(/\n\s*\n/);
@@ -189,7 +156,6 @@ function purpose(service) {
   return text.replace(/\|/g, '\\|');
 }
 
-/** Rust services: `crates/<svc-*>` with a binary. Each replaced a TypeScript service and runs under the same compose name. */
 function rustServices() {
   if (!existsSync(join(ROOT, 'crates'))) return [];
   return readdirSync(join(ROOT, 'crates'), { withFileTypes: true })
@@ -198,7 +164,6 @@ function rustServices() {
     .sort();
 }
 
-/** First sentence of a crate's `lib.rs` doc, past its `svc-x:` lead. */
 export function rustPurpose(lib) {
   const doc = lib
     .split('\n')
@@ -211,11 +176,6 @@ export function rustPurpose(lib) {
   return (first[0].toUpperCase() + first.slice(1)).replace(/\|/g, '\\|');
 }
 
-// These shapes refuse an unset field: `get("X").map_or(Err(`, a blank or unset one read as `NaN` (`blank("X")` or
-// `get("X")` then `.unwrap_or("NaN")`, which no integer check passes), svc-ledger's `blank_int("X", None,` (no default),
-// svc-matching's unset read as empty text (`get("X").unwrap_or("")`) that the same source then refuses (`issue("X",`),
-// svc-agents' required URL (`o.url("X")`) and its `None => o.issue("X", ...)` arm of a match on the field, and
-// svc-bank's required batch size (`o.batch("X", min, max, true)`).
 const refusedWhenUnset = (src) =>
   [
     ...src.matchAll(/get\("([A-Z0-9_]+)"\)\s*\.map_or\(\s*Err\(/g),
@@ -227,11 +187,6 @@ const refusedWhenUnset = (src) =>
     ...[...src.matchAll(/get\("([A-Z0-9_]+)"\)\s*\.unwrap_or\(\s*""\s*\)/g)].filter((m) => src.includes(`issue("${m[1]}",`)),
   ].map((m) => m[1]);
 
-/**
- * Required env of a Rust service: each field `env.rs` refuses when unset (`get("X").map_or(Err(...`), and each one the
- * kit's env slices it calls by path (`service_kit::env::edge(`) refuse, read from the slice's own body in `kit`
- * (`crates/service-kit/src/env.rs`).
- */
 export function rustRequiredEnv(src, kit = '') {
   const slices = new Map(
     kit.split(/\n(?=pub fn )/).flatMap((chunk) => {
@@ -244,7 +199,6 @@ export function rustRequiredEnv(src, kit = '') {
   return [...new Set([...refusedWhenUnset(src), ...fromKit])].sort();
 }
 
-/** Refuses over an empty tree: a map of nothing must not read as a current map. */
 function refuse(why) {
   console.error(`SERVICES MAP FAILED - ${why}. NOTHING WAS MAPPED.`);
   process.exit(1);

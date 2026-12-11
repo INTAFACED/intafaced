@@ -276,6 +276,7 @@ export interface StartHyperliquidVenueOptions {
   readonly timeoutMs?: number;
   readonly perpDexs?: readonly string[];
   readonly marketStream?: HyperliquidTestnetOptions['marketStream'];
+  readonly onStreamed?: HyperliquidTestnetOptions['onStreamed'];
 }
 
 export async function startHyperliquidVenueServer(
@@ -296,6 +297,7 @@ export async function startHyperliquidVenueServer(
           lane: requestLane,
           keepMs: BOX_HISTORY_KEEP_MS,
           ...(opts.marketStream !== undefined ? { marketStream: opts.marketStream } : opts.fetch ? {} : { marketStream: true as const }),
+          ...(opts.onStreamed ? { onStreamed: opts.onStreamed } : {}),
           onWeightMinute: (spent: VenueWeightMinute) =>
             process.stdout.write(`${JSON.stringify({ msg: 'hl.venue_weight_minute', limit: 1200, ...spent })}\n`),
         }

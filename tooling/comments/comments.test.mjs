@@ -24,8 +24,8 @@ test('the keep-list: directives, suppressions, licences, links and outside const
   assert.deepEqual(kinds('a.mjs', text), ['directive', 'suppression', 'directive', 'licence', 'link', 'external', 'directive', 'directive', null]);
   // A run of line comments is one comment: a doctest keeps its body, a kept line keeps its sentence.
   const doc = ['/// A count is not money:', '///', '/// ```compile_fail', '/// fee(1_000_i128);', '/// ```', 'pub struct Amount(i128);', ''].join('\n');
-  const env = ['export const env = {', '  /** Wait before a retry. */', '  RETRY_SECONDS: num(),', '  /** NO DEFAULT. */', '  CAP: num(),', '};', ''].join('\n');
-  assert.deepEqual(classify('src/env.ts', env).map((c) => c.keep), ['directive', 'directive']);
+  const env = ['export const env = {', '  /** Wait before a retry. */', '  RETRY_SECONDS: num(),', '  /** NO DEFAULT. */', '  CAP: num(),', '  /** NO DEFAULT; its setting is gone. */', '};', ''].join('\n');
+  assert.deepEqual(classify('src/env.ts', env).map((c) => c.keep), [null, 'directive', null]);
   const reason = ['// The store is read once on mount.', '// eslint-disable-next-line react-hooks/exhaustive-deps', 'useEffect(f, []);', ''].join('\n');
   assert.deepEqual(classify('a.ts', reason).map((c) => c.keep), ['suppression']);
   assert.deepEqual(classify('a.rs', doc).map((c) => [c.first, c.last, c.keep]), [[0, 4, 'doctest']]);
