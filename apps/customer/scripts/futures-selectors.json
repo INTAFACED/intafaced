@@ -979,6 +979,7 @@
       "from": ["apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs"]
     },
     { "kind": "role", "role": "button", "name": "Trailing stop", "from": ["apps/customer/tests/real-app/J-derivatives-03.pw.mjs"] },
+    { "kind": "role", "role": "button", "name": "Turn off", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
     {
       "kind": "role",
       "role": "button",
@@ -2080,6 +2081,7 @@
     { "kind": "testid", "name": "loss-cooldown-confirm", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
     { "kind": "testid", "name": "loss-cooldown-cooling", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
     { "kind": "testid", "name": "loss-cooldown-form", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
+    { "kind": "testid", "name": "loss-cooldown-pending", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
     { "kind": "testid", "name": "loss-cooldown-refused", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
     { "kind": "testid", "name": "loss-cooldown-saved", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
     { "kind": "testid", "name": "loss-cooldown-state", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
@@ -2332,6 +2334,7 @@
     { "kind": "testid", "name": "trade-limit", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
     { "kind": "testid", "name": "trade-limit-confirm", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
     { "kind": "testid", "name": "trade-limit-form", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
+    { "kind": "testid", "name": "trade-limit-pending", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
     { "kind": "testid", "name": "trade-limit-refused", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
     { "kind": "testid", "name": "trade-limit-saved", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
     { "kind": "testid", "name": "trade-limit-state", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
