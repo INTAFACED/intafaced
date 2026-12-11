@@ -13,7 +13,7 @@
  *
  *   node tooling/ci/ceilings.mjs [--ceilings <file>]   judge HEAD; exit 1 naming each number over its ceiling
  *   node tooling/ci/ceilings.mjs --tighten             lower each ceiling in ceilings.json to its count + room
- *   node tooling/ci/ceilings.mjs --json                the counts and ceilings
+ *   node tooling/ci/ceilings.mjs --json [--ref <ref>]  the counts and ceilings, on <ref> (project-state#4696's scorer)
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -102,8 +102,12 @@ function main(argv) {
     }
   })();
   const ceilings = JSON.parse(at >= 0 ? readFileSync(argv[at + 1], 'utf8') : ownText);
-  const counts = Object.fromEntries(Object.entries(NUMBERS).map(([k, n]) => [k, count(n)]));
-  if (argv.includes('--json')) return void console.log(JSON.stringify({ counts, ceilings: ceilings.numbers }, null, 2));
+  const ref = argv.includes('--ref') ? argv[argv.indexOf('--ref') + 1] : 'HEAD';
+  const counts = Object.fromEntries(Object.entries(NUMBERS).map(([k, n]) => [k, count(n, { ref })]));
+  if (argv.includes('--json')) {
+    const at = ref === 'HEAD' ? ceilings : JSON.parse(git(['show', `${ref}:${FILE}`]));
+    return void console.log(JSON.stringify({ ref: git(['rev-parse', ref]).trim(), counts, ceilings: at.numbers }, null, 2));
+  }
   if (argv.includes('--tighten')) {
     writeFileSync(FILE, `${JSON.stringify(tighten(counts, ceilings), null, 2)}\n`);
     return void console.log(`${FILE}: each ceiling at most its count + room`);
