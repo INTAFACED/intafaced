@@ -337,6 +337,8 @@ export const NOT_GATES = {
   'menu-reach.mjs':
     "which journey steps showed a screen no link path reaches from the front page or Home on the hosted beta's build, from a journeys run's crawl record (menu-reach.pw.mjs) and recorded screens, for project-state's count. Not a doctrine gate: it judges nothing and needs a run's report; real-app-journeys.yml runs it with its tests, menu-reach.test.mjs.",
   'gates.mjs': 'this runner — it is the list, so it cannot be an entry in itself.',
+  'ceilings.mjs':
+    "the ceilings on the numbers runs have won (project-state#4696): CI's Rules from main job runs main's copy on the pull request's merge with main's ceilings.json, so a change cannot lift its own ceiling. Not a doctrine gate: it judges a change against main's ceilings, which `pnpm verify` has none of. Proven by planted faults in its pull request, no kept test (docs/agents/testing.md).",
   'test-delta.mjs':
     "the keep bar (docs/agents/testing.md): CI's Rules from main job runs main's copy on the pull request's merge, the Test keep bar step, and `read` is project-state#4595's scorer. Not a doctrine gate: it judges a diff against main, which `pnpm verify` has none of.",
   'journey-run-times.mjs':
