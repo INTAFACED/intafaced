@@ -179,7 +179,8 @@ test(`${J} #2 sets a base tier: the tiers saved with an audit entry`, async ({ f
       refillPerMinute: base.refillPerMinute,
       reason: `${reason} put back`,
     });
-    expect(back.status, JSON.stringify(back.body)).toBe(200);
+    // Soft: a put-back that fails is reported beside the step's own failure, never in place of it.
+    expect.soft(back.status, JSON.stringify(back.body)).toBe(200);
   }
 });
 
