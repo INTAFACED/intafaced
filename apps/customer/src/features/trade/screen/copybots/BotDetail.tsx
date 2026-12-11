@@ -9,7 +9,7 @@ import { dec } from '../../../../data/decimal';
 import { displayAmount } from '../../../../shared/money';
 import type { RoomApi } from './api';
 import { roomCopy } from './copy';
-import type { Failure, WriteGuard } from './guard';
+import { failed, type Failure, type WriteGuard } from './guard';
 import { Badge, EmptyState, KeyValue, type BadgeTone } from './kit';
 import { InfoNote, RefusalNote } from './parts';
 import { roomRefusal } from './refusals';
@@ -46,9 +46,8 @@ export function percentFilled(filled: string, total: string): string | null {
 
 function haltWords(reason: string | null): string | null {
   if (!reason) return null;
-  if (reason.startsWith('trade.')) return roomRefusal({ ok: false, reason: 'error', message: '', code: reason }).title;
-  if (reason === 'cancel_incomplete')
-    return roomRefusal({ ok: false, reason: 'error', message: '', code: 'trade.algo_cancel_incomplete' }).title;
+  if (reason.startsWith('trade.')) return roomRefusal(failed(reason)).title;
+  if (reason === 'cancel_incomplete') return roomRefusal(failed('trade.algo_cancel_incomplete')).title;
   return 'It halted so you can check it';
 }
 

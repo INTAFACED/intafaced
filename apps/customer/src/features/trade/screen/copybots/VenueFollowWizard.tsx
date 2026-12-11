@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
-import { Button, Checkbox, Field } from '@intafaced/ui/lit';
-import { DecimalInput, Dialog } from '@intafaced/ui/lit/templates';
-import { KeyValue } from './kit';
+import { Button, Field } from '@intafaced/ui/lit';
+import { DecimalInput } from '@intafaced/ui/lit/templates';
+import { KeyValue, useSteps } from './kit';
 import { dec } from '../../../../data/decimal';
 import { displayAmount } from '../../../../shared/money';
 import { useResource } from '../../../../shared/resource';
@@ -19,25 +19,17 @@ import {
 } from '../../../more';
 import { useVenueApi, useWhenConnected, WalletBar } from '../../venue/VenueKit';
 import { draftId, keys, walletTypedData, type PreparedAnswer, type VenueUp } from '../../venue-api';
-import type { Failure } from './guard';
+import { failed, type Failure } from './guard';
 import type { CopyDesk, FollowRequest, LeaderRow, RoomApi } from './api';
-import { bpsText, deskState } from './desk';
+import { bpsText } from './desk';
+import { CostBox, FollowFrame, LeaderStep, MarketsStep, followProblems, instantOf } from './FollowWizard';
 import { roomCopy } from './copy';
 import { InfoNote, RefusalNote } from './parts';
 import { localeDateTime } from '@intafaced/i18n/display';
 
-type Step = 1 | 2 | 3 | 4;
-
-function instantOf(local: string): string | null {
-  if (!local) return null;
-  const when = new Date(local);
-  return Number.isNaN(when.getTime()) ? null : when.toISOString();
-}
-
 const asOfText = (iso: string) => localeDateTime(new Date(iso));
 
 type Typed = PreparedAnswer['prepared']['typedData'];
-const failed = (code: string): Failure => ({ ok: false, reason: 'error', message: '', code });
 
 export function VenueFollowWizard({
   open,
@@ -65,7 +57,7 @@ export function VenueFollowWizard({
   const wallet = useWallet();
   const { api: transport } = useSession();
   const owner = wallet.status === 'connected' && wallet.address ? wallet.address.toLowerCase() : null;
-  const [step, setStep] = useState<Step>(1);
+  const { step, show, back, next, restart } = useSteps();
   const [approvalDraft] = useState(() => draftId());
   const [leader, setLeader] = useState(initialLeader);
   const [region, setRegion] = useState('');
@@ -82,8 +74,6 @@ export function VenueFollowWizard({
   const [busy, setBusy] = useState(false);
   const [signing, setSigning] = useState(false);
   const connected = useWhenConnected(owner ?? '', setSigning);
-  const [touched, setTouched] = useState(false);
-  const state = deskState(desk);
 
   const markets = useResource((signal) => venue.markets(signal), 'copy-venue-markets');
   const terms = useResource((signal) => readAgentTerms(transport, signal), 'copy-agent-terms');
@@ -109,14 +99,7 @@ export function VenueFollowWizard({
   const asset = quote ?? '';
 
   const problems = {
-    leader: listed || leader.trim() ? '' : t('Enter the leader’s ID'),
-    region: /^[A-Za-z]{2}$/.test(region.trim()) ? '' : t('Enter your country as two letters, for example ID'),
-    markets: picked.length ? '' : t('Choose at least one market'),
-    perOrder: (dec(perOrder) ?? 0n) > 0n ? '' : t('Enter an amount above zero'),
-    aggregate:
-      (dec(aggregate) ?? 0n) > 0n && (dec(aggregate) ?? 0n) >= (dec(perOrder) ?? 0n)
-        ? ''
-        : t('The total can’t be below the amount per order'),
+    ...followProblems(t, { listed, leader, region, picked, perOrder, aggregate, expiry }, quote),
     fixed:
       (dec(fixed) ?? 0n) <= 0n
         ? t('Enter an amount above zero')
@@ -135,26 +118,17 @@ export function VenueFollowWizard({
               time: asOfText(read.asOf),
             })
           : '',
-    expiry: instantOf(expiry) && new Date(expiry).getTime() > Date.now() ? '' : t('Choose a time in the future'),
-    mixedQuote: picked.length > 0 && quote === null ? t('Choose markets that settle in the same asset') : '',
   };
-  const valid1 = !problems.leader && !problems.region;
-  const valid2 = !problems.markets && !problems.mixedQuote;
-  const valid3 = !problems.perOrder && !problems.aggregate && !problems.fixed && !problems.wallet && !problems.balance && !problems.expiry;
-  const show = (message: string) => (touched ? message : '');
+  const valid = [
+    !problems.leader && !problems.region,
+    !problems.markets && !problems.mixedQuote,
+    !problems.perOrder && !problems.aggregate && !problems.fixed && !problems.wallet && !problems.balance && !problems.expiry,
+  ];
 
   const reset = () => {
-    setStep(1);
-    setTouched(false);
+    restart();
     setFailure(null);
     setAsking(false);
-  };
-  const next = () => {
-    setTouched(true);
-    if ((step === 1 && valid1) || (step === 2 && valid2) || (step === 3 && valid3)) {
-      setTouched(false);
-      setStep((step + 1) as Step);
-    }
   };
 
   function newRequest() {
@@ -297,83 +271,43 @@ export function VenueFollowWizard({
 
   const share = bpsText(desk?.leaderShareBps ?? null);
   return open && !signing ? (
-    <Dialog
-      title={t('Follow a leader')}
-      closeLabel={t('Close')}
+    <FollowFrame
+      step={step}
+      desk={desk}
+      busy={busy}
       onClose={() => {
         onOpenChange(false);
         reset();
       }}
+      onBack={back}
+      onNext={() => next(valid)}
+      finish={
+        <Button tone="primary" onClick={() => void confirm()} busy={busy} disabled={!owner || asking}>
+          {t('Start copying')}
+        </Button>
+      }
     >
-      <p className="lt-hint">{t('Step {step} of 4. You set every limit. A leader’s order is only a suggestion.', { step })}</p>
-
-      {state && !state.open ? (
-        <InfoNote tone="warn">
-          {t('Copy trading is closed right now, so the final step will be refused. Nothing is followed and no money moves.')}
-        </InfoNote>
-      ) : null}
-
       {step === 1 ? (
-        <div className="lt-stack">
-          {listed ? (
-            <KeyValue items={[{ label: t('Leader'), value: listed.displayName }]} />
-          ) : (
-            <Field
-              label={t('Leader’s code')}
-              hint={t('The code the leader gave you')}
-              error={show(problems.leader)}
-              required
-              value={leader}
-              onChange={(e) => setLeader(e.target.value)}
-              maxLength={120}
-              autoComplete="off"
-            />
-          )}
-          <Field
-            label={t('Your country')}
-            hint={t('Two letters. Copy trading is only offered in some countries.')}
-            error={show(problems.region)}
-            required
-            value={region}
-            onChange={(e) => setRegion(e.target.value.toUpperCase())}
-            maxLength={2}
-            autoComplete="country"
-          />
-        </div>
+        <LeaderStep
+          listed={listed}
+          leader={leader}
+          onLeader={setLeader}
+          region={region}
+          onRegion={setRegion}
+          problems={{ leader: show(problems.leader), region: show(problems.region) }}
+        />
       ) : null}
 
       {step === 2 ? (
-        <div className="lt-stack">
-          <fieldset className="cb-fieldset">
-            <legend className="cb-label">{t('Markets you allow')}</legend>
-            {markets.resource.status === 'failed' ? (
-              <RefusalNote failure={markets.resource.failure} retry={markets.reload} />
-            ) : spot.length === 0 ? (
-              <InfoNote>{t('No markets are open for copying right now.')}</InfoNote>
-            ) : (
-              <ul className="cb-checklist">
-                {spot.map((market) => (
-                  <li key={market.symbol}>
-                    <Checkbox
-                      checked={picked.includes(market.symbol)}
-                      onCheckedChange={(checked) =>
-                        setPicked((p) => (checked ? [...p, market.symbol] : p.filter((s) => s !== market.symbol)))
-                      }
-                    >
-                      {market.symbol}
-                    </Checkbox>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {show(problems.markets || problems.mixedQuote) ? (
-              <p className="cb-error" role="alert">
-                {problems.markets || problems.mixedQuote}
-              </p>
-            ) : null}
-          </fieldset>
-          <InfoNote>{t('Only the leader’s trades in these markets can be copied. Nothing else.')}</InfoNote>
-        </div>
+        <MarketsStep
+          symbols={spot.map((m) => m.symbol)}
+          picked={picked}
+          onPicked={setPicked}
+          error={show(problems.markets || problems.mixedQuote)}
+          refused={
+            markets.resource.status === 'failed' ? <RefusalNote failure={markets.resource.failure} retry={markets.reload} /> : undefined
+          }
+        />
       ) : null}
 
       {step === 3 ? (
@@ -455,19 +389,10 @@ export function VenueFollowWizard({
               { label: t('Permission ends'), value: localeDateTime(new Date(expiry)) },
             ]}
           />
-          <section aria-label={t('What it costs')} className="cb-cost">
-            <h3>{t('What it costs')}</h3>
-            <KeyValue
-              items={[
-                { label: t('Fee on each copied order'), value: t('The venue’s own fee and our builder fee, as the venue reports them') },
-                {
-                  label: t('Leader’s share'),
-                  value: share ? t('{share} of our fee, paid by the platform from that fee', { share }) : t('Not approved'),
-                },
-                { label: t('Extra charge on your profit'), value: t('None. Leaders are never paid from your profit') },
-              ]}
-            />
-          </section>
+          <CostBox
+            fee={t('The venue’s own fee and our builder fee, as the venue reports them')}
+            share={share ? t('{share} of our fee, paid by the platform from that fee', { share }) : t('Not approved')}
+          />
           <section aria-label={t('Copy permission')} className="cb-cost">
             <h3>{t('Copy permission')}</h3>
             <InfoNote>
@@ -511,23 +436,6 @@ export function VenueFollowWizard({
           </InfoNote>
         </div>
       ) : null}
-
-      <div className="lt-toolbar">
-        {step > 1 ? (
-          <Button onClick={() => setStep((step - 1) as Step)} disabled={busy}>
-            {t('Back')}
-          </Button>
-        ) : null}
-        {step < 4 ? (
-          <Button tone="primary" onClick={next}>
-            {t('Next')}
-          </Button>
-        ) : (
-          <Button tone="primary" onClick={() => void confirm()} busy={busy} disabled={!owner || asking}>
-            {t('Start copying')}
-          </Button>
-        )}
-      </div>
-    </Dialog>
+    </FollowFrame>
   ) : null;
 }
