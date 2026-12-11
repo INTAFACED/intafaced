@@ -26,8 +26,8 @@ const book = (time: number) => ({
   levels: [[{ px: '60500.0', sz: '1.5', n: 1 }], [{ px: '60510.0', sz: '0.8', n: 1 }]],
 });
 
-// regression: #14906, a live recording read the venue's book over HTTP, since recording turned the market stream off.
 describe('a live recording keeps the market stream and records what it answers', () => {
+  // Catches: a live recording turning the market stream off, so books, trades and candles go over HTTP and spend the box's weight until the desk is refused, or a streamed answer left out of the recording, so its replay misses it; types miss both.
   it('a book the stream answers is one recorded read per freshness, and no HTTP read', async () => {
     let now = 1_762_000_000_000;
     const http: string[] = [];

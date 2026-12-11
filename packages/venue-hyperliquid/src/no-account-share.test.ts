@@ -3,8 +3,8 @@ import { BOX_WEIGHT_BUDGET } from './budget.js';
 import type { FetchLike } from './core.js';
 import { HyperliquidTestnetUserVenue } from './venue.js';
 
-// regression: #14906, the public fee read names the zero address, which halved one tester's share of the box.
 describe("the zero address's reads are nobody's", () => {
+  // Catches: a read that names the zero address counted as a second person reading, halving one tester's share of the box so their desk is refused its open orders; types miss it, the budget's own tests name real accounts only.
   it("a public fee read leaves one tester the whole persons' room", async () => {
     const fetch: FetchLike = async (_url, init) => {
       const type = String((JSON.parse(init.body) as { type: string }).type);
