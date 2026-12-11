@@ -31,8 +31,7 @@ async function render(element: React.ReactElement, ready: (host: HTMLDivElement)
   document.body.append(host);
   const mounted = (root = createRoot(host));
   await act(async () => mounted.render(element));
-  for (let tick = 0; !ready(host) && tick < 200; tick += 1)
-    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
+  for (let tick = 0; !ready(host) && tick < 200; tick += 1) await act(async () => {});
   return host;
 }
 function unmount() {
