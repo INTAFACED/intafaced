@@ -90,6 +90,7 @@ import { AMEND_KEY_PREFIX, amendTrail, type VenueAmendment } from './venue-order
 import type { FeeSaverSource } from './fee-saver-client.js';
 import type { VenueWalletReads } from './http-user-venue.js';
 import type { DailyLossGuard, DailyLossWarning } from './daily-loss-limit.js';
+import type { CoolDownGuard, CoolDownWarning } from './cool-down.js';
 import {
   TradingRestrictionUnavailable,
   addsExposure,
@@ -350,6 +351,8 @@ export type UserVenueDoorCode =
   | 'trade.analytics_window_invalid'
   | 'trade.daily_loss_limit_reached'
   | 'trade.daily_loss_unreadable'
+  | 'trade.cool_down_active'
+  | 'trade.cool_down_unreadable'
   | 'trade.account_restricted'
   | 'trade.account_frozen_self'
   | 'trade.account_restriction_unavailable'
@@ -543,6 +546,7 @@ export interface UserVenueDoorDeps {
   readonly eligibility?: { readonly level: VenueEligibilityLevel | null };
   readonly maintenanceBoard?: MarketMaintenanceBoard;
   readonly dailyLoss?: DailyLossGuard;
+  readonly coolDown?: CoolDownGuard;
   readonly tradingRestriction?: TradingRestrictionRead;
   readonly kycGates?: KycGatesRead;
   readonly paidSignatures?: PaidSignatureGate;
@@ -621,7 +625,7 @@ export interface PreparedAnswer {
   readonly reused: boolean;
   readonly signed: boolean;
   readonly lastOutcome: VenueSubmitOutcome | null;
-  readonly warnings?: readonly DailyLossWarning[];
+  readonly warnings?: readonly (DailyLossWarning | CoolDownWarning)[];
 }
 
 export interface SubmitAnswer {
@@ -2390,10 +2394,13 @@ export class UserVenueDoor {
     readonly account: UserVenueAccount;
     readonly intent: VenueIntent;
     readonly caller: DoorCaller | undefined;
-  }): Promise<readonly DailyLossWarning[]> {
+  }): Promise<readonly (DailyLossWarning | CoolDownWarning)[]> {
     const { principal, venue, account, intent, caller } = check;
-    if (!this.deps.dailyLoss || caller?.agentAccount) return [];
-    return this.deps.dailyLoss.admit({ principal, venue, account, intent, kindOf: (symbol) => this.marketKind(venue, symbol) });
+    if (caller?.agentAccount) return [];
+    const ask = { principal, venue, account, intent, kindOf: (symbol: string) => this.marketKind(venue, symbol) };
+    const daily = this.deps.dailyLoss ? await this.deps.dailyLoss.admit(ask) : [];
+    const cooling = this.deps.coolDown ? await this.deps.coolDown.admit(ask) : [];
+    return [...daily, ...cooling];
   }
 
   private async storedFees(principal: Principal, row: StoredVenueAction, intent: VenueIntent): Promise<VenueIntent> {
