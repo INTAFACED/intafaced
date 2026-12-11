@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import { Icon, type IconName } from './icon.js';
 
-/** A tools page's frame: one column on a phone, twelve on a laptop. Its children take `span` through `Column`. */
 export function ToolsPage({ label, children }: { label?: string; children: ReactNode }) {
   return (
     <div className="app-tools" aria-label={label}>
@@ -12,7 +11,6 @@ export function ToolsPage({ label, children }: { label?: string; children: React
 
 export type Span = 3 | 4 | 6 | 8 | 9 | 12 | 'centre';
 
-/** A laptop column of panels that ends at its content; on a phone it is the page's one column. */
 export function Column({ span = 12, children }: { span?: Span; children: ReactNode }) {
   return (
     <div className="app-tools__col" data-span={span}>
@@ -21,7 +19,6 @@ export function Column({ span = 12, children }: { span?: Span; children: ReactNo
   );
 }
 
-/** The laptop page head: the page's title, one line on what it holds, and an as-of line at the end. A phone's title is the bar's. */
 export function PageHead({ title, line, asOf }: { title: ReactNode; line?: ReactNode; asOf?: ReactNode }) {
   return (
     <div className="app-pagehead">
@@ -32,7 +29,6 @@ export function PageHead({ title, line, asOf }: { title: ReactNode; line?: React
   );
 }
 
-/** A page's one notice: what is late or off, said once at the top, with at most one way on. */
 export function Notice({
   icon = 'alert',
   name,
@@ -60,7 +56,6 @@ export function Notice({
   );
 }
 
-/** A hero that is a word, not a figure: Status's "Everything is working". */
 export function BigState({ icon, title }: { icon: IconName; title: ReactNode }) {
   return (
     <div className="app-bigstate">
@@ -72,7 +67,6 @@ export function BigState({ icon, title }: { icon: IconName; title: ReactNode }) 
   );
 }
 
-/** One thing's identity at the top of its panel: an agent, an API key. */
 export function Ident({ icon, name, sub }: { icon: IconName; name: ReactNode; sub?: ReactNode }) {
   return (
     <div className="app-ident">
@@ -87,11 +81,9 @@ export function Ident({ icon, name, sub }: { icon: IconName; name: ReactNode; su
   );
 }
 
-/** A day's mark on an uptime strip: up, part of it down, an incident, or no reading at all. */
 export type UptimeMark = 'up' | 'part' | 'down' | 'none';
 export type UptimeDay = { key: string; mark: UptimeMark; title: string; state?: string };
 
-/** One component's uptime: its name and state, one bar a day, and the strip's two ends. A phone shows the last 60 days. */
 export function UptimeRow({
   name,
   state,
@@ -159,7 +151,6 @@ export function UptimeRows({ children, label }: { children: ReactNode; label?: s
   );
 }
 
-/** An incident's updates, newest first: the word, when, and what was said. */
 export function Timeline({
   items,
   testId,
@@ -181,7 +172,6 @@ export function Timeline({
   );
 }
 
-/** A code sample, monospace, with an optional head (a language's chips, a copy key) above it. */
 export function CodeBlock({ code, head, label }: { code: string; head?: ReactNode; label?: string }) {
   return (
     <>
@@ -195,7 +185,6 @@ export function CodeBlock({ code, head, label }: { code: string; head?: ReactNod
 
 export type ContentsGroup = { title: string; items: readonly { href: string; label: ReactNode; note?: ReactNode; current?: boolean }[] };
 
-/** A page's contents: a list on a phone; `rail` makes it a sticky rail on a laptop and hides it on a phone. */
 export function Contents({ groups, label, rail = false }: { groups: readonly ContentsGroup[]; label: string; rail?: boolean }) {
   return (
     <nav className={rail ? 'app-contents app-contents--rail' : 'app-contents'} aria-label={label}>
@@ -218,7 +207,6 @@ export function Contents({ groups, label, rail = false }: { groups: readonly Con
   );
 }
 
-/** Progress from one tier to the next: grey, since a tier is not a gain. `share` is 0 to 1; null draws an empty track. */
 export function TierProgress({ from, to, share, label }: { from: ReactNode; to: ReactNode; share: number | null; label: string }) {
   const pct = share === null ? 0 : Math.round(Math.min(1, Math.max(0, share)) * 1000) / 10;
   return (
@@ -245,7 +233,6 @@ export type CostLine = { key: string; name: ReactNode; sub?: ReactNode } & (
   { cells: readonly [ReactNode, ReactNode] } | { whole: ReactNode }
 );
 
-/** What a trade costs: each fee its own line with two columns (maker, taker), or one value across both. */
 export function CostLines({
   heads,
   lines,
@@ -294,12 +281,10 @@ export function CostLines({
   );
 }
 
-/** A worked example under a cost table, sunk like a field. */
 export function Example({ children }: { children: ReactNode }) {
   return <p className="app-example">{children}</p>;
 }
 
-/** A whole-app state (a link that doesn't work, the beta updating, not found): its mark, title, one line, one key, a way on. */
 export function StateCard({
   icon,
   title,
@@ -330,7 +315,6 @@ export function StateCard({
   );
 }
 
-/** Monospace words inside a state card: an address, a link's name. */
 export function Mono({ children }: { children: ReactNode }) {
   return <span className="app-statecard__mono">{children}</span>;
 }
