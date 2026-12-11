@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { formatAmount, parseAmount, type Amount, type LedgerClient } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount, type LedgerClient } from '@intafaced/ledger-client';
 import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import { TIER_ORDER, type Principal } from '@intafaced/auth';
 import { otcSettleIdsFor } from '../spot/ids.js';
@@ -27,7 +27,6 @@ import {
   presentFirmRfq,
   presentOtcQuote,
   type BoundOtcFill,
-  type OtcQuote,
   type OtcSide,
 } from './rfq.js';
 import { otcSettleKey, planOtcSettle, postOtcSettle } from './settle.js';
@@ -38,7 +37,6 @@ import {
   type OtcConvertBounds,
   type OtcConvertFlow,
 } from './otc-convert-bounds.js';
-import { assertOtcStakeGate, otcStakeGate } from './stake-gate.js';
 import type { OtcStakeSource } from './stake-source.js';
 import { MemoryOtcQuoteStore, type OtcQuoteStore, type OtcStoredQuote } from './quote-store.js';
 import {
@@ -66,7 +64,9 @@ export interface OtcDeskServiceOptions {
   now?: () => Date;
 }
 
-function assertDeskLevel(law: Extract<OtcDeskLaw, { published: true }>, principal: Principal): void {
+type PublishedLaw = Extract<OtcDeskLaw, { published: true }>;
+
+function assertDeskLevel(law: PublishedLaw, principal: Principal): void {
   if (!law.minTier) {
     throw new OtcError(
       'The verification level for the desk is not set — the request refuses',
@@ -82,136 +82,114 @@ function assertDeskLevel(law: Extract<OtcDeskLaw, { published: true }>, principa
   }
 }
 
+const settingsOf = (options: OtcDeskServiceOptions) => ({
+  accountAdmission: options.accountAdmission,
+  emailProof: options.emailProof,
+  law: options.law ?? UNPUBLISHED_OTC_DESK_LAW,
+  platformCounterpartyId: options.platformCounterpartyId ?? 'platform:otc-desk',
+  midSource: options.midSource ?? NO_OTC_MIDS,
+  liveObservationFeed: options.liveObservationFeed === true,
+  midFeedWiring: options.midFeedWiring ?? null,
+  store: options.store ?? new MemoryOtcQuoteStore(),
+  makerDirectory: options.makerDirectory ?? UNPUBLISHED_OTC_MAKER_DIRECTORY,
+  convertBounds: options.convertBounds ?? NO_OTC_CONVERT_BOUNDS,
+  now: options.now ?? (() => new Date()),
+});
+
+const notFound = () => new OtcError('OTC quote not found', 'trade.otc_quote_missing');
+
 export type OtcLedger = Pick<LedgerClient, 'getTxByKey'> & RecipePoster;
 
 export class OtcDeskService {
-  private readonly accountAdmission: TradingAdmissionPort | undefined;
-  private readonly emailProof: EmailProofSource | undefined;
-  private readonly store: OtcQuoteStore;
-  private readonly convertBounds: OtcConvertBounds;
-  private readonly law: OtcDeskLaw;
-  private readonly platformCounterpartyId: string;
-  private readonly midSource: OtcMidSource;
-  private readonly liveObservationFeed: boolean;
-  private readonly midFeedWiring: OtcMidFeedWiringStatus | null;
-  private readonly makerDirectory: OtcMakerDirectory;
-  private readonly now: () => Date;
+  private readonly s: ReturnType<typeof settingsOf>;
 
   constructor(
     private readonly ledger: OtcLedger,
     private readonly stakes: OtcStakeSource,
     options: OtcDeskServiceOptions = {},
   ) {
-    this.accountAdmission = options.accountAdmission;
-    this.emailProof = options.emailProof;
-    this.law = options.law ?? UNPUBLISHED_OTC_DESK_LAW;
-    this.platformCounterpartyId = options.platformCounterpartyId ?? 'platform:otc-desk';
-    this.midSource = options.midSource ?? NO_OTC_MIDS;
-    this.liveObservationFeed = options.liveObservationFeed === true;
-    this.midFeedWiring = options.midFeedWiring ?? null;
-    this.store = options.store ?? new MemoryOtcQuoteStore();
-    this.makerDirectory = options.makerDirectory ?? UNPUBLISHED_OTC_MAKER_DIRECTORY;
-    this.convertBounds = options.convertBounds ?? NO_OTC_CONVERT_BOUNDS;
-    this.now = options.now ?? (() => new Date());
+    this.s = settingsOf(options);
   }
 
   listMakers() {
-    return listOtcMakers(this.makerDirectory);
+    return listOtcMakers(this.s.makerDirectory);
   }
 
   selectMakers(makerIds: readonly string[]) {
-    return {
-      makers: selectOtcMakers(this.makerDirectory, makerIds),
-      selectCap: this.makerDirectory.published ? this.makerDirectory.selectCap : null,
-    };
+    const directory = this.s.makerDirectory;
+    return { makers: selectOtcMakers(directory, makerIds), selectCap: directory.published ? directory.selectCap : null };
   }
 
   deskStatus() {
+    const law = this.s.law.published === true ? this.s.law : null;
+    const deskLaw = law ? null : OTC_DESK_LAW_RESIDUAL;
+    const { midFeedWiring, liveObservationFeed } = this.s;
     return {
-      published: this.law.published === true,
-      statusLine: otcDeskLawStatusLine(this.law),
-      residual: this.law.published === true ? null : OTC_DESK_LAW_RESIDUAL,
-      assets: this.law.published === true ? (this.law.assets ?? null) : null,
-      minTier: this.law.published === true ? (this.law.minTier ?? null) : null,
+      published: law != null,
+      statusLine: otcDeskLawStatusLine(this.s.law),
+      residual: deskLaw,
+      assets: law ? (law.assets ?? null) : null,
+      minTier: law ? (law.minTier ?? null) : null,
       makerRouting: otcMakerRoutingStatus(),
-      midFeed: this.midFeedWiring ?? (this.liveObservationFeed ? otcMidFeedStatus(true) : describeOtcPolicy().bootMidFeedWiring),
+      midFeed: midFeedWiring ?? (liveObservationFeed ? otcMidFeedStatus(true) : describeOtcPolicy().bootMidFeedWiring),
       residuals: {
-        deskLaw: this.law.published === true ? null : OTC_DESK_LAW_RESIDUAL,
-        assets: this.law.published === true && this.law.assets?.length ? null : OTC_DESK_LAW_RESIDUAL,
-        minTier: this.law.published === true && this.law.minTier ? null : OTC_DESK_LAW_RESIDUAL,
+        deskLaw,
+        assets: law?.assets?.length ? null : OTC_DESK_LAW_RESIDUAL,
+        minTier: law?.minTier ? null : OTC_DESK_LAW_RESIDUAL,
         makerRouting: OTC_MAKER_ROUTING_RESIDUAL,
-        midFeed: this.midFeedWiring?.residual ?? (this.liveObservationFeed ? null : OTC_MID_FEED_RESIDUAL),
+        midFeed: midFeedWiring?.residual ?? (liveObservationFeed ? null : OTC_MID_FEED_RESIDUAL),
       },
     };
   }
 
   convertBoundsStatus() {
-    return describeOtcConvertBounds(this.convertBounds);
+    return describeOtcConvertBounds(this.s.convertBounds);
   }
 
   async convertQuote(
     principal: Principal,
     input: { flow: OtcConvertFlow; side: OtcSide; baseAsset: string; quoteAsset: string; qty: string },
   ) {
-    const law = requirePublishedOtcDeskLaw(this.law);
+    const law = requirePublishedOtcDeskLaw(this.s.law);
     assertDeskLevel(law, principal);
-    if (input.flow === 'oneClickBuy' && input.side !== 'buy') {
+    const { flow, side, baseAsset, quoteAsset, qty } = input;
+    if (flow === 'oneClickBuy' && side !== 'buy')
       throw new OtcError('One-click buy only buys; use convert to sell', 'trade.convert_flow_side_refused');
-    }
-    assertOtcConvertBounds(this.convertBounds, input.flow, parseRequiredOtcSize(input.qty));
-    const quote = await this.quote(
-      principal,
-      {
-        side: input.side,
-        baseAsset: input.baseAsset,
-        quoteAsset: input.quoteAsset,
-        qty: input.qty,
-      },
-      { desk: false },
-    );
-    return { flow: input.flow, ...quote, settleWindowMs: law.settleWindowMs ?? null };
+    assertOtcConvertBounds(this.s.convertBounds, flow, parseRequiredOtcSize(qty));
+    const quote = await this.quote(principal, { side, baseAsset, quoteAsset, qty }, { desk: false });
+    return { flow, ...quote, settleWindowMs: law.settleWindowMs ?? null };
   }
 
   async quote(
     principal: Principal,
-    input: {
-      side: OtcSide;
-      baseAsset: string;
-      quoteAsset: string;
-      qty: string;
-      makerId?: string;
-      makerIds?: readonly string[];
-    },
+    input: { side: OtcSide; baseAsset: string; quoteAsset: string; qty: string; makerId?: string; makerIds?: readonly string[] },
     options: { desk: boolean } = { desk: true },
   ) {
-    const law = requirePublishedOtcDeskLaw(this.law);
+    const law = requirePublishedOtcDeskLaw(this.s.law);
     assertDeskLevel(law, principal);
     const qty = parseRequiredOtcSize(input.qty);
-
-    let minNotional: Amount | null = null;
-    if (options.desk) {
-      const asset = normalizeOtcAsset(input.quoteAsset);
-      minNotional = asset == null ? null : otcMinNotionalFor(law, asset);
-      if (asset != null && minNotional == null) {
-        throw new OtcError(`The desk minimum for ${asset} requests is not set — the request refuses`, 'trade.rfq_size_not_set');
-      }
+    const baseAsset = normalizeOtcAsset(input.baseAsset);
+    const quoteAsset = normalizeOtcAsset(input.quoteAsset);
+    const minNotional = options.desk && quoteAsset != null ? otcMinNotionalFor(law, quoteAsset) : null;
+    if (options.desk && quoteAsset != null && minNotional == null) {
+      throw new OtcError(`The desk minimum for ${quoteAsset} requests is not set — the request refuses`, 'trade.rfq_size_not_set');
     }
-
     if (!law.assets?.length) {
       throw new OtcError('The desk asset list is not set — the request refuses', 'trade.otc_assets_unset', OTC_DESK_LAW_RESIDUAL);
     }
-    const listedBase = normalizeOtcAsset(input.baseAsset);
-    if (listedBase != null && !law.assets.includes(listedBase)) {
+    if (baseAsset != null && !law.assets.includes(baseAsset)) {
       const list = law.assets.length <= 10 ? law.assets.join(', ') : `${law.assets.length} assets`;
-      throw new OtcError(`${listedBase} is not on the desk's asset list (${list})`, 'trade.otc_asset_unlisted');
+      throw new OtcError(`${baseAsset} is not on the desk's asset list (${list})`, 'trade.otc_asset_unlisted');
     }
 
     let picked: readonly OtcMakerEntry[] = [];
     const pricesLocalTest = law.counterparty === 'platform';
     if (options.desk) {
-      picked = selectOtcMakers(this.makerDirectory, input.makerIds ?? (input.makerId == null ? [] : [input.makerId]), { pricesLocalTest });
+      picked = selectOtcMakers(this.s.makerDirectory, input.makerIds ?? (input.makerId == null ? [] : [input.makerId]), {
+        pricesLocalTest,
+      });
     } else if (law.counterparty === 'maker') {
-      picked = selectOtcMakers(this.makerDirectory, [input.makerId ?? ''], { pricesLocalTest });
+      picked = selectOtcMakers(this.s.makerDirectory, [input.makerId ?? ''], { pricesLocalTest });
     }
     const asked = picked.map((m) => m.id);
     let quotingMaker: string | undefined;
@@ -226,22 +204,25 @@ export class OtcDeskService {
     }
 
     const stake = await this.stakes.stakeOf(principal.userId);
-    assertOtcStakeGate(otcStakeGate({ stake, minStake: law.minStake }));
+    if (stake < law.minStake) {
+      throw new OtcError(
+        `OTC staked-tier gate refused: stake ${formatAmount(stake)} < min ${formatAmount(law.minStake)}`,
+        'trade.otc_stake_gate',
+      );
+    }
 
-    const baseAsset = normalizeOtcAsset(input.baseAsset);
-    const quoteAsset = normalizeOtcAsset(input.quoteAsset);
     const pair = baseAsset && quoteAsset ? otcPairKey(baseAsset, quoteAsset) : null;
     if (baseAsset == null || quoteAsset == null || pair == null) {
       throw new OtcError('OTC asset pair is not a usable pair of ledger asset ids', 'trade.otc_no_reference_price');
     }
-    const sourced = await this.midSource(pair);
+    const sourced = await this.s.midSource(pair);
     if (sourced == null || String(sourced.mid).trim() === '') {
       throw new OtcError(
         `No reference mid for ${pair} — the desk refuses rather than quote off a price it cannot source`,
         'trade.otc_no_reference_price',
       );
     }
-    const ageSeconds = (this.now().getTime() - sourced.asOf.getTime()) / 1_000;
+    const ageSeconds = (this.s.now().getTime() - sourced.asOf.getTime()) / 1_000;
     if (ageSeconds > law.maxMidAgeSeconds || ageSeconds < -30) {
       throw new OtcError(
         `Reference mid for ${pair} is not fresh (age ${Math.round(ageSeconds)}s, limit ${law.maxMidAgeSeconds}s) — refuse rather than invent`,
@@ -249,9 +230,8 @@ export class OtcDeskService {
       );
     }
     const midPrice = parseOtcMidPrice(String(sourced.mid));
-
-    const counterpartyId = law.counterparty === 'platform' ? this.platformCounterpartyId : quotingMaker!;
-    const now = this.now();
+    const counterpartyId = law.counterparty === 'platform' ? this.s.platformCounterpartyId : quotingMaker!;
+    const { counterparty, quoteTtlMs, spreadBps } = law;
     const base = {
       userId: principal.userId,
       side: input.side,
@@ -259,85 +239,56 @@ export class OtcDeskService {
       quoteAsset,
       qty,
       midPrice,
-      counterparty: law.counterparty,
+      counterparty,
       counterpartyId,
-      now,
-      quoteTtlMs: law.quoteTtlMs,
+      now: this.s.now(),
+      quoteTtlMs,
     };
-
-    const quotes: OtcQuote[] = [];
-    if (law.counterparty === 'platform' && options.desk) {
-      const rfqId = randomUUID();
-      picked.forEach((maker, i) => {
-        quotes.push(
-          buildOtcQuote({
-            ...base,
-            quoteId: i === 0 ? rfqId : randomUUID(),
-            rfqId,
-            rfqSeq: i + 1,
-            makerId: maker.id,
-            spreadBps: maker.spreadBps ?? law.spreadBps,
-            test: maker.route === 'outside',
-          }),
-        );
-      });
-    } else {
-      quotes.push(buildOtcQuote({ ...base, quoteId: randomUUID(), makerId: quotingMaker ?? null, spreadBps: law.spreadBps }));
+    const rfqId = randomUUID();
+    const quotes =
+      counterparty === 'platform' && options.desk
+        ? picked.map((maker, i) =>
+            buildOtcQuote({
+              ...base,
+              quoteId: i === 0 ? rfqId : randomUUID(),
+              rfqId,
+              rfqSeq: i + 1,
+              makerId: maker.id,
+              spreadBps: maker.spreadBps ?? spreadBps,
+              test: maker.route === 'outside',
+            }),
+          )
+        : [buildOtcQuote({ ...base, quoteId: rfqId, makerId: quotingMaker ?? null, spreadBps })];
+    if (minNotional != null && quotes.some((quote) => quote.userNotional < minNotional)) {
+      throw new OtcError(`Below the desk minimum of ${formatAmount(minNotional)} ${quoteAsset}`, 'trade.rfq_below_minimum');
     }
-
-    for (const quote of quotes) {
-      if (minNotional != null && quote.userNotional < minNotional) {
-        throw new OtcError(`Below the desk minimum of ${formatAmount(minNotional)} ${quoteAsset}`, 'trade.rfq_below_minimum');
-      }
-    }
-
-    await this.store.saveOpenRequest(quotes);
+    await this.s.store.saveOpenRequest(quotes);
     return presentOtcQuote(rankRfqQuotes(quotes)[0]!);
   }
 
-  async accept(
-    principal: Principal,
-    input: { quoteId: string; assertedPrice?: string },
-  ) {
-    assertDeskLevel(requirePublishedOtcDeskLaw(this.law), principal);
-    const stored = await this.store.load(input.quoteId);
-    if (!stored) {
-      throw new OtcError('OTC quote not found', 'trade.otc_quote_missing');
-    }
-    if (stored.quote.userId !== principal.userId) {
-      throw new OtcError('OTC quote not found', 'trade.otc_quote_missing');
-    }
-    if (stored.lifecycle === 'settled') {
-      throw new OtcError('OTC quote already settled', 'trade.otc_already_settled');
-    }
-    if (stored.lifecycle === 'expired') {
-      throw new OtcError('OTC quote expired — refuse rather than requote', 'trade.otc_quote_expired');
-    }
+  async accept(principal: Principal, input: { quoteId: string; assertedPrice?: string }) {
+    assertDeskLevel(requirePublishedOtcDeskLaw(this.s.law), principal);
+    const stored = await this.requireOwnedQuote(principal, input.quoteId);
+    if (stored.lifecycle === 'settled') throw new OtcError('OTC quote already settled', 'trade.otc_already_settled');
+    if (stored.lifecycle === 'expired') throw new OtcError('OTC quote expired — refuse rather than requote', 'trade.otc_quote_expired');
+    const asserted = input.assertedPrice != null && input.assertedPrice.trim() !== '' ? parseAmount(input.assertedPrice) : null;
     if (stored.lifecycle === 'bound') {
-      if (input.assertedPrice != null && input.assertedPrice.trim() !== '') {
-        const asserted = parseAmount(input.assertedPrice);
-        if (asserted !== stored.bound.fillPrice) {
-          throw new OtcError('Last look is not permitted — accept must honour the quoted price', 'trade.otc_last_look_forbidden');
-        }
+      if (asserted !== null && asserted !== stored.bound.fillPrice) {
+        throw new OtcError('Last look is not permitted — accept must honour the quoted price', 'trade.otc_last_look_forbidden');
       }
       return presentBoundOtcFill(stored.bound);
     }
 
-    let asserted: Amount | null = null;
-    if (input.assertedPrice != null && input.assertedPrice.trim() !== '') {
-      asserted = parseAmount(input.assertedPrice);
-    }
-
-    const taken = (await this.store.listRfq(stored.quote.rfqId)).find(
-      (other) => other.quote.quoteId !== stored.quote.quoteId && (other.lifecycle === 'bound' || other.lifecycle === 'settled'),
+    const { quote } = stored;
+    const taken = (await this.s.store.listRfq(quote.rfqId)).find(
+      (other) => other.quote.quoteId !== quote.quoteId && (other.lifecycle === 'bound' || other.lifecycle === 'settled'),
     );
-    if (taken) {
-      throw new OtcError(`Another quote of request ${stored.quote.rfqId} was already accepted`, 'trade.rfq_other_quote_accepted');
-    }
+    if (taken) throw new OtcError(`Another quote of request ${quote.rfqId} was already accepted`, 'trade.rfq_other_quote_accepted');
 
-    if (!this.accountAdmission) throw new TradingControlError('authority.unavailable');
-    const original = await this.accountAdmission.original(principal.userId, `otc:${stored.quote.quoteId}`);
-    if (!original) await assertEmailProved(this.emailProof, principal.userId);
+    const admission = this.s.accountAdmission;
+    if (!admission) throw new TradingControlError('authority.unavailable');
+    const original = await admission.original(principal.userId, `otc:${quote.quoteId}`);
+    if (!original) await assertEmailProved(this.s.emailProof, principal.userId);
     const saved = (original?.payload as { bound?: Record<string, unknown> } | undefined)?.bound;
     const bound = saved
       ? ({
@@ -346,60 +297,34 @@ export class OtcDeskService {
           fillPrice: parseAmount(String(saved.fillPrice)),
           fillNotional: parseAmount(String(saved.fillNotional)),
         } as unknown as BoundOtcFill)
-      : acceptOtcQuote({ quote: stored.quote, now: this.now(), assertedPrice: asserted });
+      : acceptOtcQuote({ quote, now: this.s.now(), assertedPrice: asserted });
     if (asserted !== null && asserted !== bound.fillPrice)
       throw new OtcError('Last look is not permitted', 'trade.otc_last_look_forbidden');
-    await this.accountAdmission.admit(
-      principal,
-      'order.place',
-      `otc:${stored.quote.quoteId}`,
-      original?.payload ?? businessPayload({ quote: stored.quote, bound }),
-    );
-    await this.store.saveBound(stored.quote, bound);
+    await admission.admit(principal, 'order.place', `otc:${quote.quoteId}`, original?.payload ?? businessPayload({ quote, bound }));
+    await this.s.store.saveBound(quote, bound);
     return presentBoundOtcFill(bound);
   }
 
   async settle(principal: Principal, input: { quoteId: string }) {
-    const law = requirePublishedOtcDeskLaw(this.law);
-    const stored = await this.store.load(input.quoteId);
-    if (!stored || stored.lifecycle === 'open' || stored.lifecycle === 'expired') {
+    const law = requirePublishedOtcDeskLaw(this.s.law);
+    const stored = await this.s.store.load(input.quoteId);
+    if (!stored || stored.lifecycle === 'open' || stored.lifecycle === 'expired' || stored.bound.userId !== principal.userId) {
       throw new OtcError('OTC bound fill not found — accept first', 'trade.otc_quote_missing');
     }
-    if (stored.bound.userId !== principal.userId) {
-      throw new OtcError('OTC bound fill not found — accept first', 'trade.otc_quote_missing');
-    }
-
     const { takerOrderId, makerOrderId, fillId } = otcSettleIdsFor(stored.bound.quoteId);
-    if (stored.lifecycle === 'settled') {
-      return {
-        fillId,
-        takerOrderId,
-        makerOrderId,
-        ...presentBoundOtcFill(stored.bound),
-      };
-    }
-    const plan = planOtcSettle({
-      law,
-      bound: stored.bound,
-      takerOrderId,
-      makerOrderId,
-      fillId,
-    });
+    const settled = { fillId, takerOrderId, makerOrderId, ...presentBoundOtcFill(stored.bound) };
+    if (stored.lifecycle === 'settled') return settled;
+    const plan = planOtcSettle({ law, bound: stored.bound, takerOrderId, makerOrderId, fillId });
     const deadline = otcSettleDeadline(law, stored);
-    if (this.now().getTime() > deadline && !(await this.ledger.getTxByKey(otcSettleKey(plan.mmHold)))) {
+    if (this.s.now().getTime() > deadline && !(await this.ledger.getTxByKey(otcSettleKey(plan.mmHold)))) {
       throw new OtcError(
         `The settlement window for this quote closed at ${new Date(deadline).toISOString()} — nothing was settled or held`,
         'trade.rfq_window_passed',
       );
     }
     await postOtcSettle(this.ledger, plan);
-    await this.store.saveSettled(stored.quote, stored.bound, this.now());
-    return {
-      fillId,
-      takerOrderId,
-      makerOrderId,
-      ...presentBoundOtcFill(stored.bound),
-    };
+    await this.s.store.saveSettled(stored.quote, stored.bound, this.s.now());
+    return settled;
   }
 
   async rfqQuote(
@@ -408,11 +333,9 @@ export class OtcDeskService {
   ) {
     try {
       const quoted = await this.quote(principal, input);
-      const stored = await this.store.load(quoted.quoteId);
-      if (!stored) {
-        throw new OtcError('OTC quote not found', 'trade.otc_quote_missing');
-      }
-      const quotes = rankRfqQuotes((await this.store.listRfq(stored.quote.rfqId)).map((s) => s.quote));
+      const stored = await this.s.store.load(quoted.quoteId);
+      if (!stored) throw notFound();
+      const quotes = rankRfqQuotes((await this.s.store.listRfq(stored.quote.rfqId)).map((s) => s.quote));
       return {
         ...presentFirmRfq(stored.quote, { lifecycle: stored.lifecycle }),
         quotes: quotes.map((q, i) => ({ ...presentOtcQuote(q), rank: i + 1 })),
@@ -427,48 +350,38 @@ export class OtcDeskService {
 
   async rfqAccept(principal: Principal, input: { quoteId: string; assertedPrice?: string }) {
     const bound = await this.accept(principal, input);
-    const stored = await this.store.load(input.quoteId);
-    if (!stored || (stored.lifecycle !== 'bound' && stored.lifecycle !== 'settled')) {
-      throw new OtcError('OTC quote not found', 'trade.otc_quote_missing');
-    }
-    return presentFirmRfq(stored.quote, {
-      lifecycle: stored.lifecycle,
-      acceptedAt: bound.acceptedAt,
-      fillPrice: stored.bound.fillPrice,
-      ...this.settleWindowOf(stored),
-    });
+    const stored = await this.s.store.load(input.quoteId);
+    if (!stored || (stored.lifecycle !== 'bound' && stored.lifecycle !== 'settled')) throw notFound();
+    return this.presentBound(stored, bound.acceptedAt);
   }
 
   async rfqExpire(principal: Principal, input: { quoteId: string }) {
     const stored = await this.requireOwnedQuote(principal, input.quoteId);
     const next = expireOtcQuote({ lifecycle: stored.lifecycle });
-    if (stored.lifecycle !== 'expired') {
-      await this.store.saveExpired(stored.quote);
-    }
-    for (const other of await this.store.listRfq(stored.quote.rfqId)) {
-      if (other.quote.quoteId !== stored.quote.quoteId && other.lifecycle === 'open') await this.store.saveExpired(other.quote);
+    if (stored.lifecycle !== 'expired') await this.s.store.saveExpired(stored.quote);
+    for (const other of await this.s.store.listRfq(stored.quote.rfqId)) {
+      if (other.quote.quoteId !== stored.quote.quoteId && other.lifecycle === 'open') await this.s.store.saveExpired(other.quote);
     }
     return presentFirmRfq(stored.quote, { lifecycle: next });
   }
 
   async rfqGet(principal: Principal, quoteId: string) {
     const stored = await this.requireOwnedQuote(principal, quoteId);
-    if (stored.lifecycle === 'open' || stored.lifecycle === 'expired') {
-      return presentFirmRfq(stored.quote, { lifecycle: this.openOrLapsed(stored) });
-    }
-    return presentFirmRfq(stored.quote, {
-      lifecycle: stored.lifecycle,
-      acceptedAt: stored.bound.acceptedAt,
-      fillPrice: stored.bound.fillPrice,
-      ...this.settleWindowOf(stored),
-    });
+    if (stored.lifecycle !== 'open' && stored.lifecycle !== 'expired') return this.presentBound(stored, stored.bound.acceptedAt);
+    const expiresAt = Date.parse(stored.quote.expiresAt);
+    const open = stored.lifecycle === 'open' && Number.isFinite(expiresAt) && this.s.now().getTime() <= expiresAt;
+    return presentFirmRfq(stored.quote, { lifecycle: open ? 'open' : 'expired' });
   }
 
-  private settleWindowOf(stored: OtcStoredQuote): { settleBy: string | null; settleWindowMs: number | null } {
-    if (this.law.published !== true || stored.lifecycle === 'open' || stored.lifecycle === 'expired') {
-      return { settleBy: null, settleWindowMs: null };
-    }
-    return { settleBy: new Date(otcSettleDeadline(this.law, stored)).toISOString(), settleWindowMs: this.law.settleWindowMs ?? null };
+  private presentBound(stored: Extract<OtcStoredQuote, { lifecycle: 'bound' | 'settled' }>, acceptedAt: string) {
+    const law = this.s.law;
+    return presentFirmRfq(stored.quote, {
+      lifecycle: stored.lifecycle,
+      acceptedAt,
+      fillPrice: stored.bound.fillPrice,
+      settleBy: law.published === true ? new Date(otcSettleDeadline(law, stored)).toISOString() : null,
+      settleWindowMs: law.published === true ? (law.settleWindowMs ?? null) : null,
+    });
   }
 
   rfqAllocate(_principal: Principal, _input: { quoteId: string }): never {
@@ -489,28 +402,14 @@ export class OtcDeskService {
     );
   }
 
-  private openOrLapsed(stored: Extract<OtcStoredQuote, { lifecycle: 'open' | 'expired' }>): 'open' | 'expired' {
-    if (stored.lifecycle === 'expired') return 'expired';
-    const expiresAt = Date.parse(stored.quote.expiresAt);
-    return Number.isFinite(expiresAt) && this.now().getTime() <= expiresAt ? 'open' : 'expired';
-  }
-
   private async requireOwnedQuote(principal: Principal, quoteId: string) {
-    const stored = await this.store.load(quoteId);
-    if (!stored) {
-      throw new OtcError('OTC quote not found', 'trade.otc_quote_missing');
-    }
-    if (stored.quote.userId !== principal.userId) {
-      throw new OtcError('OTC quote not found', 'trade.otc_quote_missing');
-    }
+    const stored = await this.s.store.load(quoteId);
+    if (!stored || stored.quote.userId !== principal.userId) throw notFound();
     return stored;
   }
 }
 
-export function otcSettleDeadline(
-  law: Extract<OtcDeskLaw, { published: true }>,
-  stored: Extract<OtcStoredQuote, { lifecycle: 'bound' | 'settled' }>,
-): number {
+export function otcSettleDeadline(law: PublishedLaw, stored: Extract<OtcStoredQuote, { lifecycle: 'bound' | 'settled' }>): number {
   const from = law.settleWindowMs == null ? Date.parse(stored.quote.expiresAt) : Date.parse(stored.bound.acceptedAt) + law.settleWindowMs;
   return Number.isFinite(from) ? from : 0;
 }

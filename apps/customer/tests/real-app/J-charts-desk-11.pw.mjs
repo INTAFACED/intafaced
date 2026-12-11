@@ -427,4 +427,14 @@ test(`${J} #6 exports the list as a CSV file, and an import adds only the listed
   await expect(summary).toContainText('1 already listed');
   await expect(row(page, 'IFC/USDT')).toBeVisible();
   await expect(row(page, 'DOGE/USDT')).toHaveCount(0);
+  // The list reads whole at the panel's width beside the chart: no symbol or quote is cut to an ellipsis; a
+  // column past the panel's edge is reached by scrolling the list sideways.
+  const cut = await panel(page)
+    .locator('tbody tr[data-symbol] > :is(th, td)')
+    .evaluateAll((cells) =>
+      cells
+        .filter((cell) => cell.scrollWidth > cell.clientWidth)
+        .map((cell) => `${cell.closest('tr').dataset.symbol} ${cell.dataset.column ?? 'market'}: ${cell.textContent}`),
+    );
+  expect(cut, 'cells cut to an ellipsis').toEqual([]);
 });

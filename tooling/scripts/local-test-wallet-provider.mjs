@@ -1,27 +1,3 @@
-/**
- * LOCAL TEST embedded-wallet provider (J-wallet-22, OWNER 237): the labelled TEST stand-in for the owner's provider
- * (Turnkey or Privy, picked after the testnet trial). It is its own process, so its keys live only in it and in its own
- * state file in the TEST stack's state folder (mode 0600): never in a svc-* database, never in a log. Every wallet it makes is TEST.
- *
- * It behaves as the real providers do where it matters:
- *   - svc-protocol (the server side, loopback only, `/server/*`) asks it for the person's one wallet bound to their
- *     passkey, and reads a wallet back. Answers carry the wallet id, the address and the person, never a key.
- *   - The person's browser (the client side, `/client/*`, reached through the TEST stack's same-origin path
- *     `/__test-wallet-provider/client/*`) asks for a one-time challenge for one action, answers it with a WebAuthn
- *     assertion from a passkey bound to the wallet, and only then is a message or EIP-712 typed data (a venue action:
- *     the trading session's one approval, J-wallet-22 #8) signed, a transaction signed and sent on the TEST chain (the
- *     person's own deposit to the venue's bridge, J-wallet-24 #4), the key exported to the person, or a recovery passkey
- *     added. A session without that passkey cannot sign anything.
- *   - The page reads the TEST chain through the provider's own connection (`/client/rpc`), as a real provider's wallet
- *     reads its chain: read-only methods only (balances, a fee estimate, a receipt), never one that signs or sends.
- * No seed phrase exists anywhere: the key is a fresh random secp256k1 key, and export hands the person the key itself,
- * once (J-dex-protocol-08 #9, the export policy the owner's provider is set up with): the first export after a passkey
- * check is recorded on the wallet, and every later export request, from any device, is refused `export_spent` with no key.
- *
- * It refuses to start unless APP_ENV is exactly `dev` or `test`. Never part of a real environment.
- *
- *   node tooling/scripts/local-test-wallet-provider.mjs   (TEST_WALLET_PROVIDER_HOST, _PORT, _ORIGINS, _STATE_FILE, _RPC_URL, APP_ENV)
- */
 import { createHash, createPublicKey, randomBytes, verify as verifySignature } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -32,10 +8,8 @@ import { STACK_PORTS, stackUrl } from './local-test-facts.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const TEST_WALLET_PROVIDER_LABEL = 'TEST wallet provider';
-/** How long a client challenge can be answered. */
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 const ACTIONS = new Set(['sign', 'signtyped', 'sendtx', 'export', 'recovery']);
-/** The chain reads the page may make through the provider's connection: none of them signs or sends. */
 const RPC_READS = new Set([
   'eth_chainId',
   'eth_blockNumber',
@@ -48,16 +22,14 @@ const RPC_READS = new Set([
   'eth_gasPrice',
   'eth_maxPriorityFeePerGas',
 ]);
-/** Where the TEST stack's Customer site passes the provider's client routes, on the page's own origin. */
 export const TEST_WALLET_PROVIDER_CLIENT_PATH = '/__test-wallet-provider';
 
-/** viem's account helpers, from svc-protocol's own install (the repo root has no viem of its own). */
 export async function loadViemAccounts() {
   const req = createRequire(path.join(REPO, 'services', 'svc-protocol', 'package.json'));
   return import(pathToFileURL(req.resolve('viem/accounts')).href);
 }
 
-function refuseTestProviderOutsideTest(appEnv) {
+export function refuseTestProviderOutsideTest(appEnv) {
   if (appEnv !== 'dev' && appEnv !== 'test')
     throw new Error(`the TEST wallet provider runs only with APP_ENV=dev or test (got ${JSON.stringify(appEnv ?? null)})`);
 }
@@ -66,22 +38,12 @@ const b64url = (buf) => Buffer.from(buf).toString('base64url');
 const sha256 = (data) => createHash('sha256').update(data).digest();
 const isB64url = (v, max) => typeof v === 'string' && v.length > 0 && v.length <= max && /^[A-Za-z0-9_-]+$/.test(v);
 
-/** What the challenge commits to: the action and its exact payload, so an assertion for one thing never does another. */
 const payloadHash = (action, payload) => b64url(sha256(JSON.stringify([action, payload ?? null])));
 
-/**
- * The provider's state and rules, with no HTTP. `origins` are the page origins a passkey assertion may come from; the
- * relying party is each origin's host name (WebAuthn: `localhost` on the TEST stack).
- */
 export function createTestWalletProvider({
   origins,
   accounts,
-  /** One JSON-RPC call on the TEST chain: `(method, params) => result`, throwing on an error; absent: no chain. */
   rpc = null,
-  /**
-   * Each other chain's own node, by chain id, in the same form (#11353): a read or a send naming one of these chains goes
-   * to its node; any other goes to `rpc`, whose own chain id the page checks before trusting it.
-   */
   nodes = {},
   now = () => Date.now(),
   random = randomBytes,
@@ -90,13 +52,10 @@ export function createTestWalletProvider({
 }) {
   const allowed = new Set(origins);
   const nodeFor = (chainId) => (chainId !== undefined && Object.hasOwn(nodes, chainId) ? nodes[chainId] : rpc);
-  // walletId -> { walletId, ownerRef, privateKey, address, exportedAt: number | null, passkeys: Map(credentialId -> { spki, key: KeyObject }) }
   const wallets = new Map();
   const byOwner = new Map();
-  const challenges = new Map(); // challenge -> { walletId, action, hash, expiresAt }
-  // `${walletId}:${nonce}` -> hash: a transaction is sent once per wallet nonce; asking again answers the same hash.
+  const challenges = new Map();
   const sent = new Map();
-  /** At most this many open challenges per wallet: an unanswered one never piles up. */
   const OPEN_PER_WALLET = 8;
 
   const publicWallet = (w) => ({ walletId: w.walletId, address: w.address, ownerRef: w.ownerRef, label: 'TEST' });
@@ -112,7 +71,6 @@ export function createTestWalletProvider({
     }
   }
 
-  /** Server side: the person's one wallet, bound to their passkey; the existing one when they already have it. */
   function createWallet({ ownerRef, idempotencyKey, passkey }) {
     if (typeof ownerRef !== 'string' || !ownerRef || idempotencyKey !== `wallet:embedded:${ownerRef}`)
       return { status: 400, body: { error: 'bad_request' } };
@@ -140,14 +98,11 @@ export function createTestWalletProvider({
     return w ? { status: 200, body: publicWallet(w) } : { status: 404, body: { error: 'not_found' } };
   }
 
-  /** Client side: a one-time challenge for one action on one wallet, and the passkeys that may answer it. */
   function challenge({ walletId, action, payload }) {
     const w = wallets.get(walletId);
     if (!w) return { status: 404, body: { error: 'not_found' } };
     if (!ACTIONS.has(action)) return { status: 400, body: { error: 'bad_request' } };
-    // The key was already given out: no challenge, so no passkey prompt, and no key.
     if (action === 'export' && w.exportedAt !== null) return spent(w);
-    // Expired challenges go, and the oldest open ones for this wallet beyond the cap.
     const t = now();
     for (const [k, c] of challenges) if (c.expiresAt <= t) challenges.delete(k);
     const open = [...challenges].filter(([, c]) => c.walletId === walletId);
@@ -157,12 +112,6 @@ export function createTestWalletProvider({
     return { status: 200, body: { challenge: value, allowCredentials: [...w.passkeys.keys()] } };
   }
 
-  /**
-   * The WebAuthn assertion check every client action passes: the challenge is this one's, unused and in time, for this
-   * action and payload; the page origin is listed; the relying party is that origin's host; the person was present and
-   * verified; and the signature verifies under a passkey bound to the wallet. Spends the challenge either way.
-   */
-  /** The answer to any export after the first: when it was given out, and never the key. */
   const spent = (w) => ({ status: 410, body: { error: 'export_spent', exportedAt: new Date(w.exportedAt).toISOString() } });
 
   function checkAssertion({ walletId, action, payload, challenge: value, assertion }) {
@@ -194,7 +143,6 @@ export function createTestWalletProvider({
     const rpIdHash = sha256(new URL(client.origin).hostname);
     if (!authData.subarray(0, 32).equals(rpIdHash)) return 'assertion_invalid';
     const flags = authData[32];
-    // User present (0x01) and user verified (0x04): the passkey's own check passed on the person's device.
     if ((flags & 0x01) === 0 || (flags & 0x04) === 0) return 'assertion_invalid';
     const signed = Buffer.concat([authData, sha256(Buffer.from(assertion.clientDataJSON, 'base64url'))]);
     let ok = false;
@@ -242,13 +190,11 @@ export function createTestWalletProvider({
     }
     if (action === 'sendtx') return sendTransaction(w, payload);
     if (action === 'export') {
-      // Checked again here: two challenges issued before the first export are both spent by it.
       if (w.exportedAt !== null) return spent(w);
       w.exportedAt = now();
       onChange();
       return { status: 200, body: { privateKey: w.privateKey, address: w.address, label: 'TEST' } };
     }
-    // recovery: a second passkey the person registered, added only with an assertion from a passkey already bound.
     const key = importPasskey(payload?.passkey);
     if (!key) return { status: 400, body: { error: 'passkey_invalid' } };
     w.passkeys.set(payload.passkey.credentialId, { spki: payload.passkey.publicKey, key });
@@ -256,12 +202,6 @@ export function createTestWalletProvider({
     return { status: 200, body: { added: true, passkeys: w.passkeys.size } };
   }
 
-  /**
-   * A transaction from the wallet on the TEST chain, after the person's passkey (J-wallet-24 #4): the payload the
-   * challenge committed to names the chain, the contract, the call data, the value and the wallet's nonce. The provider
-   * prices it from the chain (estimated gas, the chain's fees), signs it with the wallet's key and sends it, once per
-   * nonce: the same request again answers the hash already sent, never a second transfer.
-   */
   async function sendTransaction(w, payload) {
     const tx = payload?.transaction;
     const hex = (v) => typeof v === 'string' && /^0x[0-9a-fA-F]*$/.test(v);
@@ -303,12 +243,10 @@ export function createTestWalletProvider({
       sent.set(key, hash);
       return { status: 200, body: { hash, address: w.address, again: false } };
     } catch (err) {
-      // The chain refused it (no gas, a revert in the estimate): nothing was sent.
       return { status: 422, body: { error: 'chain_refused', detail: String(err instanceof Error ? err.message : err).slice(0, 300) } };
     }
   }
 
-  /** The page's chain reads through the provider's connection: read-only methods only. */
   async function read(body) {
     const { method, params, chainId } = body ?? {};
     if (typeof method !== 'string' || !RPC_READS.has(method) || !Array.isArray(params))
@@ -323,7 +261,6 @@ export function createTestWalletProvider({
     }
   }
 
-  /** The provider's whole state, for its own state file: the TEST keys and the passkeys' PUBLIC keys. */
   function snapshot() {
     return {
       label: 'TEST',
@@ -363,8 +300,6 @@ async function readJson(req) {
   return chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {};
 }
 
-/** The provider behind loopback HTTP. Nothing it answers or logs carries a key, except `export` to the person. */
-/** One JSON-RPC call to the TEST chain at `url`: the result, or a throw with the node's error. */
 function chainRpc(url) {
   let id = 0;
   return async (method, params) => {
@@ -381,10 +316,6 @@ function chainRpc(url) {
   };
 }
 
-/**
- * `TEST_WALLET_PROVIDER_RPC_URLS`: JSON `{"<chainId>": "<node url>"}`, each other chain's node (#11353); blank: none.
- * Anything else throws, so a typo never starts a provider that silently reads only its one chain.
- */
 export function walletNodeUrls(raw) {
   const text = (raw ?? '').trim();
   if (text === '') return {};
@@ -404,8 +335,6 @@ export function walletNodeUrls(raw) {
 
 export async function serveTestWalletProvider({ host, port, appEnv, origins, accounts, stateFile, rpcUrl, rpcUrls = {} }) {
   refuseTestProviderOutsideTest(appEnv);
-  // Its state lives in its own file in the TEST stack's state folder (mode 0600), so a restart keeps every TEST wallet
-  // svc-protocol has recorded. Never a svc-* database, never a log.
   let saved = null;
   if (stateFile && fs.existsSync(stateFile)) saved = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
   const provider = createTestWalletProvider({

@@ -61,6 +61,7 @@
     "src/features/money/screen/where-tiles.render.test.tsx",
     "src/features/money/spaces/IncomeSorter.render.test.tsx",
     "src/features/money/spaces/SharedPots.render.test.tsx",
+    "src/features/money/spaces/SpacesRoom.render.test.tsx",
     "src/features/money/statement-centre-model.test.ts",
     "src/features/money/wallet-proof.render.test.tsx",
     "src/features/money/withdraw-form.test.tsx",
