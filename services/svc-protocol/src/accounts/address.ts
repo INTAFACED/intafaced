@@ -29,13 +29,6 @@ export function minimalProxyInitCode(implementation: Address): Hex {
   return `${MINIMAL_PROXY_PREFIX}${impl}${MINIMAL_PROXY_SUFFIX}` as Hex;
 }
 
-/**
- * `keccak256(abi.encode(owner, userSalt))`.
- *
- * The owner is bound into the salt on purpose: it is what stops a relayer, or
- * anyone else, from deploying an account they control at an address a user has
- * already been shown and funded.
- */
 export function accountSalt(owner: Address, userSalt: Hex = DEFAULT_USER_SALT): Hex {
   return keccak256(encodeAbiParameters([{ type: 'address' }, { type: 'bytes32' }], [requireAddress(owner, 'owner'), userSalt]));
 }

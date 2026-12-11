@@ -55,10 +55,6 @@ export class MemoryChainWatcherCursorStore implements ChainWatcherCursorStore {
   }
 }
 
-/**
- * Minimal postgres.js surface used by the durable cursor (keeps tests mockable).
- * Call signature is intentionally loose so real `postgres.Sql` is assignable.
- */
 export type WatcherSql = {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   (strings: TemplateStringsArray, ...values: any[]): Promise<readonly any[]>;

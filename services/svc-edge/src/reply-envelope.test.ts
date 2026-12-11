@@ -32,7 +32,6 @@ async function edge(options: { clock?: () => number; bodyLimit?: number; rateMax
     api.addContentTypeParser('application/json', { parseAs: 'buffer' }, (_req, body, done) => done(null, body));
     api.get('/api/edge-refusal', async (_req, reply) => reply.code(503).send({ error: 'Switched off', code: 'edge.module_killed' }));
     api.get('/api/uncatalogued', async (_req, reply) => reply.code(503).send({ error: 'edge.module_killed', code: 'edge.module_killed' }));
-    // Codes the edge sends on purpose that are not `edge.*`: never renamed.
     api.get('/api/frozen', async (_req, reply) => reply.code(403).send({ error: 'x', code: 'account_frozen' }));
     api.get('/api/csrf', async (_req, reply) => reply.code(403).send({ error: 'x', code: 'auth.csrf_origin_required' }));
     api.get('/api/throws-url', async () => {
