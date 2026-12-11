@@ -175,8 +175,10 @@
       padding: var(--if-space-2) var(--if-space-3);
       border-block-end: 1px solid var(--lit-line);
     }
+    /* Side padding at least a flush button's pull (14px, components.css), or that button leaves the panel's clipped
+       edge (Security's "Show more" on Devices, phone). */
     .acct-body {
-      padding: var(--if-space-4) var(--if-space-2);
+      padding: var(--if-space-4);
     }
     /* The docked panel is the frame: the room inside adds no second one. */
     .acct-body .lt-room {
