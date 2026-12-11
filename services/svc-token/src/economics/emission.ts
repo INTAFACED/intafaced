@@ -1,4 +1,4 @@
-import { type Amount, ZERO, min, parseAmount } from '@intafaced/ledger-client';
+import { type Amount, ZERO, min, parseAmount, sub } from '@intafaced/ledger-client';
 
 export interface EmissionParams {
   readonly initialEpochReward: Amount;
@@ -59,4 +59,18 @@ export function cumulativeEmission(throughEpoch: number, params: EmissionParams 
   }
 
   return min(total, params.maxSupply);
+}
+
+export function remainingSupply(throughEpoch: number, params: EmissionParams = DEFAULT_EMISSION_PARAMS): Amount {
+  return sub(params.maxSupply, cumulativeEmission(throughEpoch, params));
+}
+
+export function isExhausted(throughEpoch: number, params: EmissionParams = DEFAULT_EMISSION_PARAMS): boolean {
+  return remainingSupply(throughEpoch, params) === ZERO || epochReward(throughEpoch + 1, params) === ZERO;
+}
+
+export function epochsUntilHalving(epoch: number, params: EmissionParams = DEFAULT_EMISSION_PARAMS): number {
+  assertEpoch(epoch, 'epoch');
+  assertParams(params);
+  return params.halvingIntervalEpochs - (epoch % params.halvingIntervalEpochs);
 }
