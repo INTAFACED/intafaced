@@ -42,39 +42,16 @@ import {
 export interface RailHarness {
   readonly adapter: RailAdapter;
 
-  /** Return the adapter (and its simulated counterparty) to empty between tests. */
   reset(): Promise<void>;
 
-  /**
-   * Make `authorize` able to succeed for this intent.
-   *
-   * A card rail needs nothing. A chain rail needs the payer to have actually
-   * sent the funds. The kit does not care which — it only needs the adapter put
-   * into the state where an authorization is legitimately possible, because a
-   * kit that could not do that could only ever test declines.
-   */
   primeAuthorization(intent: PaymentIntent): Promise<void>;
 
-  /**
-   * Produce a webhook delivery the adapter should accept, signed the way the
-   * real rail signs. Omit if the adapter does not declare 'webhook'.
-   */
   signWebhook?(event: { id: string; type: string; ref: string; amount?: Amount; assetId?: string }): RailWebhookRequest;
 
-  /**
-   * Sign an arbitrary raw body, correctly.
-   *
-   * This is what lets the kit test the SHAPE check independently of the
-   * signature check: a body that is genuinely from the rail and still has to be
-   * rejected. Without it, every malformed-payload test would be passing for the
-   * uninteresting reason that the signature no longer matched.
-   */
   signRaw?(body: string): RailWebhookRequest;
 
-  /** Force the NEXT rail call to fail once. Omit if the rail cannot be made to fail. */
   failNext?(): void;
 
-  /** A destination `payout` will accept. Omit if the adapter does not declare 'payout'. */
   payoutDestination?(): { kind: string; ref: string };
 
   teardown?(): Promise<void>;
@@ -107,7 +84,6 @@ export function runRailAdapterConformance(name: string, createHarness: () => Pro
       adapter = harness.adapter;
     });
 
-    /** Authorize a fresh, primed intent — the starting point of most tests here. */
     async function authorized(overrides: Partial<PaymentIntent> = {}): Promise<{ intent: PaymentIntent; result: RailResult }> {
       const intent = nextIntent(overrides);
       await harness.primeAuthorization(intent);
@@ -123,9 +99,6 @@ export function runRailAdapterConformance(name: string, createHarness: () => Pro
       return { intent, result: capture };
     }
 
-    // The `id` is written into `payments.rail_adapter` on every row. It is a
-    // permanent key in the database, not a display name.
-
     describe('identity and capabilities', () => {
       it('has a non-empty id', () => {
         expect(typeof adapter.id).toBe('string');
@@ -137,23 +110,11 @@ export function runRailAdapterConformance(name: string, createHarness: () => Pro
         expect(adapter.id.trim()).toBe(adapter.id);
       });
 
-      /**
-       * THE HONESTY DECLARATION. A new adapter cannot merge without answering it.
-       *
-       * `mode` is what stops a rail with a simulated counterparty being asked to
-       * send a user's money. An adapter that forgot to declare it would default to
-       * whatever TypeScript's absence means at runtime — `undefined`, which is not
-       * `'sandbox'`, which means the posture check would wave it through. So the
-       * kit asserts the value is one of exactly two strings rather than merely
-       * truthy.
-       */
       it('DECLARES WHETHER IT IS LIVE OR A SANDBOX', () => {
         expect(RAIL_MODES).toContain(adapter.mode);
       });
 
       it('does not change its mind about being live between calls', () => {
-        // Read twice through the interface: a rail whose honesty depends on when
-        // it is asked cannot be gated on.
         const first = adapter.mode;
         expect(adapter.mode).toBe(first);
         expect(isLive(adapter)).toBe(adapter.mode === 'live');
@@ -202,9 +163,6 @@ export function runRailAdapterConformance(name: string, createHarness: () => Pro
         expect(() => adapter.health()).not.toThrow();
       });
     });
-
-    // Every branch of the core reads these fields. An adapter that shapes them
-    // differently does not fail loudly; it books the wrong number.
 
     describe('the RailResult contract', () => {
       it('never reports money as a number — Amount is a bigint, always', async () => {
@@ -258,7 +216,6 @@ export function runRailAdapterConformance(name: string, createHarness: () => Pro
         const first = await adapter.authorize(intent);
         const second = await adapter.authorize(intent);
 
-        // Two authorizations of one payment means two holds on one buyer.
         expect(second.railRef).toBe(first.railRef);
         expect(formatAmount(second.amount)).toBe(formatAmount(first.amount));
       });
@@ -274,15 +231,10 @@ export function runRailAdapterConformance(name: string, createHarness: () => Pro
       it('does not mutate the intent it was given', async () => {
         const intent = Object.freeze(nextIntent());
         await harness.primeAuthorization(intent);
-        // Freezing is the assertion: a strict-mode write to a frozen object
-        // throws, so an adapter that stamps its own fields onto the caller's
-        // intent fails here rather than in the caller.
         await expect(adapter.authorize(intent)).resolves.toBeDefined();
       });
 
       it('handles an unprimed intent without throwing', async () => {
-        // Unprimed means different things per rail — no funds on chain, no
-        // instrument on a card. Whatever it means, the answer is a result.
         const result = await adapter.authorize(nextIntent({ amount: amt('7') }));
         expect(typeof result.ok).toBe('boolean');
         expect(typeof result.amount).toBe('bigint');
@@ -369,8 +321,6 @@ export function runRailAdapterConformance(name: string, createHarness: () => Pro
 
         expect((await adapter.refund(result.railRef, amt('60'))).ok).toBe(true);
         expect((await adapter.refund(result.railRef, amt('40'))).ok).toBe(true);
-        // The whole 100 is back with the buyer. One more unit is the merchant's
-        // own money going out of the door.
         expect((await adapter.refund(result.railRef, amt('0.01'))).ok).toBe(false);
       });
 
@@ -509,9 +459,6 @@ export function runRailAdapterConformance(name: string, createHarness: () => Pro
       });
     });
 
-    // A webhook endpoint is reachable by anyone on the internet, and what it
-    // says is "money moved". Both halves of that matter.
-
     describe('verifyWebhook', () => {
       it('accepts a genuine delivery and returns a usable event', () => {
         if (!supports(adapter, 'webhook') || !harness.signWebhook) return;
@@ -543,7 +490,6 @@ export function runRailAdapterConformance(name: string, createHarness: () => Pro
         if (!supports(adapter, 'webhook') || !harness.signWebhook) return;
 
         const request = harness.signWebhook({ id: 'evt_2', type: 'captured', ref: 'ref_1', amount: amt('100'), assetId: 'USDT' });
-        // The attack, stated plainly: keep the signature, change the amount.
         const tampered = { ...request, body: request.body.replace('100', '100000') };
 
         expect(adapter.verifyWebhook(tampered)).toBeNull();
@@ -576,13 +522,6 @@ export function runRailAdapterConformance(name: string, createHarness: () => Pro
         const headerName = Object.keys(request.headers).find((h) => h.includes('signature'))!;
         const valid = request.headers[headerName]!;
 
-        // Each of these shares a longer prefix with the real signature than the
-        // last. An implementation that short-circuits on first difference leaks
-        // how far the attacker got; `crypto.timingSafeEqual` does not. The
-        // constant-time property itself cannot be asserted by a unit test
-        // without flakiness, so what is asserted here is that every one of them
-        // is rejected, and the implementation is required to use
-        // `timingSafeEqual` for the comparison.
         for (let keep = 0; keep < valid.length; keep += 8) {
           const forged = valid.slice(0, keep) + flipHexChar(valid[keep]!) + valid.slice(keep + 1);
           expect(adapter.verifyWebhook({ ...request, headers: { ...request.headers, [headerName]: forged } })).toBeNull();
@@ -596,8 +535,6 @@ export function runRailAdapterConformance(name: string, createHarness: () => Pro
         const timestampHeader = Object.keys(request.headers).find((h) => h.includes('timestamp'));
         if (!timestampHeader) return;
 
-        // Correct signature over a stale timestamp: exactly what an observed
-        // delivery looks like when it is replayed a week later.
         const stale = { ...request, headers: { ...request.headers, [timestampHeader]: '1' } };
         expect(adapter.verifyWebhook(stale)).toBeNull();
       });
@@ -625,10 +562,6 @@ export function runRailAdapterConformance(name: string, createHarness: () => Pro
       it('rejects a correctly signed delivery whose money is a JSON number', () => {
         if (!supports(adapter, 'webhook') || !harness.signRaw) return;
 
-        // Genuinely from the rail — the signature is valid — and still wrong:
-        // money is a decimal string on the wire. Coercing this is how a float
-        // gets into a payments book, so the answer is null even though the
-        // sender is real.
         const body = JSON.stringify({ id: 'evt_7', type: 'captured', ref: 'ref_1', amount: 100, assetId: 'USDT' });
         expect(adapter.verifyWebhook(harness.signRaw(body))).toBeNull();
       });
@@ -637,9 +570,9 @@ export function runRailAdapterConformance(name: string, createHarness: () => Pro
         if (!supports(adapter, 'webhook') || !harness.signRaw) return;
 
         for (const body of [
-          JSON.stringify({ type: 'captured', ref: 'ref_1' }), // no event id — cannot dedupe
-          JSON.stringify({ id: 'evt_a', ref: 'ref_1' }), // no type — cannot act
-          JSON.stringify({ id: 'evt_b', type: 'captured' }), // no reference — cannot match a payment
+          JSON.stringify({ type: 'captured', ref: 'ref_1' }),
+          JSON.stringify({ id: 'evt_a', ref: 'ref_1' }),
+          JSON.stringify({ id: 'evt_b', type: 'captured' }),
           JSON.stringify([1, 2, 3]),
           'null',
         ]) {
@@ -654,9 +587,6 @@ export function runRailAdapterConformance(name: string, createHarness: () => Pro
         expect(adapter.verifyWebhook(harness.signRaw(body))).toBeNull();
       });
     });
-
-    // Rails fail. The question is only whether they fail in a shape the core
-    // can act on.
 
     describe('rail failure', () => {
       it('surfaces a rail failure as a result, not an exception', async () => {
@@ -681,8 +611,6 @@ export function runRailAdapterConformance(name: string, createHarness: () => Pro
         harness.failNext();
         expect((await adapter.authorize(intent)).ok).toBe(false);
 
-        // A failed call must not have consumed the authorization. If it had,
-        // the buyer's money would be somewhere the retry cannot reach.
         const retry = await adapter.authorize(intent);
         expect(retry.ok).toBe(true);
         expect(retry.status).toBe('authorized');
@@ -734,7 +662,6 @@ export function runRailAdapterConformance(name: string, createHarness: () => Pro
         expect(formatAmount(capturedA.amount)).toBe('10');
 
         if (!supports(adapter, 'refund')) return;
-        // Refunding A must not draw on B's captured value.
         expect((await adapter.refund(a.result.railRef, amt('20'))).ok).toBe(false);
       });
     });
@@ -751,4 +678,3 @@ function flipHexChar(c: string): string {
   return c === '0' ? '1' : '0';
 }
 
-/** Re-exported so an adapter package can type its harness without a deep import. */

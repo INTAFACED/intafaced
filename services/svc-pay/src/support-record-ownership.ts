@@ -1,13 +1,3 @@
-/**
- * Support record ownership (J-support-public-20 #1, RC-support-public-01): svc-support asks whether a withdrawal or a
- * deposit belongs to a ticket's customer, so the desk links only the customer's own records. svc-pay answers for its
- * own tables only.
- *
- * THE ANSWER IS ONE BOOLEAN (`packages/contracts/src/support-record-ownership.ts`). A missing id, another customer's id
- * and an id of the other kind all answer `owned: false` the same way, so the door tells nobody whether an id exists or
- * whose it is. Only svc-support may call it; any other signed service is refused. A failed read is 503, never a false.
- * Nothing here moves money or reads a balance.
- */
 import type { FastifyInstance } from 'fastify';
 import type { Sql } from 'postgres';
 import type { ServiceAuthMode, ServiceVerifier, SupportRecordOwnershipInput } from '@intafaced/contracts';
@@ -24,7 +14,7 @@ export async function recordOwned(sql: Sql, input: SupportRecordOwnershipInput):
     input.kind === 'withdrawal'
       ? await sql<Array<{ n: number }>>`
           SELECT count(*)::int AS n FROM pay.withdrawals WHERE id = ${input.recordId} AND user_id = ${input.userId}`
-      : // A deposit is a bank or card deposit (pay.deposits) or a crypto deposit to the customer's issued address (pay.custody_deposits).
+      :
         await sql<Array<{ n: number }>>`
           SELECT (SELECT count(*) FROM pay.deposits WHERE id = ${input.recordId} AND user_id = ${input.userId})::int
                + (SELECT count(*) FROM pay.custody_deposits WHERE id = ${input.recordId} AND user_id = ${input.userId})::int AS n`;

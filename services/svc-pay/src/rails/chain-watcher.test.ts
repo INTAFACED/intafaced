@@ -12,14 +12,6 @@ import {
 } from './chain-watcher.js';
 import type { FinalizedInbound } from './evm-chain.js';
 
-/**
- * M226-03: failed webhook must not permanently drop finalization.
- * markFinalizedEmitted runs only after 2xx/202.
- *
- * Durable cursor: last-seen (block, hash, log index) survives a crash so
- * replay does not POST the same inbound twice (and therefore cannot
- * double-credit). Nothing here invents a deposit.
- */
 describe('CryptoChainWatcher — delivery mark-after-success', () => {
   const secret = 'x'.repeat(32);
   const transfer = {
@@ -209,7 +201,6 @@ describe('CryptoChainWatcher — durable cursor; crash replay does not double-cr
     }).tick();
     expect(fetchImpl).toHaveBeenCalledTimes(1);
 
-    // Crash: new process, empty in-memory mark set, durable cursor survives.
     const replay = makeChain();
     await new CryptoChainWatcher({
       chain: replay.chain,

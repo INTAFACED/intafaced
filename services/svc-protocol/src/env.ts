@@ -6,24 +6,17 @@ import { parseSwapSlippageBps } from './amm/slippage.js';
 import { parseFeeCapWei } from './amm/fee-levels.js';
 import { parseRelayGasLimit } from './amm/fee-relay.js';
 
-/** A whole number of 0 or more, or null when blank or anything else. Never coerces blank to 0. */
 function parseWhole(raw: string): number | null {
   const text = raw.trim();
   if (!/^\d{1,9}$/.test(text)) return null;
   return Number(text);
 }
-/** A whole number above 0, or null. */
 function parsePositiveWhole(raw: string): number | null {
   const n = parseWhole(raw);
   return n !== null && n > 0 ? n : null;
 }
 
 const evmAddress = z.string().regex(/^0x[0-9a-fA-F]{40}$/, 'must be a 20-byte hex address');
-/**
- * Compose `${VAR:-}` injects `''` when the host env is blank. Empty is unset,
- * not Anvil CREATE: the schema default 0x0 applies (paths refuse as not
- * configured). Owner may set a real address explicitly.
- */
 const evmAddressDefaultZero = z.preprocess(
   (value) => (value === '' ? undefined : value),
   evmAddress.default('0x0000000000000000000000000000000000000000'),
@@ -32,23 +25,6 @@ const evmAddressDefaultZero = z.preprocess(
 const blankIsUnset = <T extends z.ZodTypeAny>(schema: T) =>
   z.preprocess((value) => (typeof value === 'string' && value.trim() === '' ? undefined : value), schema);
 
-/**
- * Environment for svc-protocol.
- *
- * Note what this service does NOT need, and must never acquire:
- *   · no signing key of any kind. There is no `PRIVATE_KEY` here, because there
- *     is no transaction this service is entitled to originate on a user's
- *     account (§16.10)
- *   · no ledger connection. This plane posts nothing
- *
- * If a future change adds a private key to this file, that change is either
- * wrong or belongs in svc-bridge, which is custodial by design (§17.3).
- *
- * `EDGE_PRINCIPAL_SECRET` is here because this service self-mounts /trpc. It is
- * not a custody key and grants nothing on-chain: it only lets this service tell
- * a principal the edge vouched for from one a caller typed. Most of the surface
- * is permissionless; the registry procedures are not, and they are the reason.
- */
 const schema = serviceEnvSchema
   .merge(edgeEnvSchema)
   .merge(s2sEnvSchema)
@@ -413,7 +389,6 @@ const schema = serviceEnvSchema
     }),
   );
 
-/** The schema the env is parsed with, for tests that read which keys this service declares. */
 export { schema };
 
 export const env = loadEnv(schema);

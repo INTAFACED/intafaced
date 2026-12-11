@@ -13,18 +13,6 @@ import {
   type RailRoutingProfile,
 } from './decide.js';
 
-/**
- * Unit card — pay.routing product path · approval-rate honesty
- *
- * 1. Promise: geo/method/risk routing; refuse when data missing; blank/zero
- *    success-rate cannot win a rail; operator-declared rates may rank.
- * 2. Reachable break: tip chose a rail with no declared success fraction.
- * 3. Done bar: blank rate cannot win; declared rate may rank; missing
- *    geo/method/risk still `pay.routing_input_missing`.
- * 4. Class M-adjacent (chooses money path) but moves no value.
- * 5. Paths: services/svc-pay/src/routing/** + routing-inputs — not checkout money paths.
- */
-
 function registry(): RailRegistry {
   return new RailRegistry([
     new CryptoNativeAdapter({
@@ -39,7 +27,6 @@ function registry(): RailRegistry {
 
 const preference = ['crypto-native', 'card-sandbox'] as const;
 
-/** Test-only operator-declared fractions — never baked into REFERENCE profiles. */
 function withDeclaredRates(profiles: readonly RailRoutingProfile[], rates: Readonly<Record<string, string>>): RailRoutingProfile[] {
   return profiles.map((p) => {
     const successRate = rates[p.railId];
@@ -229,7 +216,7 @@ describe('selectSmartCheckoutRail — geo/method/risk product path', () => {
 
   it('skips rails that omit a dimension allowlist (unset ≠ wildcard)', () => {
     const profiles: RailRoutingProfile[] = [
-      { railId: 'crypto-native', methods: ['crypto'], riskBands: ['low'] }, // countries omitted
+      { railId: 'crypto-native', methods: ['crypto'], riskBands: ['low'] },
     ];
     try {
       selectSmartCheckoutRail({

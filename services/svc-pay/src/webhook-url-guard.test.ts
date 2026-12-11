@@ -9,7 +9,6 @@ import {
   type WebhookResolver,
 } from './webhook-url-guard.js';
 
-/** Throws `pay.webhook_url_invalid` — and says nothing was attempted. */
 function refused(url: string, opts: { allowLocalHttp?: boolean } = {}): void {
   try {
     assertPublicWebhookUrl(url, opts);
@@ -249,7 +248,7 @@ describe('pinnedPost — connect uses the vetted address', () => {
     const addr = server.address();
     if (!addr || typeof addr === 'string') throw new Error('no port');
 
-    // `pinned.invalid` can never resolve (RFC 6761): reaching the server proves the
+    // External: `pinned.invalid` can never resolve (RFC 6761): reaching the server proves the
     // socket went to the vetted address and no DNS lookup of the name happened.
     const res = await pinnedPost({
       url: new URL(`http://pinned.invalid:${addr.port}/hook`),
@@ -284,7 +283,6 @@ describe('pinnedPost — connect uses the vetted address', () => {
 
   it('times out instead of hanging on a receiver that never answers', async () => {
     server = createServer(() => {
-      /* never respond */
     });
     await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve));
     const addr = server.address();
@@ -310,8 +308,6 @@ describe('pinnedPost — connect uses the vetted address', () => {
     await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve));
     const addr = server.address();
     if (!addr || typeof addr === 'string') throw new Error('no port');
-    // ::1 refuses (nothing listens on the IPv6 loopback; hosts without IPv6 fail with a
-    // connect-level error too); the second candidate answers.
     const res = await pinnedPost({
       url: new URL(`http://pinned.invalid:${addr.port}/hook`),
       addresses: [

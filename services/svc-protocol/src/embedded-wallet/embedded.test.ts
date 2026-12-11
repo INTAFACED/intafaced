@@ -27,7 +27,6 @@ import {
   type ProviderWallet,
 } from './provider.js';
 
-/** J-wallet-22 #1 #2 #3 #7: the provider named, a blank or unwired setting refused, one wallet per person, provider down. */
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const BOB = '33333333-3333-4333-8333-333333333333';
 const ADDRESS = '0x1111111111111111111111111111111111111111' as Address;
@@ -37,7 +36,6 @@ const URL = 'http://127.0.0.1:14561';
 const INTERNAL_SECRET = 'protocol-embedded-wallet-internal-secret';
 const PROVISION_AUTH = { internalSecret: INTERNAL_SECRET };
 
-/** A provider that records each call and answers one wallet per person, as the TEST provider does. */
 function fakeProvider(over: Partial<EmbeddedWalletProviderAdapter> = {}) {
   const calls: Array<{ ownerRef: string; idempotencyKey: string }> = [];
   const byOwner = new Map<string, ProviderWallet>();
@@ -98,7 +96,6 @@ describe('the owner’s provider setting', () => {
       'http://svc-identity:4002',
       PROVISION_AUTH,
     );
-    // Named without the vendor (user-facing copy names no partner), and offering no export or recovery in this build yet.
     expect(owner.kind === 'ready' && owner.adapter.info).toEqual({
       id: 'turnkey',
       displayName: 'your wallet provider',
@@ -113,7 +110,6 @@ describe('the owner’s provider setting', () => {
       capabilities: { export: true, recovery: true },
     });
     expect(embeddedWalletFromSetting('TEST:test', URL, 'dev').kind).toBe('ready');
-    // The same TEST provider standing in for one whose plan offers no key export (J-wallet-22 #5).
     const noExport = embeddedWalletFromSetting('TEST:test-no-export', URL, 'test');
     expect(noExport.kind === 'ready' && noExport.adapter.info.capabilities).toEqual({ export: false, recovery: true });
     expect(() => embeddedWalletFromSetting('TEST:test-no-export', URL, 'production')).toThrow(/TEST value .* Refusing to boot/);
@@ -170,7 +166,6 @@ describe('create (J-wallet-22 #1, #2, #3, #7)', () => {
       createdAt: T0,
     });
     expect(calls).toEqual([{ ownerRef: ALICE, idempotencyKey: embeddedWalletKey(ALICE) }]);
-    // The passkey went to the provider and was not kept: nothing of it is in the record.
     expect(JSON.stringify([...d.store.rows.values()])).not.toContain(PASSKEY.publicKey);
     expect(JSON.stringify([...d.store.rows.values()])).not.toContain(PASSKEY.credentialId);
   });
@@ -182,7 +177,6 @@ describe('create (J-wallet-22 #1, #2, #3, #7)', () => {
     const again = await createEmbeddedWallet(d, { userId: ALICE, passkey: PASSKEY }, T0);
     expect(again).toEqual({ row: first.row, created: false });
     expect(calls).toHaveLength(1);
-    // Two presses at once: one row, the same wallet for both.
     const race = deps({ kind: 'ready', adapter: fakeProvider().adapter });
     const [a, b] = await Promise.all([
       createEmbeddedWallet(race, { userId: BOB, passkey: PASSKEY }, T0),
@@ -361,8 +355,6 @@ describe('the owner’s provider, made through svc-identity', () => {
   });
 });
 
-// ── Mounted: the procedures as the edge calls them ──────────────────────────────────────────────────────────────
-
 const EDGE_SECRET = 'a-protocol-embedded-wallet-test-edge-secret';
 const edge = createEdgeContext({ secret: EDGE_SECRET, serviceName: 'svc-protocol' });
 function signedIn(userId: string, region = 'DE') {
@@ -413,7 +405,6 @@ describe('embeddedWallet.* mounted', () => {
     expect(await alice.embeddedWallet.status()).toEqual({
       provider: { id: 'test', displayName: 'TEST wallet provider', test: true, capabilities: { export: true, recovery: true } },
       wallet: null,
-      // The owner's gas-sponsor setting is blank (J-wallet-24 #2): no sponsored deposit is offered.
       gasSponsor: { set: false, code: 'wallet.gas_sponsor_unset' },
     });
     const made = await alice.embeddedWallet.create({ passkey: PASSKEY });
@@ -431,13 +422,11 @@ describe('embeddedWallet.* mounted', () => {
     });
     expect((await alice.embeddedWallet.status()).wallet).toEqual(made.wallet);
     expect(await alice.embeddedWallet.create({ passkey: PASSKEY })).toEqual({ created: false, wallet: made.wallet });
-    // Another person sees none of it.
     expect((await caller(d, signedIn(BOB)).embeddedWallet.status()).wallet).toBeNull();
   });
 
   it('status names where the person’s own wallet is kept, not the setting’s provider, so the room signs there (#10582)', async () => {
     const store = new MemoryEmbeddedWalletStore();
-    // Alice made hers at the TEST provider; the setting then moved to the owner's provider.
     await createEmbeddedWallet(deps({ kind: 'ready', adapter: fakeProvider().adapter }, store), { userId: ALICE, passkey: PASSKEY }, T0);
     const owner = deps(
       { kind: 'ready', adapter: identityProvisionAdapter(URL, async () => new Response('{}', { status: 500 }), PROVISION_AUTH) },
@@ -451,17 +440,14 @@ describe('embeddedWallet.* mounted', () => {
       capabilities: { export: true, recovery: true },
     });
     expect(alice.wallet).toMatchObject({ provider: 'test', test: true });
-    // Bob has none: the room names the setting's provider, where his would be made.
     expect((await caller(owner, signedIn(BOB)).embeddedWallet.status()).provider).toEqual({
       id: 'turnkey',
       displayName: 'your wallet provider',
       test: false,
       capabilities: { export: false, recovery: false },
     });
-    // A blank setting still names where an existing wallet is kept; creating still refuses it.
     expect((await caller(deps({ kind: 'unset' }, store)).embeddedWallet.status()).provider).toMatchObject({ id: 'test', test: true });
     expect((await caller(deps({ kind: 'unset' }, store), signedIn(BOB)).embeddedWallet.status()).provider).toBeNull();
-    // A wallet at the owner's provider under a TEST setting is named as the owner's, never TEST.
     store.rows.set(embeddedWalletKey(BOB), {
       userId: BOB,
       idempotencyKey: embeddedWalletKey(BOB),
@@ -572,9 +558,7 @@ describe('embeddedWallet.* mounted', () => {
     const lines: unknown[] = [];
     const d = { ...deps({ kind: 'unset' }, store), outcomes: (line: unknown) => lines.push(line) };
     const tradeCtx = { principal: null, service: 'svc-trade', region: 'DE', requestId: 'req-trade' };
-    // No wallet: nothing to count.
     expect(await caller(d, tradeCtx).embeddedWallet.outcome({ userId: ALICE, outcome: 'quota', status: 429 })).toEqual({ recorded: false });
-    // A TEST wallet spends nothing at the owner's provider: not counted.
     store.rows.set(embeddedWalletKey(ALICE), {
       userId: ALICE,
       idempotencyKey: embeddedWalletKey(ALICE),
@@ -601,7 +585,6 @@ describe('embeddedWallet.* mounted', () => {
       { msg: 'protocol.embedded_provider_outcome', provider: 'turnkey', outcome: 'quota', status: 429, at: expect.any(String) },
       { msg: 'protocol.embedded_provider_outcome', provider: 'turnkey', outcome: 'down', status: null, at: expect.any(String) },
     ]);
-    // An outcome the record does not name is refused at the door.
     await expect(
       caller(d, tradeCtx).embeddedWallet.outcome({ userId: BOB, outcome: 'busy' as 'quota', status: 429 }),
     ).rejects.toMatchObject({

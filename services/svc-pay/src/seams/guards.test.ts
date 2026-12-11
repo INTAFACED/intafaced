@@ -4,7 +4,6 @@ import { composeGuards, FRESH, NOOP_GUARDS, PAY_GUARD_NAMES, PayGuardRefusal, ty
 import { buildPayGuards } from './registry.js';
 
 const sql = {} as Sql;
-/** A readable halt store with nothing halted: every query answers no rows. */
 const readableSql = (async () => []) as unknown as Sql;
 const payment = { tx: sql, kind: 'payment.create' as const, paymentId: 'p', merchantId: 'm', payload: {}, replay: FRESH };
 
