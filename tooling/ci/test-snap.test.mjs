@@ -4,6 +4,7 @@ import {
   bugEvidence,
   cited,
   cutCases,
+  namesInTitles,
   snappable,
   dropReexports,
   dynamicReads,
@@ -618,4 +619,38 @@ test('a case whose vitest name names a journey, in any form, stays', () => {
     r.src,
     "describe('J-wallet-13 the freeze', () => {\n  it('#1 revokes every key', f);\n});\ndescribe('preview (J-cex-spot-02 step 8)', () => {\n  it('refuses a halted market', f);\n});\ndescribe('sim: J-agents-21 sub-accounts', () => {\n  it('moves once', f);\n});\nit('caught', f);\n",
   );
+});
+
+test('a freed file whose case names a journey or cites an issue keeps those cases, not the file (venue-sim liquidation, svc-trade skip-log)', () => {
+  const src = [
+    "describe('TEST venue liquidation (J-derivatives-07)', () => {",
+    "  it('liquidates', () => {});",
+    '});',
+    "describe('copy refusal handling (#12976)', () => {",
+    "  it('skips', () => {});",
+    '});',
+    "it('plain', () => {});",
+    "it.each([1])('each %s', () => {});",
+    '',
+  ].join('\n');
+  const r = cutCases('a.test.ts', src, [], true);
+  assert.deepEqual([r.removed, r.kept], [2, 2]);
+  assert.equal(r.src.includes("it('plain'"), false);
+  assert.equal(r.src.includes('each %s'), false, 'a run-time title with no journey or issue goes in a freed file');
+  assert.equal(r.src.includes('J-derivatives-07') && r.src.includes('#12976'), true);
+  assert.equal(
+    cutCases('a.test.ts', "it('plain', () => {});\n// J-pay-01 in a comment\n", [], true).src,
+    null,
+    'a journey named only in a comment holds nothing',
+  );
+  assert.equal(cutCases('a.test.ts', src, []).src, null, 'outside a freed file, no listed case still keeps the file whole');
+});
+
+test('a title naming a journey or an issue is seen where the case cut cannot reach it, inside an if block (svc-identity handle-lookup.pg, #4689)', () => {
+  const src =
+    "if (!url) {\n  describe.skip('off', () => {});\n} else {\n  describe('the shared budget (real Postgres, #4689)', () => {\n    it('x', () => {});\n  });\n}\n";
+  assert.equal(cutCases('a.test.ts', src, [], true).src, null);
+  assert.equal(namesInTitles(src), true);
+  assert.equal(namesInTitles("it('J-pay-01 #2 pays', () => {});"), true);
+  assert.equal(namesInTitles("// J-pay-01 and #4689\nit('plain', () => {});"), false, 'a comment holds nothing');
 });
