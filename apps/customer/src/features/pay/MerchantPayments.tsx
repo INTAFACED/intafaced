@@ -130,6 +130,7 @@ export function MerchantPayments({ pay, room }: { pay: BusinessPayApi; room: 'pa
                   <tr key={payment.id}>
                     <td>
                       {paymentLabel(payment)}
+                      {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
                       <small className="lt-hint">{payment.createdAt}</small>
                     </td>
                     <td className="lt-num">

@@ -129,6 +129,7 @@ export function AcademyRooms({ action }: { action: ActionControls }) {
                       <p>
                         {s.status}
                         <Text k="academyrooms.starts" />
+                        {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
                         {s.startsAt}
                       </p>
                       <div className="lt-actions">

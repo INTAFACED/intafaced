@@ -181,6 +181,7 @@ function Row({ item, hidden }: { item: WorkItem; hidden: boolean }) {
             {item.amount ? <Amount value={`${fmtAmount(item.amount.value, { places: 18 })} ${item.amount.asset}`} hidden={hidden} /> : null}
             {item.reasonCode ? (
               <span className="lt-mono" dir="ltr">
+                {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
                 {item.reasonCode}
               </span>
             ) : null}

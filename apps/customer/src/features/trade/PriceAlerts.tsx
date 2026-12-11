@@ -452,6 +452,7 @@ function OwnerAlerts({ userId, market, onClose }: { userId: string; market: List
                 <Copy k="unit" params={{ quote: market.quote, base: market.base }} />
               </p>
             )}
+            {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
             {result.code && <code lang="">{result.code}</code>}
           </section>
         )}
@@ -628,6 +629,7 @@ function OwnerAlerts({ userId, market, onClose }: { userId: string; market: List
                 <p>
                   <Copy k="created" />:{' '}
                   <time lang="" dateTime={selected.createdAt}>
+                    {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
                     {selected.createdAt}
                   </time>
                 </p>
@@ -635,6 +637,7 @@ function OwnerAlerts({ userId, market, onClose }: { userId: string; market: List
                   <p>
                     <Copy k="firedAt" />:{' '}
                     <time lang="" dateTime={selected.firedAt}>
+                      {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
                       {selected.firedAt}
                     </time>
                   </p>

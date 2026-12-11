@@ -348,6 +348,7 @@ function CurrentAccess({ row }: { row: MarketPurchaseRecord }) {
           )}
           {failure.code && (
             <p>
+              {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
               <Copy k="serviceCode" />: <span lang="zxx">{failure.code}</span>
             </p>
           )}

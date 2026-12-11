@@ -316,6 +316,7 @@ function Certificates({
                   [
                     copyText('academy.granted'),
                     <time lang="zxx" dateTime={receipt.data.grant.grantedAt}>
+                      {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
                       {receipt.data.grant.grantedAt}
                     </time>,
                   ],

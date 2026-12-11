@@ -349,6 +349,7 @@ export function MoveOut({
       {refusal ? (
         <div role="alert" className="lt-refusal" data-testid="move-out-refusal">
           <strong>{t('refusedTitle')}</strong> <span data-refusal-body>{refusal.body}</span>{' '}
+          {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
           {refusal.code ? <code>{refusal.code}</code> : null}
         </div>
       ) : null}

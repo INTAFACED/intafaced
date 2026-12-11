@@ -1084,6 +1084,7 @@ function Activity({ rows }: { rows: z.infer<typeof actionSchema>[] }) {
     >
       {rows.map((r) => (
         <tr key={r.id}>
+          {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
           <td>{r.occurredAt}</td>
           <td>
             {r.agentId}

@@ -90,6 +90,7 @@ function OwnerShareSheet({ surface }: { surface: Surface }) {
           </p>
           {refused.code && (
             <p lang="zxx">
+              {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
               HTTP {refused.status} · {refused.code}
             </p>
           )}
@@ -117,6 +118,7 @@ function OwnerShareSheet({ surface }: { surface: Surface }) {
         </p>
       ) : (
         <p role="alert">
+          {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
           <Copy k="statsFailed" /> {resource.failure.code && <span lang="zxx">{resource.failure.code}</span>}
         </p>
       )}

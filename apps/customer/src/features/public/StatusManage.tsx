@@ -46,6 +46,7 @@ export function StatusManageRoom() {
         <p className="lt-refusal-body">{t('deadBody')}</p>
         {refusal?.code ? (
           <small className="lt-ref" lang="zxx">
+            {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
             {refusal.code}
           </small>
         ) : null}
@@ -179,6 +180,7 @@ export function ManageSubscription({ token, view, onChange, t }: { token: string
                 : refusal.code === 'status.component_unknown'
                   ? t('componentUnknown')
                   : t('failed')}{' '}
+              {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
               <small lang="zxx">{refusal.code}</small>
             </p>
           ) : null}

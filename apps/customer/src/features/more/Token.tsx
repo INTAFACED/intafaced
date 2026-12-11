@@ -280,6 +280,7 @@ export function Token({ tab: first }: { tab?: TokenTab } = {}) {
                           </td>
                           <td>{copyText(`token.tier.${row.tier}`)}</td>
                           <td>{copyText(`token.status.${row.status}`)}</td>
+                          {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
                           <td>{row.unlocksAt ?? copyText('token.flexible')}</td>
                           <td>
                             <span className="lt-muted">

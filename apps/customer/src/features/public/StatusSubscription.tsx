@@ -71,6 +71,7 @@ function StatusLinkPage({ mode }: { mode: 'confirm' | 'unsubscribe' }) {
               <p className="lt-refusal-body">{t('deadBody')}</p>
               {refusal?.code ? (
                 <small className="lt-ref" lang="zxx">
+                  {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
                   {refusal.code}
                 </small>
               ) : null}
@@ -89,6 +90,7 @@ function StatusLinkPage({ mode }: { mode: 'confirm' | 'unsubscribe' }) {
               </div>
               {refusal ? (
                 <p role="alert">
+                  {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
                   {t('failed')} <small lang="zxx">{refusal.code}</small>
                 </p>
               ) : null}

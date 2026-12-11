@@ -351,6 +351,7 @@ export default function PayYourself({
           <div role="alert" data-testid="pay-refusal">
             <strong>{refusal.title}</strong>
             <p>{refusal.body}</p>
+            {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
             {refusal.code ? <code>{refusal.code}</code> : null}
           </div>
         ) : null}

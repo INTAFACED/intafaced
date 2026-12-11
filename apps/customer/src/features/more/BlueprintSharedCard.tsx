@@ -327,6 +327,7 @@ export function BlueprintSharedCard({ path }: { path: string }) {
                               : 'failedDetail',
                 )}
               </p>
+              {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
               {failure.code && failure.failure !== 'unavailable' && <code>{failure.code}</code>}
               {failure.failure === 'unauthorized' ? (
                 <a

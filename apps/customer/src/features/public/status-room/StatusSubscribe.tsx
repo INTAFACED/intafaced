@@ -162,6 +162,7 @@ export function StatusSubscribe({ components }: { components: StatusPage['compon
       ) : null}
       {outcome?.kind === 'refused' ? (
         <p role="alert" data-testid="status-subscribe-refused">
+          {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
           {refusalText(outcome.refusal.code, t)} {outcome.refusal.code ? <small lang="zxx">{outcome.refusal.code}</small> : null}
         </p>
       ) : null}

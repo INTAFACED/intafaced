@@ -156,6 +156,7 @@ export function LessonArticle({
                         [
                           t('recordedAt'),
                           <time dateTime={receipt.data.completedAt} lang="zxx">
+                            {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
                             {receipt.data.completedAt}
                           </time>,
                         ],

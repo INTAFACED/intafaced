@@ -47,6 +47,7 @@ function RefusalNote({ refusal }: { refusal: Refusal }) {
       </p>
       {refusal.code && (
         <p lang="zxx">
+          {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
           HTTP {refusal.status} · {refusal.code}
         </p>
       )}

@@ -300,6 +300,7 @@ function OrderDispute({ trade, pay, reloadOrder }: { trade: Trade; pay: Personal
               />
               {data.evidence.map((item) => (
                 <div className="lt-stack lt-stack-tight" key={item.seq}>
+                  {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
                   <small className="lt-muted">{item.submittedAt ?? payCopy.t('timeNotRecorded')}</small>
                   <p>{typeof item.item === 'string' ? item.item : JSON.stringify(item.item)}</p>
                 </div>

@@ -1010,6 +1010,7 @@ export function BusinessPaymentRoom({ search }: { search: string }) {
             <Section id="result" title={t('result')}>
               <p data-testid="team-payment-result" data-status={p.status} data-move={p.partnerMoveId ?? ''}>
                 {paymentStatus(p, label, t)}
+                {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
                 {p.refusalCode ? ` (${p.refusalCode})` : ''}
               </p>
               {p.partnerMoveId ? (

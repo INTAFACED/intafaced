@@ -350,6 +350,7 @@ export function MoveIn({
           {stage.failed ? (
             <>
               <p className="lt-refusal" role="alert" data-testid="move-record-refusal">
+                {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
                 {stage.failed.message} {stage.failed.code ? <code>{stage.failed.code}</code> : null}
               </p>
               <Button onClick={() => void once(() => record(stage.move, stage.tx))}>{t('moveRecordIt')}</Button>
@@ -382,6 +383,7 @@ export function MoveIn({
       {refusal ? (
         <div role="alert" className="lt-refusal" data-testid="move-refusal">
           <strong>{t('moveRefusedTitle')}</strong> <span data-refusal-body>{refusal.body}</span>{' '}
+          {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
           {refusal.code ? <code>{refusal.code}</code> : null}
         </div>
       ) : null}

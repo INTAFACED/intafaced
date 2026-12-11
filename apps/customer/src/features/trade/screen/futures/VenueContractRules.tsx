@@ -168,6 +168,7 @@ export function MarketRules({ market, venueName, test }: { market: VenueMarket; 
               <>
                 {t(feed.state === 'stale' ? 'feed_stale' : 'feed_live')}{' '}
                 <time dateTime={feed.lastOracleUpdateAt} data-testid="venue-feed-updated">
+                  {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
                   {feed.lastOracleUpdateAt}
                 </time>
               </>

@@ -182,6 +182,7 @@ function OwnerTargets({ userId, revision, onChanged }: OwnerProps) {
             <p>
               <Copy k="expiry" />:{' '}
               <time lang="" dateTime={note.expiresAt}>
+                {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
                 {note.expiresAt}
               </time>
             </p>
@@ -198,6 +199,7 @@ function OwnerTargets({ userId, revision, onChanged }: OwnerProps) {
           <ServiceFailure result={failure} />
           {failure.code && (
             <p>
+              {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
               <Copy k="serviceCode" />: <span lang="">{failure.code}</span>
             </p>
           )}

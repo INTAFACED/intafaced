@@ -86,6 +86,7 @@ export function AcademyGrantRecords({ action, titles }: { action: AcademyAction;
               [
                 t('recordedAt'),
                 <time lang="zxx" dateTime={proof.grantedAt}>
+                  {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
                   {proof.grantedAt}
                 </time>,
               ],
@@ -132,6 +133,7 @@ export function AcademyGrantRecords({ action, titles }: { action: AcademyAction;
               <article key={row.idempotencyKey}>
                 <h4 lang={titles.has(row.certId) ? 'und' : 'zxx'}>{titles.get(row.certId) ?? row.certId}</h4>
                 <time lang="zxx" dateTime={row.grantedAt}>
+                  {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
                   {row.grantedAt}
                 </time>
                 <code lang="zxx">{row.idempotencyKey}</code>

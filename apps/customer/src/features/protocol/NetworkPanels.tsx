@@ -315,6 +315,7 @@ export function SupportedNetworksPanel({ t, chain, now = new Date() }: { t: Tran
                   <td>{label}</td>
                   <td className="lt-mono">{router.address}</td>
                   <td>{router.version}</td>
+                  {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
                   <td>{routerIsSunset(router, now) ? t('sunsetNow') : (router.sunsetAt ?? t('noSunset'))}</td>
                   <td>{router.verified ? t('yes') : t('no')}</td>
                   {fast}

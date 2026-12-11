@@ -54,6 +54,7 @@ function FiringDelivery({ row, zone }: { row: AlertTrigger; zone: ReturnType<typ
                 />
               ) : (
                 <span className="lt-hint" lang="zxx">
+                  {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
                   {d.refusalCode ?? ''}
                 </span>
               )}

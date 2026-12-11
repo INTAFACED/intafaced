@@ -144,6 +144,7 @@ export function MerchantBilling({ pay, invoices }: { pay: BusinessPayApi; invoic
                       <small className="lt-hint">{subscription.id}</small>
                     </td>
                     <td>{subscription.path}</td>
+                    {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
                     <td>{subscription.nextRunAt}</td>
                     <td>
                       <Status value={subscription.status} />
@@ -206,6 +207,7 @@ export function MerchantBilling({ pay, invoices }: { pay: BusinessPayApi; invoic
                       <td>
                         {cadenceWord(mandate.cadence)}
                         <small className="pay-cell-note">
+                          {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
                           {mandate.startsAt} → {mandate.endsAt ?? payCopy.t('openEnded')}
                         </small>
                       </td>
@@ -428,6 +430,7 @@ function SubscriptionDetail({
                       <tr key={execution.id}>
                         <td>
                           {execution.occurrence}
+                          {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
                           <small className="lt-hint">{execution.attemptedAt}</small>
                         </td>
                         <td className="lt-num">

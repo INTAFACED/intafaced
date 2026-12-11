@@ -133,6 +133,7 @@ export function ReferrerChange({ offerToken }: { offerToken: string | null }) {
           <div role="alert">
             <p>{t(REFUSAL_COPY[refused.code] ?? 'refused')}</p>
             <p lang="zxx">
+              {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
               HTTP {refused.status} · {refused.code}
             </p>
           </div>

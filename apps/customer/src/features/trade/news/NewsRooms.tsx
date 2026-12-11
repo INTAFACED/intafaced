@@ -150,6 +150,7 @@ export function NewsRoom({ items = STORED_NEWS }: { items?: readonly NewsItem[] 
                   <strong>{item.title}</strong>
                   <span className="lt-hint">
                     {' '}
+                    {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
                     · {t('source')}: {item.source} · {t('published')}: {item.publishedAt}
                   </span>
                 </li>
@@ -237,6 +238,7 @@ export function CalendarRoom({ events = STORED_EVENTS }: { events?: readonly Cal
               <tbody>
                 {timeline.map((event) => (
                   <tr key={event.id}>
+                    {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
                     <td data-label={t('time')}>{event.releaseAt}</td>
                     <td data-label={t('event')}>{event.title}</td>
                     <td data-label={t('priority')}>{t(event.priority)}</td>

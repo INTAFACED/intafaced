@@ -13,6 +13,7 @@ export function Refused({ failure, t }: { failure: Refusal; t: T }) {
       <strong className="lt-refusal-title">{t('refusedHeading')}</strong>
       <p className="lt-refusal-body">{key ? t(key) : t('otherRefusal')}</p>
       <p className="lt-ref">
+        {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
         {t('codeLabel')}: <code lang="und">{failure.code}</code>
       </p>
     </div>

@@ -530,6 +530,7 @@ function Detail({ id, current }: { id: string; current: () => boolean }) {
             [t('hash'), <span lang="und">{change.requestHash}</span>],
             [t('submitted'), <time dateTime={change.createdAt}>{date(change.createdAt)}</time>],
             [t('decided'), change.decidedAt === null ? t('none') : <time dateTime={change.decidedAt}>{date(change.decidedAt)}</time>],
+            // oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916
             [t('failureCode'), change.failureCode === null ? t('none') : <span lang="und">{change.failureCode}</span>],
           ];
           return (

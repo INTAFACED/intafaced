@@ -341,6 +341,7 @@ export function Invitation() {
           <div>
             <dt>{t('started')}</dt>
             <dd lang="zxx">
+              {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
               <time dateTime={record.createdAt}>{record.createdAt}</time>
             </dd>
           </div>
@@ -391,6 +392,7 @@ export function Invitation() {
         <section data-testid="invitation__card" className="lt-stack" role="alert">
           <h2>{t(SHARE_REFUSAL_TITLE[visit.failure.code ?? ''] ?? 'tagRefused')}</h2>
           <p className="lt-hint">{t('tagRefusedBody')}</p>
+          {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
           {visit.failure.code && <p lang="zxx">{visit.failure.code}</p>}
         </section>
       )}
@@ -505,6 +507,7 @@ export function Invitation() {
           <FailureNote result={unknownFailure} />
           {unknownFailure.code && (
             <p lang="zxx">
+              {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
               HTTP {unknownFailure.status} · {unknownFailure.code}
             </p>
           )}
@@ -521,6 +524,7 @@ export function Invitation() {
             <div>
               <p lang="und">{receipt.answer.message}</p>
               <p lang="zxx">
+                {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
                 HTTP {receipt.answer.status} · {receipt.answer.code}
               </p>
             </div>
@@ -586,6 +590,7 @@ export function Invitation() {
                   <div>
                     <dt>{t('attributedAt')}</dt>
                     <dd lang="zxx">
+                      {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
                       <time dateTime={visibleRead.data.attributedAt}>{visibleRead.data.attributedAt}</time>
                     </dd>
                   </div>

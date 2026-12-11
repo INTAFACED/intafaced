@@ -265,6 +265,7 @@ function ActionTable({ rows }: { rows: readonly ActionLogRow[] }) {
       {rows.map((row) => (
         <tr key={row.id}>
           <td>
+            {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
             <time dateTime={row.occurredAt}>{row.occurredAt}</time>
           </td>
           <td lang="zxx">

@@ -55,6 +55,7 @@ function Refused({ refusal }: { refusal: Refusal }) {
   return (
     <p role="alert">
       {KNOWN.has(refusal.code) ? t(`code_${refusal.code.replaceAll('.', '_')}` as 'code_other') : t('code_other')}{' '}
+      {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
       <code lang="zxx">{refusal.code}</code>
     </p>
   );

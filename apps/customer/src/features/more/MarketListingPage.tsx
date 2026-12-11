@@ -318,6 +318,7 @@ function WriteReview({ listingId, onPosted }: { listingId: string; onPosted: () 
       {outcome?.kind === 'posted' ? <p role="status">{t('reviewPosted')}</p> : null}
       {outcome?.kind === 'refused' ? (
         <p role="alert" data-code={outcome.code}>
+          {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
           {outcome.text} <code lang="zxx">{outcome.code}</code>
         </p>
       ) : null}

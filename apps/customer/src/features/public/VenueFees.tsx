@@ -343,6 +343,7 @@ export function VenueTierView({ tier, builder = null }: { tier: VenueFeeTier; bu
         </div>
         <div>
           <dt>{t('updatedAt')}</dt>
+          {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
           <dd data-cell="updated">{a?.tierUpdatedAt ? <time dateTime={a.tierUpdatedAt}>{a.tierUpdatedAt}</time> : t('notReported')}</dd>
         </div>
         <div>

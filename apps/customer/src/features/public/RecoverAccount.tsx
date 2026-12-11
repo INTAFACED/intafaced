@@ -63,10 +63,12 @@ export function RecoverAccount() {
             </div>
             {refusal?.code === 'identity.security_locked' ? (
               <p className="lt-refusal" role="alert">
+                {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
                 {t('locked')} <small lang="zxx">{refusal.code}</small>
               </p>
             ) : refusal?.code === 'auth.codes_unwired' ? (
               <p className="lt-refusal" role="alert">
+                {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
                 {t('unwired')} <small lang="zxx">{refusal.code}</small>
               </p>
             ) : (

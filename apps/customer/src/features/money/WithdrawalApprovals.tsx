@@ -248,6 +248,7 @@ function Detail({ id, current }: { id: string; current: () => boolean }) {
       [t('expires'), <time dateTime={request.expiresAt}>{date(request.expiresAt)}</time>],
       [t('created'), <time dateTime={request.createdAt}>{date(request.createdAt)}</time>],
       [t('decided'), request.decidedAt === null ? t('none') : <time dateTime={request.decidedAt}>{date(request.decidedAt)}</time>],
+      // oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916
       [t('failureCode'), request.failureCode === null ? t('none') : <span lang="und">{request.failureCode}</span>],
     ];
   }

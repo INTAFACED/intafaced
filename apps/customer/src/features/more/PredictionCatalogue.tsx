@@ -47,6 +47,7 @@ export function PredictionCatalogue({
                   <p className="lt-muted">
                     <Copy k="closes" />{' '}
                     <time lang="und" dir="ltr" dateTime={m.closeAt}>
+                      {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
                       {m.closeAt}
                     </time>
                   </p>

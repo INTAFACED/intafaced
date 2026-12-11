@@ -109,6 +109,7 @@ function Decisions({ rows }: { rows: OwnAgentReviewRow[] }) {
           <td>{toolWords(tools, row.tool)}</td>
           <td>{t(`decision_${row.decision}`)}</td>
           <td>
+            {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
             <code lang="zxx">{row.reasonCode}</code>
           </td>
           <td>
@@ -169,6 +170,7 @@ function ReviewerCheck({ agent }: { agent: OwnAgent }) {
       {answer ? (
         <p role="status" data-testid="review-check">
           {t('checkAnswer', { tool: toolWords(tools, answer.tool), decision: t(`decision_${answer.review.decision}`) })}{' '}
+          {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
           <code lang="zxx">{answer.review.reasonCode}</code>
         </p>
       ) : null}

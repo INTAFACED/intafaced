@@ -114,6 +114,7 @@ export function AcademyProgrammes({ action }: { action: ProgrammeAction }) {
                     <h3>{s.title}</h3>
                     <p>{s.rulesSummary}</p>
                     <small>
+                      {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
                       {s.status} · {s.startsAt} → {s.endsAt ?? copyText('academyprogrammes.end.not.supplied')}
                     </small>
                     <Button tone="secondary" onClick={() => setSelected(s.id)}>

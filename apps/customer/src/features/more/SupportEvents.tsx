@@ -115,6 +115,7 @@ export function SupportEvents({ ticketId, ticketUpdatedAt }: { ticketId: string;
                             <dt>
                               <Copy k="recordedAt" />
                             </dt>
+                            {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
                             <dd lang="zxx">{event.occurredAt}</dd>
                           </div>
                         </dl>

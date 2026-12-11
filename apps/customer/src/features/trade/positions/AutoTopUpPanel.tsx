@@ -246,6 +246,7 @@ export function AutoTopUpPanel({ owner, symbol, venueName }: { owner: string; sy
                       {u.amount}
                     </td>
                     <td className="lt-mono" data-cell="margin-at">
+                      {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
                       {u.marginAt}
                     </td>
                     <td data-cell="state">
