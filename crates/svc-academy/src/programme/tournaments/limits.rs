@@ -30,7 +30,6 @@ pub fn season_standings_limit(limit: Option<f64>) -> Result<i64, AcademyError> {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, reason = "tests")]
 mod tests {
     use super::*;
 

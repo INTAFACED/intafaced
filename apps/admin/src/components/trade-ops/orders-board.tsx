@@ -164,7 +164,7 @@ export function OrdersBoard({ rows, limit }: { rows: readonly AdminOrderRow[]; l
   ];
 
   const filtered = useMemo(() => filterOrders(rows, filters), [rows, filters]);
-  const sorted = useMemo(() => sortRows(filtered, columns, sort), [filtered, sort]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sorted = sortRows(filtered, columns, sort);
   const summary = summarize(rows);
   const notice = truncationNotice(rows.length, limit);
   const heldRows = rows.filter((o) => o.held);
