@@ -1,8 +1,3 @@
-/**
- * A key's own rotation request against Postgres (DV-keys-04, J-developer-07 #3): one waiting request per key, the
- * requesting key can never approve it, no other key can either, and another account's request reads as none.
- * The person's approval (one rotation, the request spent in the same transaction) is walked by the journey.
- */
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';

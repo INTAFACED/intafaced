@@ -1,8 +1,3 @@
-/**
- * Before a key carrying `copy:lead` is minted, svc-identity asks svc-trade whether the account is an approved lead
- * (J-copy-bots-otc-07 #1 #2): trade owns the listing, so identity never reads it. Timeout 3 seconds, one retry.
- * Anything other than a well-formed 2xx is `unavailable`, which the mint refuses, never treats as "a lead".
- */
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 
@@ -32,7 +27,6 @@ async function defaultFetch(url: string, init: Parameters<LeadCheckFetch>[1]) {
   return { status: response.status, text: () => response.text() };
 }
 
-/** `url` is svc-trade's base URL. Blank: every check is unavailable, so a `copy:lead` key refuses. */
 export function httpLeadCheck(options: {
   url: string | undefined;
   secret: string;
@@ -49,7 +43,6 @@ export function httpLeadCheck(options: {
     const sign = serviceCallSigner({ service: 'svc-identity', audience: 'svc-trade', legacySecret: options.secret, s2s: options.s2s });
     for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
       try {
-        // A key signature carries a nonce, so each attempt is signed afresh.
         const headers = {
           'content-type': 'application/json',
           ...sign(body, { method: 'POST', url: new URL(target), contentType: 'application/json' }),
@@ -63,7 +56,6 @@ export function httpLeadCheck(options: {
         const answer = parseLeadCheckResponse(response.status, await response.text());
         if (answer !== 'unavailable') return answer;
       } catch {
-        // Retry once; the reason stays off the log.
       }
     }
     return 'unavailable';

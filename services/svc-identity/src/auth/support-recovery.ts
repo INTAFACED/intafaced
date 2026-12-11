@@ -1,22 +1,3 @@
-/**
- * Support-assisted recovery (I-signin-sessions-24; J-identity-05 #5, J-identity-19 #1-#3). A person who cannot sign in, and
- * has no recovery code and no other way in, asks Support.
- *
- * - An operator opens a case for the account: it shows the masked proved address and the account's live sessions, and no
- *   link exists yet. Every door needs `admin:write` with a second factor on a live session, and every read of a case is
- *   in the operator read audit (`session_list`). The same request id answers the same case. One open case per account.
- * - A different operator approves it: a four-eyes `identity.support_recovery_link` approval filed at svc-identity against
- *   the account, over the case id (`approvalProposal`). The opener then sends the link, which spends that approval in the
- *   same transaction. The approver must be someone else, and neither may be the account itself.
- * - The link goes only to the account's own proved address, by the mail outbox. Its token is 32 random bytes; the case
- *   keeps only an HMAC of it under the flow key, and no answer of any door carries it, so no operator ever sees it. It
- *   lives for the owner's IDENTITY_SUPPORT_RECOVERY_LINK_TTL_SECONDS; unset refuses before anything is spent.
- * - The link works once. Using it removes the authenticator app and its recovery codes, stops a waiting second-step reset,
- *   forgets every trusted device, ends every session and revokes every API key, in one transaction, then mails the
- *   "recovered through Support" notice. The person signs in with the password and sets up a new app. A wrong, used,
- *   cancelled or expired link is one refusal.
- * - The customer security lock refuses the send and the use: nothing is recovered while the lock holds.
- */
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { transaction, type Queryable } from '@intafaced/db';
 import { founderChangeHash } from '@intafaced/contracts/founder-change-hash';
@@ -36,9 +17,7 @@ export const SUPPORT_RECOVERY_ACTION_TYPE = 'identity.support_recovery_link';
 const SUPPORT_RECOVERY_TARGET_SERVICE = 'svc-identity';
 const SUPPORT_RECOVERY_VERSION = '1';
 
-/** One day. Longer than that is not a mailed link. */
 const MAX_LINK_TTL_SECONDS = 86_400;
-/** The live sessions a case shows. */
 const CASE_SESSIONS_LIMIT = 20;
 
 export type SupportRecoveryErrorCode =
@@ -66,9 +45,7 @@ export class SupportRecoveryError extends Error {
 export interface SupportRecoveryDeps {
   readonly sql: Sql;
   readonly mail: PasswordResetMail | undefined;
-  /** IDENTITY_SUPPORT_RECOVERY_LINK_TTL_SECONDS. Unset refuses the send. */
   readonly linkTtlSeconds: number | undefined;
-  /** The flow HMAC key. Unset refuses the send and the use. */
   readonly subjectKey: string | undefined;
   readonly now: () => Date;
   readonly afterCommit?: (() => void | Promise<void>) | undefined;
@@ -76,17 +53,14 @@ export interface SupportRecoveryDeps {
 
 export type SupportRecoveryState = 'open' | 'link_sent' | 'used' | 'cancelled' | 'expired';
 
-/** What an operator sees (contracts `supportRecoveryCaseSchema`). Never the token, its hash or the full address. */
 export type SupportRecoveryCaseView = SupportRecoveryCase;
 
-/** Bound to the account and the case. */
 export function supportRecoveryPayloadHash(userId: string, caseId: string): string {
   return founderChangeHash({ userId: userId.toLowerCase(), caseId: caseId.toLowerCase() }, SUPPORT_RECOVERY_VERSION);
 }
 
 type Operator = { readonly userId: string; readonly sessionId: string };
 
-/** The same operator notion as operator-sessions.ts (`admin:write`, a second factor), refusing with this flow's own codes. */
 function requireOperator(context: Context): Operator {
   const principal = context.principal;
   if (!principal || context.service !== null || principal.kid || principal.sub_account || !principal.scopes.includes('admin:write')) {
@@ -96,7 +70,6 @@ function requireOperator(context: Context): Operator {
   return { userId: principal.userId.toLowerCase(), sessionId: principal.sid };
 }
 
-/** The operator's own session must still be live and carry its second factor, read in the transaction that acts. */
 async function lockOperatorSession(tx: Queryable, actor: Operator, now: Date): Promise<void> {
   const [session] = await tx<Array<{ revoked: boolean; mfa: boolean; expires_at: Date }>>`
     SELECT revoked, mfa, expires_at FROM sessions WHERE id = ${actor.sessionId} AND user_id = ${actor.userId} FOR UPDATE`;
@@ -133,7 +106,6 @@ const CASE_COLUMNS = `id, user_id, state, reason, opened_by, open_request_id, ap
 
 type AccountRow = { handle: string; status: string; email: string | null; email_verified_at: Date | null };
 
-/** The case as the operator sees it. It lists the account's sessions, so it is written to the operator read audit. */
 async function caseView(tx: Queryable, row: CaseRow, actor: Operator): Promise<SupportRecoveryCaseView> {
   await tx`
     INSERT INTO operator_read_audit (audit_id, actor_id, kind, query_hash)
@@ -148,7 +120,6 @@ async function caseView(tx: Queryable, row: CaseRow, actor: Operator): Promise<S
     caseId: row.id,
     userId: row.user_id,
     handle: account?.handle ?? '',
-    // A sent link past its lifetime reads as expired; the row itself is closed when the next case opens.
     state: row.expired ? 'expired' : row.state,
     reason: row.reason,
     openedBy: row.opened_by,
@@ -178,11 +149,6 @@ async function lockCase(tx: Queryable, caseId: string): Promise<CaseRow | undefi
   return row;
 }
 
-/**
- * Open a case for one account (J-identity-19 #1). The account must exist, be active and have a proved address to send the
- * link to; an operator cannot open one for their own account. An open case for the account answers instead of a second
- * one; a sent link past its lifetime is closed first. The same request id with a different account or reason is refused.
- */
 export async function openSupportRecoveryCase(
   deps: SupportRecoveryDeps,
   context: Context,
@@ -218,7 +184,6 @@ export async function openSupportRecoveryCase(
   });
 }
 
-/** One case, for an operator watching it (J-identity-19 #3). */
 export async function readSupportRecoveryCase(
   deps: SupportRecoveryDeps,
   context: Context,
@@ -233,11 +198,6 @@ export async function readSupportRecoveryCase(
   });
 }
 
-/**
- * Send the one-time link (J-identity-19 #2/#3). Only the operator who opened the case sends it, and only with an approved,
- * unexpired, unspent `identity.support_recovery_link` approval for this account and case that a different person approved;
- * it is spent here. Sending again answers the case as it stands and sends nothing more.
- */
 export async function sendSupportRecoveryLink(
   deps: SupportRecoveryDeps,
   context: Context,
@@ -246,7 +206,6 @@ export async function sendSupportRecoveryLink(
   const actor = requireOperator(context);
   const ttl = deps.linkTtlSeconds;
   const key = usableKey(deps);
-  // Blank settings refuse before the approval is spent.
   if (ttl === undefined || !Number.isInteger(ttl) || ttl < 1 || ttl > MAX_LINK_TTL_SECONDS) {
     throw new SupportRecoveryError('identity.support_recovery_unconfigured');
   }
@@ -255,7 +214,6 @@ export async function sendSupportRecoveryLink(
   const approvalId = input.approvalId.trim();
   const view = await transaction(deps.sql, async (tx) => {
     await lockOperatorSession(tx, actor, deps.now());
-    // The account row first, then the case, in the order open and redeem take them.
     const [named] = await tx<Array<{ user_id: string }>>`SELECT user_id FROM support_recovery_cases WHERE id = ${input.caseId}`;
     if (!named) throw new SupportRecoveryError('identity.support_recovery_not_found');
     const [account] = await tx<
@@ -326,7 +284,6 @@ export async function sendSupportRecoveryLink(
   return view;
 }
 
-/** Close a case that has not been used (J-identity-19): an unsent case, or a sent link, which then stops working. */
 export async function cancelSupportRecoveryCase(
   deps: SupportRecoveryDeps,
   context: Context,
@@ -346,12 +303,6 @@ export async function cancelSupportRecoveryCase(
   });
 }
 
-/**
- * The person opens the mailed link and confirms (J-identity-05 #5). Works once, before the link's lifetime ends, on an
- * active account whose lock does not hold. Removes the authenticator app and its recovery codes, stops a waiting
- * second-step reset, forgets every trusted device, ends every session, revokes every API key and mails the notice, in one
- * transaction. Answers nothing about the account.
- */
 export async function redeemSupportRecoveryLink(deps: SupportRecoveryDeps, input: { token: string }): Promise<{ recovered: true }> {
   const key = usableKey(deps);
   if (key === undefined) throw new SupportRecoveryError('auth.codes_unwired');
@@ -361,7 +312,6 @@ export async function redeemSupportRecoveryLink(deps: SupportRecoveryDeps, input
   const ended = await transaction(deps.sql, async (tx) => {
     const [found] = await tx<Array<{ user_id: string }>>`SELECT user_id FROM support_recovery_cases WHERE token_hash = ${hash}`;
     if (!found) throw new SupportRecoveryError('identity.support_recovery_link_invalid');
-    // The account row first, then the case, in the order every other writer of the account takes them.
     const [account] = await tx<Array<AccountRow & { totp: boolean }>>`
       SELECT handle, status, email, email_verified_at, totp_secret IS NOT NULL AS totp FROM users WHERE id = ${found.user_id} FOR UPDATE`;
     const [row] = await tx<CaseRow[]>`
@@ -376,13 +326,11 @@ export async function redeemSupportRecoveryLink(deps: SupportRecoveryDeps, input
       recovery_code_hashes = '[]'::jsonb, updated_at = now() WHERE id = ${row.user_id}`;
     await tx`UPDATE mfa_resets SET state = 'cancelled', cancelled_at = clock_timestamp(), updated_at = clock_timestamp()
       WHERE user_id = ${row.user_id} AND state IN ('code_sent', 'waiting')`;
-    // The lost phone is trusted no longer, as when the app is replaced (totp-lifecycle.ts).
     await tx`UPDATE trusted_devices SET removed_at = now() WHERE user_id = ${row.user_id} AND removed_at IS NULL`;
     const sessions = await tx<Array<{ id: string }>>`
       UPDATE sessions SET revoked = true WHERE user_id = ${row.user_id} AND revoked = false RETURNING id`;
     await revokeAllApiKeys(tx, row.user_id, row.user_id, 'support');
     const now = deps.now();
-    // The inbox hears the app went (I-signin-sessions-08); the mail is the recovered-through-Support notice below.
     if (account.totp) await queueFactorChangedNotice(tx, { userId: row.user_id, change: 'totp_removed', now, mail: false });
     if (account.email && account.email_verified_at) {
       await queueMail(tx, {
@@ -397,7 +345,6 @@ export async function redeemSupportRecoveryLink(deps: SupportRecoveryDeps, input
     }
     return sessions.map((session) => session.id);
   });
-  // The navigator's projection of each ended session closes after the commit, best effort, as other session ends do.
   for (const sessionId of ended) await syncNavigatorSessionClosed(deps.sql, sessionId);
   await deps.afterCommit?.();
   return { recovered: true };

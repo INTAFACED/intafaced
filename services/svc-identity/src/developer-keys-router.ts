@@ -45,7 +45,6 @@ import {
   IDENTITY_DEVELOPER_KEYS_SET_EXPIRY,
 } from '@intafaced/contracts/identity-developer-keys-records';
 
-/** The status each developer key refusal leaves with: the records' own table, which must name every code. */
 export const DEVELOPER_KEY_STATUS: Record<DeveloperKeyError['code'], TRPCError['code']> = DEVELOPER_KEY_REFUSALS;
 
 const DEVELOPER_TEAM_STATUS: Record<DeveloperTeamError['code'], TRPCError['code']> = DEVELOPER_TEAM_REFUSAL_STATUS;
@@ -57,7 +56,6 @@ function refused(err: unknown): never {
   if (err instanceof DeveloperKeyError) {
     throw new TRPCError({ code: DEVELOPER_KEY_STATUS[err.code], message: `${userCopy(err.code)} [${err.code}]`, cause: err });
   }
-  // Only an account with a verified passkey may hold a key (the live service's mint rule).
   if (err instanceof MintApiKeyPasskeyError && err.code !== 'auth.not_found') {
     throw new TRPCError({ code: 'PRECONDITION_FAILED', message: `${userCopy(err.code)} [${err.code}]`, cause: err });
   }
@@ -93,12 +91,6 @@ function assertSignedInPerson(principal: { kid?: string | undefined; sub_account
   }
 }
 
-/**
- * The developer room's key doors (`developerKeys.*`), beside `apiKeys.*` so mergeRouters cannot replace either.
- * Only a person signed in on a device may use them: an API key or a sub-account is refused before anything is read.
- * Thirteen are mounted from their records (`@intafaced/contracts/identity-developer-keys-procedures`); the four that take
- * a fresh second factor are not yet (see that file).
- */
 export function createDeveloperKeysRouter(deps: DeveloperKeysDeps) {
   return router({
     developerKeys: router({
@@ -124,14 +116,12 @@ export function createDeveloperKeysRouter(deps: DeveloperKeysDeps) {
         codedRefusal,
       ),
 
-      /** No second factor: the person can always switch a key off. A key or a sub-account still cannot call it. */
       revoke: mountRecord(
         IDENTITY_DEVELOPER_KEYS_REVOKE,
         async ({ ctx, input }) => {
           assertSignedInPerson(ctx.principal);
           try {
             if (input.orgId !== undefined) {
-              // An organisation's key: its owner or a key admin revokes it (DV-console-01).
               const done = await revokeOrgKey(
                 deps.sql,
                 input.orgId,
@@ -151,7 +141,6 @@ export function createDeveloperKeysRouter(deps: DeveloperKeysDeps) {
         codedRefusal,
       ),
 
-      /** The organisation's developer area as the caller sees it (DV-console-01): their role, the reason, its keys. */
       team: mountRecord(
         IDENTITY_DEVELOPER_KEYS_TEAM,
         async ({ ctx, input }) => {
@@ -165,7 +154,6 @@ export function createDeveloperKeysRouter(deps: DeveloperKeysDeps) {
         codedRefusal,
       ),
 
-      /** The owner gives a member a developer role or takes it away; a member never can. */
       setTeamRole: mountRecord(
         IDENTITY_DEVELOPER_KEYS_SET_TEAM_ROLE,
         async ({ ctx, input }) => {
@@ -179,10 +167,6 @@ export function createDeveloperKeysRouter(deps: DeveloperKeysDeps) {
         codedRefusal,
       ),
 
-      /**
-       * An operator reports a leaked key string (DV-keys-05, J-developer-07 #6). The same reply for a match, a repeat
-       * and a string that is no key; a live match is revoked with one audit row and one notice to its holder.
-       */
       reportLeaked: mountRecord(
         IDENTITY_DEVELOPER_KEYS_REPORT_LEAKED,
         async ({ ctx, input }) => {
@@ -195,7 +179,6 @@ export function createDeveloperKeysRouter(deps: DeveloperKeysDeps) {
         codedRefusal,
       ),
 
-      /** The operator revoke record of one key (at most one entry), for the reporting operator. */
       operatorAudit: mountRecord(
         IDENTITY_DEVELOPER_KEYS_OPERATOR_AUDIT,
         async ({ ctx, input }) => {
@@ -208,7 +191,6 @@ export function createDeveloperKeysRouter(deps: DeveloperKeysDeps) {
         codedRefusal,
       ),
 
-      /** The waiting rotation request a key made for itself, shown on the key's page for its owner to approve. */
       rotationRequest: mountRecord(
         IDENTITY_DEVELOPER_KEYS_ROTATION_REQUEST,
         async ({ ctx, input }) => {
@@ -227,7 +209,6 @@ export function createDeveloperKeysRouter(deps: DeveloperKeysDeps) {
         codedRefusal,
       ),
 
-      /** The owner's agent keys' held attempts (DV-keys-05): each a waiting row; nothing was sent. */
       approvals: mountRecord(
         IDENTITY_DEVELOPER_KEYS_APPROVALS,
         async ({ ctx, input }) => {
@@ -237,7 +218,6 @@ export function createDeveloperKeysRouter(deps: DeveloperKeysDeps) {
         codedRefusal,
       ),
 
-      /** One key's call log (DV-keys-06): its owner only; anyone else's key is not found. Never a body or header value. */
       calls: mountRecord(
         IDENTITY_DEVELOPER_KEYS_CALLS,
         async ({ ctx, input }) => {
@@ -254,13 +234,8 @@ export function createDeveloperKeysRouter(deps: DeveloperKeysDeps) {
         codedRefusal,
       ),
 
-      /** The edge's report of one call it answered for an API key (`api-key-calls.ts`). Only the edge may send it. */
       recordCall: mountRecord(IDENTITY_DEVELOPER_KEYS_RECORD_CALL, ({ input }) => recordApiKeyCall(deps.sql, input), codedRefusal),
 
-      /**
-       * The edge's ask when an API key attempts a held action (`AGENT_HELD_ACTIONS`): an agent key's attempt becomes a
-       * waiting row and is not forwarded; any other key is not held. Only the edge may call it.
-       */
       holdAgentAction: mountRecord(
         IDENTITY_DEVELOPER_KEYS_HOLD_AGENT_ACTION,
         async ({ input }) => {
@@ -289,11 +264,9 @@ export function createDeveloperKeysRouter(deps: DeveloperKeysDeps) {
         codedRefusal,
       ),
 
-      /** A key can never move its own end date (or any key's): the delegate refusal comes before anything is read. */
       setExpiry: mountRecord(
         IDENTITY_DEVELOPER_KEYS_SET_EXPIRY,
         async ({ ctx, input }) => {
-          // T-8: a key principal gets the delegate refusal, as the older expire door gives it.
           if (ctx.principal.kid) {
             throw new TRPCError({ code: 'FORBIDDEN', message: `${userCopy('auth.delegate_cannot_grant')} [auth.delegate_cannot_grant]` });
           }
@@ -307,7 +280,6 @@ export function createDeveloperKeysRouter(deps: DeveloperKeysDeps) {
         codedRefusal,
       ),
 
-      /** A key can never rotate itself here: a key's own request goes through the approval door instead. */
       rotate: mountRecord(
         IDENTITY_DEVELOPER_KEYS_ROTATE,
         async ({ ctx, input }) => {
@@ -321,7 +293,6 @@ export function createDeveloperKeysRouter(deps: DeveloperKeysDeps) {
         codedRefusal,
       ),
 
-      /** The owner, signed in on a device with a fresh passkey, approves a key's request: one replacement issues. */
       approveRotation: mountRecord(
         IDENTITY_DEVELOPER_KEYS_APPROVE_ROTATION,
         async ({ ctx, input }) => {

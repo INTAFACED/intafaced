@@ -2,12 +2,10 @@ import type postgres from 'postgres';
 import { transaction } from '@intafaced/db';
 import { lockFounderControls } from '../controls/founder-control-lock.js';
 
-/** Best-effort sync — auth must never fail when projection write fails. */
 async function ignoreProjectionError(run: () => Promise<unknown>): Promise<void> {
   try {
     await run();
   } catch {
-    // Projection table may be absent on partial migrations; auth stays authoritative.
   }
 }
 

@@ -5,25 +5,7 @@ import { flowSubjectHash, type PasswordResetMail } from './password-reset.js';
 import { signUpTicketHash, type SignUpTicket } from './sign-up.js';
 import { checkMailSourceCap, lockMailSource, mailSourceHash, publishedSourceRateMax, recordMailSourceAttempt } from './mail-source-cap.js';
 
-/**
- * The one email door (I-signin-sessions-18, -19, with the code rules of I-signin-sessions-20): a one-time code by email
- * signs an account in, or proves a new address before its account is made (J-identity-01 #4 and #5).
- *
- * `request` takes the email or handle the person typed and always answers `{ accepted, flowId, resendAfterSeconds }`.
- * An active account gets a six-digit code at its own address, and so does an email address no account has. An unknown
- * handle, or a frozen or closed account, gets a `suppressed` flow whose code hash is of a value nobody holds. Either way
- * the same statements run (FLW-3), so the answer says nothing about whether the account exists: only the code, read in
- * the mailbox, does. A new address's right code makes no account; it opens a sign-up (`openSignUp`, sign-up.ts).
- *
- * `check` compares a code under the flow's row lock: a wrong one counts, and the owner's count locks the flow until it
- * expires. A right one is not spent here: the caller checks the second factor first (a code never signs in an account
- * that has one without it), then `consume` spends the code with a compare-and-swap, so only one session ever comes from
- * it. Resend voids the old code. Blank owner numbers refuse every caller the same way (`auth.codes_unwired`).
- */
-
-/** One day. Longer than that is not a sign-in code. */
 const MAX_TTL_SECONDS = 86_400;
-/** How long a proved new address may take over the details: an hour, then it proves itself again. */
 const MAX_SIGN_UP_SECONDS = 3_600;
 
 export type LoginCodeErrorCode =
@@ -39,7 +21,6 @@ export class LoginCodeError extends Error {
   constructor(
     message: string,
     readonly code: LoginCodeErrorCode,
-    /** `retryAfterSeconds` on `auth.too_many_attempts` and `identity.resend_too_soon`. */
     readonly details?: { readonly retryAfterSeconds?: number },
   ) {
     super(message);
@@ -49,31 +30,22 @@ export class LoginCodeError extends Error {
 
 export interface LoginCodePolicy {
   readonly codeTtlSeconds?: number | undefined;
-  /** Wrong codes allowed per flow. The ceiling is 5. */
   readonly maxAttempts?: number | undefined;
-  /** Seconds before another code may be sent for the same flow. */
   readonly resendSeconds?: number | undefined;
-  /** Codes per identifier inside the window, first sends and resends together. */
   readonly requestMax?: number | undefined;
   readonly requestWindowSeconds?: number | undefined;
-  /** Codes per caller IP inside the window, first sends and resends together. Blank refuses (`auth.codes_unwired`). */
   readonly sourceRequestMax?: number | undefined;
 }
 
 export interface LoginCodeDeps extends LoginCodePolicy {
   readonly sql: Sql;
   readonly mail: PasswordResetMail | undefined;
-  /** HMAC key for the identifier and the code hash. Same key as the recovery flows. */
   readonly subjectKey: string | undefined;
   readonly now: () => Date;
   readonly log: { warn(obj: Record<string, unknown>, msg: string): void };
   readonly afterCommit?: (() => void | Promise<void>) | undefined;
 }
 
-/**
- * Whether registration lets this new address make an account: open, or closed with the address on the invited list. An
- * address it refuses is mailed nothing, with the same answer and rows as any other, so a closed beta mails no stranger.
- */
 export type NewAddressMayJoin = (address: string) => boolean;
 
 export interface LoginCodeAccepted {
@@ -97,7 +69,6 @@ function intIn(value: number | undefined, min: number, max: number): number | un
   return value;
 }
 
-/** Every owner number, the key and a mail transport, or one refusal. Which one is missing goes to the log only. */
 function requireBudget(deps: LoginCodeDeps): Budget {
   const ttlSeconds = intIn(deps.codeTtlSeconds, 1, MAX_TTL_SECONDS);
   const maxAttempts = intIn(deps.maxAttempts, 1, 5);
@@ -157,19 +128,13 @@ const looksLikeEmail = (value: string) => /^[^\s@]+@[^\s@]+$/.test(value);
 const looksLikePhone = (value: string) => /^\+?[\d\s().-]{7,}$/.test(value) && /\d{6,}/.test(value.replace(/\D/g, ''));
 
 type Account = { id: string; email: string };
-/** Whose mailbox the flow's code goes to: an account's, a new address's, or nobody's. */
 type Mailbox = { readonly purpose: 'login-code' | 'signup-code'; readonly recipient: string };
 
-/** An email address no account of any state has: its code proves it, and a sign-up follows. */
 async function isNewAddress(sql: Queryable, identifier: string): Promise<boolean> {
   const rows = await sql<Array<{ id: string }>>`SELECT id FROM users WHERE lower(email) = lower(${identifier}) LIMIT 1`;
   return !rows[0] && looksLikeEmail(identifier);
 }
 
-/**
- * The active account this name signs in, or undefined. A frozen or closed account gets no code (FLW-4), and neither does
- * one whose owner turned sign-in by mailed code off (I-account-lifecycle-07); the answer reads the same.
- */
 async function activeAccount(sql: Sql, identifier: string): Promise<Account | undefined> {
   const rows = await sql<Array<{ id: string; email: string; status: string; email_code_signin: boolean }>>`
     SELECT id, email, status, email_code_signin FROM users WHERE handle = ${identifier} OR email = ${identifier}
@@ -178,10 +143,6 @@ async function activeAccount(sql: Sql, identifier: string): Promise<Account | un
   return user && user.status === 'active' && user.email_code_signin ? { id: user.id, email: user.email } : undefined;
 }
 
-/**
- * One mail job for the flow: the code to its mailbox, or a job that is never sent. Its time is the service clock's,
- * because the resend interval and the per-name cap are counted from it.
- */
 async function queueMail(
   tx: Queryable,
   deps: LoginCodeDeps,
@@ -196,18 +157,12 @@ async function queueMail(
   `;
 }
 
-/**
- * Codes sent inside the window for this typed name, or for the account it names by any of its names, and when the
- * oldest of them was sent. Counting by account too means asking by handle and by email does not double the guesses an
- * account can be tried with. The same statement runs for an unknown name (its account is null).
- */
 async function recentSends(
   tx: Queryable,
   subjectHash: string,
   userId: string | null,
   since: Date,
 ): Promise<{ n: number; oldest: Date | null }> {
-  // Both locks are taken for every name, so the cap cannot be raced from two names of one account.
   await tx`SELECT pg_advisory_xact_lock(hashtext(${subjectHash}))`;
   await tx`SELECT pg_advisory_xact_lock(hashtext(${`login-code:${userId ?? subjectHash}`}))`;
   const rows = await tx<Array<{ n: number; oldest: Date | null }>>`
@@ -229,13 +184,11 @@ function overSourceCap(retryAfterSeconds: number): LoginCodeError {
   });
 }
 
-/** Step 1. One flow and one mail job for any name under the cap; the same answer for every name. */
 export async function requestLoginCode(
   deps: LoginCodeDeps,
   input: { identifier: string; sourceIp?: string | undefined; mayJoin: NewAddressMayJoin },
 ): Promise<LoginCodeAccepted> {
   const identifier = input.identifier.trim();
-  // A phone number needs a text-message provider. Refused for every number alike, before any lookup.
   if (!looksLikeEmail(identifier) && looksLikePhone(identifier)) {
     throw new LoginCodeError(
       'Codes by text message need a provider that is not connected in this build. Use your email or handle.',
@@ -277,7 +230,6 @@ export async function requestLoginCode(
         RETURNING id
       `;
       const id = flow[0]!.id;
-      // A flow with no mailbox hashes a code nobody holds, so no guess can finish it.
       await tx`
         UPDATE auth_flows SET code_hash = ${codeHash(budget.subjectKey, id, mailbox ? code : randomBytes(16).toString('hex'))}
         WHERE id = ${id}
@@ -288,7 +240,6 @@ export async function requestLoginCode(
     },
     { isolation: 'read committed' },
   );
-  // The relay is started for every name, mailed or not, so the response path does the same work (FLW-3).
   await deps.afterCommit?.();
   return { accepted: true, flowId, resendAfterSeconds: budget.resendSeconds };
 }
@@ -322,7 +273,6 @@ const tooMany = (flow: OpenFlow, now: Date) =>
     retryAfterSeconds: secondsUntil(new Date(flow.expires_at), now),
   });
 
-/** Step 1b. A new code for the same flow once the resend interval has passed; the old code stops working. */
 export async function resendLoginCode(
   deps: LoginCodeDeps,
   input: { flowId: string; sourceIp?: string | undefined; mayJoin: NewAddressMayJoin },
@@ -335,7 +285,6 @@ export async function resendLoginCode(
   await transaction(
     deps.sql,
     async (tx) => {
-      // Locked, so two resends at once cannot both pass the interval.
       const flow = await lockFlow(tx, input.flowId);
       if (!flow || flow.consumed_at || flow.status === 'consumed' || new Date(flow.expires_at) <= now) {
         throw new LoginCodeError(EXPIRED, 'auth.code_expired');
@@ -366,7 +315,6 @@ export async function resendLoginCode(
             >`SELECT id, email FROM users WHERE id = ${flow.user_id} AND status = 'active' AND email_code_signin`
           )[0]
         : undefined;
-      // A resend never keeps a flow alive past one day from its start.
       const expiresAt = new Date(
         Math.min(now.getTime() + budget.ttlSeconds * 1000, new Date(flow.created_at).getTime() + MAX_TTL_SECONDS * 1000),
       );
@@ -374,7 +322,6 @@ export async function resendLoginCode(
         Array<{ recipient: string }>
       >`SELECT recipient FROM mail_outbox WHERE flow_id = ${flow.id} ORDER BY created_at LIMIT 1`;
       const identifier = prior[0]?.recipient ?? '';
-      // An address that got an account meanwhile is no longer new, so its sign-up code is not sent again.
       const isNew = await isNewAddress(tx, identifier);
       const mailbox: Mailbox | undefined =
         flow.status !== 'code_sent'
@@ -394,23 +341,16 @@ export async function resendLoginCode(
     },
     { isolation: 'read committed' },
   );
-  // As on the first send, the relay is started whether or not this name is mailed.
   await deps.afterCommit?.();
   return { accepted: true, flowId: input.flowId, resendAfterSeconds: budget.resendSeconds };
 }
 
-/**
- * Step 2a. Is this the flow's code? A wrong code counts and the owner's count locks the flow. A right code is NOT
- * spent: the caller still checks the second factor, then calls `consumeLoginCode`. `userId` is null for a new address,
- * whose caller opens a sign-up instead (`openSignUp`).
- */
 export async function checkLoginCode(
   deps: LoginCodeDeps,
   input: { flowId: string; code: string },
 ): Promise<{ userId: string | null; codeHash: string }> {
   const budget = requireBudget(deps);
   const now = deps.now();
-  // One locked read decides the count and the compare, so a burst of guesses is checked one at a time.
   const outcome = await transaction(
     deps.sql,
     async (tx): Promise<{ userId: string | null; codeHash: string } | LoginCodeError> => {
@@ -428,7 +368,6 @@ export async function checkLoginCode(
         return lock ? tooMany(flow, now) : new LoginCodeError(INVALID, 'auth.code_invalid');
       }
       if (flow.user_id === null) return { userId: null, codeHash: flow.code_hash };
-      // The owner may have turned mailed codes off after this one was sent (I-account-lifecycle-07): it no longer signs in.
       const on = await tx<Array<{ id: string }>>`SELECT id FROM users WHERE id = ${flow.user_id} AND email_code_signin`;
       if (!on[0]) return new LoginCodeError(INVALID, 'auth.code_invalid');
       return { userId: flow.user_id, codeHash: flow.code_hash };
@@ -439,11 +378,6 @@ export async function checkLoginCode(
   return outcome;
 }
 
-/**
- * Step 2b for a new address: its right code is spent and a sign-up opens, in one transaction, so two right answers at once
- * open one. The sign-up is a second flow (kind `signup`) for the same address, holding the hash of a ticket only this
- * caller has; `finishSignUp` (sign-up.ts) makes the account from it.
- */
 export async function openSignUp(deps: LoginCodeDeps, input: { flowId: string; codeHash: string }): Promise<SignUpTicket> {
   const budget = requireBudget(deps);
   const now = deps.now();
@@ -471,10 +405,6 @@ export async function openSignUp(deps: LoginCodeDeps, input: { flowId: string; c
   return { flowId, ticket };
 }
 
-/**
- * Step 2b. Spend the code: a compare-and-swap from `code_sent` on the hash `check` matched, so two right answers at once
- * make one session, and a resend that landed in between (a new hash) leaves the old code unable to spend.
- */
 export async function consumeLoginCode(deps: LoginCodeDeps, input: { flowId: string; codeHash: string }): Promise<void> {
   const spent = await deps.sql<Array<{ id: string }>>`
     UPDATE auth_flows SET status = 'consumed', consumed_at = ${deps.now()}

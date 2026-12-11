@@ -3,7 +3,7 @@ import { edgeEnvSchema, loadEnv, serviceEnvSchema } from '@intafaced/config';
 import { assertProdEngine } from './prod-engine.js';
 
 /**
- * An optional URL where the EMPTY STRING means "not set".
+ * External: An optional URL where the EMPTY STRING means "not set".
  *
  * `loadEnv` hands `process.env` to zod untouched, and compose's usual way of
  * declaring an optional knob — `FOO: ${FOO:-}` — sets the variable to `''`
@@ -18,10 +18,6 @@ import { assertProdEngine } from './prod-engine.js';
  */
 export const optionalUrl = z.preprocess((value) => (value === '' ? undefined : value), z.string().url().optional());
 
-/**
- * Owner-published integer. Compose `${VAR:-}` sets `''` rather than absent.
- * Blank / whitespace → unpublished (`undefined`). Never git-default a magnitude.
- */
 function unpublishedInt(min: number, max?: number) {
   const num = max === undefined ? z.coerce.number().int().min(min) : z.coerce.number().int().min(min).max(max);
   return z.preprocess((value) => {
@@ -31,11 +27,6 @@ function unpublishedInt(min: number, max?: number) {
   }, num.optional());
 }
 
-/**
- * Owner-published engine URL. Compose `${VAR:-}` sets `''` rather than absent.
- * Blank / whitespace → unpublished (`undefined`). Never git-default localhost
- * or `host.docker.internal`.
- */
 function unpublishedUrl() {
   return z.preprocess((value) => {
     if (value === undefined || value === null) return undefined;
@@ -44,9 +35,6 @@ function unpublishedUrl() {
   }, z.string().url().optional());
 }
 
-// This service self-mounts /trpc, so it must be able to authenticate the edge.
-// `export` and `erase` act on `ctx.principal.userId` and nothing else, which is
-// only a privacy guarantee if that userId cannot be asserted by the caller.
 const schema = serviceEnvSchema
   .merge(edgeEnvSchema)
   .merge(

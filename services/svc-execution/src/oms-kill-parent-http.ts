@@ -1,9 +1,3 @@
-/**
- * Live HTTP + tRPC door for killLiveAlgoParent.
- * Matching never-saw (404) / ack without sequence is killed false.
- * tRPC killParent calls handleKillParentDoor. Matching mill is not recut.
- * Paper never ledgers. Cancel is a request until matching sequence.
- */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { VenueKind } from '@intafaced/venue-adapter';
 import { killLiveAlgoParent, type OmsKillParentResult } from './oms-kill-parent.js';
@@ -33,7 +27,6 @@ export type KillParentDoorDeps = {
   readonly fetch?: typeof fetch;
   readonly internalSecret?: string | null;
   readonly s2s?: OmsWriteS2s;
-  /** svc-execution's own key for the calls to matching; the `s2s` above is for the calls coming in. */
   readonly matchingS2s?: OmsMatchingS2s;
   readonly edgeContext: (req: { headers: FastifyRequest['headers']; id: string }) => {
     principal?: { userId?: string; scopes?: readonly string[] } | null;
@@ -42,7 +35,6 @@ export type KillParentDoorDeps = {
 
 export type KillParentDoorResult = OmsKillParentResult | OmsPaperUnsupportedRefuse;
 
-/** Pure door — tests call this. Signed principal is the operator; body operatorId is ignored. */
 export async function handleKillParentDoor(
   body: KillParentDoorBody,
   operatorId: string | undefined,

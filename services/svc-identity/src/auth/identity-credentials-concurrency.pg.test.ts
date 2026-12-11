@@ -36,11 +36,6 @@ import {
   type StoredWebAuthnCredential,
 } from './webauthn.js';
 
-/**
- * Native concurrency, credential-hashing, rollback, and max-one-connection proofs
- * for identity credentials and one-use recovery concurrency.
- */
-
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const PASSWORD = 'correct horse battery staple';
 const PASSWORD_SESSION = { mfa: false, privileged: false } as const;
@@ -81,13 +76,11 @@ function barrier(n: number) {
   };
 }
 
-/** Generate a real ES256 credential + assertion helper for WebAuthn tests. */
 function makeSoftPasskey(credentialId = `cred-${randomBytes(8).toString('hex')}`) {
   const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
   const jwk = publicKey.export({ format: 'jwk' });
   const x = Buffer.from(jwk.x!, 'base64url');
   const y = Buffer.from(jwk.y!, 'base64url');
-  // Minimal COSE_Key CBOR map for ES256: {1: 2, 3: -7, -1: 1, -2: x, -3: y}
   const coseKey = Buffer.concat([
     Buffer.from([0xa5, 0x01, 0x02, 0x03, 0x26, 0x20, 0x01, 0x21, 0x58, 0x20]),
     x,
@@ -194,7 +187,6 @@ if (!available) {
       const otherHandle = nextHandle('ambig2');
       const u1 = await auth.register({ handle: shared, email: `${shared}@example.com`, password: PASSWORD });
       const u2 = await auth.register({ handle: otherHandle, email: `${otherHandle}@example.com`, password: PASSWORD });
-      // Seed an existing ambiguous row directly in DB (as historical data before cross-column check).
       await db.sql`UPDATE users SET email = ${shared} WHERE id = ${u2.userId}`;
 
       const pk1 = makeSoftPasskey(`ambig_pk_1_${seq}`);
@@ -233,8 +225,6 @@ if (!available) {
       ]);
 
       expect(enrolRes.status).toBe('fulfilled');
-      // Whether refresh won first (and its successor was revoked by confirmTotpEnrolment) or lost to confirmTotpEnrolment,
-      // s2's family must have ZERO live sessions afterwards, while s1 remains live.
       if (refreshRes.status === 'fulfilled') {
         await expect(auth.refresh(refreshRes.value.refreshToken)).rejects.toMatchObject({ code: 'auth.session_invalid' });
       }
@@ -247,8 +237,6 @@ if (!available) {
       const extraCode = 'AAAAA-11111';
       await db.sql`UPDATE users SET recovery_code_hashes = ${db.sql.json([hashToken(extraCode)] as never)} WHERE id = ${u.userId}`;
 
-      // Race passkey-based recovery mint against redeeming the existing recovery code:
-      // the spent code must NEVER be revived by a stale write from mintRecoveryCodeAfterPasskey.
       const [mintRes, redeemRes] = await Promise.allSettled([
         mintRecoveryCodeAfterPasskey(db.sql, { userId: u.userId }),
         openLiveSessionAfterRecoveryCode(db.sql, { userId: u.userId, sessionId: u.sessionId, code: extraCode }),
@@ -256,13 +244,11 @@ if (!available) {
       expect(mintRes.status).toBe('fulfilled');
       expect(redeemRes.status).toBe('fulfilled');
 
-      // The redeemed code stays spent (only the newly minted code remains).
       expect(await hashesOf(u.userId)).toHaveLength(1);
       await expect(
         openLiveSessionAfterRecoveryCode(db.sql, { userId: u.userId, sessionId: u.sessionId, code: extraCode }),
       ).rejects.toMatchObject({ code: 'auth.recovery_invalid' });
 
-      // Race verifyPasskey / unenrollPasskey against enrollPasskeyAfterRecoveryCode using the newly minted code:
       const mintedCode = (mintRes as PromiseFulfilledResult<{ code: string }>).value.code;
       const secondCred = makeSoftPasskey(`cred_rec_${seq}`).stored;
       const verifyGate = barrier(1);
@@ -313,7 +299,6 @@ if (!available) {
       expect(creds.find((c) => c.credentialId === u.passkey.stored.credentialId)?.counter).toBe(11);
       expect(await hashesOf(u.userId)).toEqual([]);
 
-      // Unenrol one passkey cleanly after both passkeys are persisted.
       await expect(unenrollPasskey(db.sql, u.userId, u.passkey.stored.credentialId)).resolves.toMatchObject({ remaining: 1 });
     });
 
@@ -371,12 +356,10 @@ if (!available) {
         expect(h).not.toMatch(/^[a-f0-9]{64}$/);
       }
 
-      // Inject one legacy SHA-256 hash alongside the new salted hashes.
       const legacyCode = '12345-ABCDE';
       const legacyHash = hashToken(legacyCode);
       await db.sql`UPDATE users SET recovery_code_hashes = ${db.sql.json([...stored, legacyHash] as never)} WHERE id = ${s.userId}`;
 
-      // Legacy SHA-256 code redeems once, then fails on reuse.
       await expect(auth.login({ identifier: handle, password: PASSWORD, totpCode: legacyCode })).resolves.toMatchObject({
         userId: s.userId,
       });
@@ -384,7 +367,6 @@ if (!available) {
         code: 'auth.mfa_invalid',
       });
 
-      // New salted code redeems once, then fails on reuse.
       await expect(auth.login({ identifier: handle, password: PASSWORD, totpCode: recoveryCodes[0]! })).resolves.toMatchObject({
         userId: s.userId,
       });
@@ -411,7 +393,6 @@ if (!available) {
         revokeApiKey: async () => false,
       };
 
-      // Both salted and legacy codes restore when the downstream mutation throws and rolls back.
       for (const code of [recoveryCodes[0]!, legacyCode]) {
         await expect(
           mintApiKeyAfterRecoveryCode(failingMinter, db.sql, {
@@ -424,7 +405,6 @@ if (!available) {
           }),
         ).rejects.toThrow('downstream mint rollback');
 
-        // Code is restored and now succeeds once on commit.
         const minted = await mintApiKeyAfterRecoveryCode(auth, db.sql, {
           userId: s.userId,
           sessionId: principal.sid,
@@ -435,7 +415,6 @@ if (!available) {
         });
         expect(minted.id).toBeTruthy();
 
-        // Committed mutation cannot reuse the code.
         await expect(
           mintApiKeyAfterRecoveryCode(auth, db.sql, {
             userId: s.userId,

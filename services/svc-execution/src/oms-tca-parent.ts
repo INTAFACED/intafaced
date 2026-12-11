@@ -1,10 +1,3 @@
-/**
- * TCA for one parent — only retained EMS fills and a bound capture book.
- *
- * No caller observations, arrival, or decision clock. If those retained
- * inputs are missing, refuse. Never invent a benchmark from fill VWAP.
- * Does not touch matching.
- */
 import type { CaptureLake } from '@intafaced/venue-adapter';
 import type { EmsOrderStore } from './oms-ems-store.js';
 import { runTcaRun, type TcaRunOk } from './oms-tca.js';

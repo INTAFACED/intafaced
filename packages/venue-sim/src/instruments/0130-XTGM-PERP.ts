@@ -3,10 +3,6 @@ import { VENUE_LISTED, type TestInstrument } from './shared.js';
 
 const instrument: TestInstrument = {
   market: {
-    // J-charts-desk-21: a TEST perpetual of its own on isolated margin, so its position has a liquidation price, whose mark
-    // the journey moves until the account's margin use passes 80% and then 90% for the read-only Telegram alerts, so moving
-    // it reaches no other journey. Only J-charts-desk-21 trades it. Priced by its TEST oracle, so a fill never moves its mark; it tracks nothing outside the
-    // simulator.
     symbol: 'XTGM-PERP',
     kind: 'perpetual',
     baseAsset: 'XTGM',

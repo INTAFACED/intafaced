@@ -1,7 +1,3 @@
-/**
- * Founder desk view of closure requests. Read only.
- * No operator cancel, finalise, or reopen exists on this router.
- */
 import { z } from 'zod';
 import { router, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
 import type { Sql } from 'postgres';
