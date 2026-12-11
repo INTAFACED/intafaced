@@ -84,6 +84,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -117,6 +118,8 @@ export const OWN_CHECK = /^(?:AssertionError|TestingLibraryElementError)\b/;
 // throwing, judged as a thrown error is.
 const ASYNC_MATCHER = /^\s*at \S*__VITEST_(?:REJECTS|RESOLVES)__\b/;
 const REJECTED_NOT_RESOLVED = /^Error: promise rejected .* instead of resolving$/;
+// fast-check's failure of a property (fc.assert), its counterexample and shrinking below it.
+const PROPERTY_FAILED = /^Error: Property failed after \d+ tests?$/;
 /** The compiler's words for an import the base does not have: no such module, no such export. */
 export const IMPORT_CODES = new Set([2305, 2307, 2459, 2460, 2614, 2724, 2792]);
 
@@ -226,13 +229,18 @@ const firstLine = (s) =>
     .find((l) => l.trim() !== '')
     ?.trim() ?? '';
 
-/** A vitest failure message that is the test's own check: an assertion, a query, or a `rejects`/`resolves` matcher. */
+/**
+ * A vitest failure message that is the test's own check: an assertion, a query, a `rejects`/`resolves` matcher, or a
+ * fast-check property whose counterexample failed one of those (`Got AssertionError: ...`, which fast-check writes only
+ * when the property is run with `{ includeErrorInReport: true }`: vitest's report drops the error's `cause`).
+ */
 export function ownVitestCheck(message) {
   const lines = String(message ?? '')
     .split('\n')
     .filter((l) => l.trim() !== '');
   const first = lines[0]?.trim() ?? '';
   if (OWN_CHECK.test(first)) return true;
+  if (PROPERTY_FAILED.test(first)) return lines.some((l) => /^Got (?:AssertionError|TestingLibraryElementError)\b/.test(l.trim()));
   const frame = lines.find((l) => /^\s*at /.test(l));
   return first.startsWith('Error: ') && !REJECTED_NOT_RESOLVED.test(first) && ASYNC_MATCHER.test(frame ?? '');
 }
@@ -251,8 +259,14 @@ export function judgeVitest(absFile, reports) {
     return { state: 'caught', test: caught.fullName, why: `${caught.fullName}: ${firstLine(caught.failureMessages.find(ownVitestCheck))}` };
   const fileError = entries.map((e) => firstLine(e.message)).find(Boolean);
   if (fileError && !tests.length) return { state: 'not-loaded', why: fileError };
-  if (failed.length)
-    return { state: 'other-error', why: `${failed[0].fullName}: ${firstLine(failed[0].failureMessages?.[0]) || 'failed'}` };
+  if (failed.length) {
+    const message = String(failed[0].failureMessages?.[0] ?? '');
+    const hint =
+      PROPERTY_FAILED.test(firstLine(message)) && !/^\s*Got /m.test(message)
+        ? '; run its fc.assert with { includeErrorInReport: true } so the failure names its assertion'
+        : '';
+    return { state: 'other-error', why: `${failed[0].fullName}: ${firstLine(message) || 'failed'}${hint}` };
+  }
   if (fileError) return { state: 'other-error', why: fileError };
   if (!tests.some((t) => t.status === 'passed')) return { state: 'no-tests', why: 'every test in it was skipped' };
   const passed = tests.filter((t) => t.status === 'passed').map((t) => t.fullName);
@@ -996,6 +1010,45 @@ export function foundVerdict({ issue, sha, before, after }) {
   return { ok: lines.some((l) => l.level === 'notice'), lines };
 }
 
+/** Libraries only tests use, which a check may import though the code under test never declared them (project-state#4693). */
+const TEST_LIBS = ['fast-check'];
+const version = (d) => (/@(\d+)\.(\d+)\.(\d+)/.exec(d) ?? []).slice(1).map(Number);
+const newer = (a, b) => {
+  const [x, y] = [version(a), version(b)];
+  for (let i = 0; i < 3; i += 1) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) - (y[i] ?? 0);
+  return 0;
+};
+
+/**
+ * A property test written after a fix imports fast-check, which the found commit's package may not have declared then,
+ * so it would not load there. When the found commit's own install holds the library for another package
+ * (`node_modules/.pnpm/<lib>@<version>`), it is linked into the check's package, newest version first. Only a library of
+ * TEST_LIBS that the check imports and its package can't resolve is linked; the code under test is untouched.
+ * [`<package>/node_modules/<lib> -> <store folder>`], each link made.
+ */
+export function linkTestLibs(files, root = ROOT, pkgDir = (f) => packageOf(f).dir) {
+  const store = join(root, 'node_modules', '.pnpm');
+  const made = [];
+  for (const file of files) {
+    const text = readFileSync(join(root, file), 'utf8');
+    const dir = pkgDir(file);
+    for (const lib of TEST_LIBS) {
+      if (!new RegExp(`(?:from\\s+|import\\s*\\(\\s*|require\\(\\s*)['"]${lib}['"]`).test(text)) continue;
+      const at = join(dir, 'node_modules', lib);
+      if (existsSync(at)) continue;
+      const copy = (existsSync(store) ? readdirSync(store) : [])
+        .filter((d) => d.startsWith(`${lib}@`))
+        .sort(newer)
+        .at(-1);
+      if (!copy) continue;
+      mkdirSync(dirname(at), { recursive: true });
+      symlinkSync(join(store, copy, 'node_modules', lib), at, 'dir');
+      made.push(`${relative(root, dir) || '.'}/node_modules/${lib} -> ${copy}`);
+    }
+  }
+  return made;
+}
+
 /** Each of `files` run where the checkout stands: [{ file, state, why }]. */
 function runChecks(files, out) {
   const results = [];
@@ -1035,6 +1088,7 @@ function foundCheck(issue, found, files) {
   const installs = () => run('pnpm', ['install', '--frozen-lockfile'], ROOT).status === 0;
   let before;
   let after;
+  let links = [];
   try {
     git(['checkout', '-q', '--detach', sha]);
     clean();
@@ -1045,7 +1099,7 @@ function foundCheck(issue, found, files) {
         writeFileSync(join(ROOT, f), text);
       }
       before = installs()
-        ? runChecks(files, fresh())
+        ? ((links = linkTestLibs(files)), runChecks(files, fresh()))
         : files.map((file) => ({ file, state: 'not-loaded', why: `the code #${issue} was found on does not install` }));
     } finally {
       for (const f of files) {
@@ -1063,6 +1117,8 @@ function foundCheck(issue, found, files) {
   }
   const v = foundVerdict({ issue, sha, before, after });
   const summary = [`### A check for #${issue}, run on the code it was found on (${sha}) and on main`, ''];
+  if (links.length)
+    summary.push(`Linked into the found code for the check (a test-only library its package had not declared): ${links.join(', ')}`, '');
   for (const l of v.lines) {
     console.log(`::${l.level}::${commandData(l.text)}`);
     summary.push(`- ${l.level}: ${l.text}`);
