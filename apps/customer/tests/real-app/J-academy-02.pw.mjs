@@ -48,6 +48,7 @@ async function termsOf(who, slug) {
 
 test(`${J} #1 a course page offers Enrol now on the free track, with the start date, seats not set and the paid track closed in words`, async ({
   page,
+  stepPicture,
 }) => {
   const [first, second] = await courses();
   expect(second, 'two published courses are needed: #1 enrols one, #2 the other').toBeTruthy();
@@ -81,6 +82,8 @@ test(`${J} #1 a course page offers Enrol now on the free track, with the start d
   // The learner chooses the free audit track, then presses Enrol now, and the enrolment is on that track.
   await block.getByRole('radio', { name: /Free track/ }).check();
   await expect(block.getByRole('radio', { name: /Free track/ })).toBeChecked();
+  // The step's picture: the course page as the learner chooses, before Enrol now; the test goes on to other courses.
+  await stepPicture();
   await block.getByRole('button', { name: 'Enrol now', exact: true }).click();
   await expect(block.getByText(/^You are enrolled on the Free track since /)).toBeVisible();
   await expect(block.getByRole('button', { name: 'Enrol now', exact: true })).toHaveCount(0);
@@ -171,6 +174,7 @@ test(`${J} #1 a course page offers Enrol now on the free track, with the start d
 
 test(`${J} #2 pressing Enrol now twice with the reply lost sends one request, records one enrolment, and the page reads it back`, async ({
   page,
+  stepPicture,
 }) => {
   const { who, second } = state('who', 'second');
   await signIn(page, who);
@@ -194,6 +198,8 @@ test(`${J} #2 pressing Enrol now twice with the reply lost sends one request, re
   await page.reload();
   await expect(enrolBlock(page).getByText(/^You are enrolled on the Free track since /)).toBeVisible();
   expect(sent).toHaveLength(1);
+  // The step's picture: the course page re-read from the stored enrolment, before the test checks the receipt elsewhere.
+  await stepPicture();
   // One receipt: the progress page holds exactly one free access record for the course.
   await page.goto('/academy/progress');
   await expect(page.locator(`[data-access-grant="${second}"]`)).toHaveCount(1);
