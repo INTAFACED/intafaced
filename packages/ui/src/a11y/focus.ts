@@ -84,8 +84,7 @@ export function trackObscuringBars(root: HTMLElement = document.documentElement)
   window.addEventListener('resize', measure);
   observeBars();
 
-  // External: Browsers do not use scroll-padding when keyboard focus moves to a control that is already inside the viewport, so a
-  // control under the dock stays there (Chromium, look gate on /trade/calendar at 200% text). Scroll it clear here.
+  // External: Browsers do not use scroll-padding when keyboard focus moves to a control already inside the viewport.
   const clearFocus = (event: FocusEvent): void => {
     const el = event.target;
     if (!(el instanceof Element) || bars.length === 0 || el.closest(`[${OBSCURES_ATTRIBUTE}]`)) return;

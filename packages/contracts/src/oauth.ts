@@ -59,7 +59,6 @@ export const OAUTH_STATE_MAX = 512;
 export const OAUTH_VERIFIER_PATTERN = /^[A-Za-z0-9\-._~]{43,128}$/;
 export const OAUTH_CHALLENGE_PATTERN = /^[A-Za-z0-9\-_]{43}$/;
 
-/** No whitespace, backslash or control characters anywhere, and a lowercase `https://` start. */
 const RAW_HTTPS_URL = /^https:\/\/[^\s\\\u0000-\u001f\u007f-\u009f]+$/;
 
 export function oauthRedirectUrlProblem(value: string): 'oauth.redirect_url_invalid' | null {

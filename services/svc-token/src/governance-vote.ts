@@ -37,7 +37,7 @@ function snapshotHash(rows: ReadonlyArray<{ userId: string; power: Amount }>): s
   return createHash('sha256').update(lines).digest('hex');
 }
 
-/** External: Rows per snapshot INSERT: 4 bind parameters each, far below Postgres's limit of 65535 per statement. */
+/** External: Postgres allows at most 65535 bind parameters per statement. */
 const SNAPSHOT_INSERT_CHUNK = 5000;
 
 export async function sealSnapshot(
@@ -46,7 +46,6 @@ export async function sealSnapshot(
 ): Promise<{ count: number; total: Amount; hash: string }> {
   const rows = [...input.byUser.entries()].filter(([, power]) => power > 0n).map(([userId, power]) => ({ userId, power }));
   if (rows.length > 0) {
-    // External: Few statements on the creation transaction; each chunk stays under Postgres's 65535 bind parameters (4 per row).
     for (let start = 0; start < rows.length; start += SNAPSHOT_INSERT_CHUNK) {
       const values = rows.slice(start, start + SNAPSHOT_INSERT_CHUNK).map((row) => ({
         proposal_id: input.proposalId,

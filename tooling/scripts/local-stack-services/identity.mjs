@@ -70,9 +70,7 @@ const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_OR
     LEDGER_URL: urlOf('ledger'),
     REGISTRATION_OPEN: process.env.LOCAL_STACK_IDENTITY_REGISTRATION === 'closed' ? 'false' : 'true',
     ...(process.env.LOCAL_STACK_IDENTITY_INVITED ? { REGISTRATION_EMAIL_ALLOWLIST: process.env.LOCAL_STACK_IDENTITY_INVITED } : {}),
-    // LOCAL TEST ONLY: passkeys on. Relying-party ID must be a hostname, so use localhost and open
-    // http://localhost:3210 for passkeys; on a stack opened on a public https name (LOCAL_STACK_PUBLIC_ORIGIN, the
-    // hosted beta), that name instead. Not the production relying party.
+    // External: a WebAuthn relying-party ID must be a hostname.
     WEBAUTHN_ENABLED: 'true',
     WEBAUTHN_RP_ID: PUBLIC_ORIGIN ? new URL(PUBLIC_ORIGIN).hostname : 'localhost',
     WEBAUTHN_RP_NAME: 'INTAFACED (LOCAL TEST)',

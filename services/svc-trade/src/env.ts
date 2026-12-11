@@ -38,11 +38,7 @@ const schema = serviceEnvSchema
        */
       TRADE_AGENT_KEY_SEED: z.string().default(''),
       TRADE_PROTECTION_ENGINE_INTERVAL_MS: z.string().default(''),
-      /**
-       * External: How often the venue balance watch (J-cex-spot-15 #9) reads every watched account, in milliseconds. Blank or not all
-       * digits: as often as the protection engine; `0`: the watch is off. A venue that limits reads by weight a minute (Hyperliquid's test network: 1200 per IP) needs a
-       * slower watch than the TEST venue, as each reading costs it two balance reads per account.
-       */
+      /** External: Hyperliquid's test network limits reads to 1200 weight a minute per IP. */
       TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS: z.string().default(''),
       TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE: z.string().default(''),
       /**
@@ -256,49 +252,6 @@ const schema = serviceEnvSchema
 
       TRADE_ALGO_JOBS_INTERVAL_MS: z.coerce.number().int().min(250).max(1_000).default(1_000),
 
-      /**
-       * MAY A FUTURES MARKET ACCEPT AN ORDER? (`trade.futures` / D-S-01.)
-       *
-       * DEFAULT OFF, and off is a product state rather than an outage. With this
-       * unset svc-trade boots normally and serves everything it serves today;
-       * a futures market is listed, visible, quotable and readable, and an
-       * ORDER into one is refused by name with `trade.futures_disabled` — a
-       * 403, not a 500 and not a crash-loop. `#883`/`#950` established the
-       * distinction: a refusal whose only legal answer is one value is an
-       * outage, and this one has a legal answer on both settings.
-       *
-       * It follows `TRADE_SPOT_ENABLED`'s shape and inverts its DEFAULT, for
-       * the reason `TRADE_FUTURES_JOBS_ENABLED` and `TRADE_MM_SEED_ENABLED`
-       * already default off: a capability that moves money in a way nobody has
-       * yet run in anger must be switched on deliberately, by an operator, and
-       * never arrive as a side effect of a deploy.
-       *
-       * WHAT IT DOES NOT DO, stated because a flag named `FUTURES_ENABLED`
-       * invites the assumption that it turns futures on:
-       *
-       *   · It does not enable FUNDING for any market. That is reserved to the
-       *     owner (`docs/adr/2026-08-05-futures-risk-and-mark-law.md`), and
-       *     funding still needs `TRADE_FUTURES_JOBS_ENABLED` plus an explicit
-       *     `TRADE_FUTURES_FUNDING_MARKET_IDS`.
-       *   · It does not name the profit source. `TRADE_FUTURES_PROFIT_SOURCE`
-       *     has no default on purpose (`#950`) and this does not supply one.
-       *   · It does not RAISE a leverage or margin parameter, and it does not
-       *     remove the one ceiling there is. Orders on a futures book are funded
-       *     by the same hold as spot (`holdFor` / `assertTradable` in
-       *     `spot/risk.ts`), and a MARGIN position opened through
-       *     `futures/position-service.ts` is refused above the DIRECTION §1
-       *     10× cap (D26-P0-07), or a tighter `TRADE_FUTURES_MAX_LEVERAGE`.
-       *     Empty env is 10× in code — not refuse-closed, not a raise.
-       *   · It does not lower the mark bar. `DEFAULT_MIN_BEST_LEVEL_NOTIONAL`
-       *     still refuses a dust book, which is the whole reason this flag
-       *     could be added at all (`c7dfb5e4`, `cc90c2f4`) — and
-       *     `DEFAULT_MIN_BEST_LEVEL_BPS_OF_NOTIONAL` now additionally refuses a
-       *     book that is real money but thin for the position it would price,
-       *     which is what the dust floor alone did not cover.
-       *
-       * Kill-switch direction, same as spot: OFF stops NEW orders and never
-       * stops cancellations. A switch that traps funds is not a safety control.
-       */
       TRADE_FUTURES_ENABLED: z
         .union([z.boolean(), z.string()])
         .default(false)
