@@ -71,6 +71,8 @@ it('a toast raised under an open modal sheet is drawn inside it, as a popover ov
   const region = document.querySelector('[data-slot="toast-region"]')!;
   expect(review.contains(region), 'the region is inside the open sheet').toBe(true);
   expect(region.getAttribute('popover')).toBe('manual');
+  expect(region.getAttribute('aria-live'), 'still heard').toBe('polite');
+  expect(region.hasAttribute('role'), 'but not one of the sheet’s own statuses').toBe(false);
   expect(region.textContent).toContain('Filled on the venue.');
 
   act(() => review.close());
@@ -78,5 +80,6 @@ it('a toast raised under an open modal sheet is drawn inside it, as a popover ov
   const back = document.querySelector('[data-slot="toast-region"]')!;
   expect(review.contains(back), 'closed, the region leaves the sheet').toBe(false);
   expect(back.hasAttribute('popover')).toBe(false);
+  expect(back.getAttribute('role')).toBe('status');
   expect(back.textContent, 'with the toast still shown').toContain('Filled on the venue.');
 });

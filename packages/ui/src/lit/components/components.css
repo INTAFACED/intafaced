@@ -1664,6 +1664,13 @@ button.lt-menu-item:focus-visible {
   color: inherit;
   overflow: visible;
 }
+/* Drawn over a sheet, a toast lets presses through to the sheet's own keys beneath it; only its close key takes them. */
+.lit-toasts[popover] .lit-toast {
+  pointer-events: none;
+}
+.lit-toasts[popover] .lit-toast [data-part='close'] {
+  pointer-events: auto;
+}
 .lit-toast {
   display: flex;
   align-items: flex-start;

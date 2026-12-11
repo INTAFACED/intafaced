@@ -88,9 +88,9 @@ async function fillsWhole(page) {
   });
 }
 
-// Catches: the fill's toast covered by the still-open order review; only a browser draws the top layer and
-// hit-tests it, and no other desk test raises a toast while a review is open.
-test('desk at 1440x900: after Open long fills, the Filled toast is drawn over the still-open review, the top element at its centre (#14974)', async ({
+// Catches: the fill's toast covered by the still-open order review, or a toast over the review stopping a press on
+// its keys; only a browser draws the top layer and hit-tests it, and no other desk test raises a toast while a review is open.
+test('desk at 1440x900: after Open long fills, the Filled toast is drawn over the still-open review, presses pass through it to the review but its close key, which takes it away (#14974)', async ({
   page,
 }) => {
   await openDesk(page, 1440, 900, () => fillsWhole(page));
@@ -104,12 +104,28 @@ test('desk at 1440x900: after Open long fills, the Filled toast is drawn over th
   const toast = page.locator('[data-slot="toast"]', { hasText: 'Filled on the venue.' });
   await expect(toast).toBeVisible();
   await expect(page.locator('dialog:modal'), 'the review is still open').toHaveCount(1);
-  const covered = await toast.evaluate((el) => {
-    const r = el.getBoundingClientRect();
-    const hit = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
-    return hit && el.contains(hit) ? null : (hit?.outerHTML.slice(0, 160) ?? 'nothing');
+  const at = await toast.evaluate((el) => {
+    const centre = (node) => {
+      const r = node.getBoundingClientRect();
+      return document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+    };
+    const name = (node) => node?.outerHTML.slice(0, 160) ?? 'nothing';
+    const close = el.querySelector('[data-part="close"]');
+    const closeHit = centre(close);
+    const pressed = centre(el);
+    // Hit-testing follows what is drawn on top: taking presses for a moment, the toast is what its centre hits.
+    el.style.pointerEvents = 'auto';
+    const drawn = centre(el);
+    el.style.pointerEvents = '';
+    return {
+      drawnOnTop: drawn && el.contains(drawn) ? null : name(drawn),
+      closeKey: closeHit && close.contains(closeHit) ? null : name(closeHit),
+      pressReaches: pressed?.closest('dialog:modal') && !pressed.closest('[data-slot="toast-region"]') ? null : name(pressed),
+    };
   });
-  expect(covered, 'the toast is covered by').toBeNull();
+  expect(at.drawnOnTop, 'the toast is drawn under').toBeNull();
+  expect(at.closeKey, 'its close key is covered by').toBeNull();
+  expect(at.pressReaches, 'a press on the toast reaches the review, not').toBeNull();
   await toast.getByRole('button').click();
   await expect(toast, 'its close key takes it away under the open review').toHaveCount(0);
   await expect(page.locator('dialog:modal'), 'and the review stays open').toHaveCount(1);
