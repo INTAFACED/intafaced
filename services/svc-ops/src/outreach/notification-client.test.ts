@@ -14,8 +14,6 @@ const input: GuestNotificationSendInput = {
 };
 describe('bounded exact-body guest ingress', () => {
   it('uses real HTTP POSTs and v2 bytes for send, get and erasure, with bound receipts, on a starved event loop', async () => {
-    // A starved runner can hold this process past the client's 3 s bound, so the client gets a longer one here,
-    // and the fixture records what it saw and always answers instead of throwing inside its handler.
     const calls: { url: string; method: string; authenticated: ReturnType<typeof verifyServiceHeaders> }[] = [];
     const server = createServer(async (request, response) => {
       const chunks: Buffer[] = [];
@@ -48,7 +46,6 @@ describe('bounded exact-body guest ingress', () => {
     try {
       const client = createOutreachNotificationClient({ notifyUrl: `http://127.0.0.1:${address.port}`, secret, timeoutMs: 20_000 });
       const sent = client.send(input);
-      // Hold the event loop past the production 3 s bound, as the loaded runner did.
       const starvedUntil = Date.now() + 3_500;
       while (Date.now() < starvedUntil);
       expect((await sent)?.status).toBe('accepted');

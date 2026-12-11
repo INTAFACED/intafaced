@@ -10,12 +10,6 @@ import { ANY_COUNTRY } from './instruments.js';
 import { contractUnitsOf, P2pError, P2pService, type ContractDealRead } from './p2p-service.js';
 import { p2pLedgerOver } from './ledger-client.js';
 
-/**
- * RC-p2p-02 (J-p2p-21): a contract-escrow order beside the ledger escrow. The seller's coins sit in the SovereignEscrow
- * contract; this service records the deal, checks it against the order, and follows its chain state. Invariant: a
- * contract order never reaches the ledger, through any door (take, release, cancel, dispute, sweep, settle).
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = readdirSync(join(here, '..', 'drizzle'))
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
@@ -62,7 +56,6 @@ describe('svc-p2p contract escrow (RC-p2p-02, J-p2p-21)', () => {
     await db!.truncateAll();
     ledger = new MemoryLedger();
     posts = [];
-    // Every post the service sends, by its business key: a contract order must add none.
     const post = ledger.post.bind(ledger);
     ledger.post = (tx: Parameters<MemoryLedger['post']>[0]) => {
       posts.push(tx.idempotencyKey);
@@ -177,7 +170,6 @@ describe('svc-p2p contract escrow (RC-p2p-02, J-p2p-21)', () => {
     const tradeId = crypto.randomUUID();
     const ledgerTake = p2p.takeOffer({ tradeId, offerId: id, takerId: BUYER, amount: parseAmount('20'), method: 'sepa', tier: 'basic' });
     expect(await refusal(ledgerTake)).toBe('p2p.ledger_escrow_off');
-    // Nothing was posted and no order was made: the offer's remaining amount is untouched.
     expect(posts).toEqual([]);
     expect(await sql`SELECT id FROM p2p.p2p_trades WHERE id = ${tradeId}`).toHaveLength(0);
     expect((await p2p.getOffer(id, BUYER)).remainingAmt).toBe(parseAmount('200'));
@@ -316,7 +308,6 @@ describe('svc-p2p contract escrow (RC-p2p-02, J-p2p-21)', () => {
     const sync = (chainDeal: ContractDealRead) => p2p.syncContractDeal({ tradeId: trade.id, actorId: BUYER, deal: chainDeal });
 
     expect(await sync(disputedDeal)).toMatchObject({ status: 'disputed' });
-    // Caught, not thrown: on the code before the fix the trigger's refusal is the value this expect reads.
     const refunded = await sync({ ...disputedDeal, state: 'refunded' }).catch((e: unknown) => e);
     expect(refunded).toMatchObject({
       status: 'cancelled',

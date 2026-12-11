@@ -18,7 +18,6 @@ export interface CaseCursor {
 export interface CaseQuery {
   readonly inboxId: string;
   readonly filter: ComplianceInboxFilter;
-  /** Read once by the caller, outside any transaction: snooze compares against it. */
   readonly now: string;
   readonly limit: number;
   readonly after?: CaseCursor;
@@ -38,22 +37,17 @@ export interface CaseList {
 }
 
 export interface ComplianceStore {
-  /** Stores a definition under its business key. The same key and definition returns the stored inbox; the same name and version with a different definition refuses `compliance.queue_name_taken`. */
   defineInbox(inbox: ComplianceInbox, actor: string): Promise<ComplianceInbox>;
   getInbox(id: string): Promise<ComplianceInbox | null>;
-  /** Inboxes the operator is a member of, or owns, in name order, with the favourite flag. */
   inboxesFor(operator: string): Promise<readonly { inbox: ComplianceInbox; favourite: boolean }[]>;
   setFavourite(operator: string, inboxId: string, favourite: boolean, at: string): Promise<void>;
-  /** The case id is the business key: a repeat returns the stored case and writes nothing. */
   openCase(c: ComplianceCase, actor: string): Promise<{ case: ComplianceCase; created: boolean }>;
   getCase(id: string): Promise<ComplianceCase | null>;
   list(q: CaseQuery): Promise<CaseList>;
-  /** The oldest open, unassigned, awake case of the inbox; null when none. */
   nextUnassigned(inboxId: string, filter: ComplianceInboxFilter, now: string): Promise<ComplianceCase | null>;
   openCount(inboxId: string, filter: ComplianceInboxFilter, now: string): Promise<number>;
 }
 
-/** The inbox's own filter and the request's filter both apply. The request's single values win; tags must all be present. */
 export function mergeFilter(base: ComplianceInboxFilter, req: ComplianceInboxFilter): ComplianceInboxFilter {
   const tags = [...new Set([...(base.tags ?? []), ...(req.tags ?? [])])];
   return {
@@ -102,7 +96,6 @@ function groupsOf(rows: readonly ComplianceCase[]): CaseGroups {
   return g;
 }
 
-/** For tests that need a store without PostgreSQL. A running service uses the durable store. */
 export function createMemoryComplianceStore(outbox?: { enqueue(entry: OutboxEntry): void }): ComplianceStore {
   const inboxes = new Map<string, ComplianceInbox>();
   const favourites = new Set<string>();
@@ -164,7 +157,6 @@ export function createMemoryComplianceStore(outbox?: { enqueue(entry: OutboxEntr
 function inboxEvent(inbox: ComplianceInbox, change: 'defined' | 'favourited' | 'unfavourited', actor: string, at: string): OutboxEntry {
   return {
     event: 'coreOpsComplianceInboxUpdated',
-    // A favourite toggles back and forth, so its key carries the time; a definition is keyed by its name and version.
     idempotencyKey:
       change === 'defined' ? `compliance:queue:${inbox.name}:${inbox.version}` : `compliance:inbox:${inbox.id}:${change}:${actor}:${at}`,
     payload: { inboxId: inbox.id, version: inbox.version, change, actor, changedAt: at },
@@ -243,7 +235,6 @@ const toCase = (r: CaseRow): ComplianceCase => ({
 });
 
 export function createPgComplianceStore(sql: Sql): ComplianceStore {
-  /** The same rules as `matchesCase`, as SQL over the cases of one inbox. */
   const where = (inboxId: string, f: ComplianceInboxFilter, now: string) => sql`
     inbox_id = ${inboxId}
     AND (${f.closedOnly === true}::boolean AND status <> 'pending' OR NOT ${f.closedOnly === true}::boolean AND status = 'pending')
@@ -278,9 +269,6 @@ export function createPgComplianceStore(sql: Sql): ComplianceStore {
           VALUES (${inbox.id},${inbox.name},${inbox.version},${inbox.entityType},${inbox.workflow},${tx.json(inbox.filter as never)},
           ${inbox.owner},${inbox.members as string[]},${inbox.createdAt})
           ON CONFLICT DO NOTHING`;
-        // A racing define of the same queue committed between the read and the insert: the id is made from the name and
-        // the version, so either key's clash is that same queue; answer with the stored row. An id held by another queue
-        // leaves no row under this name and version, and refuses as taken.
         const [row] = await tx<InboxRow[]>`SELECT * FROM ops.compliance_inboxes WHERE name=${inbox.name} AND version=${inbox.version}`;
         if (!row) throw nameTaken();
         const stored = toInbox(row);

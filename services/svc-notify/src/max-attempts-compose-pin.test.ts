@@ -1,24 +1,3 @@
-/**
- * Unit card — notify max delivery attempts is owner-published; blank refuses
- *
- * 1. Promise: NOTIFY_MAX_DELIVERY_ATTEMPTS from host `.env` reaches the
- *    container. Unset / blank does not become 3. Boot wiring refuses
- *    notify.max_delivery_attempts_unset. Never invent a retry ceiling.
- * 2. Break: compose `:-3` or env.ts `.default(3)` looks published
- *    when the operator never set the attempt bound.
- * 3. Done bar: docker-compose.apps.yml svc-notify has
- *    NOTIFY_MAX_DELIVERY_ATTEMPTS: ${NOTIFY_MAX_DELIVERY_ATTEMPTS:-}
- *    env.ts blankAsAbsent optional 1..5, no `.default(3)`
- * 4. Class N
- * 5. Paths: docker-compose.apps.yml (svc-notify block only), env.ts,
- *    max-delivery-attempts.ts
- * 6. RED: pin fails if attempts default is 3, compose bakes 3, or sibling
- *    notify keys are restamped
- * 7. Collision: gateway timeout / SMS cap / verify TTL / fanout
- *    compose pins — this pin does not restamp NOTIFY_GATEWAY_TIMEOUT_MS,
- *    NOTIFY_SMS_MAX_CHARS, NOTIFY_VERIFY_TTL_MINUTES,
- *    NOTIFY_FANOUT_ENABLED, TRADE_URL
- */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';

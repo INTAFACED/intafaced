@@ -319,7 +319,6 @@ describe('net per asset from ledger fee revenue', () => {
   });
 
   it('sums an asset kept over every venue row and ours, signed, and leaves collected out of revenue (OWNER 288)', () => {
-    // USD: our own fee kept 2, test-venue earned 5 of which it paid 1.5, other-venue gave back more than it earned (-1).
     const report = composeVenueEconomics(
       't',
       '2026-10',
