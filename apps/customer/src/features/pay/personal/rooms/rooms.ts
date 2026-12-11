@@ -23,7 +23,7 @@ export interface PersonalRoomDef {
   slice: string;
 }
 
-export const personalRooms: readonly PersonalRoomDef[] = [
+const personalRooms: readonly PersonalRoomDef[] = [
   { id: 'request', pattern: '/pay/request/:requestId', slice: 'PP-send-request-12' },
   { id: 'scheduled', pattern: '/pay/scheduled', slice: 'PP-send-request-06' },
   { id: 'contacts', pattern: '/pay/contacts', slice: 'PP-send-request-04' },

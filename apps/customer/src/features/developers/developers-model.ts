@@ -1,12 +1,5 @@
 import { type Protocol, type Environment, PROTOCOLS, ENVIRONMENTS } from '@intafaced/contracts/customer-developers-developers-model';
-export {
-  type Protocol,
-  type Environment,
-  PROTOCOLS,
-  ENVIRONMENTS,
-  DATA_PRODUCTS,
-  DATA_TERMS,
-} from '@intafaced/contracts/customer-developers-developers-model';
+export { type Protocol, type Environment, DATA_PRODUCTS, DATA_TERMS } from '@intafaced/contracts/customer-developers-developers-model';
 export type Audience = 'exchange' | 'institutional' | 'embedded' | 'broker' | 'practice';
 
 export const AUDIENCES: readonly Audience[] = ['exchange', 'institutional', 'embedded', 'broker', 'practice'];

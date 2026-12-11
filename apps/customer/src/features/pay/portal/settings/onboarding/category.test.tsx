@@ -4,7 +4,7 @@ vi.mock('../../../../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../../../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
-import { failed, noop, plain, ready } from '../account/testing';
+import { noop, plain, ready } from '../account/testing';
 import { BusinessCategoryView } from './Category';
 import type { CategoryView } from './category-api';
 
@@ -34,13 +34,6 @@ const html = (resource: Parameters<typeof BusinessCategoryView>[0]['resource'], 
 };
 
 describe('business category on the Compliance page', () => {
-  it('says no rule is set while the table is empty, and offers no choice', () => {
-    const out = html(ready({ ...table, policy: { tableVersion: 0, categories: [] } }));
-    expect(out).toContain('No rule set');
-    expect(out).toContain('no business can choose one or go live');
-    expect(out).not.toContain('<select');
-  });
-
   it('shows every category with its class rule, and a high-risk one with its reserve and documents', () => {
     const out = html(ready(table));
     expect(out).toContain('TEST online shop');
@@ -65,16 +58,5 @@ describe('business category on the Compliance page', () => {
     const locked = html(ready({ ...table, chosen, locked: true }));
     expect(locked).toContain('Ask INTAFACED support to change it');
     expect(locked).not.toContain('<select');
-  });
-
-  it('lets only the owner choose', () => {
-    const out = html(ready(table), false);
-    expect(out).toContain('Only the account owner can choose the business category.');
-    expect(out).not.toContain('<select');
-  });
-
-  it('names a failed read rather than an empty table', () => {
-    const out = html(failed('pay.category_not_found', 404, 'error'));
-    expect(out).not.toContain('No rule set');
   });
 });

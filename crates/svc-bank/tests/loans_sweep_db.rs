@@ -266,6 +266,26 @@ fn waives_grace_past_the_insolvency_threshold_and_records_that_it_did() {
     );
 }
 
+// Catches: a crashed loan whose ltv no longer fits the int4 column being refused instead of stored capped, which stops
+// its last sale, its bad-debt booking and its margin call on every sweep; the cast compiles and no other test marks
+// collateral that low.
+#[test]
+fn sells_and_books_the_shortfall_when_the_ltv_is_past_what_an_int4_column_holds() {
+    let Some(k) = kit() else { return };
+    let o = open_at(&k, "0.01");
+    let s = sweep_at(&k, k.now);
+    assert_eq!(s.liquidated, 1);
+    let rows = k.rows(&format!(
+        "SELECT ltv_bps::text, grace_waived::text, status::text
+           FROM bank.loan_liquidations WHERE loan_id = '{}'",
+        o.loan.id
+    ));
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0][0].as_deref(), Some("2147483647"));
+    assert_eq!(rows[0][1].as_deref(), Some("true"));
+    assert_eq!(rows[0][2].as_deref(), Some("settled"));
+}
+
 #[test]
 fn clears_a_margin_call_when_the_borrower_posts_collateral() {
     let Some(k) = kit() else { return };

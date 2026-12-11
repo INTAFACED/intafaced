@@ -810,12 +810,10 @@ fn page_input_refuses_unknown_keys_and_holds_limit_to_1_through_200_defaulting_t
             "{bad}"
         );
     }
-    for good in [1, 200] {
+    for (good, want) in [(1, 1.0), (200, 200.0)] {
         let Outcome::Ok(v) = page_schema(&[("limit", Json::int(good))]) else {
             panic!()
         };
-        #[allow(clippy::cast_precision_loss, reason = "1 or 200")]
-        let want = good as f64;
         assert_eq!(v.get("limit"), &Value::Number(want));
     }
 }

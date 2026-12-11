@@ -586,3 +586,12 @@ test('a listed .each case keeps its row title; the plain cases beside it go', ()
   const r = cutCases('a.test.ts', src, ['G6 > /merchants redirects']);
   assert.equal(r.src, "describe('G6', () => {\n  it.each(P)('%s redirects', f);\n});\n");
 });
+
+// Catches: a case under a describe titled for a journey step (`J-<id> #<n>`) cut because its own title names no step;
+// vitest names it with the describe, so it is a journey test and keeps every protection (CI review of intafaced#14961).
+test('a case under a journey-step describe stays, whatever its own title', () => {
+  const src =
+    "describe('panel (J-charts-desk-19 #1)', () => {\n  it('reads nothing until asked', f);\n});\nit('caught', f);\nit('other', f);\n";
+  const r = cutCases('a.test.ts', src, ['caught']);
+  assert.equal(r.src, "describe('panel (J-charts-desk-19 #1)', () => {\n  it('reads nothing until asked', f);\n});\nit('caught', f);\n");
+});

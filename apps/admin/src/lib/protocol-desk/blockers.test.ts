@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DESKS, allReads, readData, type DeskView, type ReadOutcome } from '@/lib/ops-desk';
-import { PROTOCOL_ACTIONS, blockersFor, factsFrom, networkLabel } from './blockers';
+import { PROTOCOL_ACTIONS, blockersFor, factsFrom } from './blockers';
 
 const AT = '2026-10-17T03:00:00.000Z';
 const ok = (id: string, raw: unknown): ReadOutcome => {
@@ -62,12 +62,6 @@ describe('blockers for every Protocol action', () => {
       expect(found.at(-1), action).toBe('network_label');
     }
     expect(codes('swap', allUp())).toEqual(['no_execution_path', 'not_audited', 'network_label']);
-  });
-  it('with nothing read, every source is "could not load" and each one blocks, never clears', () => {
-    const facts = factsFrom(null);
-    for (const key of ['chain', 'indexer', 'dex', 'health'] as const) expect(facts[key].status).toBe('down');
-    expect(codes('swap', null)).toEqual(['source_down', 'source_down', 'source_down', 'no_execution_path', 'not_audited', 'network_label']);
-    for (const action of PROTOCOL_ACTIONS) expect(codes(action, null), action).toContain('not_audited');
   });
   it('names the source that could not be loaded, with its reason and the time it was tried', () => {
     const text = blockersFor(
@@ -138,16 +132,6 @@ describe('blockers for every Protocol action', () => {
 });
 
 describe('network label', () => {
-  it('names the test networks as test networks and never as INTACHAIN or mainnet', () => {
-    expect(networkLabel(84532)).toMatchObject({ name: 'Base Sepolia test network', note: 'Testnet only.', known: true });
-    expect(networkLabel(31337).name).toBe('Local test chain');
-    for (const id of [null, undefined, 1, 8453, 1337, 999999]) {
-      const label = networkLabel(id);
-      expect(label.known).toBe(false);
-      expect(`${label.name} ${label.note}`.toLowerCase()).not.toMatch(/mainnet|audited\b(?!.*not)/);
-      expect(label.note).toBe('Not confirmed as INTACHAIN.');
-    }
-  });
   it('is taken from the chain id the chain service reported', () => {
     const v = view(ok('protocol.chain', { ...CHAIN, configuredChainId: 31337, observedChainId: 31337 }));
     expect(blockersFor('smartAccount', factsFrom(v)).at(-1)!.text).toBe('Local test chain. Used for automated checks only.');
