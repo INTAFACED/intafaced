@@ -22,7 +22,9 @@ export function createFounderAuthority(options: {
     const p = ctx.principal;
     if (ctx.service || !p || p.kid || p.sub_account || !p.mfa || p.expiresAt.getTime() <= Date.now())
       throw new MerchantControlError('operator.denied');
-    if (!options.identityUrl || !options.serviceSecret || !ctx.forwardedPrincipal) throw new MerchantControlError('authority.unavailable');
+    const keyed = options.s2s?.mode === 'keypair';
+    if (!options.identityUrl || (!keyed && !options.serviceSecret) || !ctx.forwardedPrincipal)
+      throw new MerchantControlError('authority.unavailable');
     const body = JSON.stringify({ userId: p.userId });
     const target = new URL(`${options.identityUrl.replace(/\/$/, '')}/trpc/accountControls.operatorEntitlement`);
     try {

@@ -25,10 +25,11 @@ export function createIdentityWatchlistsClient(options: {
     endpoint = `${url.href.replace(/\/$/, '')}/trpc/${IDENTITY_WATCHLISTS_PROCEDURE}`;
   } catch {}
   const secret = options.secret ?? '';
+  const keyed = options.s2s?.mode === 'keypair';
   const sign = serviceCallSigner({ service: 'svc-notify', audience: 'svc-identity', legacySecret: secret, s2s: options.s2s });
   return {
     async read(raw) {
-      if (endpoint === null || secret.length < 32) return UNAVAILABLE;
+      if (endpoint === null || (!keyed && secret.length < 32)) return UNAVAILABLE;
       const parsed = identityWatchlistsInputSchema.safeParse(raw);
       if (!parsed.success) return UNAVAILABLE;
       const body = JSON.stringify(parsed.data);

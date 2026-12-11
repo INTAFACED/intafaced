@@ -22,7 +22,8 @@ export function createFounderAuthority(options: {
     const p = ctx.principal;
     if (!p || !ctx.forwardedPrincipal || p.kid || p.sub_account || !p.mfa || p.expiresAt.getTime() <= Date.now())
       throw new OutreachError('ops.crm.operator_forbidden');
-    if (!options.identityUrl || !options.serviceSecret) throw new OutreachError('ops.crm.authority_unconfigured');
+    const keyed = options.s2s?.mode === 'keypair';
+    if (!options.identityUrl || (!keyed && !options.serviceSecret)) throw new OutreachError('ops.crm.authority_unconfigured');
     const body = JSON.stringify({ userId: p.userId });
     const target = new URL(`${options.identityUrl.replace(/\/$/, '')}/trpc/accountControls.operatorEntitlement`);
     try {

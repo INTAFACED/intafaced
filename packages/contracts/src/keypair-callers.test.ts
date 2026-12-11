@@ -1,6 +1,7 @@
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { createBankApproverEligibilityClient } from './bank-approver-eligibility-client.js';
+import { createIdentityWatchlistsClient } from './identity-watchlists-client.js';
 import { identityOperationDecisionInputSchema } from './operation-identity-decisions.js';
 import { createIdentityOperationDecisionClient } from './operation-identity-client.js';
 import { SERVICE_SIGNATURE_HEADER } from './service-auth.js';
@@ -74,6 +75,21 @@ describe('a service client that only has its S2S key still reaches the door that
     expect(judgedAt(fetcher, key.verifierAt('svc-bank'))).toEqual({
       legacy: undefined,
       judged: { service: 'svc-pay', scheme: 'keypair', rejected: null },
+    });
+  });
+
+  // Catches: svc-notify's watchlist read giving up before it calls identity when no shared secret is set, which
+  // production allows in keypair mode, so every watchlist alert reads as unavailable.
+  it('watchlists are read by svc-notify from svc-identity with no shared secret set', async () => {
+    const key = keyFor('svc-notify');
+    const fetcher = recorder({ lists: [] });
+    const result = await createIdentityWatchlistsClient({ identityUrl: 'http://identity.test', s2s: key.s2s, fetcher }).read({
+      userId: randomUUID(),
+    });
+    expect(result).toEqual({ state: 'read', lists: [] });
+    expect(judgedAt(fetcher, key.verifierAt('svc-identity'))).toEqual({
+      legacy: undefined,
+      judged: { service: 'svc-notify', scheme: 'keypair', rejected: null },
     });
   });
 });

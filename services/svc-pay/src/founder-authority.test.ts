@@ -93,7 +93,8 @@ describe('live founder merchant authority', () => {
 describe('live founder authority with only its S2S key', () => {
   // Catches: svc-pay's founder check to identity signing only with the shared secret, so with S2S_AUTH_MODE=keypair
   // identity refuses it and every founder action reads as authority unavailable; and a forwarded principal left out of
-  // what the key signs, so another principal could ride on the same signature.
+  // what the key signs, so another principal could ride on the same signature; and a refusal to call at all when the
+  // shared secret is unset, which production allows in keypair mode.
   it('is signed by svc-pay for svc-identity, binding the forwarded principal', async () => {
     const { privateKey, publicKey } = generateKeyPairSync('ed25519');
     const x = publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64url');
@@ -105,7 +106,7 @@ describe('live founder authority with only its S2S key', () => {
       keyring,
     });
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(response(enabled));
-    expect(await createFounderAuthority({ ...options, s2s: { signer, mode: 'keypair' }, fetcher })(ctx)).toBe(userId);
+    expect(await createFounderAuthority({ identityUrl: options.identityUrl, s2s: { signer, mode: 'keypair' }, fetcher })(ctx)).toBe(userId);
     const [url, init] = fetcher.mock.calls[0]!;
     const headers = init?.headers as Record<string, string>;
     const judged = (h: Record<string, string>) =>
