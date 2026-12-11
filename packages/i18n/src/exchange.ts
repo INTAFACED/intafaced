@@ -1,6 +1,5 @@
 import { en, type MessageKey, type Message, type PartialCatalog, type PluralCategory, type PluralMessage } from './catalog.js';
 
-/** `{name}` — the same pattern `t()` resolves against, kept identical on purpose. */
 const PLACEHOLDER_RE = /\{(\w+)\}/g;
 
 const PLURAL_CATEGORIES: readonly PluralCategory[] = ['zero', 'one', 'two', 'few', 'many', 'other'];

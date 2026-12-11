@@ -2,11 +2,6 @@ import type { Sql } from 'postgres';
 import type { ProtocolComplianceReport, ProtocolComplianceReview } from '@intafaced/contracts/protocol-address-risk';
 import { LABEL_REPUTATION, LABEL_VALUE, type ApproveOutcome, type AskOutcome, type ComplianceStore } from './compliance.js';
 
-/**
- * Postgres `ComplianceStore` over `protocol.address_reports`, `protocol.address_label_reviews`, `protocol.address_labels`
- * and `protocol.address_label_history` (20261107073648, 20261112090000). An approval takes the review's row lock, so two
- * approvals racing on one review publish it once; the table's own check refuses an approver who is the requester.
- */
 type ReportRow = {
   id: string;
   chain_id: number;
@@ -31,7 +26,6 @@ type ReviewRow = {
   decided_at: Date | string | null;
 };
 
-// The service's client is shared with drizzle, which reads timestamps back as text.
 const iso = (value: Date | string) => new Date(value).toISOString();
 const toReview = (r: ReviewRow): ProtocolComplianceReview => ({
   id: r.id,

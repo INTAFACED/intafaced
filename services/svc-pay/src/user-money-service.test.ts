@@ -24,36 +24,6 @@ import { CryptoNativeAdapter } from './rails/crypto-native.js';
 import { MemoryChain } from './rails/chain-port.js';
 
 /**
- * USER MONEY IN AND OUT — the two paths whose absence made the platform
- * unusable end to end.
- *
- * Before this: `recipes.deposit` was called from tests only, so nothing ever
- * credited a user's `available` balance and `orderHold` could only fail; and
- * `withdrawHold/Settle/Reverse` were used in exactly one production site, a
- * MERCHANT payout, so a user could not get money out at all.
- *
- * WHAT EACH TEST HERE IS FOR. Every one of them fails if a specific money path
- * breaks — not if the code is merely rearranged. In particular the questions
- * this file exists to answer are the §5 ones: *if this crashes exactly here,
- * whose funds are stranded?* Each crash point is simulated by driving the two
- * phases separately and asserting what the BOOK says in between, because the
- * book is the only thing that matters when a process dies.
- *
- * Postgres is real: the unique indexes on `(rail, rail_ref)` and
- * `(user_id, client_ref)` are the idempotency, and an in-memory fake would
- * quietly not have them. The ledger is `MemoryLedger`, the reference
- * implementation the conformance suite proves equivalent to svc-ledger's
- * Postgres engine (§4.4).
- *
- * H8a PG-hard: this file never `describe.skip` / `postgresAvailable`. CI uses
- * TEST_DATABASE_URL (per-run database via `createTestDatabase` so schema-qualified
- * `pay.*` SQL stays on `pay`). Local without that env starts Testcontainers
- * `postgres:16-alpine`. Docker/PG down is a failed suite, not a green skip.
- * The admin URL is `TEST_DATABASE_URL`, not `TEST_DATABASE_URL_PAY`: creating a
- * database needs CREATEDB, which the per-service roles deliberately lack.
- */
-
-/**
  * A PER-RUN DATABASE, created and dropped by this suite.
  *
  * This suite APPLIES MIGRATIONS and TRUNCATES TABLES. Pointed at the shared
@@ -78,20 +48,6 @@ import { MemoryChain } from './rails/chain-port.js';
  */
 const here = dirname(fileURLToPath(import.meta.url));
 
-/**
- * EVERY forward migration, in order.
- *
- * This used to be `0001` alone, deliberately: `deposits` and `withdrawals`
- * reference nothing in `0000`, so applying only the one file was how this suite
- * avoided taking ACCESS EXCLUSIVE locks on tables `payment-service.test.ts` was
- * truncating in a parallel vitest worker. That contortion — and the advisory
- * lock that went with it — existed only because both suites brought the schema
- * up on ONE shared database.
- *
- * They no longer do, so the constraint is gone and the correct thing is
- * possible again: apply what production applies. A suite that stands up half a
- * schema is testing a schema nobody deploys.
- */
 const drizzle = join(here, '..', 'drizzle');
 const migrations = readdirSync(drizzle)
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
@@ -167,12 +123,6 @@ describe('svc-pay user money PG-hard', () => {
     money = new UserMoneyService(sql, payLedgerOver(ledger), rails, { operatorCreditRails: ['card-sandbox'] });
   });
 
-  /**
-   * 30s, not vitest's default 10s. Dropping a DATABASE is heavier than closing a
-   * pool, and when several suite files tear down at the same moment Postgres
-   * serialises the drops. The work still finishes well inside this; the default
-   * was sized for `sql.end()`, which is all this hook used to do.
-   */
   afterAll(async () => {
     await db?.drop();
     await adminStop();
@@ -242,7 +192,6 @@ describe('svc-pay user money PG-hard', () => {
     expect(held).toMatchObject({ status: 'held', attempts: 0, failureCode: null });
     expect(await holdOf(held!.id, 0)).toBe('40');
     expect(await availableOf()).toBe('60');
-    // WAL-0163: the requested attempt is resolved by a status query, not a second payout.
     const done = await withdraw();
     expect(done.status).toBe('sent');
     expect(done.railRef).toBeTruthy();
@@ -293,8 +242,6 @@ describe('svc-pay user money PG-hard', () => {
     expect((await money.getWithdrawal(sent.id)).amount).toBe(amt('40'));
   });
 
-  // ── helpers ────────────────────────────────────────────────────────────────
-
   const deposit = (overrides: Partial<Parameters<UserMoneyService['credit']>[0]> = {}) =>
     money.credit({
       userId: USER,
@@ -324,8 +271,6 @@ describe('svc-pay user money PG-hard', () => {
   const holdOf = async (withdrawalId: string, attempt: number, userId = USER, assetId = 'USDT') =>
     formatAmount((await ledger.balance(withdrawalHoldAccount(userId, assetId, `${withdrawalId}:${attempt}`))).amount);
 
-  // ══ DEPOSIT ════════════════════════════════════════════════════════════════
-
   describe('deposit — value enters the book from a rail', () => {
     it('credits the user’s available balance, and the rail boundary carries the obligation', async () => {
       expect(await availableOf()).toBe('0');
@@ -334,16 +279,10 @@ describe('svc-pay user money PG-hard', () => {
 
       expect(record.status).toBe('credited');
       expect(await availableOf()).toBe('100');
-      // The boundary account goes NEGATIVE by exactly the amount. That number is
-      // the platform's obligation to the outside world, and it is the figure
-      // reconciliation checks against actual custody.
       expect(await boundaryOf()).toBe('-100');
     });
 
     it('UNBLOCKS TRADING: an order-sized hold now succeeds where it could only fail before', async () => {
-      // The whole reason this path exists. Without a deposit, `orderHold` has
-      // nothing to draw on and `orders.create` fails for every account on the
-      // platform.
       await deposit({ amount: amt('100') });
 
       const { recipes } = await import('@intafaced/ledger-client');
@@ -366,9 +305,6 @@ describe('svc-pay user money PG-hard', () => {
     it('REFUSES A REUSED RAIL REFERENCE THAT NAMES A DIFFERENT AMOUNT', async () => {
       await deposit({ amount: amt('5') });
 
-      // The branch that would otherwise lose money silently. `recipes.deposit`
-      // is keyed on (rail, railRef) alone, so posting again returns the ORIGINAL
-      // transaction — the book moves 5 and the caller is told 500.
       await expect(deposit({ amount: amt('500') })).rejects.toMatchObject({ code: 'pay.deposit_conflict' });
       expect(await availableOf()).toBe('5');
     });
@@ -390,10 +326,6 @@ describe('svc-pay user money PG-hard', () => {
     });
 
     it('refuses a rail that is not on the operator-credit list', async () => {
-      // `crypto-native` is registered and perfectly capable — but a hand-typed
-      // credit there would move `railBoundary('crypto-native')` away from the
-      // chain balance it mirrors, and reconciliation would report a discrepancy
-      // that is really a typo.
       await expect(deposit({ rail: 'crypto-native' })).rejects.toMatchObject({ code: 'pay.rail_not_creditable' });
       expect(await availableOf()).toBe('0');
     });
@@ -414,13 +346,6 @@ describe('svc-pay user money PG-hard', () => {
       expect(await availableOf()).toBe('0.000000000000000001');
     });
 
-    /**
-     * CRASH POINT: claimed, not yet booked.
-     *
-     * Whose funds are stranded? The user's — at the rail, not in the book. The
-     * `pending` row is the marker that says so, and repeating the call finishes
-     * the job.
-     */
     it('resumes a deposit that was claimed but never booked', async () => {
       await sql`
         INSERT INTO pay.deposits (user_id, asset_id, amount, rail, rail_ref, credited_by, status)
@@ -435,12 +360,6 @@ describe('svc-pay user money PG-hard', () => {
       expect(await sql`SELECT id FROM pay.deposits`).toHaveLength(1);
     });
 
-    /**
-     * CRASH POINT: booked, row one status behind.
-     *
-     * Nobody's funds are stranded — the user has their money. Repeating the call
-     * must NOT credit twice; the ledger's idempotency key is what guarantees it.
-     */
     it('does not double-credit when the book already moved but the row says pending', async () => {
       await deposit();
       await sql`UPDATE pay.deposits SET status = 'pending'`;
@@ -451,8 +370,6 @@ describe('svc-pay user money PG-hard', () => {
       expect(await boundaryOf()).toBe('-100');
     });
   });
-
-  // ══ WITHDRAWAL ═════════════════════════════════════════════════════════════
 
   describe('withdrawal — value leaves the book through a rail', () => {
     beforeEach(async () => {
@@ -465,16 +382,11 @@ describe('svc-pay user money PG-hard', () => {
       expect(record.status).toBe('sent');
       expect(record.railRef).toBeTruthy();
       expect(await availableOf()).toBe('60');
-      // The hold is empty: it was a waypoint, not a destination.
       expect(await holdOf(record.id, 0)).toBe('0');
-      // 100 in, 40 out: the boundary owes 60 net.
       expect(await boundaryOf()).toBe('-60');
     });
 
     it('HOLDS FIRST — the funds are out of `available` before the rail is asked', async () => {
-      // The ordering that makes the whole path safe. Proven by watching the
-      // balance from inside the rail call, which is the only moment it is
-      // observable.
       let availableDuringRail: string | null = null;
       const spy = new Proxy(card, {
         get(target, prop, receiver) {
@@ -491,21 +403,15 @@ describe('svc-pay user money PG-hard', () => {
 
       await withdraw({ amount: amt('40') });
 
-      // Already debited when the rail was called. If this ever reads '100', the
-      // platform is asking a rail to send money it has not yet reserved.
       expect(availableDuringRail).toBe('60');
     });
 
     it('uses a PURPOSE-KEYED hold, not the user’s one shared hold (P0-3)', async () => {
       const { recipes } = await import('@intafaced/ledger-client');
-      // An open order reserving funds at the same time.
       await ledger.post(recipes.orderHold({ orderId: 'ord-1', userId: USER, assetId: 'USDT', amount: amt('50') }));
 
       const record = await withdraw({ amount: amt('40') });
 
-      // The order's reservation is untouched. With one shared hold per
-      // (user, asset), the withdrawal's settle could have consumed it — the
-      // books would still balance and the order would be unfunded.
       const orderHold = await ledger.balance({ ownerType: 'user', ownerId: USER, assetId: 'USDT', kind: 'hold', purpose: 'order:ord-1' });
       expect(formatAmount(orderHold.amount)).toBe('50');
       expect(record.status).toBe('sent');
@@ -515,7 +421,6 @@ describe('svc-pay user money PG-hard', () => {
     it('REFUSES A WITHDRAWAL THE USER CANNOT AFFORD, before any rail is asked', async () => {
       await expect(withdraw({ amount: amt('500') })).rejects.toThrow(/insufficient/i);
 
-      // Nothing moved, and the row records why.
       expect(await availableOf()).toBe('100');
       const rows = await sql<Array<{ status: string; failure_code: string }>>`SELECT status, failure_code FROM pay.withdrawals`;
       expect(rows[0]).toMatchObject({ status: 'pending', failure_code: null });
@@ -526,8 +431,6 @@ describe('svc-pay user money PG-hard', () => {
 
       await expect(withdraw({ amount: amt('40') })).rejects.toMatchObject({ code: 'pay.rail_failed' });
 
-      // Whole balance back. Not "eventually", not "after a sweep" — in the same
-      // call that failed.
       expect(await availableOf()).toBe('100');
       const record = (await money.listWithdrawals(USER, 50))[0]!;
       expect(record.status).toBe('failed');
@@ -536,7 +439,6 @@ describe('svc-pay user money PG-hard', () => {
     });
 
     it('REVERSES THE HOLD when the chain refuses a send before broadcast, and the books stay square (J-wallet-05 #8)', async () => {
-      // The TEST pace the local stack uses: the in-memory chain refuses every send of exactly 13.
       chain = new MemoryChain({ refuseAmount: amt('13') });
       rails = new RailRegistry([card, new CryptoNativeAdapter({ chain, secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 })]);
       money = new UserMoneyService(sql, payLedgerOver(ledger), rails, { operatorCreditRails: ['card-sandbox'] });
@@ -561,7 +463,6 @@ describe('svc-pay user money PG-hard', () => {
       expect(chain.totalSent('USDT')).toBe('0');
       expect(await boundaryOf('crypto-native')).toBe('0');
 
-      // Any other amount goes out, and what left the user is what the chain sent.
       expect((await send('chain-sent', '12')).status).toBe('sent');
       expect(await availableOf()).toBe('88');
       expect(chain.totalSent('USDT')).toBe('12');
@@ -637,10 +538,6 @@ describe('svc-pay user money PG-hard', () => {
     });
 
     it('L3-1 recovers when failure_code is stamped on held before reverse finishes', async () => {
-      // Simulate: hold posted, rail refused intent stamped on the row, process
-      // died before finalizeRailRefusal ran. Money still in the hold.
-      // Fixture must match the withdraw helper (rail + destination) or claim
-      // rejects as conflict before L3-1 recovery can run.
       const clientRef = 'w-l3-1';
       const rows = await sql<Array<{ id: string }>>`
         INSERT INTO pay.withdrawals (user_id, asset_id, amount, rail, destination, client_ref, status, attempts)
@@ -686,9 +583,6 @@ describe('svc-pay user money PG-hard', () => {
       const failed = (await money.listWithdrawals(USER, 50))[0]!;
       expect(failed.attempts).toBe(1);
 
-      // The retry re-holds under `withdraw:<id>:1`. Reusing `:0` would find the
-      // released hold, move nothing, and then settle out of a hold that is not
-      // there — a balanced book and a user who was never paid.
       const retried = await withdraw();
       expect(retried.status).toBe('sent');
       expect(await availableOf()).toBe('60');
@@ -702,7 +596,6 @@ describe('svc-pay user money PG-hard', () => {
 
       expect(second.id).toBe(first.id);
       expect(second.status).toBe('sent');
-      // 40 once, not 80.
       expect(await availableOf()).toBe('60');
       expect(await sql`SELECT id FROM pay.withdrawals`).toHaveLength(1);
     });
@@ -801,8 +694,6 @@ describe('svc-pay user money PG-hard', () => {
         return realPayout(request);
       };
 
-      // WAL-0163: the retry asks the rail about the original key (never sent) and
-      // reverses once; `payout` is not called again.
       await expect(withdraw({ clientRef: 'w-unknown-dispatch' })).rejects.toMatchObject({ code: 'pay.rail_failed' });
       expect(payouts).toBe(1);
       expect((await money.getWithdrawal(held!.id)).status).toBe('failed');
@@ -819,13 +710,6 @@ describe('svc-pay user money PG-hard', () => {
       expect(await availableOf()).toBe('60');
     });
 
-    /**
-     * CRASH POINT: held, rail never asked.
-     *
-     * THE ONE BRANCH WHERE VALUE IS IMMOBILISED. The funds are the user's, out
-     * of `available` and sitting in `withdraw:<id>:0`. Recoverable by repeating
-     * the call, which is why `held` is a real status with its own index.
-     */
     it('resumes a withdrawal stuck in `held` and finishes it, without holding twice', async () => {
       const { recipes } = await import('@intafaced/ledger-client');
       const rows = await sql<Array<{ id: string }>>`
@@ -838,7 +722,6 @@ describe('svc-pay user money PG-hard', () => {
         recipes.withdrawHold({ userId: USER, assetId: 'USDT', amount: amt('40'), rail: 'card-sandbox', withdrawalId: `${id}:0` }),
       );
 
-      // Immobilised: out of available, not yet gone.
       expect(await availableOf()).toBe('60');
       expect(await holdOf(id, 0)).toBe('40');
 
@@ -846,26 +729,16 @@ describe('svc-pay user money PG-hard', () => {
 
       expect(resumed.id).toBe(id);
       expect(resumed.status).toBe('sent');
-      // Still 60 — the resume re-posted the same hold key, which moved nothing.
       expect(await availableOf()).toBe('60');
       expect(await holdOf(id, 0)).toBe('0');
       expect(await boundaryOf()).toBe('-60');
     });
 
-    /**
-     * CRASH POINT: rail sent, settle not posted.
-     *
-     * Nobody's money is lost, but the PLATFORM is short: the rail has paid out
-     * and the book still shows the value in a hold. Repeating the call posts the
-     * settle once and squares it, and does not ask the rail again because the
-     * rail's own idempotency key is the same string.
-     */
     it('squares the book when the rail already sent but the settle never posted', async () => {
       const record = await withdraw();
       expect(record.status).toBe('sent');
       const before = await boundaryOf();
 
-      // Repeating a finished withdrawal is a read, not a second payout.
       const again = await withdraw();
       expect(again.status).toBe('sent');
       expect(again.id).toBe(record.id);
@@ -887,16 +760,11 @@ describe('svc-pay user money PG-hard', () => {
 
     it('reads the withdrawable balance from the LEDGER, not from these tables', async () => {
       await withdraw({ amount: amt('40') });
-      // Deliberately independent of `pay.deposits` and `pay.withdrawals` — that
-      // independence is the whole property reconciliation needs (Doctrine §0.6).
       expect(formatAmount(await money.availableBalance(USER, 'USDT'))).toBe('60');
     });
 
     it('does not find another user’s withdrawal by id', async () => {
       const record = await withdraw();
-      // The service returns the row; the ROUTER is what refuses a stranger.
-      // Asserted here so the ownership field the router checks is definitely on
-      // the record it checks.
       expect((await money.getWithdrawal(record.id)).userId).toBe(USER);
       expect(await money.listWithdrawals(OTHER_USER, 50)).toHaveLength(0);
     });
@@ -906,34 +774,11 @@ describe('svc-pay user money PG-hard', () => {
     });
   });
 
-  // ══ DOUBLE SUBMIT ══════════════════════════════════════════════════════════
-
-  /**
-   * THE SAME REQUEST, TWICE, AT THE SAME MOMENT.
-   *
-   * Everything above drives a retry SEQUENTIALLY — call, await, call again. That
-   * is the impatient-user case and the job-that-woke-up case, and it is covered.
-   * It is not the case a real client produces: a request times out at the edge
-   * while it is still running, the client retries, and now two requests are
-   * inside this service at once carrying the same business key.
-   *
-   * The sequential tests cannot see that. `claimWithdrawal` takes `FOR UPDATE`
-   * and then RETURNS — the row lock dies with the claim transaction, so both
-   * requests get past the claim and both proceed to hold, rail and settle. What
-   * makes that safe is not the unique index alone (both callers find the same
-   * row) but the layered idempotency underneath it: the ledger keys on
-   * `withdraw.*:<id>:<attempt>` and the rail keys on the same string.
-   *
-   * These tests exist because that is currently an ARGUMENT, and an argument
-   * about whether a user can be debited twice should be a passing test instead.
-   */
   describe('double submit — the same key arriving twice at once', () => {
     it('CREDITS ONCE when a webhook is redelivered concurrently', async () => {
       const [a, b] = await Promise.all([deposit({ amount: amt('100') }), deposit({ amount: amt('100') })]);
 
       expect(b.id).toBe(a.id);
-      // 100, not 200. The unique index on (rail, rail_ref) collapses the claim,
-      // and the `deposit:<rail>:<railRef>` ledger key collapses the booking.
       expect(await availableOf()).toBe('100');
       expect(await boundaryOf()).toBe('-100');
       expect(await sql`SELECT id FROM pay.deposits`).toHaveLength(1);
@@ -947,26 +792,19 @@ describe('svc-pay user money PG-hard', () => {
         withdraw({ amount: amt('40'), clientRef: 'w-race' }),
       ]);
 
-      // Whatever each caller was told, the BOOK is what matters: 40 left once.
       expect(await availableOf()).toBe('60');
       expect(await boundaryOf()).toBe('-60');
       expect(await sql`SELECT id FROM pay.withdrawals`).toHaveLength(1);
 
-      // At least one caller got a definite answer. A pair of failures would mean
-      // a client that retried correctly cannot find out what happened.
       expect(results.filter((r) => r.status === 'fulfilled').length).toBeGreaterThanOrEqual(1);
 
       const record = (await money.listWithdrawals(USER, 50))[0]!;
       expect(record.status).toBe('sent');
-      // Nothing left immobilised in either attempt's hold.
       expect(await holdOf(record.id, 0)).toBe('0');
       expect(await holdOf(record.id, 1)).toBe('0');
     });
 
     it('PAYS THE RAIL ONCE, not twice, when both submissions reach it', async () => {
-      // The assertion the ledger cannot make for us. Double-BOOKING is caught by
-      // the idempotency key; double-PAYING is caught by nothing on our side —
-      // the money has already left. So the rail's own key is inspected directly.
       await deposit({ amount: amt('100') });
 
       const payoutKeys: string[] = [];
@@ -988,9 +826,6 @@ describe('svc-pay user money PG-hard', () => {
         withdraw({ amount: amt('40'), clientRef: 'w-race-2' }),
       ]);
 
-      // The rail may legitimately be ASKED twice — that is what a retry is. What
-      // must be true is that both asks carry the SAME idempotency key, because
-      // that key is the only thing between the user and two real payouts.
       expect(new Set(payoutKeys).size).toBe(1);
       expect(await availableOf()).toBe('60');
     });
@@ -1003,9 +838,6 @@ describe('svc-pay user money PG-hard', () => {
         withdraw({ amount: amt('50'), clientRef: 'w-race-3' }),
       ]);
 
-      // Exactly one wins; the other is a conflict, not a second withdrawal. A
-      // client reusing a key for different numbers has a bug, and resuming it
-      // against the original numbers would send money nobody just asked for.
       const rejected = results.filter((r) => r.status === 'rejected') as PromiseRejectedResult[];
       expect(rejected).toHaveLength(1);
       expect(rejected[0]!.reason).toMatchObject({ code: 'pay.withdrawal_conflict' });
@@ -1013,8 +845,6 @@ describe('svc-pay user money PG-hard', () => {
     });
 
     it('keeps two DIFFERENT client references independent under concurrency', async () => {
-      // The control for the tests above: idempotency must not have quietly become
-      // "one withdrawal at a time per user".
       await deposit({ amount: amt('100') });
 
       await Promise.all([withdraw({ amount: amt('30'), clientRef: 'w-indep-a' }), withdraw({ amount: amt('20'), clientRef: 'w-indep-b' })]);
@@ -1024,9 +854,6 @@ describe('svc-pay user money PG-hard', () => {
     });
 
     it('does not let two concurrent submissions overdraw the user', async () => {
-      // Two DIFFERENT keys, each affordable alone, together more than the user
-      // has. The ledger is the only thing that can arbitrate this, which is
-      // exactly why the balance is read from it and not from these tables.
       await deposit({ amount: amt('100') });
 
       const results = await Promise.allSettled([
@@ -1035,20 +862,11 @@ describe('svc-pay user money PG-hard', () => {
       ]);
 
       expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
-      // 100 − 80. Never negative, and never 100 − 160.
       expect(await availableOf()).toBe('20');
       const failed = (await money.listWithdrawals(USER, 50)).find((w) => w.status === 'pending');
       expect(failed?.failureCode).toBeNull();
     });
 
-    /**
-     * THE SANDBOX REFUSAL, on the path a user actually reaches.
-     *
-     * `rails/posture.test.ts` proves the guard refuses. This proves it refuses
-     * BEFORE anything moves — no row, no hold, no rail call. A guard that fired
-     * after the hold was posted would immobilise a user's funds for a reason that
-     * was knowable before the first write.
-     */
     it('REFUSES A SANDBOX RAIL UNDER live-only, before a row or a hold exists', async () => {
       await deposit({ amount: amt('100') });
       money = new UserMoneyService(sql, payLedgerOver(ledger), rails, {
@@ -1058,13 +876,10 @@ describe('svc-pay user money PG-hard', () => {
 
       await expect(withdraw({ amount: amt('40'), clientRef: 'w-sandbox' })).rejects.toMatchObject({ code: 'pay.rail_not_live' });
 
-      // Untouched, and nothing to reconcile.
       expect(await availableOf()).toBe('100');
       expect(await sql`SELECT id FROM pay.withdrawals`).toHaveLength(0);
     });
   });
-
-  // ══ THE ROUND TRIP ═════════════════════════════════════════════════════════
 
   describe('register → deposit → trade → withdraw, in the book', () => {
     it('conserves value across the whole journey', async () => {
@@ -1076,8 +891,6 @@ describe('svc-pay user money PG-hard', () => {
 
       await withdraw({ amount: amt('100'), clientRef: 'w-out' });
 
-      // Everything the user had is gone, cleanly, and the boundary is square:
-      // 100 came in, 100 went out, and the platform owes nothing.
       expect(await availableOf()).toBe('0');
       expect(await boundaryOf()).toBe('0');
     });

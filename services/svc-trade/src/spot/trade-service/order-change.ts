@@ -880,10 +880,6 @@ export function replaceOutcome(
   };
 }
 
-/**
- * Cancel every open/pending order for the principal (optional market filter).
- * Sequential on purpose: each cancel is its own hold-release money path.
- */
 export async function cancelAllOrders(
   svc: TradeServiceInternal,
   principal: Principal,

@@ -127,10 +127,6 @@ function assertPurposedLockKinds(entries: readonly EntryInput[], kinds: readonly
           `another's reservation (${doctrine})`,
       );
     }
-    // Migration 0008 refuses `legacy:%` at the database. Refuse here too so a
-    // MemoryLedger / pure-guard path cannot mint a stamp the DB would reject —
-    // and so an adapter never learns the hard way that "legacy:uuid" is not a
-    // claim name (0007's temporary backfill prefix, never a product purpose).
     if (purpose.startsWith('legacy:')) {
       throw new InvalidEntryError(
         `${label} account for ${entry.account.ownerType}:${entry.account.ownerId} in ${entry.account.assetId} ` +

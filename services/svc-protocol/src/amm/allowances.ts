@@ -3,33 +3,22 @@ import type { ProtocolAllowanceRow, ProtocolAllowances, ProtocolSwapPairs } from
 import { chainDown } from '../chain/availability.js';
 import { MAX_UINT256 } from './build.js';
 
-/** The reads `listAllowances` needs; `ProtocolChain` provides them, tests stand them in. */
 export interface AllowancesChain {
-  /** Every (token, spender) the owner's `Approval(owner, spender, value)` logs name for `tokens`, in `[fromBlock, toBlock]`. */
   approvalSpenders(
     tokens: readonly Address[],
     owner: Address,
     fromBlock: bigint,
     toBlock: bigint,
   ): Promise<Array<{ token: Address; spender: Address }>>;
-  /** `token.allowance(owner, spender)` at `blockNumber`; null when the token reverts instead of answering. */
   allowanceAt(token: Address, owner: Address, spender: Address, blockNumber: bigint): Promise<bigint | null>;
 }
 
-/**
- * How many blocks back the owner's Approval logs are read. A technical read bound for one request, not a product limit:
- * many nodes refuse a wider `eth_getLogs` range. A pool the factory lists is always checked whatever its age; only an
- * approval to some other spender older than this is not found, and the answer names the first block read.
- */
 const APPROVAL_LOG_BLOCKS = 10_000n;
 
-/** The most (token, spender) candidates one read checks. A read bound, not a product limit: the answer says when it was hit. */
 const ALLOWANCE_READ_LIMIT = 500;
 
-/** How many `allowance()` reads run at once: one public request must not flood the service's node. */
 const ALLOWANCE_READ_CONCURRENCY = 16;
 
-/** `Promise.allSettled` over `items`, at most `limit` at a time, results in input order. */
 async function settledInBatches<T, R>(items: readonly T[], limit: number, read: (item: T) => Promise<R>) {
   const results: PromiseSettledResult<R>[] = new Array(items.length);
   let next = 0;
@@ -47,14 +36,6 @@ async function settledInBatches<T, R>(items: readonly T[], limit: number, read: 
   return results;
 }
 
-/**
- * The owner's live allowances for the tokens the factory's pools trade (D-swap-09), all read at the pairs' block.
- * Candidates: every listed pool for both its tokens, then every spender the owner's Approval logs name. Only a non-zero
- * `allowance()` becomes a row; an approval since set back to zero is gone. A token that reverts or whose read fails is
- * counted in `unread`, never shown as zero; only when every read fails with the chain itself down is the whole answer
- * refused. A node that refuses the Approval log range leaves the pool candidates, and the answer says the logs went
- * unread.
- */
 export async function listAllowances(chain: AllowancesChain, pairs: ProtocolSwapPairs, owner: Address): Promise<ProtocolAllowances> {
   const block = BigInt(pairs.blockNumber);
   const fromBlock = block >= APPROVAL_LOG_BLOCKS ? block - APPROVAL_LOG_BLOCKS + 1n : 0n;
@@ -86,7 +67,6 @@ export async function listAllowances(chain: AllowancesChain, pairs: ProtocolSwap
   const reads = await settledInBatches(checked, ALLOWANCE_READ_CONCURRENCY, (entry) =>
     chain.allowanceAt(entry.token, owner, entry.spender, block),
   );
-  // One token's failed read is that token's; the chain is down only when nothing at all could be read.
   const failures = reads.filter((entry): entry is PromiseRejectedResult => entry.status === 'rejected');
   if (failures.length === reads.length && failures.length > 0 && chainDown(failures[0]!.reason)) throw failures[0]!.reason;
   if (reads.length === 0 && approvalLogsUnread && chainDown(logsFailure)) throw logsFailure;

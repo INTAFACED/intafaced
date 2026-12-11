@@ -6,13 +6,6 @@ import type {
   ProtocolComplianceReview,
 } from '@intafaced/contracts/protocol-address-risk';
 
-/**
- * The compliance queue (D-developer-compliance-01, J-dex-protocol-30 #1 #2). An operator reads every report with who
- * filed it and how many duplicates by the same person were refused. A label is published by two different people: the
- * first asks, which leaves a pending review; a second person approves, and the label (a new version when one of that kind
- * exists), its history row, the review and the report's status change in one transaction. The person who asked can never
- * approve. A label is a record about an address, not a verdict, and nothing here holds or moves value.
- */
 export class ComplianceRefusedError extends Error {
   constructor(
     readonly code: ProtocolComplianceRefusal,
@@ -25,7 +18,6 @@ export class ComplianceRefusedError extends Error {
 
 type LabelKind = ProtocolAddressLabel['kind'];
 
-/** The reputation a published label of each kind carries. A name or a type says who or what, never how safe. */
 export const LABEL_REPUTATION: Readonly<Record<LabelKind, AddressReputation>> = {
   phishing: 'UNSAFE',
   sanctioned: 'UNSAFE',
@@ -35,7 +27,6 @@ export const LABEL_REPUTATION: Readonly<Record<LabelKind, AddressReputation>> = 
   contract_type: 'UNKNOWN',
 };
 
-/** The label's shown value: the kind in words. */
 export const LABEL_VALUE: Readonly<Record<LabelKind, string>> = {
   phishing: 'Phishing',
   sanctioned: 'Sanctioned',
@@ -50,11 +41,8 @@ export type ApproveOutcome =
   { kind: 'published'; review: ProtocolComplianceReview } | { kind: 'review_unknown' } | { kind: 'same_reviewer' };
 
 export interface ComplianceStore {
-  /** The chain's reports, newest first, each with its label reviews. */
   queue(chainId: number, limit: number): Promise<ProtocolComplianceReport[]>;
-  /** A pending review, unless one for this report and kind is already pending (the business key). */
   ask(input: { chainId: number; reportId: string; kind: LabelKind; reason: string; requesterId: string }): Promise<AskOutcome>;
-  /** In one transaction: the review, the label and its history row, and the report. A published review approves as itself. */
   approve(input: { chainId: number; reviewId: string; approverId: string }): Promise<ApproveOutcome>;
 }
 

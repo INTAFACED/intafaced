@@ -377,9 +377,6 @@ function main() {
     process.exit(1);
   }
 
-  // The count is qualified on purpose, and on the SAME line, because `gates.mjs`
-  // prints only the last non-empty line as a gate's summary — a caveat on a second
-  // line is a caveat nobody reads in CI.
   console.log(
     `✓ brand-scan clean — ${scanned} files (incl. ${vendorProductScanned} vendor product-surface), 0 forbidden names (Doctrine §0.7)`,
   );
