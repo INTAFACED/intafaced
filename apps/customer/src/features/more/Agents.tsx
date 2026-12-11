@@ -166,8 +166,7 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
     setCloseFailure(null);
     try {
       localStorage.setItem(`intafaced:agents:selected:${userId}`, JSON.stringify(next));
-    } catch {
-    }
+    } catch {}
     if (remember) void api.call(AGENTS_SESSION_SELECT, { sessionId: row.sessionId }).then((res) => setSelectNotKept(!res.ok));
   }
   function contextMatches(expected: typeof currentContext.current) {
