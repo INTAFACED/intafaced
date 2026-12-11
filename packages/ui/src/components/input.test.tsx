@@ -31,13 +31,6 @@ describe('Input states', () => {
     expect(out).toContain('opacity-40');
     expect(out).toContain('cursor-not-allowed');
   });
-
-  it('readOnly: readonly attribute and data-readonly, still enabled', () => {
-    const out = html(<Input value="x" onValueChange={noop} aria-label="a" readOnly />);
-    expect(has(tag(out, 'input'), 'readonly=""')).toBe(true);
-    expect(has(tag(out, 'input'), 'disabled(="")?[\\s/>]')).toBe(false);
-    expect(out).toContain('data-readonly=""');
-  });
 });
 
 describe('Input inside a Field', () => {

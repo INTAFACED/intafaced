@@ -97,11 +97,7 @@ export interface ProtectionRequest {
   readonly clientOrderId?: unknown;
   readonly attachTo?: unknown;
   readonly replaces?: unknown;
-  /**
-   * External: Who signs a trigger order that rests on the venue: the owner's wallet (the default), or the person's trading session
-   * key on a venue whose trades only a session key signs (status `tradesSignedBy: session_key`: Hyperliquid's orders name
-   * chain 1337, which a wallet refuses). The door checks an agent is this sign-in's live session key.
-   */
+  /** External: Hyperliquid's orders name chain 1337, which a wallet refuses, so only a session key signs them. */
   readonly signer?: unknown;
 }
 
@@ -170,13 +166,7 @@ export interface TriggerMoveRequest {
   readonly signer?: unknown;
 }
 
-/**
- * External: The next action of a move, for the person to sign and send through `/api/v1/venue/submit`. Where the venue moves a
- * trigger in place it is the one move (`does: 'move'`). Where it moves none in place (Hyperliquid: its one-action modify
- * carries no builder fee), a move is two actions, two calls: first the new stop or take profit is placed beside the old
- * one (`does: 'place'`, `next: 'call_again'`), then, once the venue took it, the old one is cancelled (`does: 'cancel'`).
- * The position is never left with none: a refused placement leaves the old order resting as it was.
- */
+/** External: Hyperliquid's one-action modify carries no builder fee, so a move there is place then cancel. */
 export interface TriggerMoveAnswer {
   readonly symbol: string;
   readonly venueClientOrderId: string;
@@ -684,21 +674,7 @@ export class VenueProtections {
     return { restsOn: 'engine', protection: engineView(stored, null) };
   }
 
-  /**
-   * External: A fee-adjusted breakeven stop on an open perp position: the price at which closing the whole position nets
-   * zero after the venue's fees and our builder fee (`breakeven.ts`), and the actions that leave exactly one reduce-only
-   * stop loss resting there on the venue, signed by the person (their wallet, or their trading session key). Nothing is
-   * sent here: each step goes through `/api/v1/venue/submit` once signed.
-   *
-   * One press is two calls when a stop already rests: the venue holds one stop for the whole position at a time, and
-   * Hyperliquid's one-action modify carries no builder fee (the adapter refuses rather than drop it), so the old stop is
-   * cancelled first and the new one placed on the next call. Between the two the position has no stop: the client sends
-   * the second call at once, and the answer says so (`next`).
-   *
-   * Crash points: none strands funds (no value moves through INTAFACED). A press that stops after the cancels leaves the
-   * position without a stop until the call is made again, which places it; a press repeated after it landed prepares
-   * nothing. Breakeven on the wrong side of the mark is refused before any stop is cancelled.
-   */
+  /** External: Hyperliquid's one-action modify carries no builder fee, so a stop is moved by cancel then place. */
   async breakeven(principal: Principal, req: BreakevenRequest): Promise<BreakevenAnswer> {
     if (typeof req.symbol !== 'string' || req.symbol.trim() === '') bad('symbol is required');
     const symbol = req.symbol;

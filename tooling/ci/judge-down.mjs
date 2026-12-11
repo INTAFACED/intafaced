@@ -16,7 +16,7 @@ export const JOBS_READ_CAP = 150;
 const signInLines = (signInUrl) =>
   `Sign in: ${signInUrl || '(no SIGN_IN_URL set in ci-review.yml)'}. Then an agent makes a new key with the reviewer CLI's \`setup-token\` and sets it as the \`CLAUDE_CODE_OAUTH_TOKEN\` secret of the \`ci-review\` environment: https://github.com/INTAFACED/intafaced/settings/environments`;
 
-/** External: The status description, at most GitHub's 140 characters. */
+/** External: GitHub caps a status description at 140 characters. */
 export const describe = (source, action) => `judge down: ${source}. One action: ${action}`.slice(0, 140);
 
 export function times(now = new Date()) {
@@ -106,11 +106,7 @@ export const CATCH_UP_JOB = 'Start the seal';
 export const TAKERS_READ = 3;
 
 /**
- * External: Whether an in-progress run's latest-attempt `jobs` show its catch-up still to come: its review job (REVIEW_JOB) listed
- * and not skipped (a title or body edit's run skips it, and its CATCH_UP_JOB with it), and its CATCH_UP_JOB not yet
- * started. GitHub lists a job only once the jobs it needs have ended (run 47357197549, 4 Dec 2026: `Start the seal` was
- * not listed while `Proof read` ran), so an unlisted CATCH_UP_JOB is one still to come. Anything else (no review job, a
- * skipped one, a CATCH_UP_JOB already going or ended) is not ahead. Pure.
+ * External: GitHub lists a job only once the jobs it needs have ended.
  */
 export const catchUpAhead = (jobs) =>
   Array.isArray(jobs) &&

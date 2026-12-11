@@ -3,15 +3,7 @@ import type { TypedDataDocument, WalletConnected } from '../../protocol';
 import type { ApiResult } from '../../../shared/api';
 import { preparedAnswerSchema, walletTypedData, type SubmitAnswer, type VenueIntent } from '../venue-api';
 
-/**
- * External: Who signs a desk action on a venue whose orders the owner's wallet cannot sign (status `tradesSignedBy: session_key`:
- * Hyperliquid's L1 actions name chain 1337, which a wallet refuses as another network). The owner's wallet signs one
- * approval for a fresh key made on this device (the trading session, features/protocol trading-session.ts); that key
- * signs the person's orders, cancels, changes and leverage here with no wallet prompt. Approvals (our builder fee, the
- * session itself) and every move of funds stay with the owner's wallet: svc-trade refuses them from an agent key
- * (`OWNER_ONLY_INTENTS`), and this list never offers them to one. Orders signed together stay the owner's too
- * (svc-trade `assertTogetherIntent`: an agent signs each order on its own, under its cap).
- */
+/** External: Hyperliquid's L1 actions name chain 1337, which a wallet refuses as another network. */
 export const SESSION_SIGNED_KINDS: ReadonlySet<VenueIntent['kind']> = new Set<VenueIntent['kind']>([
   'place_order',
   'cancel_order',

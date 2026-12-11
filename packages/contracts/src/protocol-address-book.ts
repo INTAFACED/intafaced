@@ -34,11 +34,7 @@ export const WALLET_GROUP_NAME_MAX = 64;
 export const WALLET_GROUP_MEMBERS_MAX = 256;
 
 const address = z.string().regex(/^0x[0-9a-fA-F]{40}$/);
-/**
- * External: Text of 1 to `max` characters counted as code points, the way the service and the database CHECK (`char_length`)
- * count them. zod's `.max` counts UTF-16 units, so an emoji label the service stored would fail its own read. A
- * Unicode-mode pattern counts code points in every language the record is exported to, where a refinement would not travel.
- */
+/** External: zod's `.max` counts UTF-16 units, not code points. */
 const codePoints = (max: number) => z.string().regex(new RegExp(`^[\\s\\S]{1,${max}}$`, 'u'));
 const id = z.string().uuid();
 const isoTime = z.string().datetime();

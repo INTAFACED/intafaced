@@ -302,8 +302,7 @@ export class VenueBalanceWatch {
     const cursor = await this.deps.store.read(account);
     const since = cursor ? cursor.fillsSince : new Date(now.getTime() - BALANCE_WATCH_FILL_OVERLAP_MS);
     const balances = (await venue.balances(account)).value;
-    // External: Totals that did not move have no record to name: the records (a fill read weighs ten balance reads on Hyperliquid)
-    // are read only for the first reading and a reading whose totals moved. A record seen later is still named by its id.
+    // External: A fill read weighs ten balance reads on Hyperliquid.
     if (cursor && sameTotals(cursor.totals, balances)) return 0;
     const [arrivals, fills, markets] = await Promise.all([
       readArrivals(venue, account, this.noArrivalsVenues),

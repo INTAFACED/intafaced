@@ -25,7 +25,7 @@ import {
   type VenuePosition,
   type VenuePreview,
 } from '../../venue-api';
-import { lostStop } from './lost-stop';
+import { lostStop, ofOpenPosition } from './lost-stop';
 import {
   AsOfLine,
   Known,
@@ -211,6 +211,7 @@ export function ProtectDialog({
   const covers = size && quantityValue.trim() ? coverage(quantityValue, size) : null;
   const mine = (list.data?.protections ?? []).filter((p) => p.symbol === market.symbol);
   const lost = position ? lostStop(position, mine, fills) : null;
+  const shown = position ? ofOpenPosition(position, mine, fills) : mine;
   const readBackRests = readBack !== null && mine.some((p) => restsAsSent(p, readBack));
   const shownOutcome = readBackRests ? t('Armed on venue') : outcome;
   const shownRefusal = readBackRests ? null : refusal;
@@ -401,13 +402,13 @@ export function ProtectDialog({
           {lost ? <LostStopWarning stop={lost} testId="protection-lost-stop" /> : null}
           {list.failure ? (
             <p className="lt-callout lt-callout-bad">{list.failure.message}</p>
-          ) : mine.length === 0 ? (
+          ) : shown.length === 0 ? (
             list.data ? (
               <p className="lt-quiet">{t('Listed empty')}</p>
             ) : null
           ) : (
             <ul className="lt-stack">
-              {mine.map((p) => (
+              {shown.map((p) => (
                 <ProtectionItem
                   key={p.id}
                   protection={p}
