@@ -3,7 +3,7 @@ import { VenueRefusalError, isTestVenue } from '@intafaced/venue-contracts';
 import type { PreparedActionStore } from './prepared-action-store.js';
 import type { UserVenueDoor } from './user-venue-door.js';
 
-export const HOUSE_EXPOSURE_ROUTED = 'none: routed' as const;
+const HOUSE_EXPOSURE_ROUTED = 'none: routed' as const;
 const ROUTED_ORDERS_LIMIT = 5_000;
 
 export interface AssetTotal {

@@ -1,13 +1,11 @@
 export { CADENCES, occurrenceStart, lastOccurrenceBefore, planDue } from './schedule.js';
 export {
   MAX_ATTEMPTS_PER_CYCLE,
-  assertKeyedByPeriod,
   assertWithinMandateCeiling,
   assertWithinMandateWindow,
   chargeIdempotencyKey,
   invoiceExpiredAt,
   lastAuthorisedOccurrence,
-  mandateChargeCeiling,
   occurrenceDueAt,
   planChargeCycle,
   projectReAnchor,

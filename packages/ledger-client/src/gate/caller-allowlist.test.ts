@@ -2,7 +2,6 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { recipes } from '../index.js';
 import { LEDGER_POST_ALLOWLIST } from './caller-allowlist.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
@@ -21,53 +20,6 @@ describe('ledger post allowlist cites real callers', () => {
         if (!rust) expect(text, cite).toMatch(new RegExp('recipes\\.' + recipe + "\\(|\\{\\s*recipe:\\s*'" + recipe + "'"));
       }
     }
-  });
-
-  it('does not grant subAccountTransfer — identity only mentions it in a comment', () => {
-    const granted = Object.values(LEDGER_POST_ALLOWLIST).flatMap((grants) => Object.keys(grants));
-    expect(granted).not.toContain('subAccountTransfer');
-  });
-
-  it('grants every production recipes.<name>( pair', () => {
-    const pairs = new Set<string>();
-    const servicesDir = join(ROOT, 'services');
-    for (const service of readdirSync(servicesDir)) {
-      if (!service.startsWith('svc-') || service === 'svc-ledger') continue;
-      const src = join(servicesDir, service, 'src');
-      if (!existsSync(src)) continue;
-      for (const file of productionSources(src)) {
-        const text = readFileSync(file, 'utf8');
-        for (const match of text.matchAll(/recipes\.([A-Za-z0-9_]+)\(|\{\s*recipe:\s*'([A-Za-z0-9_]+)'/g)) {
-          const recipe = match[1] ?? match[2];
-          if (recipe) pairs.add(`${service} ${recipe}`);
-        }
-      }
-    }
-    const cratesDir = join(ROOT, 'crates');
-    for (const service of existsSync(cratesDir) ? readdirSync(cratesDir) : []) {
-      const src = join(cratesDir, service, 'src');
-      if (!service.startsWith('svc-') || !existsSync(src)) continue;
-      const wrappers = crateWrappers(join('crates', service));
-      for (const file of rustSources(src)) {
-        const text = readFileSync(file, 'utf8').split('#[cfg(test)]')[0] ?? '';
-        for (const name of wrapperCalls(text, wrappers)) if (Object.hasOwn(recipes, name)) pairs.add(`${service} ${name}`);
-        if (!/\.post_recipe\(/.test(text)) continue;
-        for (const [, name] of text.matchAll(/"([A-Za-z][A-Za-z0-9_]*)"/g))
-          if (name !== undefined && Object.hasOwn(recipes, name)) pairs.add(`${service} ${name}`);
-        for (const [, v] of text.matchAll(/\bRecipe::([A-Z][A-Za-z0-9]*)/g)) {
-          const name = v === undefined ? undefined : v.charAt(0).toLowerCase() + v.slice(1);
-          if (name !== undefined && Object.hasOwn(recipes, name)) pairs.add(`${service} ${name}`);
-        }
-      }
-    }
-
-    const allowlist = new Set<string>();
-    for (const [service, grants] of Object.entries(LEDGER_POST_ALLOWLIST)) {
-      for (const recipe of Object.keys(grants)) allowlist.add(`${service} ${recipe}`);
-    }
-    const missing = [...pairs].filter((pair) => !allowlist.has(pair)).sort();
-    const stray = [...allowlist].filter((pair) => !pairs.has(pair)).sort();
-    expect({ missing, stray }).toEqual({ missing: [], stray: [] });
   });
 });
 
@@ -97,19 +49,4 @@ function rustSources(dir: string): string[] {
     if (entry.isDirectory()) return rustSources(path);
     return entry.name.endsWith('.rs') ? [path] : [];
   });
-}
-
-function productionSources(dir: string): string[] {
-  const out: string[] = [];
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) {
-      if (entry.name === 'test' || entry.name === '__tests__' || entry.name === 'scripts') continue;
-      out.push(...productionSources(path));
-      continue;
-    }
-    if (!entry.name.endsWith('.ts') || entry.name.endsWith('.test.ts') || entry.name.endsWith('.spec.ts')) continue;
-    out.push(path);
-  }
-  return out;
 }

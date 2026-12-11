@@ -47,7 +47,7 @@ const STATE_OF: Record<WithdrawalStatus, CustodyTxState> = {
   needs_review: 'NEEDS_REVIEW',
 };
 
-export function custodyState(status: WithdrawalStatus, travelStatus: string | null): CustodyTxState {
+function custodyState(status: WithdrawalStatus, travelStatus: string | null): CustodyTxState {
   if (!TERMINAL.has(status) && travelStatus !== null) {
     if (BLOCKING_TRAVEL.has(travelStatus)) return 'BLOCKED';
     if (SCREENING_TRAVEL.has(travelStatus)) return 'PENDING_AML_SCREENING';

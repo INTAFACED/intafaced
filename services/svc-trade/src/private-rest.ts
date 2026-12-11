@@ -306,7 +306,7 @@ export interface PrivateRestDeps {
 
 const PRICE_FIELDS = ['entryPrice', 'exitPrice', 'price', 'markPrice'] as const;
 
-export function presentOpenPositions(rows: readonly Position[]): Array<Position & { markSource: null }> {
+function presentOpenPositions(rows: readonly Position[]): Array<Position & { markSource: null }> {
   return rows.map((row) => ({ ...row, markSource: null }));
 }
 
