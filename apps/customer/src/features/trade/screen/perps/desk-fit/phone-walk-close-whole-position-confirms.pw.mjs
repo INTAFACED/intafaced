@@ -2,8 +2,6 @@ import { openDesk, showPart, useDemoNode } from '../testing/desk-fit.test-util.m
 import { expect, test } from '@playwright/test';
 import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
 
-// Issue 15179: the beta's daily walk, at its phone size (tooling/beta/kit.mjs SIZES.phone), types 100 in a position's
-// close field, presses Close 100% and then Confirm close, each within 20 s, as tooling/beta/ready.mjs step 7 does.
 useDemoNode();
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
 
@@ -13,6 +11,10 @@ const CHAIN_ID = demoAnswer('http://x/api/v1/venue/status', 'GET', null, { signe
 
 async function answerDoor(page, sent) {
   const prepared = new Map();
+  await page.route(/\/api\/v1\/venue\/best-prices(\?|$)/, (route) => {
+    if (sent.holdBest) return;
+    return route.fallback();
+  });
   await page.route(/\/api\/v1\/venue\/status(\?|$)/, (route) => {
     const r = route.request();
     const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn: true, now: DEMO_NOW });
@@ -80,7 +82,6 @@ async function answerDoor(page, sent) {
   });
 }
 
-/** The funding rate the beta's ETH-PERP showed when the walk failed: eight places, as the venue published it. */
 async function betaFunding(page) {
   await page.route(/\/api\/v1\/venue\/markets(\?|$)/, (route) => {
     const r = route.request();
@@ -93,10 +94,10 @@ async function betaFunding(page) {
   });
 }
 
-test("desk at the walk's phone size: Close 100% on a position card opens its review, and Confirm close sends one reduce-only order for the whole position", async ({
+test("desk at the walk's phone size: Close 100% on a position card says at once it is reading, opens its review though the venue never answers best prices, and Confirm close sends one reduce-only order for the whole position", async ({
   page,
 }) => {
-  const sent = { previews: [], orders: [] };
+  const sent = { previews: [], orders: [], holdBest: false };
   await openDesk(page, 390, 844, async () => {
     await answerDoor(page, sent);
     await betaFunding(page);
@@ -106,7 +107,10 @@ test("desk at the walk's phone size: Close 100% on a position card opens its rev
   await row.waitFor({ timeout: 20_000 });
   const close = row.getByTestId('venue-close');
   await close.getByRole('textbox').fill('100');
+  sent.holdBest = true;
   await close.getByRole('button', { name: 'Close 100%' }).click({ timeout: 20_000 });
+  await expect(close.getByTestId('venue-close-reading')).toBeVisible({ timeout: 2_000 });
+  await expect(close.getByRole('button', { name: 'Close 100%' })).toBeDisabled();
   const review = page.getByTestId('venue-close-review');
   const size = await review.locator('[data-line="close-size"]').getAttribute('data-value', { timeout: 20_000 });
   await page.getByRole('button', { name: 'Confirm close', exact: true }).click({ timeout: 20_000 });
