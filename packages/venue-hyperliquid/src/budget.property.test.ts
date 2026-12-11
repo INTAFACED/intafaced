@@ -71,6 +71,7 @@ describe('the box venue weight budget, one person alone on the box', () => {
         }
         expect(slept).toBe(false);
       }),
+      { includeErrorInReport: true },
     );
   });
 });
