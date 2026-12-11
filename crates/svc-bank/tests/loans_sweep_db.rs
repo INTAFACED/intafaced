@@ -279,6 +279,9 @@ fn waives_grace_past_the_insolvency_threshold_and_records_that_it_did() {
     );
 }
 
+// Catches: a crashed loan whose ltv no longer fits the int4 column being refused instead of stored capped, which stops
+// its last sale, its bad-debt booking and its margin call on every sweep; the cast compiles and no other test marks
+// collateral that low.
 #[test]
 fn sells_and_books_the_shortfall_when_the_ltv_is_past_what_an_int4_column_holds() {
     let Some(k) = kit() else { return };
