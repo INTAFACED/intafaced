@@ -42,7 +42,6 @@ afterEach(() => vi.unstubAllEnvs());
 
 const SECRET = 'a-p2p-mount-test-edge-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
-/** Consumed-row requester. Distinct from the session principal on purpose. */
 const REQUESTER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
 function consumedApproval(approverId: string | null, requesterId = REQUESTER) {

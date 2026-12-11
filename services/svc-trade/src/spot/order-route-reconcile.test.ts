@@ -11,33 +11,18 @@ import {
   formatAmount,
   parseAmount as amt,
   recipes,
+  userAvailable,
   orderHoldAccount,
+  type MemoryLedgerBook,
   POST_IN_FLIGHT_BOUND_SECONDS,
 } from '@intafaced/ledger-client';
+import { fillsProveNoFill } from './trade-service.js';
 import { runEngineLedgerReconcileTick } from './engine-ledger-reconcile.js';
 import type { Market } from './types.js';
 import { orderIdFor } from './ids.js';
-import { READY_MARKET_LIFECYCLE, StubMatching, StubPerks, PUBLISHED_TEST_FEE_SCHEDULE } from './testing.js';
+import { READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor, PUBLISHED_TEST_FEE_SCHEDULE } from './testing.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 
-/**
- * A PER-RUN DATABASE, created and dropped by this suite.
- *
- * trade's SQL is schema-qualified (`trade.…`) on purpose — §2 keeps a service
- * physically unable to reach outside its own schema. That is exactly why
- * `createTestDb`'s generated schema (`test_trade_4711_1`) cannot host it, and
- * why this suite used to share the one real `trade` schema in `intafaced_test`
- * with every other worktree on the machine — truncating their rows mid-test.
- *
- * `createTestDatabase` moves the isolation boundary from the schema to the
- * DATABASE and creates the schema under its real name inside it. Every
- * statement below, and every migration, is unchanged.
- *
- * The URL is the ADMIN one (`TEST_DATABASE_URL`), not `TEST_DATABASE_URL_TRADE`: creating a
- * database needs CREATEDB, which the per-service roles deliberately lack. It
- * must still name a `*_test` database — `assertTestDatabase` refuses anything
- * else, and asks the server rather than trusting the string.
- */
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
 const migrations = readdirSync(drizzle)
@@ -76,6 +61,18 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
 
 const ALICE = '11111111-1111-4111-8111-111111111111';
 
+describe('fillsProveNoFill — trade.fills evidence for engine-miss', () => {
+  it('empty fills and filled_qty 0 is proven empty', () => {
+    expect(fillsProveNoFill(0n, { count: 0, qty: 0n })).toBe(true);
+  });
+
+  it('any fill row or filled_qty is not proof of no fill', () => {
+    expect(fillsProveNoFill(0n, { count: 1, qty: 0n })).toBe(false);
+    expect(fillsProveNoFill(0n, { count: 1, qty: 1n })).toBe(false);
+    expect(fillsProveNoFill(1n, { count: 0, qty: 0n })).toBe(false);
+  });
+});
+
 describe('svc-trade order-route-reconcile (H8a PG-hard)', () => {
   let adminStop: () => Promise<void> = async () => undefined;
   let db: TestDatabase | undefined;
@@ -111,6 +108,8 @@ describe('svc-trade order-route-reconcile (H8a PG-hard)', () => {
       }),
     );
   }
+
+  const avail = async (userId: string, assetId: string) => formatAmount((await ledger.balance(userAvailable(userId, assetId))).amount);
   const heldFor = async (userId: string, assetId: string, orderId: string) =>
     formatAmount((await ledger.balance(orderHoldAccount(userId, assetId, orderId))).amount);
 
@@ -137,6 +136,332 @@ describe('svc-trade order-route-reconcile (H8a PG-hard)', () => {
       minNotional: amt('1'),
       makerBps: 10,
       takerBps: 20,
+    });
+  });
+
+  describe('CX-9 reconcile — orphan pending', () => {
+    it('deletes a pending row with no hold (never funded)', async () => {
+      const orderId = orderIdFor(ALICE, btcusdt.id, 'orphan-pending');
+      await sql`
+        INSERT INTO trade.orders (
+          id, user_id, market_id, client_order_id, side, type, price, qty, status, tif,
+          hold_asset, hold_amount, fee_discount_bps
+        ) VALUES (
+          ${orderId}, ${ALICE}, ${btcusdt.id}, 'orphan-pending', 'buy', 'limit',
+          ${'100'}::numeric, ${'2'}::numeric, 'pending', 'GTC',
+          'USDT', ${'200'}::numeric, 0
+        )
+      `;
+
+      await sql`
+        UPDATE trade.orders
+           SET updated_at = now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS + 1})
+         WHERE id = ${orderId}
+      `;
+
+      const result = await trade.reconcileOrder(orderId);
+      expect(result.case).toBe('orphan_pending');
+      expect(result.action).toBe('deleted');
+      expect(result.holdBefore).toBe('0');
+      expect(await trade.findOrder(orderId)).toBeNull();
+      expect(ledger.journal().filter((tx) => tx.reason === 'order.hold')).toHaveLength(0);
+    });
+
+    it('keeps a pending row still inside the hold in-flight bound', async () => {
+      const orderId = orderIdFor(ALICE, btcusdt.id, 'orphan-young');
+      await sql`
+        INSERT INTO trade.orders (
+          id, user_id, market_id, client_order_id, side, type, price, qty, status, tif,
+          hold_asset, hold_amount, fee_discount_bps
+        ) VALUES (
+          ${orderId}, ${ALICE}, ${btcusdt.id}, 'orphan-young', 'buy', 'limit',
+          ${'100'}::numeric, ${'2'}::numeric, 'pending', 'GTC',
+          'USDT', ${'200'}::numeric, 0
+        )
+      `;
+
+      const result = await trade.reconcileOrder(orderId);
+      expect(result.case).toBe('pending_in_flight');
+      expect(result.action).toBe('none');
+      expect(result.holdBefore).toBe('0');
+      expect(result.engineLive).toBeNull();
+      expect((await trade.findOrder(orderId))?.status).toBe('pending');
+      expect(ledger.journal().filter((tx) => tx.reason === 'order.hold')).toHaveLength(0);
+    });
+
+    it('leaves the row when a hold commits after the balance read', async () => {
+      await fund(ALICE, 'USDT', '1000');
+      const orderId = orderIdFor(ALICE, btcusdt.id, 'orphan-late-hold');
+      await sql`
+        INSERT INTO trade.orders (
+          id, user_id, market_id, client_order_id, side, type, price, qty, status, tif,
+          hold_asset, hold_amount, fee_discount_bps
+        ) VALUES (
+          ${orderId}, ${ALICE}, ${btcusdt.id}, 'orphan-late-hold', 'buy', 'limit',
+          ${'100'}::numeric, ${'2'}::numeric, 'pending', 'GTC',
+          'USDT', ${'200'}::numeric, 0
+        )
+      `;
+
+      const wrapped: MemoryLedgerBook = {
+        post: (req) => ledger.post(req),
+        balance: async (ref) => {
+          const snap = await ledger.balance(ref);
+          if (ref.kind === 'hold' && ref.purpose === `order:${orderId}` && snap.amount === 0n) {
+            await ledger.post(recipes.orderHold({ orderId, userId: ALICE, assetId: 'USDT', amount: amt('200') }));
+            return snap;
+          }
+          return ledger.balance(ref);
+        },
+        balances: (ownerType, ownerId) => ledger.balances(ownerType, ownerId),
+        getTx: (id) => ledger.getTx(id),
+        getTxByKey: (key) => ledger.getTxByKey(key),
+      };
+      const svc = new TradeService(sql, tradeLedgerOver(wrapped), matching, perks, bus, {
+        feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
+        marketLifecycle: READY_MARKET_LIFECYCLE,
+        spotEnabled: true,
+        marketSlippageCapBps: 200,
+      });
+
+      const result = await svc.reconcileOrder(orderId);
+      expect(result.case).toBe('pending_in_flight');
+      expect(result.action).toBe('none');
+      expect(result.holdBefore).toBe('0');
+      expect((await trade.findOrder(orderId))?.status).toBe('pending');
+      expect(await heldFor(ALICE, 'USDT', orderId)).toBe('200');
+      expect(ledger.journal().filter((tx) => tx.reason === 'order.hold')).toHaveLength(1);
+      expect(ledger.reconcile()).toEqual({ ok: true });
+    });
+  });
+
+  describe('CX-9 reconcile — open+hold no engine', () => {
+    it('releases remainder once when engine misses and trade.fills prove empty, on a miss first sighted the floor ago', async () => {
+      await fund(ALICE, 'USDT', '1000');
+      const order = await trade.placeOrder(principalFor(ALICE), {
+        marketId: btcusdt.id,
+        side: 'buy',
+        type: 'limit',
+        qty: amt('2'),
+        price: amt('100'),
+        clientOrderId: 'open-hold-no-engine',
+      });
+      expect(order.status).toBe('open');
+      expect(await heldFor(ALICE, 'USDT', order.id)).toBe('200');
+
+      matching.scriptCancelMiss(order.id);
+      const first = await trade.reconcileOrder(order.id, { engineMissFloorSeconds: 60 });
+      expect(first.case).toBe('open_hold_no_engine_unknown');
+      expect(first.action).toBe('fail_closed');
+      expect(await heldFor(ALICE, 'USDT', order.id)).toBe('200');
+      await sql`UPDATE trade.orders SET updated_at = now() - interval '62 seconds' WHERE id = ${order.id}`;
+      await sql`UPDATE trade.operator_sweep_sightings SET first_seen_at = now() - interval '61 seconds' WHERE order_id = ${order.id}`;
+      const result = await trade.reconcileOrder(order.id, { engineMissFloorSeconds: 60 });
+
+      expect(result.case).toBe('open_hold_no_engine');
+      expect(result.action).toBe('released');
+      expect(result.engineLive).toBe(false);
+      expect(matching.cancelledOrders).toEqual([]);
+      expect(matching.listedMarkets).toContain(btcusdt.id);
+      expect(await heldFor(ALICE, 'USDT', order.id)).toBe('0');
+      expect(await avail(ALICE, 'USDT')).toBe('1000');
+      const closed = await trade.findOrder(order.id);
+      expect(closed?.status).toBe('cancelled');
+      expect(ledger.reconcile()).toEqual({ ok: true });
+    });
+
+    it('does not release when engine misses and trade.fills do not prove no fill', async () => {
+      await fund(ALICE, 'USDT', '1000');
+      const order = await trade.placeOrder(principalFor(ALICE), {
+        marketId: btcusdt.id,
+        side: 'buy',
+        type: 'limit',
+        qty: amt('2'),
+        price: amt('100'),
+        clientOrderId: 'open-hold-unknown-fills',
+      });
+      expect(await heldFor(ALICE, 'USDT', order.id)).toBe('200');
+
+      const counterId = '22222222-2222-4222-8222-222222222222';
+      const fillId = '33333333-3333-4333-8333-333333333333';
+      await sql`
+        INSERT INTO trade.fills (
+          id, order_id, counter_order_id, market_id, user_id, side, liquidity,
+          price, qty, quote_amount, fee_asset, fee_amount, fee_bps, sequence
+        ) VALUES (
+          ${fillId}, ${order.id}, ${counterId}, ${btcusdt.id}, ${ALICE}, 'buy', 'taker',
+          ${'100'}::numeric, ${'0.5'}::numeric, ${'50'}::numeric, 'USDT', ${'0'}::numeric, 0, 1
+        )
+      `;
+
+      matching.scriptCancelMiss(order.id);
+      const journalBefore = ledger.journal().length;
+      const result = await trade.reconcileOrder(order.id);
+
+      expect(result.case).toBe('open_hold_no_engine_unknown');
+      expect(result.action).toBe('fail_closed');
+      expect(result.engineLive).toBe(false);
+      expect(result.detail).toContain('trade.reconcile_unknown_engine_miss');
+      expect(matching.cancelledOrders).toEqual([]);
+      expect(await heldFor(ALICE, 'USDT', order.id)).toBe('200');
+      expect(await avail(ALICE, 'USDT')).toBe('800');
+      expect((await trade.findOrder(order.id))?.status).toBe('open');
+      expect(ledger.journal().length).toBe(journalBefore);
+      expect(ledger.journal().filter((tx) => tx.reason === 'order.hold.released')).toHaveLength(0);
+      expect(ledger.reconcile()).toEqual({ ok: true });
+    });
+
+    it('lists before cancel when engine is live (open+hold)', async () => {
+      await fund(ALICE, 'USDT', '1000');
+      const order = await trade.placeOrder(principalFor(ALICE), {
+        marketId: btcusdt.id,
+        side: 'buy',
+        type: 'limit',
+        qty: amt('2'),
+        price: amt('100'),
+        clientOrderId: 'open-hold-engine-live',
+      });
+      matching.listedMarkets.length = 0;
+      matching.cancelledOrders.length = 0;
+
+      const result = await trade.reconcileOrder(order.id);
+
+      expect(result.case).toBe('open_hold_engine_cleared');
+      expect(result.engineLive).toBe(true);
+      expect(matching.listedMarkets[0]).toBe(btcusdt.id);
+      expect(matching.cancelledOrders).toEqual([order.id]);
+      expect(await heldFor(ALICE, 'USDT', order.id)).toBe('0');
+      expect(ledger.reconcile()).toEqual({ ok: true });
+    });
+  });
+
+  describe('CX-9 reconcile — open+engine no hold (fail closed)', () => {
+    it('never invents a hold; terminalizes and reports fail_closed', async () => {
+      await fund(ALICE, 'USDT', '1000');
+      const order = await trade.placeOrder(principalFor(ALICE), {
+        marketId: btcusdt.id,
+        side: 'buy',
+        type: 'limit',
+        qty: amt('2'),
+        price: amt('100'),
+        clientOrderId: 'open-engine-no-hold',
+      });
+      expect(await heldFor(ALICE, 'USDT', order.id)).toBe('200');
+
+      await ledger.post(
+        recipes.orderHoldRelease({
+          orderId: order.id,
+          userId: ALICE,
+          assetId: 'USDT',
+          amount: amt('200'),
+          sequence: 0,
+        }),
+      );
+      expect(await heldFor(ALICE, 'USDT', order.id)).toBe('0');
+      expect((await trade.findOrder(order.id))?.status).toBe('open');
+
+      const result = await trade.reconcileOrder(order.id);
+
+      expect(result.case).toBe('open_engine_no_hold');
+      expect(result.action).toBe('fail_closed');
+      expect(result.engineLive).toBe(true);
+      expect(result.holdBefore).toBe('0');
+      expect(await avail(ALICE, 'USDT')).toBe('1000');
+      expect(await heldFor(ALICE, 'USDT', order.id)).toBe('0');
+      expect((await trade.findOrder(order.id))?.status).toBe('cancelled');
+      expect(ledger.journal().filter((tx) => tx.reason === 'order.hold')).toHaveLength(1);
+      expect(ledger.journal().filter((tx) => tx.reason === 'order.hold.released')).toHaveLength(1);
+      expect(ledger.reconcile()).toEqual({ ok: true });
+    });
+  });
+
+  describe('scheduled reconcile age floor', () => {
+    async function insertPending(clientOrderId: string): Promise<string> {
+      const orderId = orderIdFor(ALICE, btcusdt.id, clientOrderId);
+      await sql`
+        INSERT INTO trade.orders (
+          id, user_id, market_id, client_order_id, side, type, price, qty, status, tif,
+          hold_asset, hold_amount, fee_discount_bps
+        ) VALUES (
+          ${orderId}, ${ALICE}, ${btcusdt.id}, ${clientOrderId}, 'buy', 'limit',
+          ${'100'}::numeric, ${'2'}::numeric, 'pending', 'GTC',
+          'USDT', ${'200'}::numeric, 0
+        )
+      `;
+      return orderId;
+    }
+
+    function tickMatching(orderId: string, afterPlan?: () => Promise<void>) {
+      return {
+        listMarkets: async () => ({ markets: [btcusdt.id] }),
+        reconcile: async () => {
+          if (afterPlan) await afterPlan();
+          return {
+            checked: 1,
+            agreed: 0,
+            refusals: 0,
+            ok: true,
+            findings: [
+              {
+                orderId,
+                case: 'counterpart_unfunded_engine_missing' as const,
+                verdict: 'auto' as const,
+                engine: 'engine: NOT LIVE',
+                counterpart: 'counterpart: PENDING funded=false',
+                reason: 'intent row the ledger never funded',
+              },
+            ],
+          };
+        },
+      };
+    }
+
+    it('keeps a pending row younger than the floor', async () => {
+      const orderId = await insertPending('tick-young');
+      const result = await runEngineLedgerReconcileTick({
+        sql,
+        ledger,
+        matching: tickMatching(orderId),
+      });
+      expect(result.deleted).toEqual([]);
+      expect(result.plan.deleteUnfundedPendingIds).toEqual([orderId]);
+      expect((await trade.findOrder(orderId))?.status).toBe('pending');
+      expect(await heldFor(ALICE, 'USDT', orderId)).toBe('0');
+    });
+
+    it('deletes a pending row older than the floor', async () => {
+      const orderId = await insertPending('tick-old');
+      await sql`
+        UPDATE trade.orders
+           SET updated_at = now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS + 1})
+         WHERE id = ${orderId}
+      `;
+      const result = await runEngineLedgerReconcileTick({
+        sql,
+        ledger,
+        matching: tickMatching(orderId),
+      });
+      expect(result.deleted).toEqual([orderId]);
+      expect(await trade.findOrder(orderId)).toBeNull();
+      expect(ledger.journal().filter((tx) => tx.reason === 'order.hold')).toHaveLength(0);
+    });
+
+    it('leaves the row when a hold commits after the plan read', async () => {
+      await fund(ALICE, 'USDT', '1000');
+      const orderId = await insertPending('tick-late-hold');
+      const result = await runEngineLedgerReconcileTick({
+        sql,
+        ledger,
+        matching: tickMatching(orderId, async () => {
+          await ledger.post(recipes.orderHold({ orderId, userId: ALICE, assetId: 'USDT', amount: amt('200') }));
+        }),
+      });
+      expect(result.plan.deleteUnfundedPendingIds).toEqual([orderId]);
+      expect(result.deleted).toEqual([]);
+      expect((await trade.findOrder(orderId))?.status).toBe('pending');
+      expect(await heldFor(ALICE, 'USDT', orderId)).toBe('200');
+      expect(ledger.journal().filter((tx) => tx.reason === 'order.hold')).toHaveLength(1);
+      expect(ledger.reconcile()).toEqual({ ok: true });
     });
   });
 
