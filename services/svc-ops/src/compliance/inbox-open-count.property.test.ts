@@ -13,7 +13,7 @@ import { createOpsRouter } from '../router.js';
 import { createMemoryComplianceStore, type ComplianceStore } from './store.js';
 
 // One figure, two screens: an inbox's openCount on the inbox list is the same number as the case list's total for that
-// inbox, whatever the inbox's own filter and whatever state its cases are in (#10174).
+// inbox, whatever the inbox's own filter and whatever state its cases are in.
 
 const SECRET = 'a-ops-mount-test-edge-secret-long-enough';
 const OPERATOR = '11111111-1111-4111-8111-111111111111';
