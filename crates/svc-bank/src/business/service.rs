@@ -1032,11 +1032,11 @@ pub fn approve(
     assert_role(d, &a.account_id, checker, Capability::Approve)?;
     resolve_settle_target(d, &a)?;
     let claimed = d.store.rows(
-            "UPDATE bank.business_approvals \
-                SET status = 'approved', checker_user_id = $2, transfer_id = $1, decided_at = now() \
-              WHERE id = $1::text::uuid AND status = 'pending' AND hold_ledger_tx_id IS NOT NULL RETURNING id",
-            &[&a.id, &checker],
-        )?;
+        "UPDATE bank.business_approvals \
+            SET status = 'approved', checker_user_id = $2, transfer_id = $1, decided_at = now() \
+          WHERE id = $1::text::uuid AND status = 'pending' AND hold_ledger_tx_id IS NOT NULL RETURNING id",
+        &[&a.id, &checker],
+    )?;
     if claimed.is_empty() {
         return Err(inactive(format!("Approval {} is no longer pending", a.id)));
     }
@@ -1065,11 +1065,11 @@ fn finish_settle(d: &Deps<'_>, a: &Approval) -> Result<(String, String), Refusal
                 return Err(refusal);
             }
             let closed = d.store.rows(
-                    "UPDATE bank.business_approvals \
-                        SET status = 'rejected', rejection_code = 'bank.recipient_cannot_receive', decided_at = now() \
-                      WHERE id = $1::text::uuid AND status = 'approved' AND ledger_tx_id IS NULL RETURNING id",
-                    &[&a.id],
-                )?;
+                "UPDATE bank.business_approvals \
+                    SET status = 'rejected', rejection_code = 'bank.recipient_cannot_receive', decided_at = now() \
+                  WHERE id = $1::text::uuid AND status = 'approved' AND ledger_tx_id IS NULL RETURNING id",
+                &[&a.id],
+            )?;
             if !closed.is_empty()
                 && let Err(release_error) = release_hold(d, a)
             {
@@ -1099,11 +1099,11 @@ fn finish_settle(d: &Deps<'_>, a: &Approval) -> Result<(String, String), Refusal
                     return Err(error.refusal());
                 }
                 let rejected = d.store.rows(
-                        "UPDATE bank.business_approvals \
-                            SET status = 'rejected', rejection_code = 'bank.business_settle_unposted', decided_at = now() \
-                          WHERE id = $1::text::uuid AND status = 'approved' AND ledger_tx_id IS NULL RETURNING id",
-                        &[&a.id],
-                    )?;
+                    "UPDATE bank.business_approvals \
+                        SET status = 'rejected', rejection_code = 'bank.business_settle_unposted', decided_at = now() \
+                      WHERE id = $1::text::uuid AND status = 'approved' AND ledger_tx_id IS NULL RETURNING id",
+                    &[&a.id],
+                )?;
                 if rejected.is_empty() {
                     let current = approval(d, &a.id)?;
                     if current.status == "approved"
@@ -1130,12 +1130,12 @@ fn record_settled(
     ledger_tx_id: &str,
 ) -> Result<(String, String), Refusal> {
     let recorded = d.store.rows(
-            "UPDATE bank.business_approvals SET ledger_tx_id = $2, status = 'approved', rejection_code = NULL \
-             WHERE id = $1::text::uuid \
-               AND (status = 'approved' OR (status = 'rejected' AND rejection_code = 'bank.recipient_cannot_receive')) \
-               AND (ledger_tx_id IS NULL OR ledger_tx_id = $2) RETURNING id",
-            &[&a.id, &ledger_tx_id],
-        )?;
+        "UPDATE bank.business_approvals SET ledger_tx_id = $2, status = 'approved', rejection_code = NULL \
+         WHERE id = $1::text::uuid \
+           AND (status = 'approved' OR (status = 'rejected' AND rejection_code = 'bank.recipient_cannot_receive')) \
+           AND (ledger_tx_id IS NULL OR ledger_tx_id = $2) RETURNING id",
+        &[&a.id, &ledger_tx_id],
+    )?;
     if recorded.is_empty() {
         return Err(conflict("The proposal no longer names this transfer"));
     }
@@ -1165,11 +1165,11 @@ fn claim_and_release(
     rejection_code: &str,
 ) -> Result<(), Refusal> {
     let claimed = d.store.rows(
-            "UPDATE bank.business_approvals \
-                SET status = $2::text::bank.business_approval_status, checker_user_id = $3, rejection_code = $4, decided_at = now() \
-              WHERE id = $1::text::uuid AND status = 'pending' RETURNING id",
-            &[&a.id, &status, &actor, &rejection_code],
-        )?;
+        "UPDATE bank.business_approvals \
+            SET status = $2::text::bank.business_approval_status, checker_user_id = $3, rejection_code = $4, decided_at = now() \
+          WHERE id = $1::text::uuid AND status = 'pending' RETURNING id",
+        &[&a.id, &status, &actor, &rejection_code],
+    )?;
     if claimed.is_empty() {
         return Err(inactive(format!("Approval {} is no longer pending", a.id)));
     }
@@ -2310,16 +2310,16 @@ pub fn operator_approvals(
     let stamp_id = cursor.as_ref().map(|c| c.1.clone());
     let key_expr = "to_char(a.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US')";
     let rows = d.store.rows(
-            &format!(
-                "SELECT {}, b.spend_threshold::text, {key_expr} \
-                 FROM bank.business_approvals a JOIN bank.business_accounts b ON b.id = a.account_id \
-                 WHERE a.status::text = $1 \
-                   AND ($2::text IS NULL OR {key_expr} > $2 OR ({key_expr} = $2 AND a.id > $3::text::uuid)) \
-                 ORDER BY a.created_at ASC, a.id ASC LIMIT $4",
-                approval_cols("a.")
-            ),
-            &[&status, &stamp, &stamp_id, &limit],
-        )?
+        &format!(
+            "SELECT {}, b.spend_threshold::text, {key_expr} \
+             FROM bank.business_approvals a JOIN bank.business_accounts b ON b.id = a.account_id \
+             WHERE a.status::text = $1 \
+               AND ($2::text IS NULL OR {key_expr} > $2 OR ({key_expr} = $2 AND a.id > $3::text::uuid)) \
+             ORDER BY a.created_at ASC, a.id ASC LIMIT $4",
+            approval_cols("a.")
+        ),
+        &[&status, &stamp, &stamp_id, &limit],
+    )?
         .iter()
         .map(|r| Ok((Approval::from_row(r)?, amount(&get_s(r, 15)?)?, get_s(r, 16)?)))
         .collect::<Result<Vec<_>, Refusal>>()?;

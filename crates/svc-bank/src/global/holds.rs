@@ -367,13 +367,13 @@ pub fn screen(d: &Deps<'_>, send_id: &str) -> Result<bool, Refusal> {
 pub fn request_info(d: &Deps<'_>, send_id: &str, info_request: &str) -> Result<Json, Refusal> {
     let info_request = require_text(info_request, 1000)?;
     let rows = d.store.rows(
-            &format!(
-                "UPDATE bank.global_send_holds SET info_request = $2, updated_at = now() \
-                 WHERE send_id = $1::text::uuid AND state IN ('requested', 'under_review') RETURNING {}",
-                cols("")
-            ),
-            &[&send_id, &info_request],
-        )?
+        &format!(
+            "UPDATE bank.global_send_holds SET info_request = $2, updated_at = now() \
+             WHERE send_id = $1::text::uuid AND state IN ('requested', 'under_review') RETURNING {}",
+            cols("")
+        ),
+        &[&send_id, &info_request],
+    )?
         .iter()
         .map(HoldRow::from_row)
         .collect::<Result<Vec<_>, _>>()?;
@@ -513,11 +513,11 @@ pub fn upload_proof(d: &Deps<'_>, i: &ProofAsk<'_>) -> Result<Json, Refusal> {
     }
     let size32 = i32::try_from(size).map_err(|_| refuse("bank.proof_too_large"))?;
     let moved = d.store.rows(
-            "UPDATE bank.global_send_holds SET proof_name = $2, proof_type = $3, proof_size = $4, proof_sha256 = $5, \
-             proof_bytes = $6, proof_uploaded_at = now(), state = 'under_review', updated_at = now() \
-             WHERE id = $1::text::uuid AND state = 'requested' AND proof_sha256 IS NULL RETURNING id",
-            &[&hold.id, &name, &kind, &size32, &sha, &bytes],
-        )?;
+        "UPDATE bank.global_send_holds SET proof_name = $2, proof_type = $3, proof_size = $4, proof_sha256 = $5, \
+         proof_bytes = $6, proof_uploaded_at = now(), state = 'under_review', updated_at = now() \
+         WHERE id = $1::text::uuid AND state = 'requested' AND proof_sha256 IS NULL RETURNING id",
+        &[&hold.id, &name, &kind, &size32, &sha, &bytes],
+    )?;
     if moved.is_empty() {
         let again: Option<String> = d
             .store
@@ -539,10 +539,10 @@ pub fn upload_proof(d: &Deps<'_>, i: &ProofAsk<'_>) -> Result<Json, Refusal> {
 
 pub fn proof_for(d: &Deps<'_>, send_id: &str) -> Result<Json, Refusal> {
     let row = d.store.rows(
-            "SELECT proof_name, proof_type, proof_bytes FROM bank.global_send_holds \
-             WHERE send_id = $1::text::uuid AND proof_bytes IS NOT NULL ORDER BY created_at DESC LIMIT 1",
-            &[&send_id],
-        )?
+        "SELECT proof_name, proof_type, proof_bytes FROM bank.global_send_holds \
+         WHERE send_id = $1::text::uuid AND proof_bytes IS NOT NULL ORDER BY created_at DESC LIMIT 1",
+        &[&send_id],
+    )?
         .first()
         .map(|r| -> Result<(String, String, Vec<u8>), Refusal> {
             Ok((
@@ -662,10 +662,10 @@ pub fn link_reference(
     }
     let id = uuid()?;
     let inserted = d.store.rows(
-            "INSERT INTO bank.global_incoming_links (id, reference, send_id, linked_by) \
-             VALUES ($1::text::uuid, $2, $3::text::uuid, $4) ON CONFLICT (reference) DO NOTHING RETURNING id",
-            &[&id, &reference, &send_id, &operator_id],
-        )?;
+        "INSERT INTO bank.global_incoming_links (id, reference, send_id, linked_by) \
+         VALUES ($1::text::uuid, $2, $3::text::uuid, $4) ON CONFLICT (reference) DO NOTHING RETURNING id",
+        &[&id, &reference, &send_id, &operator_id],
+    )?;
     if inserted.is_empty() {
         let existing: Option<String> = d
             .store

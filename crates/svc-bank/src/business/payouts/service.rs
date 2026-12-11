@@ -1576,12 +1576,12 @@ pub fn payroll_run_message(m: &RunMessage<'_>) -> String {
 
 fn wallet_of(d: &Deps<'_>, account_id: &str) -> Result<Option<(String, Instant)>, Refusal> {
     let rows = d.store.rows(
-            &format!(
-                "SELECT address, {} FROM bank.business_payroll_wallets WHERE account_id = $1::text::uuid",
-                ms("connected_at")
-            ),
-            &[&account_id],
-        )?;
+        &format!(
+            "SELECT address, {} FROM bank.business_payroll_wallets WHERE account_id = $1::text::uuid",
+            ms("connected_at")
+        ),
+        &[&account_id],
+    )?;
     rows.first().map(|r| Ok((s(r, 0)?, t0(r, 1)?))).transpose()
 }
 
@@ -1615,10 +1615,10 @@ pub fn wallet_offer(
     let offer_id = service_kit::approvals::random_uuid().map_err(Refusal::Other)?;
     let message = wallet_connect_message(account_id, &address, &offer_id);
     d.store.exec(
-            "INSERT INTO bank.business_payroll_wallet_offers (id, account_id, address, message, created_by) \
-             VALUES ($1::text::uuid, $2::text::uuid, $3, $4, $5)",
-            &[&offer_id, &account_id, &address, &message, &user_id],
-        )?;
+        "INSERT INTO bank.business_payroll_wallet_offers (id, account_id, address, message, created_by) \
+         VALUES ($1::text::uuid, $2::text::uuid, $3, $4, $5)",
+        &[&offer_id, &account_id, &address, &message, &user_id],
+    )?;
     Ok(Json::obj([
         ("offerId", Json::str(offer_id)),
         ("message", Json::str(message)),
@@ -1632,9 +1632,9 @@ pub fn connect_wallet(
     signature: &str,
 ) -> Result<Json, Refusal> {
     let rows = d.store.rows(
-            "SELECT account_id::text, address, message FROM bank.business_payroll_wallet_offers WHERE id = $1::text::uuid",
-            &[&offer_id],
-        )?;
+        "SELECT account_id::text, address, message FROM bank.business_payroll_wallet_offers WHERE id = $1::text::uuid",
+        &[&offer_id],
+    )?;
     let Some(offer) = rows.first() else {
         return Err(refuse(
             "bank.payroll_wallet_invalid",
@@ -1828,9 +1828,9 @@ pub fn create_payroll(d: &Deps<'_>, ask: &NewPayroll<'_>) -> Result<Json, Refusa
         return Err(wallet_missing());
     }
     let prior = d.store.rows(
-            "SELECT account_id::text, name FROM bank.business_crypto_payrolls WHERE id = $1::text::uuid",
-            &[&ask.payroll_id],
-        )?;
+        "SELECT account_id::text, name FROM bank.business_crypto_payrolls WHERE id = $1::text::uuid",
+        &[&ask.payroll_id],
+    )?;
     if let Some(p) = prior.first() {
         if s(p, 0)? != ask.account_id || s(p, 1)? != name {
             return Err(conflict("payroll"));
@@ -1922,9 +1922,9 @@ pub fn prepare_run(
         return Err(field("A period is a month, YYYY-MM."));
     }
     let rows = d.store.rows(
-            "SELECT account_id::text, asset_id FROM bank.business_crypto_payrolls WHERE id = $1::text::uuid",
-            &[&payroll_id],
-        )?;
+        "SELECT account_id::text, asset_id FROM bank.business_crypto_payrolls WHERE id = $1::text::uuid",
+        &[&payroll_id],
+    )?;
     let Some(p) = rows.first() else {
         return Err(payroll_not_found());
     };
@@ -2017,11 +2017,11 @@ pub fn sign_run(
     signature: &str,
 ) -> Result<Json, Refusal> {
     let rows = d.store.rows(
-            "SELECT r.id::text, r.payroll_id::text, r.wallet_address, r.message, r.status, p.account_id::text \
-               FROM bank.business_crypto_payroll_runs r JOIN bank.business_crypto_payrolls p ON p.id = r.payroll_id \
-              WHERE r.id = $1::text::uuid",
-            &[&run_id],
-        )?;
+        "SELECT r.id::text, r.payroll_id::text, r.wallet_address, r.message, r.status, p.account_id::text \
+           FROM bank.business_crypto_payroll_runs r JOIN bank.business_crypto_payrolls p ON p.id = r.payroll_id \
+          WHERE r.id = $1::text::uuid",
+        &[&run_id],
+    )?;
     let Some(r) = rows.first() else {
         return Err(refuse(
             "bank.contractor_not_found",
@@ -2048,10 +2048,10 @@ pub fn sign_run(
         ));
     }
     d.store.exec(
-            "UPDATE bank.business_crypto_payroll_runs SET status = 'signed', signature = $2, signed_at = now() \
-              WHERE id = $1::text::uuid AND status = 'awaiting_signature'",
-            &[&id, &js_trim(signature)],
-        )?;
+        "UPDATE bank.business_crypto_payroll_runs SET status = 'signed', signature = $2, signed_at = now() \
+          WHERE id = $1::text::uuid AND status = 'awaiting_signature'",
+        &[&id, &js_trim(signature)],
+    )?;
     payroll_view(d, &payroll_id)
 }
 

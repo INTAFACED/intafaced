@@ -675,10 +675,10 @@ pub fn add_recipient(d: &Deps<'_>, i: &NewRecipient<'_>) -> Result<Json, Refusal
     };
     let id = uuid()?;
     d.store.exec(
-            "INSERT INTO bank.global_recipients (id, user_id, idempotency_key, label, name, account, account_kind, bic, country) \
-             VALUES ($1::text::uuid, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (user_id, idempotency_key) DO NOTHING",
-            &[&id, &i.user_id, &key, &label, &name, &account, &kind.as_str(), &bic, &country],
-        )?;
+        "INSERT INTO bank.global_recipients (id, user_id, idempotency_key, label, name, account, account_kind, bic, country) \
+         VALUES ($1::text::uuid, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (user_id, idempotency_key) DO NOTHING",
+        &[&id, &i.user_id, &key, &label, &name, &account, &kind.as_str(), &bic, &country],
+    )?;
     let row = recipient_by_key(d, i.user_id, &key)?;
     let same = row.name == name
         && row.account == account
@@ -959,10 +959,10 @@ fn definite(d: &Deps<'_>, row: &SendRow, code: &str, detail: Option<&str>) -> Re
     }
     let b = blocker(code);
     let written = d.store.exec(
-            "UPDATE bank.global_sends SET status = 'failed', failure_code = $2, failure_blocker = $3, ledger_tx_id = NULL, \
-             updated_at = now() WHERE id = $1::text::uuid AND status = 'submitted'",
-            &[&row.id, &code, &b],
-        );
+        "UPDATE bank.global_sends SET status = 'failed', failure_code = $2, failure_blocker = $3, ledger_tx_id = NULL, \
+         updated_at = now() WHERE id = $1::text::uuid AND status = 'submitted'",
+        &[&row.id, &code, &b],
+    );
     match written {
         Ok(_) => pay(code, detail),
         Err(e) => e,
@@ -1163,10 +1163,10 @@ fn confirm_refused(
     amount: Amount,
 ) -> Refusal {
     let marked = d.store.exec(
-            "UPDATE bank.global_sends SET submit_refused_at = now(), updated_at = now() \
-             WHERE id = $1::text::uuid AND status = 'submitted' AND submit_attempted_at IS NOT NULL",
-            &[&row.id],
-        );
+        "UPDATE bank.global_sends SET submit_refused_at = now(), updated_at = now() \
+         WHERE id = $1::text::uuid AND status = 'submitted' AND submit_attempted_at IS NOT NULL",
+        &[&row.id],
+    );
     if !matches!(marked, Ok(1)) {
         return refuse("bank.global_outcome_unknown");
     }
@@ -1380,10 +1380,10 @@ fn drive_locked(
             },
         };
         d.store.exec(
-                "UPDATE bank.global_sends SET ledger_tx_id = $2, updated_at = now() \
-                 WHERE id = $1::text::uuid AND status IN ('submitted', 'held') AND ledger_tx_id IS NULL",
-                &[&row.id, &tx.id],
-            )?;
+            "UPDATE bank.global_sends SET ledger_tx_id = $2, updated_at = now() \
+             WHERE id = $1::text::uuid AND status IN ('submitted', 'held') AND ledger_tx_id IS NULL",
+            &[&row.id, &tx.id],
+        )?;
         tx_id = Some(tx.id);
         if let Some(after) = send_by_id(d, &row.id, None)? {
             if after.status == "cancelled" {
@@ -1403,10 +1403,10 @@ fn drive_locked(
     let prior_attempt = row.submit_attempted_at.is_some();
     if !prior_attempt {
         let marked = d.store.exec(
-                "UPDATE bank.global_sends SET submit_attempted_at = now(), updated_at = now() \
-                 WHERE id = $1::text::uuid AND status = 'submitted' AND submit_attempted_at IS NULL",
-                &[&row.id],
-            )?;
+            "UPDATE bank.global_sends SET submit_attempted_at = now(), updated_at = now() \
+             WHERE id = $1::text::uuid AND status = 'submitted' AND submit_attempted_at IS NULL",
+            &[&row.id],
+        )?;
         if marked != 1 {
             return Err(refuse("bank.global_outcome_unknown"));
         }
@@ -1467,26 +1467,26 @@ fn drive_locked(
     }
     let valid_until = lock.valid_until.0;
     let updated = d.store.exec(
-            &format!(
-                "UPDATE bank.global_sends SET status = $2, provider_ref = $3, ledger_tx_id = $4, quote_rate = $5, \
-                 quote_fee = $6, quote_fee_asset = $7, quote_receive = $8, quote_valid_until = {}, quote_eta = $10, \
-                 failure_code = NULL, failure_blocker = NULL, updated_at = now() \
-                 WHERE id = $1::text::uuid AND status = 'submitted'",
-                at("$9")
-            ),
-            &[
-                &row.id,
-                &status,
-                &provider_ref,
-                &tx_id,
-                &lock.rate,
-                &lock.fee,
-                &lock.fee_asset,
-                &lock.receive_amount,
-                &valid_until,
-                &lock.eta,
-            ],
-        )?;
+        &format!(
+            "UPDATE bank.global_sends SET status = $2, provider_ref = $3, ledger_tx_id = $4, quote_rate = $5, \
+             quote_fee = $6, quote_fee_asset = $7, quote_receive = $8, quote_valid_until = {}, quote_eta = $10, \
+             failure_code = NULL, failure_blocker = NULL, updated_at = now() \
+             WHERE id = $1::text::uuid AND status = 'submitted'",
+            at("$9")
+        ),
+        &[
+            &row.id,
+            &status,
+            &provider_ref,
+            &tx_id,
+            &lock.rate,
+            &lock.fee,
+            &lock.fee_asset,
+            &lock.receive_amount,
+            &valid_until,
+            &lock.eta,
+        ],
+    )?;
     if updated != 1 {
         return Err(refuse("bank.global_outcome_unknown"));
     }
@@ -1651,9 +1651,9 @@ pub fn receipt(d: &Deps<'_>, user_id: &str, id: &str) -> Result<Json, Refusal> {
 
 pub fn ops_summary(d: &Deps<'_>) -> Result<Json, Refusal> {
     let grouped = d.store.rows(
-            "SELECT status, asset_id, count(*)::text, sum(amount::numeric)::text FROM bank.global_sends GROUP BY status, asset_id",
-            &[],
-        )?
+        "SELECT status, asset_id, count(*)::text, sum(amount::numeric)::text FROM bank.global_sends GROUP BY status, asset_id",
+        &[],
+    )?
         .iter()
         .map(|r| -> Result<(String, String, String, String), Refusal> {
             Ok((get_s(r, 0)?, get_s(r, 1)?, get_s(r, 2)?, get_s(r, 3)?))
@@ -1833,10 +1833,10 @@ pub fn refund_return(d: &Deps<'_>, send_id: &str, operator: &str) -> Result<Json
     reverse_from_rail(d, &row.id, &account, &rail, amount)
         .map_err(|_| refuse("bank.global_outcome_unknown"))?;
     d.store.exec(
-            "UPDATE bank.global_sends SET status = 'refunded', refund_operator_id = $2, refunded_at = now(), \
-             updated_at = now() WHERE id = $1::text::uuid AND status = 'returned'",
-            &[&row.id, &operator],
-        )?;
+        "UPDATE bank.global_sends SET status = 'refunded', refund_operator_id = $2, refunded_at = now(), \
+         updated_at = now() WHERE id = $1::text::uuid AND status = 'returned'",
+        &[&row.id, &operator],
+    )?;
     Ok(must_send(d, &row.id)?.ops_view())
 }
 
@@ -1850,10 +1850,10 @@ pub fn recall(d: &Deps<'_>, user_id: &str, id: &str, reason: &str) -> Result<Jso
         return Err(refuse("bank.global_not_recallable"));
     }
     d.store.exec(
-            "UPDATE bank.global_sends SET recall_reason = $2, recall_requested_at = now(), updated_at = now() \
-             WHERE id = $1::text::uuid AND recall_requested_at IS NULL",
-            &[&row.id, &reason],
-        )?;
+        "UPDATE bank.global_sends SET recall_reason = $2, recall_requested_at = now(), updated_at = now() \
+         WHERE id = $1::text::uuid AND recall_requested_at IS NULL",
+        &[&row.id, &reason],
+    )?;
     Ok(must_send(d, &row.id)?.view())
 }
 
