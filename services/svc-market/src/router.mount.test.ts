@@ -660,7 +660,7 @@ describe('svc-market mount — commerce scopes', () => {
     updatedAt: '2026-08-09T00:00:00.000Z',
   };
   /** The same row as the catalogue and the seller's own list answer it: with its review state. */
-  const reviewedRow = { ...listingRow, reviewState: 'approved' as const };
+  const reviewedRow = { ...listingRow, reviewState: 'approved' as const, reviewReason: null };
 
   function stubCommerce(opts?: { commissionBps: number | null }) {
     const commissionBps = opts?.commissionBps === undefined ? 500 : opts.commissionBps;

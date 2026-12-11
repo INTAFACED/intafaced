@@ -161,7 +161,7 @@
           },
           "status": {
             "type": "string",
-            "enum": ["active", "archived", "taken_down"]
+            "enum": ["in_review", "rejected", "active", "archived", "taken_down"]
           },
           "createdAt": {
             "type": "string",
@@ -451,7 +451,7 @@
           },
           "status": {
             "type": "string",
-            "enum": ["active", "archived", "taken_down"]
+            "enum": ["in_review", "rejected", "active", "archived", "taken_down"]
           },
           "createdAt": {
             "type": "string",
@@ -605,7 +605,7 @@
           },
           "status": {
             "type": "string",
-            "enum": ["active", "archived", "taken_down"]
+            "enum": ["in_review", "rejected", "active", "archived", "taken_down"]
           },
           "createdAt": {
             "type": "string",
@@ -888,7 +888,7 @@
               },
               "status": {
                 "type": "string",
-                "enum": ["active", "archived", "taken_down"]
+                "enum": ["in_review", "rejected", "active", "archived", "taken_down"]
               },
               "createdAt": {
                 "type": "string",
@@ -1163,7 +1163,7 @@
             },
             "status": {
               "type": "string",
-              "enum": ["active", "archived", "taken_down"]
+              "enum": ["in_review", "rejected", "active", "archived", "taken_down"]
             },
             "createdAt": {
               "type": "string",
@@ -1178,6 +1178,9 @@
             "reviewState": {
               "type": "string",
               "enum": ["in_review", "approved", "rejected", "suspended", "taken_down"]
+            },
+            "reviewReason": {
+              "type": ["string", "null"]
             }
           },
           "required": [
@@ -1192,7 +1195,8 @@
             "status",
             "createdAt",
             "updatedAt",
-            "reviewState"
+            "reviewState",
+            "reviewReason"
           ],
           "additionalProperties": false
         }
@@ -1294,7 +1298,7 @@
             },
             "status": {
               "type": "string",
-              "enum": ["active", "archived", "taken_down"]
+              "enum": ["in_review", "rejected", "active", "archived", "taken_down"]
             },
             "createdAt": {
               "type": "string",
@@ -1309,6 +1313,9 @@
             "reviewState": {
               "type": "string",
               "enum": ["in_review", "approved", "rejected", "suspended", "taken_down"]
+            },
+            "reviewReason": {
+              "type": ["string", "null"]
             },
             "category": {
               "type": "string",
@@ -1329,6 +1336,7 @@
             "createdAt",
             "updatedAt",
             "reviewState",
+            "reviewReason",
             "category"
           ],
           "additionalProperties": false
@@ -1492,7 +1500,7 @@
             },
             "status": {
               "type": "string",
-              "enum": ["active", "archived", "taken_down"]
+              "enum": ["in_review", "rejected", "active", "archived", "taken_down"]
             },
             "createdAt": {
               "type": "string",
@@ -1507,6 +1515,9 @@
             "reviewState": {
               "type": "string",
               "enum": ["in_review", "approved", "rejected", "suspended", "taken_down"]
+            },
+            "reviewReason": {
+              "type": ["string", "null"]
             }
           },
           "required": [
@@ -1521,7 +1532,8 @@
             "status",
             "createdAt",
             "updatedAt",
-            "reviewState"
+            "reviewState",
+            "reviewReason"
           ],
           "additionalProperties": false
         }
@@ -1808,6 +1820,358 @@
           "verdict": "refuse",
           "input": {
             "limit": 0
+          }
+        }
+      ]
+    },
+    "market.ops.listingReview.decide": {
+      "service": "svc-market",
+      "module": "market",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "ops.listingReview.decide",
+      "access": {
+        "caller": "scope",
+        "scope": "market:ops"
+      },
+      "refusals": {
+        "mfa.required": "UNAUTHORIZED",
+        "action_approval.identity_unwired": "PRECONDITION_FAILED",
+        "action_approval.missing": "PRECONDITION_FAILED",
+        "action_approval.consume_failed": "PRECONDITION_FAILED",
+        "market.listing_not_found": "NOT_FOUND",
+        "market.listing_not_in_review": "CONFLICT",
+        "market.listing_review_reason_short": "BAD_REQUEST",
+        "market.listing_review_approval_mismatch": "PRECONDITION_FAILED",
+        "market.review_criteria_unset": "PRECONDITION_FAILED"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "listingId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "round": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "decision": {
+            "type": "string",
+            "enum": ["approved", "rejected"]
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "approvalId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "operationId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["listingId", "round", "decision", "reason"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "listingId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "round": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "decision": {
+            "type": "string",
+            "enum": ["approved", "rejected"]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "actorId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "approverId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["active", "rejected"]
+          }
+        },
+        "required": ["listingId", "round", "decision", "reason", "actorId", "approverId", "decidedAt", "status"],
+        "additionalProperties": false
+      },
+      "accept": {
+        "decided": "an approved listing is on sale and a rejected one is not"
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "listingId": "11111111-1111-4111-8111-111111111111",
+            "round": 1,
+            "decision": "approved",
+            "reason": "Meets every criterion",
+            "approvalId": "a-1",
+            "operationId": "op-1"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "listingId": "11111111-1111-4111-8111-111111111111",
+            "round": 0,
+            "decision": "approved",
+            "reason": "Meets every criterion"
+          }
+        }
+      ]
+    },
+    "market.ops.listingReview.list": {
+      "service": "svc-market",
+      "module": "market",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "ops.listingReview.list",
+      "access": {
+        "caller": "scope",
+        "scope": "market:ops"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": ["in_review", "approved", "rejected", "taken_down"]
+          },
+          "limit": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 100
+          }
+        },
+        "required": ["state", "limit"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "criteria": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "listingId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "offerType": {
+                  "type": "string",
+                  "enum": ["one_time", "subscription"]
+                },
+                "assetId": {
+                  "type": "string"
+                },
+                "price": {
+                  "type": "string"
+                },
+                "periodSeconds": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["in_review", "rejected", "active", "archived", "taken_down"]
+                },
+                "state": {
+                  "type": "string",
+                  "enum": ["in_review", "approved", "rejected", "taken_down"]
+                },
+                "round": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "seller": {
+                  "type": "object",
+                  "properties": {
+                    "vendorId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                    },
+                    "userId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                    },
+                    "displayName": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["vendorId", "userId", "displayName"],
+                  "additionalProperties": false
+                },
+                "submittedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "audit": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": ["approved", "rejected", "taken_down"]
+                      },
+                      "round": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "reason": {
+                        "type": "string"
+                      },
+                      "actorId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                      },
+                      "approverId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                      }
+                    },
+                    "required": ["action", "round", "reason", "actorId", "approverId", "at"],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "listingId",
+                "title",
+                "description",
+                "offerType",
+                "assetId",
+                "price",
+                "periodSeconds",
+                "status",
+                "state",
+                "round",
+                "seller",
+                "submittedAt",
+                "audit"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["criteria", "entries"],
+        "additionalProperties": false
+      },
+      "accept": {
+        "listingTerms": "the price is an exact unsigned decimal string, the asset is named, and a subscription names its period"
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "state": "in_review",
+            "limit": 50
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "state": "applied",
+            "limit": 50
           }
         }
       ]
@@ -4409,6 +4773,172 @@
       "samples": [
         {
           "verdict": "accept"
+        }
+      ]
+    },
+    "market.submitStrategyListing": {
+      "service": "svc-market",
+      "module": "market",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "submitStrategyListing",
+      "access": {
+        "caller": "scope",
+        "scope": "market:write",
+        "module": "market"
+      },
+      "refusals": {
+        "market.commission_not_configured": "PRECONDITION_FAILED",
+        "market.vendor_not_found": "NOT_FOUND",
+        "market.vendor_not_approved": "FORBIDDEN",
+        "market.stake_required": "FORBIDDEN",
+        "market.slots_exhausted": "CONFLICT",
+        "market.slot_required": "PRECONDITION_FAILED",
+        "market.listing_title_required": "BAD_REQUEST",
+        "market.listing_description_required": "BAD_REQUEST",
+        "market.listing_asset_required": "BAD_REQUEST",
+        "market.listing_invalid_price": "BAD_REQUEST",
+        "market.subscription_period_unset": "PRECONDITION_FAILED"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "assetId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "price": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "periodSeconds": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": ["title", "description", "assetId", "price", "periodSeconds"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "vendorId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "offerType": {
+            "type": "string",
+            "enum": ["one_time", "subscription"]
+          },
+          "assetId": {
+            "type": "string"
+          },
+          "price": {
+            "type": "string"
+          },
+          "periodSeconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": ["in_review", "rejected", "active", "archived", "taken_down"]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "reviewState": {
+            "type": "string",
+            "enum": ["in_review", "approved", "rejected", "suspended", "taken_down"]
+          },
+          "reviewReason": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": [
+          "id",
+          "vendorId",
+          "title",
+          "description",
+          "offerType",
+          "assetId",
+          "price",
+          "periodSeconds",
+          "status",
+          "createdAt",
+          "updatedAt",
+          "reviewState",
+          "reviewReason"
+        ],
+        "additionalProperties": false
+      },
+      "accept": {
+        "listingTerms": "the price is an exact unsigned decimal string, the asset is named, and a subscription names its period",
+        "inReview": "a submitted listing is in review and not on sale"
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "title": "Grid",
+            "description": "A grid",
+            "assetId": "USDC",
+            "price": "10",
+            "periodSeconds": 2592000
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "title": "Grid",
+            "description": "A grid",
+            "assetId": "USDC",
+            "price": "10",
+            "periodSeconds": 2592000,
+            "profitShareBps": 10
+          }
         }
       ]
     },

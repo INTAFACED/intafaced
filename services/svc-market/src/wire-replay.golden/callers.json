@@ -130,6 +130,16 @@
     "caller": "scope"
   },
   {
+    "path": "ops.listingReview.decide",
+    "type": "mutation",
+    "caller": "scope"
+  },
+  {
+    "path": "ops.listingReview.list",
+    "type": "query",
+    "caller": "scope"
+  },
+  {
     "path": "ops.sales",
     "type": "query",
     "caller": "scope"
@@ -232,6 +242,11 @@
   {
     "path": "slots",
     "type": "query",
+    "caller": "scope"
+  },
+  {
+    "path": "submitStrategyListing",
+    "type": "mutation",
     "caller": "scope"
   },
   {

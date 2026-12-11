@@ -105,12 +105,13 @@ export function assertMyPurchasesListLimit(limit: number | undefined): number {
  */
 
 export type OfferType = 'one_time' | 'subscription';
-export type ListingStatus = 'active' | 'archived' | 'taken_down';
+/** `in_review` and `rejected` are the founders' listing review (`listing-review.ts`): neither is on sale. */
+export type ListingStatus = 'in_review' | 'rejected' | 'active' | 'archived' | 'taken_down';
 export type ListingSort = 'newest' | 'priceAsc' | 'priceDesc' | 'title';
 
 /** Post-await sellability state for `assertListingSellable`, parsed where read. */
 const SellableStateRow = z.object({
-  listing_status: z.enum(['active', 'archived', 'taken_down']),
+  listing_status: z.enum(['in_review', 'rejected', 'active', 'archived', 'taken_down']),
   vendor_status: z.enum(['applied', 'approved', 'rejected', 'suspended']).nullable(),
   vendor_has_slot: z.boolean(),
   listing_has_slot: z.boolean(),
@@ -122,6 +123,8 @@ const SellableStateRow = z.object({
  * on that review until an operator takes the listing down. So a listing's review state is its seller's review, unless
  * the listing itself was taken down:
  *   · `taken_down`, an operator took this listing down (`takedownListing`);
+ *   · `in_review` or `rejected`, the listing itself was submitted to the founders' listing review (`listing-review.ts`)
+ *     and waits there or was refused there;
  *   · otherwise the seller's: `in_review` (applied, not yet decided), `approved`, `rejected` or `suspended`.
  * The public catalogue only ever holds approved sellers' live listings, so a public row reads `approved`; the seller's
  * own list shows every state. A rejected or suspended seller's state reaches only that seller (see `eligibilityFor`).
@@ -131,11 +134,22 @@ export function listingReviewState(
   vendorStatus: 'applied' | 'approved' | 'rejected' | 'suspended',
 ): ListingReviewState {
   if (listingStatus === 'taken_down') return 'taken_down';
+  if (listingStatus === 'in_review' || listingStatus === 'rejected') return listingStatus;
   return vendorStatus === 'applied' ? 'in_review' : vendorStatus;
 }
 
-/** A listing row as a catalogue or the seller's own list answers it: with its review state. */
-export type ReviewedListingRecord = ListingRecord & { reviewState: ListingReviewState };
+/**
+ * A listing row as a catalogue or the seller's own list answers it: with its review state, and the founders' reason when
+ * they rejected or took it down (the seller's own list only; null on every catalogue row).
+ */
+export type ReviewedListingRecord = ListingRecord & { reviewState: ListingReviewState; reviewReason: string | null };
+
+/** The founders' reason a seller sees on their own listing: a rejection's or a takedown's, else none. */
+export function listingReviewReason(row: { status: ListingStatus; review_reason?: string | null; taken_down_reason?: string | null }) {
+  if (row.status === 'rejected') return row.review_reason ?? null;
+  if (row.status === 'taken_down') return row.taken_down_reason ?? null;
+  return null;
+}
 
 export const MARKET_LISTINGS_SORT_UNSET = 'market.listings_sort_unset' as const;
 export const MARKET_LISTINGS_SORT_UNKNOWN = 'market.listings_sort_unknown' as const;
@@ -281,6 +295,8 @@ interface ListingRow {
   status: ListingStatus;
   created_at: Date;
   updated_at: Date;
+  review_reason?: string | null;
+  taken_down_reason?: string | null;
   vendor_listing_count?: string;
   /** Microseconds since epoch, text, for the newest keyset. */
   created_us?: string;
@@ -427,6 +443,11 @@ export class CommerceService {
      * Strategy listings stay uncategorised in this slice — a slug there refuses.
      */
     category?: string | null;
+    /**
+     * Written `in_review` for the founders' listing review (MC-market-03) instead of `active`: it holds its slot and is
+     * on no public list until two founders approve it.
+     */
+    submitForReview?: boolean;
   }): Promise<ListingRecord> {
     // Commission law before stake burn: a blank rate must not consume a slot
     // for inventory that can never settle (D26-P1-M2). Same door for
@@ -475,7 +496,7 @@ export class CommerceService {
     // Insert listing first so the id can name the slot claim (idempotent ref).
     const inserted = await this.sql<ListingRow[]>`
       INSERT INTO market.listings (
-        vendor_id, title, description, offer_type, asset_id, price, period_seconds, status, category
+        vendor_id, title, description, offer_type, asset_id, price, period_seconds, status, category, review_submitted_at
       )
       VALUES (
         ${vendor.id},
@@ -485,8 +506,9 @@ export class CommerceService {
         ${assetId},
         ${priceStr}::numeric,
         ${periodSeconds},
-        'active',
-        ${category}
+        ${input.submitForReview ? 'in_review' : 'active'},
+        ${category},
+        ${input.submitForReview ? new Date() : null}
       )
       RETURNING *
     `;
@@ -591,7 +613,11 @@ export class CommerceService {
        ORDER BY created_at DESC
        LIMIT ${limit}
     `;
-    return rows.map((row) => ({ ...toListing(row), reviewState: listingReviewState(row.status, mine.status) }));
+    return rows.map((row) => ({
+      ...toListing(row),
+      reviewState: listingReviewState(row.status, mine.status),
+      reviewReason: listingReviewReason(row),
+    }));
   }
 
   async getListing(listingId: string): Promise<ListingRecord | null> {
@@ -684,7 +710,7 @@ export class CommerceService {
         const entitled = await this.vendors.entitledListingRefs(row.vendor_id);
         if (!entitled.has(row.id)) continue;
         // Listed means the seller is approved (`eligibilityFor`) and the row is active: its review state is approved.
-        out.push({ ...toListing(row), reviewState: listingReviewState(row.status, 'approved') });
+        out.push({ ...toListing(row), reviewState: listingReviewState(row.status, 'approved'), reviewReason: null });
       } catch (err) {
         // stake_unavailable and friends — drop this vendor's rows, keep the page.
         if (err instanceof MarketError && err.code === 'market.stake_unavailable') continue;
@@ -728,7 +754,7 @@ export class CommerceService {
         if (!(await this.listingHoldsLiveSlot(row.id, row.vendor_id))) continue;
         const entitled = await this.vendors.entitledListingRefs(row.vendor_id);
         if (!entitled.has(row.id)) continue;
-        out.push({ ...toListing(row), reviewState: listingReviewState(row.status, 'approved'), category });
+        out.push({ ...toListing(row), reviewState: listingReviewState(row.status, 'approved'), reviewReason: null, category });
       } catch (err) {
         if (err instanceof MarketError && err.code === 'market.stake_unavailable') continue;
         throw err;
@@ -1870,7 +1896,7 @@ function toPublicListing(row: ListingRow): PublicListingRecord {
     throw new MarketError('market.vendor_listing_count_unreadable', 'market.vendor_listing_count_unreadable');
   }
   // Only rows `catalogueRowVisible` passed (approved seller, active row) reach here.
-  return { ...toListing(row), reviewState: listingReviewState(row.status, 'approved'), vendorListingCount: count };
+  return { ...toListing(row), reviewState: listingReviewState(row.status, 'approved'), reviewReason: null, vendorListingCount: count };
 }
 
 function resolveListingSort(sort: string | undefined): ListingSort {
