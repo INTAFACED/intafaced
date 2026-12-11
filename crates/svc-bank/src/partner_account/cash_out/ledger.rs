@@ -1,24 +1,12 @@
-//! The ledger as a cash-out reads and posts it: the available balance, the four recipes a ledger-held cash-out
-//! posts (`withdrawHold`, `withdrawSettle`, `withdrawReverse` and `deposit` from `packages/ledger-client`), and a
-//! look-up by a recipe's idempotency key.
-//!
-//! A cash-out never assembles entries: it names a recipe and its inputs ([`Recipe`]), and svc-ledger builds the entries
-//! from `packages/ledger-client/src/recipes/` on its `postRecipe` door, as every slice posts ([`HttpLedger`], over
-//! `spaces::ports::LedgerHttp`). A door built without the service's environment is handed [`Unwired`], which refuses
-//! every read and post as an opaque failure: what the TypeScript answers with no ledger that answers.
-
 use service_kit::money::{Amount, format_amount};
 
 use crate::errors::Refusal;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Recipe {
-    /// `withdrawHold`: `available` into this withdrawal's own hold.
     WithdrawHold(Withdrawal),
     WithdrawSettle(Withdrawal),
-    /// `withdrawReverse`: the hold back to `available`.
     WithdrawReverse(Withdrawal),
-    /// `deposit`: from the rail boundary into `available`.
     Deposit {
         user_id: String,
         asset_id: String,
@@ -86,12 +74,10 @@ impl Recipe {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PostError {
-    /// `InsufficientFundsError`: the account it draws on holds less.
     InsufficientFunds,
     Failed(Refusal),
 }
 
-/// What a cash-out asks of svc-ledger (`Pick<LedgerClient, 'post' | 'getTxByKey'>` and `ramps.availableOf`).
 pub trait Ledger: Send + Sync {
     fn available(&self, user_id: &str, asset_id: &str) -> Result<Amount, Refusal>;
     fn post(&self, recipe: &Recipe) -> Result<String, PostError>;
@@ -196,7 +182,6 @@ mod tests {
     }
 
     #[test]
-    #[allow(clippy::unwrap_used, reason = "a test: a failure is the point")]
     fn a_cash_out_posts_its_recipe_by_name_and_key_and_keeps_a_short_balance_apart() {
         let calls = Arc::new(Mutex::new(Vec::new()));
         let ledger = HttpLedger(Box::new(Recipes(

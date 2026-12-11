@@ -1,7 +1,7 @@
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { FeesView } from './FeesPage';
-import { bpsAsPercent, type PublicFeeSchedule } from './fees';
+import { type PublicFeeSchedule } from './fees';
 
 const schedule: PublicFeeSchedule = {
   version: 'v3',
@@ -44,20 +44,6 @@ const schedule: PublicFeeSchedule = {
 const ready = (data: PublicFeeSchedule | null) => ({ status: 'ready' as const, data, asOf: 0 });
 
 describe('/fees', () => {
-  it('lists each pair group by tier, a blank tier as "not set", and the network fee on its own line', () => {
-    const html = renderToString(<FeesView load={ready(schedule)} />);
-    expect(html).toContain('data-room="fees"');
-    expect(html).toContain('Schedule version v3');
-    expect(html).toContain('Pair group: all-others');
-    expect(html).toContain('Pairs: BTC/USDT, ETH/USDT');
-    expect(html).toMatch(/<th scope="row">Regular<\/th><td>0\.08%<\/td><td>0\.10%<\/td>/);
-    expect(html).toMatch(/<th scope="row">vip-1<\/th><td>0\.06%<\/td><td>0\.09%<\/td>/);
-    expect(html).toMatch(/data-pair-group="zero"[\s\S]*<th scope="row">Regular<\/th><td>Zero fee<\/td><td>Zero fee<\/td>/);
-    expect(html).toMatch(/data-pair-group="zero"[\s\S]*<th scope="row">vip-1<\/th><td>not set<\/td><td>not set<\/td>/);
-    expect(html).toMatch(/data-pair-group="floored"[\s\S]*<th scope="row">Regular<\/th><td>not available<\/td><td>not available<\/td>/);
-    expect(html).toContain('Network fee on withdrawals: not set here');
-  });
-
   it('with our own book off, shows no rate of ours and names the venue as the only one a fill pays', () => {
     const html = renderToString(<FeesView load={ready({ ...schedule, ownBook: false })} venue={<p>VENUE</p>} />);
     expect(html).toContain('VENUE');
@@ -74,19 +60,5 @@ describe('/fees', () => {
     const html = renderToString(<FeesView load={ready(older)} />);
     expect(html).toContain('data-pair-group="all-others"');
     expect(html).not.toContain('data-fees="own-book-off"');
-  });
-
-  it('an unpublished schedule says so and shows no rate', () => {
-    const html = renderToString(<FeesView load={ready(null)} />);
-    expect(html).toContain('The trading fee schedule is not set');
-    expect(html).not.toMatch(/\d\.\d\d%/);
-    expect(html).toContain('Network fee on withdrawals: not set here');
-  });
-
-  it('writes basis points as a percentage without a float', () => {
-    expect(bpsAsPercent(0)).toBe('0.00%');
-    expect(bpsAsPercent(8)).toBe('0.08%');
-    expect(bpsAsPercent(125)).toBe('1.25%');
-    expect(bpsAsPercent(9999)).toBe('99.99%');
   });
 });

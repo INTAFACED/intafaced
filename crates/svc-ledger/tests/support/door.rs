@@ -214,7 +214,6 @@ impl Kit {
         }
     }
 
-    /// `service`'s own key, for a client that signs its own calls (svc-agents' `LedgerHttp`).
     pub fn signer(&self, service: &str) -> Arc<ServiceSigner> {
         self.signers
             .iter()

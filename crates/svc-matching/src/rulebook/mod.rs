@@ -1,11 +1,3 @@
-//! The published rulebook (`rulebook.ts`): owner-authored text in seven fixed sections, journalled by the engine as
-//! `rulebook_version` records through a two-person publish. Nothing here ships default text: with no version in force
-//! the rulebook is unpublished. A version is append-only: once published it never changes, and a change is a new
-//! version. The journal is the only source of the public rulebook.
-//!
-//! What `rulebook.ts` holds besides, and this does not: `readRulebook`, `presentRulebook`, `bestExecutionClaim` and
-//! `certifiedVenueClaim`, which nothing calls.
-
 pub mod refuse;
 
 use service_kit::json::Json;
@@ -59,7 +51,6 @@ pub struct Version {
     pub approval_id: String,
 }
 
-/// `rulebookUnpublishedRefuse()`.
 pub fn unpublished_refuse() -> Reject {
     Reject::new(RULEBOOK_UNPUBLISHED, user_copy(RULEBOOK_UNPUBLISHED))
 }

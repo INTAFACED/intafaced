@@ -1,14 +1,3 @@
-//! svc-pay's withdrawal to another person's platform address, settled by svc-bank as one person-to-person send
-//! (W-withdraw-14), against the Rust code on a real Postgres. Ports every check of the TypeScript's
-//! `transfers/internal-withdrawal.db.test.ts`, and the one test of `transfers/transfer-message.db.test.ts` the moves
-//! suite does not (`transfers.toUser` with a note), each test named after the TypeScript test's words. The TypeScript
-//! drives `settleWithdrawal` on the service, and the door through the router; here the service is
-//! `personal::settle_withdrawal` and the door is the Rust door, signed as the calling service.
-//!
-//! The ledger is the moves suite's stand-in (`bankTransfer` booked once per key, `ledger.insufficient_funds` when the
-//! payer holds too little), with two knobs the TypeScript gets by wrapping its memory ledger: a post whose answer is
-//! lost, and a booked key a lookup does not see yet. Without `TEST_DATABASE_URL` each test skips; with
-//! `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -85,9 +74,6 @@ fn at(iso: &str) -> i64 {
 fn set_now(ms: i64) {
     CLOCK.with(|n| n.set(ms));
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// Stand-ins: svc-ledger's book, svc-identity's reads, the directory, the freeze.
 
 type Acct = (String, String, String, String);
 
@@ -302,7 +288,6 @@ impl Ledger for Book {
     }
 }
 
-/// svc-identity's reads, shared between the test and the door.
 #[derive(Clone, Default)]
 struct Identity(Arc<MemoryIdentity>);
 
@@ -382,7 +367,6 @@ fn partner_wiring() -> PartnerWiring {
     PartnerWiring {
         partner: Some(TestPartner::new().unwrap()),
         freeze: Box::new(Open),
-        // The custodial layer, kept and switched on: this suite proves its posts (AGENTS.md floor 1).
         custody_layer: "on".to_owned(),
         cash_legs: None,
         pay_in: None,

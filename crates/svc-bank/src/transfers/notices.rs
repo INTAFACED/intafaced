@@ -1,7 +1,3 @@
-//! The slice's notices on the bus (`transfers/transfer-notices.ts`, `transfers/request-notices.ts`): each payload is
-//! checked against its catalogue schema (`packages/events/src/catalog.ts`) and sent in `buildEnvelope`'s envelope,
-//! `{ id, subject, version, occurredAt, producer, idempotencyKey, payload }`, under its business key as the message id.
-
 use service_kit::approvals::random_uuid;
 use service_kit::json::Json;
 use service_kit::time::{Instant, js_date};

@@ -1223,7 +1223,6 @@ pub fn score_spread_at_most(rows: &[StandingRecord], threshold: f64) -> bool {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, reason = "tests")]
 mod tests {
     use super::*;
     use service_kit::time::js_date;

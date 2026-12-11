@@ -129,7 +129,6 @@ fn order(s: &Spec) -> EngineOrder {
     o
 }
 
-/// `seed`: every helper submit must be accepted.
 fn seed(book: &mut OrderBook, s: Spec) -> SubmitResult {
     let result = book.submit(&order(&s), None);
     assert!(
@@ -1580,7 +1579,6 @@ fn expected_remaining_refuses_amend_after_a_partial_fill_and_leaves_order_untouc
     assert_eq!(fill.fills.len(), 1);
     assert_eq!(f(fill.fills[0].qty), "4");
 
-    // Caller observed remaining 10 before the fill crossed: engine refuses remaining_mismatch.
     let stale = book.amend(
         &EngineAmend {
             expected_remaining: Some(a("10")),
@@ -1602,7 +1600,6 @@ fn expected_remaining_refuses_amend_after_a_partial_fill_and_leaves_order_untouc
     assert_eq!(f(live.remaining), "6");
     assert_eq!(live.version, 1);
 
-    // Once the caller observes the current remaining (6), the amend succeeds.
     let ok = book.amend(
         &EngineAmend {
             expected_remaining: Some(a("6")),

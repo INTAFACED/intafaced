@@ -154,8 +154,7 @@ pub fn job(d: &Deps<'_>, path: &str, body: &Value) -> Option<Response> {
     }
     Some(
         match service::batch_limit(body_limit(body)).and_then(|limit| {
-            #[allow(clippy::cast_precision_loss, reason = "a batch of at most 10000")]
-            let l = limit as f64;
+            let l = f64::from(i32::try_from(limit).unwrap_or(i32::MAX));
             service::run_due(d, d.now(), Some(l))
         }) {
             Ok(report) => ok(&report.json()),

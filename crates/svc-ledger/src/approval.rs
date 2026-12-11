@@ -1,10 +1,3 @@
-//! The identity approval an operator write spends (`services/svc-ledger/src/ledger/action-approval-consume.ts`).
-//!
-//! The ledger never takes a typed-in second name: the operator door names an approval and its operation, the ledger
-//! binds them to the action (`ledgerActionPayloadHash`), the target and the version it read, and svc-identity consumes
-//! it once (`service_kit::approvals`). Freezing is a protective brake any operator may pull with an approval; every
-//! other action (the thaw) also needs identity's attestation that the proposer and the approver are two founders.
-
 use std::sync::Arc;
 
 use service_kit::approvals::{
@@ -29,7 +22,6 @@ pub trait Approvals: Send + Sync {
     fn consume(&self, input: &ConsumeInput<'_>) -> Result<Consumed, Refused>;
 }
 
-/// `unwiredApprovalConsumer()`: no `IDENTITY_URL`, so nothing is ever approved.
 pub struct Unwired;
 
 impl Approvals for Unwired {
@@ -42,8 +34,6 @@ impl Approvals for Unwired {
     }
 }
 
-/// `createIdentityApprovalClient(IDENTITY_URL, INTERNAL_SERVICE_SECRET, s2sKey)` for svc-ledger: signed with
-/// svc-ledger's own key when S2S gives it one, else with the shared secret.
 pub struct Identity(IdentityClient);
 
 impl Identity {
@@ -72,10 +62,6 @@ impl Approvals for Identity {
 
 pub use service_kit::approvals::{founder_verdict, is_protective, payload_hash};
 
-/// `consumeLedgerApproval(approvals, cmd, actionType, targetId, expectedVersion, fields, requestId, consumerPrincipalId)`:
-/// the ids trimmed and required, the approval consumed for this action (with the replay key when `replay` names a
-/// non-blank one: the freeze doors send none, a metadata delete sends its operation and operator), then the founder
-/// attestation, fail closed, on a replay too.
 pub fn consume_ledger_approval(
     approvals: &dyn Approvals,
     (approval_id, operation_id): (&str, &str),
@@ -180,7 +166,6 @@ mod tests {
 
     #[test]
     fn the_payload_hash_is_the_typescripts() {
-        // `ledgerActionPayloadHash('ledger.freeze', { reason: 'operator halt drill' })`, from node.
         assert_eq!(
             payload_hash("ledger.freeze", &[("reason", "operator halt drill")]),
             "sha256:52c827f0d09b6b7c8ef449d60584d4132c47283a032b46eba9b5ed49aa766c10"

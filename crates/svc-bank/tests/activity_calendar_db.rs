@@ -297,7 +297,6 @@ fn bank() -> Option<Bank> {
     .with_partner(PartnerWiring {
         partner: Some(TestPartner::new().unwrap()),
         freeze: Box::new(Open),
-        // The custodial layer, kept and switched on: this suite proves its posts (AGENTS.md floor 1).
         custody_layer: "on".to_owned(),
         cash_legs: None,
         pay_in: None,

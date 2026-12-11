@@ -1,50 +1,3 @@
-//! The `post-recipe` slice: `POST /trpc/postRecipe`, as `s2s-http.ts` `handleS2sPostRecipe` runs it. The caller names a
-//! recipe and gives its business inputs; the ledger builds the post itself and books it through the same pipeline as
-//! `post` ([`super::post`]: the caller binding, the recipe gate, the binding checks, the custody switch, the engine).
-//!
-//! In order, nothing read or booked before the last step:
-//! 1. the recipe is one the door posts ([`NAMES`], `isPostRecipeName`), else `ledger.recipe_unknown`;
-//! 2. a proven caller holds a grant for that recipe (`grantFor`), else `ledger.caller_forbidden`;
-//! 3. the body parses with the record's input (`LEDGER_POST_RECIPE.input`, recorded as `postRecipe` in
-//!    `door/schemas.json`), and the recipe takes the inputs, else `ledger.recipe_input_invalid` (`postRecipeRequest`);
-//! 4. the grant's module is the post's, else `ledger.caller_forbidden`;
-//! 5. the post parses with `post`'s own input (`postRequestSchema.parse(ledgerPostWire(request))`), then is booked;
-//! 6. the reply is checked against the record's output (`postRecipeReply`); a reply that breaks it is the ledger's
-//!    fault, a 500.
-//!
-//! The legs are `packages/ledger-client/src/recipes/academy-purchase.ts`'s, `charge.ts`'s (`chargeEarn`,
-//! `chargeCollect`), `recipes/index.ts` `feeCharge`'s (its asset mode), `bank.ts` `bankTransfer`'s and its earn
-//! recipes' (`earnDeposit`, `earnWithdraw`, `earnPoolFund`, `earnInterest`), its business approvals and payroll,
-//! `pay-received-hold.ts`'s, `loans.ts`'s, and `recipes/index.ts`'s `deposit`, `withdrawHold`, `withdrawSettle`,
-//! `withdrawReverse`, `rewardPay` and `sweepFeesToRewards` (svc-bank's ramps, card holds and cashback), and
-//! `chargeback.ts`'s (svc-pay's chargebacks: the debit, the insurance fund's cover, a won representment and its repayment),
-//! `conversion.ts`'s (svc-pay's FX conversions: clearing holds, releases, booked fills, under-minimum reversals and late fills),
-//! `merchant-fee.ts`'s, `partner-fee.ts`'s and `recipes/index.ts`'s `paymentCapture`, `paymentRefund` and
-//! `paymentRefundReverse` (svc-pay's payment capture, outside-custody fees and refunds), and `merchantSettlement`,
-//! `merchantProceedsPayoutHold`, `merchantProceedsPayoutSettle`, `merchantProceedsPayoutReverse` and
-//! `withdrawReturned` (svc-pay's settlements, merchant proceeds payouts and returned withdrawals), and
-//! `staff-hold.ts`'s (svc-ops' staff holds), and `recipes/index.ts`'s `stake`, `unstake`, `burn` and `mintEmission`
-//! (svc-token's staking, buyback burn and emission), and `campaign-lock.ts`'s and `reward-owed.ts`'s (svc-campaigns'
-//! locked rewards and the launch path's budget, Owe, Pay and reclaim), and `recipes/index.ts`'s `escrowLock`,
-//! `escrowRelease` and `escrowRefund` (svc-p2p's escrow, with no dispute ruling), and `market.ts`'s `marketPurchase` and
-//! `market-escrow.ts`'s `marketPurchaseHold`, `marketPurchaseRefund` and `marketPurchaseRelease` (svc-market's purchases),
-//! and `builder-fee.ts`'s `builderFeeEarn` and `builderFeeReceive` and `own-funds.ts`'s `ownFundsMove` (svc-trade's
-//! builder fees and own-funds sweep), and `fee-share-owed.ts`'s `feeShareBudgetFund` and `feeShareOwe` (svc-trade's copy
-//! fee share on a venue copy), and `recipes/index.ts`'s `orderHold`, `marketMakerOrderHold`,
-//! `marketMakerOrderHoldRelease` and `marketMakerMakerFill` (svc-trade's house-maker quotes: OTC and the seed book) and
-//! `orderHoldRelease` (Convert's release of the customer's hold when the house cannot cover its side), and
-//! `futuresInsuranceTopup` (svc-trade's operator top-up of the futures insurance fund from its trade fees), and
-//! `futuresRealizeProfit` (svc-trade's futures payout: a winner paid from the clearing pot), and `futuresRealizeLoss` and
-//! `futuresMarginRelease` (svc-trade's futures close legs: a loss into the clearing pot and the margin pot's release), and
-//! `futuresMarginLock`, `futuresMarginAdd`, `futuresOrderMarginHold`, `futuresOrderMarginRelease` and
-//! `futuresOrderMarginApply` (svc-trade's futures margin: a position's lock and top-ups, an order's hold, fill and release),
-//! and `futuresFundingPay` (svc-trade's funding: one period's payment from a payer position's pot to a payee's available),
-//! and `buyback.ts`'s `buybackOrderHold` and `buybackOrderHoldRelease` (the token buyback's hold and its release),
-//! `tradeFill`, `tradeFillMakerRebate` and `buybackTakerFill` (svc-trade's spot fills: two customers matched, the maker's
-//! rebate, and the token buyback taking a resting ask), and a call's `attribution` (the session and API key ids written
-//! into the post's meta; on a fill, the maker's and the taker's), held to them case for case by `tests/post_recipe_parity.rs` (what the TypeScript door hands its ledger for each recorded body and
-//! caller).
-
 use service_kit::json::Json;
 use service_kit::money::{
     Amount, MAX_AMOUNT, Rounding, format_amount, is_js_whitespace, mul_ratio, parse_amount,
@@ -316,7 +269,6 @@ struct Leg {
     amount: Amount,
 }
 
-/// An available account (`AccountRef` with no purpose).
 fn available(owner_type: &str, owner_id: &str, asset_id: &str) -> Json {
     Json::obj([
         ("ownerType", Json::str(owner_type)),
@@ -622,8 +574,6 @@ fn academy(
     })
 }
 
-// ── svc-agents' usage charge (`charge.ts`, `recipes/index.ts` `feeCharge`) ─────────────────────────────────────────
-
 fn field<'a>(input: &'a Json, k: &str) -> &'a str {
     match input.get(k) {
         Some(Json::String(s)) => s.as_str(),
@@ -699,10 +649,6 @@ fn house_fees(module: &str, asset_id: &str, direction: &'static str, amount: Amo
     )
 }
 
-/// `feeCharge` in either mode, custodial both (the custody switch refuses it while the layer is off). The asset mode
-/// (`{ ...i, amount: parseAmount(i.amount) }`): the person's available down, the module's fee pot up, in the asset. The
-/// token mode (`{ ...i, grossTokenAmount: parseAmount(i.grossTokenAmount) }`): the same legs in the token, for the gross
-/// less the stake discount, the discount rounded up in the payer's favour.
 fn fee_charge(input: &Json) -> Result<Request, String> {
     let module = field(input, "module");
     let user_id = field(input, "userId");
@@ -951,9 +897,6 @@ fn require_text<'a>(input: &'a Json, name: &str) -> Result<&'a str, String> {
     Ok(value)
 }
 
-/// `payReceivedHold`, `payReceivedRelease` and `payReceivedReturn`, the amounts made the recipe's numbers first
-/// (`parseAmount(i.amount)`, then `parseAmount(i.heldAmount)`). The hold moves the recipient's available into its own
-/// pot `pay:recv:<holdId>`; a release moves the whole pot back; a return moves it to the payer.
 fn received_hold(named: &str, input: &Json) -> Result<Request, String> {
     let amount = parse_amount(field(input, "amount"))?;
     let action = match named {
@@ -1158,9 +1101,6 @@ fn is_accrual_calendar_day(date: &str) -> bool {
     day >= 1 && days_in_gregorian_month(year, month).is_some_and(|length| day <= length)
 }
 
-/// `earnInterest`, each payout's amount made the recipe's number and the day's total held to the book first (the door's
-/// `parseAmount(sum(...))`), then the recipe: a real calendar day, at least one recipient, each payout above zero. The
-/// pool's reserve down by the total; each person's available up by theirs, in the order sent.
 fn earn_interest(input: &Json) -> Result<Request, String> {
     let sent = match input.get("payouts") {
         Some(Json::Array(items)) => items.as_slice(),
@@ -1286,8 +1226,6 @@ fn leg(account: Json, direction: &'static str, amount: Amount) -> Leg {
     }
 }
 
-/// `loanCollateralLock` (available into the loan's collateral pot) and `loanCollateralRelease` (back out), the amount
-/// made the recipe's number first.
 fn loan_collateral(named: &str, input: &Json) -> Result<Request, String> {
     let amount = parse_amount(field(input, "amount"))?;
     let release = named == "loanCollateralRelease";
@@ -1336,7 +1274,6 @@ fn loan_collateral(named: &str, input: &Json) -> Result<Request, String> {
     })
 }
 
-/// `loanDraw`: the principal from the lending reserve to the borrower.
 fn loan_draw(input: &Json) -> Result<Request, String> {
     let principal = parse_amount(field(input, "principal"))?;
     require_id(input, "loanId")?;
@@ -1361,8 +1298,6 @@ fn loan_draw(input: &Json) -> Result<Request, String> {
     })
 }
 
-/// `loanRepay`: the borrower's available down by the total; principal back to the reserve, interest to the bank's
-/// revenue, each only when above zero. The door holds the total to the book first.
 fn loan_repay(input: &Json) -> Result<Request, String> {
     let principal = parse_amount(field(input, "principal"))?;
     let interest = parse_amount(field(input, "interest"))?;
@@ -1557,8 +1492,6 @@ fn loan_bad_debt(input: &Json) -> Result<Request, String> {
     })
 }
 
-/// `businessApprovalHoldFor(from, approvalId)`: the purposed hold on the debit pot's own owner. The record takes only
-/// a person's or a named space's available balance, so the recipe's other refusals never fire.
 fn business_hold_for(from: &Json, approval_id: &str) -> Json {
     purposed(
         field(from, "ownerType"),
@@ -1569,8 +1502,6 @@ fn business_hold_for(from: &Json, approval_id: &str) -> Json {
     )
 }
 
-/// `businessApprovalHold` (the space's available into the approval's hold), `businessApprovalRelease` (back) and
-/// `businessApprovalSettle` (the hold to the destination), the amount made the recipe's number first.
 fn business_approval(named: &str, input: &Json) -> Result<Request, String> {
     let amount = parse_amount(field(input, "amount"))?;
     let approval_id = field(input, "approvalId");
@@ -1620,8 +1551,6 @@ fn business_approval(named: &str, input: &Json) -> Result<Request, String> {
     })
 }
 
-/// `businessPayroll`: each line's amount made the recipe's number and the run's total held to the book first, then the
-/// recipe: at least one line, each above zero, in the source's asset, no account paid twice and never the source.
 fn business_payroll(input: &Json) -> Result<Request, String> {
     let sent = match input.get("recipients") {
         Some(Json::Array(items)) => items.as_slice(),
@@ -1680,10 +1609,6 @@ fn business_payroll(input: &Json) -> Result<Request, String> {
     })
 }
 
-// ── svc-bank's ramps, card holds and cashback (`recipes/index.ts`) ──────────────────────────────────────────────────
-
-/// `deposit` with no sub-account and no unconfirmed flag (the record has neither): the rail boundary into the
-/// person's available.
 fn deposit(input: &Json) -> Result<Request, String> {
     let amount = parse_amount(field(input, "amount"))?;
     require_positive("deposit amount", amount)?;
@@ -1709,9 +1634,6 @@ fn deposit(input: &Json) -> Result<Request, String> {
     })
 }
 
-/// `depositReverse` with no sub-account and no unconfirmed flag (the record has neither): the inverse of `deposit`, the
-/// person's available back to the rail boundary, keyed by the deposit's own id (`depositId.trim()`; the record takes none
-/// with spaces).
 fn deposit_reverse(input: &Json) -> Result<Request, String> {
     let amount = parse_amount(field(input, "amount"))?;
     require_positive("deposit reversal amount", amount)?;
@@ -1742,10 +1664,6 @@ fn deposit_reverse(input: &Json) -> Result<Request, String> {
     })
 }
 
-/// `withdrawHold` (available into the withdrawal's own hold), `withdrawSettle` (the hold to the rail) and
-/// `withdrawReverse` (the hold back). A fee (`withdrawFee`: absent or zero is none) rides on top of the amount: the hold
-/// and the reverse move the total, the settle sends the amount to the rail and the fee to `pay`'s fee pot, and the meta
-/// names it (`withdrawMeta`).
 fn withdraw(named: &str, input: &Json) -> Result<Request, String> {
     let amount = parse_amount(field(input, "amount"))?;
     require_positive("withdrawal amount", amount)?;
@@ -1824,9 +1742,6 @@ fn chargeback_meta(input: &Json) -> Vec<(String, Json)> {
         .collect()
 }
 
-/// `chargebackOpen` (the merchant's legs to the rail) and `chargebackWon` (the rail back to the same legs): the clearing
-/// leg on `pay:clearing:<merchantId>`, the settled leg on `pay:proceeds:<merchantId>` or, with `settledPot: user`, the
-/// owner's available. A zero leg is left out; the total (both legs, which must fit the book) must be positive.
 fn chargeback(named: &str, input: &Json) -> Result<Request, String> {
     let from_clearing = parse_amount(field(input, "fromClearing"))?;
     let from_balance = parse_amount(field(input, "fromMerchantBalance"))?;
@@ -2380,8 +2295,6 @@ fn payment_refund(named: &str, input: &Json) -> Result<Request, String> {
     })
 }
 
-/// `merchantSettlement` (`recipes/index.ts`): gross leaves merchant clearing, fee (when above zero) lands in house
-/// fees, and net lands in merchant proceeds (`pay:proceeds:<merchantId>`).
 fn merchant_settlement(input: &Json) -> Result<Request, String> {
     let gross = parse_amount(field(input, "gross"))?;
     let fee = parse_amount(field(input, "fee"))?;
@@ -2481,9 +2394,6 @@ fn merchant_proceeds_payout(named: &str, input: &Json) -> Result<Request, String
     })
 }
 
-/// `withdrawReturned` (`recipes/index.ts`): a settled withdrawal returned from the rail back to the person's
-/// available balance, keyed `withdraw.returned:<withdrawalId>`. Carries no fee; `bindings::withdraw_return` binds it
-/// to the posted `withdraw.settle:<withdrawalId>`.
 fn withdraw_returned(input: &Json) -> Result<Request, String> {
     let amount = parse_amount(field(input, "amount"))?;
     require_positive("returned withdrawal amount", amount)?;
@@ -2603,10 +2513,6 @@ fn is_confirm_account(s: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-')
 }
 
-/// `staffHoldPlace`, `staffHoldRelease` and `staffHoldConfirm`, the amounts made the recipe's numbers first
-/// (`parseAmount(i.amount)`, then `parseAmount(i.heldRemaining)`). Place moves the customer's available into the
-/// hold's own pot `ops:hold:<holdNo>`; a release moves part or all of it back; a confirm moves the whole remainder to
-/// the owner-named `ops:hold-confirm:<slug>`.
 fn staff_hold(named: &str, input: &Json) -> Result<Request, String> {
     let amount = parse_amount(field(input, "amount"))?;
     match named {
@@ -2713,7 +2619,6 @@ fn staff_hold(named: &str, input: &Json) -> Result<Request, String> {
     })
 }
 
-/// `stake` (the person's available into their stake row's own pot `token:stake:<stakeId>`) and `unstake` (the pot back).
 fn token_stake(named: &str, input: &Json) -> Result<Request, String> {
     let amount = parse_amount(field(input, "amount"))?;
     let staking = named == "stake";
@@ -3120,9 +3025,6 @@ fn is_machine_resolution(value: &str) -> bool {
         )
 }
 
-/// `escrowLock` (the seller's available into the trade's own pot `trade:<tradeId>`), `escrowRelease` (the pot to the
-/// buyer, less the trade's fee, rounded up, to the p2p fee pot) and `escrowRefund` (the pot back to the seller, under a
-/// reason that is not a machine's), the amount made the recipe's number first.
 fn escrow(named: &str, input: &Json) -> Result<Request, String> {
     let amount = parse_amount(field(input, "amount"))?;
     require_positive("escrow amount", amount)?;
@@ -3226,8 +3128,6 @@ fn commission_bps(input: &Json) -> Result<(i128, Json), String> {
     })
 }
 
-/// `marketPurchase`: the buyer's available pays the price; the seller's available gets it less the commission (rounded
-/// down, in the customer's favour), the market fee pot the commission, when there is one.
 fn market_purchase(input: &Json) -> Result<Request, String> {
     let price = parse_amount(field(input, "price"))?;
     require_positive("purchase price", price)?;
@@ -3275,10 +3175,6 @@ fn market_purchase(input: &Json) -> Result<Request, String> {
     })
 }
 
-/// `marketPurchaseHold` (the buyer's available into the purchase's own pot `market:purchase:<purchaseId>`),
-/// `marketPurchaseRefund` (the pot back to the buyer, under the refund's number) and `marketPurchaseRelease` (exactly what
-/// is left in the pot to the seller less the commission, rounded down, and the commission to the market fee pot), the
-/// amounts made the recipe's numbers first.
 fn market_held(named: &str, input: &Json) -> Result<Request, String> {
     let amount = parse_amount(field(input, "amount"))?;
     let release = if named == "marketPurchaseRelease" {
@@ -3687,7 +3583,6 @@ fn order_hold_account(user_id: &str, asset_id: &str, order_id: &str) -> Json {
     )
 }
 
-/// `marketMaker(assetId)`: the house maker's available inventory.
 fn market_maker(asset_id: &str) -> Json {
     available("house", "market-maker", asset_id)
 }
@@ -3702,9 +3597,6 @@ fn market_maker_order_hold_account(asset_id: &str, order_id: &str) -> Json {
     )
 }
 
-/// `orderHold` (the customer's available into the hold for one order, keyed `order.hold:<orderId>`) and
-/// `orderHoldRelease` (back out, keyed `order.release:<orderId>:<sequence>`). The record took the order and user ids as
-/// lowercase UUIDs, so only the amount remains for the recipe to refuse.
 fn order_hold(named: &str, input: &Json) -> Result<Request, String> {
     let amount = parse_amount(field(input, "amount"))?;
     let release = named == "orderHoldRelease";
@@ -3743,10 +3635,6 @@ fn order_hold(named: &str, input: &Json) -> Result<Request, String> {
     })
 }
 
-/// `buybackOrderHold` (the rewards engine's available into its own hold for one buyback IOC order, keyed
-/// `order.hold.buyback:<orderId>`) and `buybackOrderHoldRelease` (back out, keyed
-/// `order.release.buyback:<orderId>:<sequence>`). The record took the order id as a lowercase UUID and the asset with no
-/// space, so only the amount remains for the recipe to refuse.
 fn buyback_order_hold(named: &str, input: &Json) -> Result<Request, String> {
     let amount = parse_amount(field(input, "amount"))?;
     let release = named == "buybackOrderHoldRelease";
@@ -3793,8 +3681,6 @@ fn buyback_order_hold(named: &str, input: &Json) -> Result<Request, String> {
     })
 }
 
-/// `marketMakerOrderHold` (the house maker's available into the hold for one of its orders, keyed
-/// `order.hold.mm:<orderId>`) and `marketMakerOrderHoldRelease` (back out, keyed `order.release.mm:<orderId>:<sequence>`).
 fn market_maker_order_hold(named: &str, input: &Json) -> Result<Request, String> {
     let amount = parse_amount(field(input, "amount"))?;
     let release = named == "marketMakerOrderHoldRelease";
@@ -4136,8 +4022,6 @@ fn futures_insurance_topup(input: &Json) -> Result<Request, String> {
     })
 }
 
-/// `futuresRealizeProfit`: the clearing pot (`house:futures-loss`) into the winner's available, keyed
-/// `futures.profit:<profitId>`. The meta's amount is the recipe's bigint as text: the scaled integer, not the decimal.
 fn futures_realize_profit(input: &Json) -> Result<Request, String> {
     let amount = parse_amount(field(input, "amount"))?;
     require_positive("futures realized profit", amount)?;
@@ -4176,9 +4060,6 @@ fn position_collateral(user_id: &str, asset_id: &str, position_id: &str) -> Json
     )
 }
 
-/// `futuresRealizeLoss`: the position's margin pot (`fromMargin`) and the insurance fund (`fromInsurance`) into the
-/// clearing pot (`house:futures-loss`), keyed `futures.loss:<lossId>`. A zero leg is left out; a zero total is refused.
-/// The meta's amounts are the recipe's bigints as text: the scaled integers, not the decimals.
 fn futures_realize_loss(input: &Json) -> Result<Request, String> {
     let from_margin = parse_amount(field(input, "fromMargin"))?;
     let from_insurance = parse_amount(field(input, "fromInsurance"))?;
@@ -4223,9 +4104,6 @@ fn futures_realize_loss(input: &Json) -> Result<Request, String> {
     })
 }
 
-/// `futuresMarginRelease`: the position's margin pot back to its owner's available, and a closing fill's fee, if any,
-/// into `trade`'s fee pot in the same post, keyed `futures.margin.release:<positionId>:<releaseId>`. With no fee the
-/// amount must be positive; with a fee it may be zero, and that leg is left out.
 fn futures_margin_release(input: &Json) -> Result<Request, String> {
     let amount = parse_amount(field(input, "amount"))?;
     let fee = match input.get("fee") {
@@ -4270,8 +4148,6 @@ fn futures_margin_release(input: &Json) -> Result<Request, String> {
     })
 }
 
-/// `futuresMarginLock` (the owner's available into the position's pot, keyed `futures.margin.lock:<positionId>`) and
-/// `futuresMarginAdd` (the same pot topped up, keyed `futures.margin.add:<positionId>:<sequence>`, the sequence at least 1).
 fn futures_margin_lock(named: &str, input: &Json) -> Result<Request, String> {
     let amount = parse_amount(field(input, "amount"))?;
     let add = named == "futuresMarginAdd";
@@ -4328,8 +4204,6 @@ fn futures_order_margin_account(user_id: &str, asset_id: &str, order_id: &str) -
     )
 }
 
-/// `futuresOrderMarginHold` (available into the order's hold, keyed `futures.order.margin.hold:<orderId>`) and
-/// `futuresOrderMarginRelease` (back out, keyed `futures.order.margin.release:<orderId>:<sequence>`).
 fn futures_order_margin_hold(named: &str, input: &Json) -> Result<Request, String> {
     let amount = parse_amount(field(input, "amount"))?;
     let release = named == "futuresOrderMarginRelease";
@@ -4370,9 +4244,6 @@ fn futures_order_margin_hold(named: &str, input: &Json) -> Result<Request, Strin
     })
 }
 
-/// `futuresOrderMarginApply`: one fill's margin drawn from the order's hold through the owner's available into the
-/// position's pot, and the fill's fee, if any, from the hold to `trade`'s fee pot, in one post keyed `futures.fill:<fillId>`.
-/// The meta's amounts are the recipe's bigints as text; the door returns no unused part of the hold, so `released` is 0.
 fn futures_order_margin_apply(input: &Json) -> Result<Request, String> {
     let amount = parse_amount(field(input, "amount"))?;
     let fee = match input.get("fee") {
@@ -4425,8 +4296,6 @@ fn futures_order_margin_apply(input: &Json) -> Result<Request, String> {
     })
 }
 
-/// `futuresFundingPay`: one funding period's payment out of the payer position's pot into the payee's available, keyed
-/// `futures.funding:<fundingId>`.
 fn futures_funding_pay(input: &Json) -> Result<Request, String> {
     let amount = parse_amount(field(input, "amount"))?;
     require_positive("futures funding amount", amount)?;

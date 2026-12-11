@@ -1,25 +1,3 @@
-//! The posting engine on a real Postgres (`support`: each test in its own throwaway database; without a URL it skips,
-//! with `REQUIRE_POSTGRES=1` it fails). Every post is the one the TypeScript test built, made by the same
-//! `@intafaced/ledger-client` recipe with the same arguments and recorded by `scripts/record-engine-posts.mjs` into
-//! `fixtures/engine-posts.golden.json`; it is booked by the Rust engine (`posting::engine::post`, `PostgresLedger.post`)
-//! and read back as `PostgresLedger.balance` reads it. A TypeScript suite whose cases share one database is one Rust
-//! test per case, each replaying the earlier cases' posts first.
-//!
-//! The TypeScript files and cases it holds, case for case:
-//! - `services/svc-ledger/src/ledger/postgres-ledger.test.ts`, "database-level guarantees", the posting half: an
-//!   unbalanced post refused before any row; a number amount refused (`a_number_amount_never_reaches_the_book` sends it
-//!   as the wire carries it: a Rust request cannot hold one); a spend that would take a user negative; the database's
-//!   own refusals of a negative non-treasury balance, a zero-amount entry and a duplicate key; 18 decimals round trip;
-//!   `balance_after` on every entry; 200 sequential and 50 concurrent posts without drift or a broken chain; a legacy
-//!   claim with no stored digest; detect mode. Its reconcile half and journal cap are `reconcile_pg.rs`'s and
-//!   `history_pg.rs`'s; "uses a unique schema" checks the TypeScript harness, not the ledger.
-//! - `ledger/bank-transfer-reversal.pg.test.ts`, `ledger/futures-order-margin.pg.test.ts`,
-//!   `ledger/merchant-proceeds.pg.test.ts`, `ledger/pay-received-hold.pg.test.ts`, `ledger/staff-hold.pg.test.ts`
-//!   (the release/confirm race included): every case.
-//! - `ledger/tx-hash-bind.test.ts`: every case, the posting side with the chain and claim checks each case makes.
-//!
-//! The source pins of those files ("not skip-green") are the TypeScript's own; here `REQUIRE_POSTGRES=1` (CI) makes a
-//! missing database a failure.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -162,7 +140,6 @@ impl Book {
     }
 }
 
-/// A refusal's code (`InsufficientFundsError` is `ledger.insufficient_funds`).
 fn code(f: &Failure) -> &str {
     match f {
         Failure::Ledger { code, .. } => code,
@@ -328,7 +305,6 @@ fn balance_after_is_recorded_on_every_entry_matching_the_final_state() {
     let Some(b) = book() else { return };
     b.post("pl.ba.deposit").unwrap();
     b.post("pl.ba.hold").unwrap();
-    // `journal().at(-1)`: the last transaction in commit order, its credit leg (the available pot).
     let after: String = b
         .sql()
         .query_one(

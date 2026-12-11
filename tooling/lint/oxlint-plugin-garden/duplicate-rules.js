@@ -43,7 +43,7 @@ const KIND = {
   },
 };
 
-export function duplicateHits(path, text) {
+function duplicateHits(path, text) {
   const out = {};
   const code = blankComments(text);
   for (const [name, k] of Object.entries(KIND)) {

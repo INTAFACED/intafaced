@@ -1,11 +1,3 @@
-//! The `freeze` slice against a real Postgres, each test in its own throwaway database (`support`). Without a URL it
-//! skips; with `REQUIRE_POSTGRES=1` it fails.
-//!
-//! The TypeScript proofs it ports, case for case, on the parts this slice owns (a `post()` refused by the freeze is
-//! the `posting` slice's): `service.freeze.test.ts` (the switch is the database's, attribution sticks, every move is
-//! told once, the database refuses an unattributed freeze), `clock-skew.test.ts` ("clock skew against postgres" and
-//! the clock door), `operator-http.test.ts` ("freeze surface still gates correctly") and `four-eyes-unfreeze.test.ts`
-//! at the door. Two pools over one database stand for two replicas.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -444,8 +436,6 @@ fn a_blank_bound_refuses_and_an_explicit_zero_blocks_a_shifted_app_clock() {
     store.end();
 }
 
-// ── The doors: operator-http.test.ts, four-eyes-unfreeze.test.ts ──────────────────────────────────────────────────
-
 fn door(
     db: &TestDb,
     bus: Arc<MemoryBus>,
@@ -825,8 +815,6 @@ fn the_clock_door_answers_412_unset_503_past_the_bound_and_200_within_it() {
     assert_eq!(b.get("code"), Some(&Json::Null));
 }
 
-// The approving founder may submit the action the other founder proposed: the confirming operator is then the
-// proposer, never the caller a second time (#10113).
 const PROPOSER: &str = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
 
 #[test]

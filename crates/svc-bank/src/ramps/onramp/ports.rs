@@ -12,8 +12,6 @@ pub struct QuoteAsk {
     pub country: String,
 }
 
-/// `OnrampQuoteTerms`: the source's own decimals, checked by the quote before anything is kept. `expires_at` is
-/// `None` for an expiry that is no date.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct QuoteTerms {
     pub pay_amount: String,

@@ -1,26 +1,3 @@
-//! Slice `card-ops`' custodial path against the Rust door on a real Postgres: the authorisation, its hold, the capture,
-//! the reversal, their recovery, cashback and the JIT conversion, each driven through `ops.cardAuthorize`,
-//! `ops.cardCapture`, `ops.cardReverse`, `ops.cardResumeSettlement` and `ops.fundCashbackPot` with a founders' approval,
-//! over the stand-in svc-ledger in `card_ops_kit` (the TypeScript tests' `MemoryLedger`). Every test is named after the
-//! TypeScript test it ports, from `cards/cards.test.ts`' "svc-bank cards PG-hard › CardService".
-//!
-//! Where the TypeScript builds a second `CardService` over a ledger that fails one kind of post, the stand-in's switch
-//! fails it (`Fail`); where it pauses a post mid-flight, the row it leaves (claimed, booked, still pending) is reached by
-//! losing the post's reply. A "connected issuer" (`outside-issuer`, a seeded legacy row) pays cashback in the
-//! TypeScript; no issuer but the simulator exists in this crate, so the paying card here is the simulator's with the
-//! boot-guarded TEST switch (`BANK_CARD_SIM_CASHBACK=test`), which pays from the same pot and recipe.
-//! `MemoryLedger.totalsByAsset()` reads 0 because its deposits draw on an outside account; the stand-in credits
-//! balances directly, so the same invariant reads "the total is what was credited in".
-//!
-//! Not ported, with the reason: the issue, idempotent issue, no-issuer and reopen tests are slice `cards`' (ported in
-//! `cards_core_db.rs`); "never returns one user's authorisations under another user's card id" is `cards.authorizations`,
-//! slice `cards`; "hands the issuer adapter nothing it could move money with" and "keeps the hold when the issuer cannot
-//! be told the answer" test an adapter object a caller hands in, and the Rust issuer port (`Issuer::respond_to_authorization`)
-//! takes no argument and its answer is ignored by construction (`moves::tell_issuer`). The pure tests of the file
-//! (cashback arithmetic, the simulator's flags, the conversion arithmetic, the empty rate source) are unit tests in
-//! `cards::moves::{cashback, conversion}`, `cards::issuer` and `loans::prices`. Without `TEST_DATABASE_URL` each test
-//! skips; with `REQUIRE_POSTGRES=1` it fails.
-
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -43,7 +20,6 @@ fn plain() -> Option<Kit> {
     kit(Opts::default())
 }
 
-/// The simulator paying cashback (`BANK_CARD_SIM_CASHBACK=test`): the stand-in for a connected issuer.
 fn paying() -> Option<Kit> {
     kit(Opts {
         settings: Settings {

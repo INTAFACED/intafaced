@@ -1,13 +1,3 @@
-//! Salary paid in by direct deposit (J-bank-30) against the Rust door on a real Postgres: the checks of the TypeScript's
-//! `salary/salary.db.test.ts` that fall on this part's own calls, each test named after the TypeScript test's words. The
-//! money is the TEST partner's: a credit is one pay-in there, a split leg one guarded partner move into a space, a
-//! reversal one move out, each under its business key and read back once. Customers enter through the tRPC door, the
-//! payroll network through its signed job doors.
-//!
-//! Two unported slices stand in as rows: the space (`spaces.create`, slice `spaces`) and the income sorter
-//! (`sorter.create`, slice `automations`) are written straight into their tables, and the operator's stop
-//! (`partnerStops.set`, slice `ops-desk`) into `bank.partner_stops`, as `tests/partner_db.rs` does. Without
-//! `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -625,7 +615,6 @@ fn a_split_or_reversal_move_asks_the_posting_freeze_and_the_operator_stop_and_mo
     assert_eq!(text(&legs[0], &["status"]), "settled");
     assert_eq!(held(&b, Some(&space)), "200");
 
-    // An operator's stop on partner moves refuses the reversal before the partner is asked, with the freeze open.
     stop(&db, &["bank_move"]);
     assert_eq!(code(&reverse(&b, "net-guard")), "bank.partner_stopped");
     assert_eq!(held(&b, None), "1800");

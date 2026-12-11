@@ -659,7 +659,6 @@ fn a_recorded_mismatch_ends_the_incomplete_streak() {
     step(incomplete, 2);
     step(mismatch, 2);
     step(mismatch, 0);
-    // The operator has thawed posting; the timer keeps its state.
     step(incomplete, 1);
 
     let counts: Vec<_> = ledger
