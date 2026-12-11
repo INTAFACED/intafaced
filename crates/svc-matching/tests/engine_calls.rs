@@ -1,18 +1,3 @@
-//! The engine's calls, proven with the TypeScript's own tests ported test for test: `engine/mass-cancel.test.ts`,
-//! `engine/close-position.test.ts`, `engine/l3-queue.test.ts`, `engine/post-only-market.test.ts`,
-//! `engine/reduce-only-market.test.ts`, `engine/core-tif.test.ts` and `reconcile.test.ts` (all under
-//! `services/svc-matching/src/`). Each test is named after the TypeScript `it` it ports, prefixed with its file's topic.
-//!
-//! A market mode (post-only, reduce-only, halt) is switched by a venue door that is not ported here, so a test puts a
-//! market in a mode the way the Rust engine reads it: the record the TypeScript door journals is appended to a copy of
-//! the engine's journal and the engine recovers from it. The doors' own answers (approvals, operators) are the venue
-//! slice's and are not ported.
-//!
-//! Not ported: `core-tif.test.ts`, "overlapping submits with one clientOrderId do not both rest". The TypeScript claim
-//! guards submits that interleave at an `await`; the Rust engine's `submit` takes `&mut self`, so two submits never
-//! overlap. What the test still asks, that the second use of an id refuses and a sibling id or no id rests, is held by
-//! `core_tif::client_order_id_reuse_on_same_account_after_cancel_refuses_different_account_may_reuse` and
-//! `core_tif::missing_client_order_id_still_accepts`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -1974,8 +1959,6 @@ mod reconcile_calls {
         let r = engine.submit(market, o, None).unwrap();
         assert!(r.accepted, "{:?}", r.rejected);
     }
-
-    // ── restingOrders — the non-destructive read ──
 
     #[test]
     fn resting_orders_reports_a_resting_order_with_its_id_account_and_remaining_and_does_not_remove_it()

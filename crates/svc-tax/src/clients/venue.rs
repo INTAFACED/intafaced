@@ -1,6 +1,3 @@
-//! svc-trade's `venue.ownActivity` (`packages/contracts/src/trade-venue-activity-client.ts`): the customer's own venue
-//! accounts, read at the moment of the request. Any failure, including a reply its schema refuses, is unavailable.
-
 use std::sync::Arc;
 
 use super::bank::{DoorClient, default_clock, door_endpoint, only_keys};

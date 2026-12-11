@@ -1,15 +1,3 @@
-//! The `balances` slice against a real Postgres (`TEST_DATABASE_URL_LEDGER` or `TEST_DATABASE_URL`, a server whose
-//! admin database name ends in `_test`), each test in its own throwaway database. Without a URL it skips; with
-//! `REQUIRE_POSTGRES=1` it fails.
-//!
-//! Every call goes through the door, signed as a service would sign it, so the answers are the wire's. The cases are
-//! the TypeScript's for these five doors:
-//! - `s2s-http.test.ts`: decimal-string balances, a missing account as typed zero, an infra failure as a 500 and never
-//!   a 0, purpose surfaced so two holds stay apart, and the portfolio's indexer half present or named absent;
-//! - `s2s-tx-by-key.test.ts` and `s2s-tx-by-id.test.ts`: not found, found with exactly the fields each answers, a
-//!   refused input, and the service-credential door;
-//! - `ledger/tx-hash-bind.test.ts`: a transaction whose claim no longer matches it is refused, not answered;
-//! - `ledger/postgres-ledger.ts`: a read never creates an account, and purpose is matched after its trim.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -546,7 +534,6 @@ fn the_chain_half_is_named_absent_on_any_failure_or_shape_it_cannot_verify() {
     assert!(indexer.seen().is_empty());
 }
 
-/// A deposit booked the way `recipes.deposit` books one: the rail boundary debited, the user's available credited.
 fn deposit(db: &TestDb) -> (String, String, String, String) {
     let rail = db.account("treasury", "rail:test", "USDT", "available", "", "-10");
     let user = db.account("user", USER, "USDT", "available", "", "10");

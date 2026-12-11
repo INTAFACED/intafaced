@@ -1,12 +1,3 @@
-//! The operator's partner stop as the desk reads and changes it (`partner/partner-stops.ts`: `list`, `historyOf`, `set`)
-//! and what the stops refused, counted (`partner/partner-refusals.ts`: `recent`). The stop itself, asked before every
-//! partner instruction, and the count it writes are slice `partner`'s (`partner::custody::assert_stop_open`).
-//!
-//! No row means never stopped. A change names the revision it was made against; its history row carries the business
-//! key `ops-partner-stop:<partner>:<revision>`, so a retry of the same change replays and a different change on the same
-//! revision refuses `bank.ops_revision_conflict`. The second person's approval is consumed after the checks and before
-//! the write.
-
 use postgres::{GenericClient, Row};
 use service_kit::json::Json;
 use service_kit::money::js_trim;
@@ -199,7 +190,6 @@ fn history_at(
 pub struct Change<'a> {
     pub partner_id: &'a str,
     pub stopped_kinds: &'a [String],
-    /// The revision the operator saw. The change becomes revision + 1.
     pub expected_revision: i64,
     pub reason: &'a str,
 }

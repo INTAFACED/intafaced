@@ -68,9 +68,6 @@ fn times(amount: &str, n: usize, sign: i128) -> String {
     format_amount(sign * parse_amount(amount).unwrap() * i128::try_from(n).unwrap())
 }
 
-/// `recipes.deposit` booked as `PostgresLedger.post` books it: the rail boundary credited, the user's available
-/// account debited, each balance moved and named after the entry, the claim, and the `tx.posted` outbox row whose
-/// reference is the transaction id (the request carried no correlation id). Returns the transaction id.
 fn deposit(
     db: &TestDb,
     user: &str,
@@ -191,8 +188,6 @@ fn num(j: &Json, key: &str) -> f64 {
 fn iso_in(ms: i64) -> String {
     Instant(system_ms() + ms).iso()
 }
-
-// ── operator-desk.pg.test.ts ────────────────────────────────────────────────────────────────────────────────────────
 
 #[test]
 fn lists_newest_first_with_the_ledgers_total_and_the_cursor_walks_the_rest_without_repeating_a_row()
@@ -433,8 +428,6 @@ fn records_the_desks_list_and_search_in_the_access_log_and_refuses_an_action_it_
     ));
     store.end();
 }
-
-// ── operator-account-metadata.pg.test.ts ────────────────────────────────────────────────────────────────────────────
 
 type Asked = (String, String, String, String, Option<(String, String)>);
 
@@ -800,7 +793,6 @@ fn under_the_posting_freeze_the_read_answers_a_set_and_a_delete_refuse_ledger_fr
     assert_eq!(code_of(&frozen), FROZEN);
     assert!(identity.calls().is_empty());
     freeze_at(&db.url, false);
-    // After the unfreeze the same approval deletes it.
     let done = change(&desk::delete_account_metadata(&store, &identity, FOUNDER_A, cmd()).unwrap());
     assert_eq!(
         (s(&done, "action"), s(&done, "before")),
@@ -953,7 +945,6 @@ fn door(db: &TestDb, approvals: Box<dyn Approvals>) -> LedgerDoor {
     .unwrap()
 }
 
-/// `issueAccessToken` for the operator, with these scopes and second factor.
 fn bearer(scopes: &[&str], mfa: bool) -> String {
     let now = system_seconds();
     let b64 = |j: Json| URL_SAFE_NO_PAD.encode(j.compact());

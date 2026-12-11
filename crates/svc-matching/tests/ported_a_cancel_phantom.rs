@@ -1,12 +1,3 @@
-//! Cancel integrity, phantom-market refusals, determinism and the unsigned doors, ported test for test from the
-//! TypeScript service's `promise-falsify-public-doors.test.ts` (`services/svc-matching/src/`, D26-P2-01d and
-//! D26-P2-12). Each test is named after the `it` it ports, prefixed with its `describe`'s topic (`cancel_`,
-//! `phantom_`, `determinism_`, `unauth_`), and drives the real door (`MatchingDoor::decide`) over a real engine on a
-//! `MemoryJournal`, with the TypeScript's fixed clock (one second a read from 2026-01-01).
-//!
-//! Where the TypeScript reads `engine.hasMarket`, `engine.markets` and `engine.serialize()`, these read the same calls
-//! on the door's engine. A TypeScript recovery hands the same `MemoryJournal` to a second engine; here the second
-//! engine gets a record-for-record copy of it. Nothing in the file is left unported.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -773,7 +764,6 @@ fn determinism_two_door_fed_engines_produce_byte_identical_serialize_and_matchin
     assert_eq!(a.orders_payload, b.orders_payload);
     assert_eq!(a, b);
 
-    // Guard: the stream really filled and left resting depth; empty books comparing equal would prove nothing.
     let second = &a.submit_bodies[1];
     assert_eq!(field(second, "accepted"), &Json::Bool(true));
     let fills = list(field(second, "fills"));
@@ -888,7 +878,6 @@ fn unauth_reconcile(door: &MatchingDoor, orders: Json) -> Answer {
     )
 }
 
-/// `{ orderId, marketId, state: 'open', remaining: '1', funded: true }`.
 fn funded_open(order: &str, market: &str, detail: Option<&str>) -> Json {
     let mut row = Json::obj([
         ("orderId", Json::str(order)),

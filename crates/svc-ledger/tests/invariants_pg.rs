@@ -79,8 +79,6 @@ fn model_key(a: &AccountRef) -> String {
     )
 }
 
-/// The sign rule, from the launch money model: an own-funds wallet is held at or below zero, a reserve may take
-/// either sign, every other account stays at or above zero.
 fn ref_allowed(owner_type: &str, owner_id: &str, balance: i128) -> bool {
     if owner_type == "treasury" && owner_id.starts_with("treasury-wallet:") {
         balance <= 0
@@ -144,7 +142,6 @@ impl Worker {
                 self.avail(u, asset),
                 acct("treasury", "reserve:main", asset, "available", None),
             ),
-            // A lock released into another person's available balance: valid, and reversible only by a recipe.
             _ => (self.avail(v, asset), lock),
         };
         out.push(leg(gains, Direction::Debit, x));

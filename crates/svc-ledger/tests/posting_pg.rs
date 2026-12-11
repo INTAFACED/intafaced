@@ -1,11 +1,3 @@
-//! The `posting` slice on a real Postgres (`TEST_DATABASE_URL_LEDGER` or `TEST_DATABASE_URL`, an admin database whose
-//! name ends in `_test`), each test in its own throwaway database. Without a URL it skips; with `REQUIRE_POSTGRES=1`
-//! it fails.
-//!
-//! The engine, the gate and the binding checks are proved against the TypeScript's own database tests in
-//! `tests/conformance/` (`run.mjs`). This file holds what those reach only through a live bus or a switch the binary
-//! reads once: the `ledgerTxPosted` intent and its relay, a failed publish and its retry, the posting freeze and the
-//! custody switch.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -328,8 +320,6 @@ fn with_custody_off_a_customer_post_is_refused_before_any_write_and_our_own_book
     assert_eq!(bus.sent.lock().unwrap().len(), 2);
 }
 
-/// #10096: a post that passed its freeze check and still waits to write cannot book after a freeze commits. The post
-/// holds the freeze row shared from its check to its commit, so an operator's freeze waits for it, then stops the next.
 #[test]
 fn a_freeze_waits_for_a_post_that_passed_its_check_and_then_stops_the_next() {
     use std::time::{Duration, Instant};

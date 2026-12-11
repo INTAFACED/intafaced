@@ -1,12 +1,3 @@
-//! `shared-conformance.pin.test.ts` (`services/svc-matching/src/engine/`), ported pin for pin onto the Rust engine.
-//! Each test is named after the TypeScript `it` it ports.
-//!
-//! The law is `docs/adr/2026-09-18-matching-shared-conformance.md`: the shared matching rows INTACORE must import. The
-//! TypeScript pins read the TypeScript engine's sources (`core-tif.ts`, `types.ts`, `self-trade.ts`, `book.ts`) for
-//! phrases. Those files go with the TypeScript service, so each pin here holds the same row on the Rust: the ADR and
-//! `packages/exchange-contract/src/schemas.ts` are read as before; the engine's side of each row is its Rust type or
-//! its behaviour (an enum matched exhaustively, a fill, a refusal), and `book`'s purity is a scan of `src/book/`. The
-//! last pin names the Rust tests that hold determinism and one-book fairness, as the TypeScript pin named its files.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

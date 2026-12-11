@@ -331,7 +331,6 @@ impl Freeze for Open {
     }
 }
 
-/// The custodial layer, kept and switched on: this suite proves its posts (AGENTS.md floor 1).
 fn partner_wiring() -> PartnerWiring {
     partner_wiring_at("on")
 }

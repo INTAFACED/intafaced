@@ -4,8 +4,8 @@
 //   node tooling/comments/cut.mjs <path>... [--write] [--family js,rust,c,css]
 // A surprise (comments.mjs SURPRISE) and the reason above a suppression stay; they are listed as MUST KILL work.
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseSync } from 'oxc-parser';
 import { SURPRISE, classify, commentsOf, familyOf, langOf } from './comments.mjs';
@@ -13,19 +13,44 @@ import { SURPRISE, classify, commentsOf, familyOf, langOf } from './comments.mjs
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const WS = /^[ \t]*$/u;
 
-// A Rust test that reads a source file and asserts `.contains("…")` on it reads its comments too: those words stay.
+// A Rust test that reads a source file (include_str!, read_to_string) and asserts `.contains("…")` on it reads that
+// file's comments too: those words stay in the files it reads. A test that walks a directory (read_dir) reads its crate.
 let asserted = null;
-function assertedWords() {
-  if (asserted) return asserted;
-  const out = execFileSync('git', ['grep', '-hoE', '\\.contains\\("[^"]{8,}"\\)', '--', '*.rs'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 });
-  asserted = [...new Set(out.split('\n').filter(Boolean).map((l) => l.slice(11, -2)))];
-  return asserted;
+const crateOf = (p) => {
+  let d = dirname(p);
+  while (d !== '.' && d !== '/' && !existsSync(join(ROOT, d, 'Cargo.toml'))) d = dirname(d);
+  return d;
+};
+function assertedWordsFor(path) {
+  if (!asserted) {
+    asserted = new Map();
+    const tests = execFileSync('git', ['grep', '-lE', '\\.contains\\("[^"]{8,}"\\)', '--', '*.rs'], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      maxBuffer: 1 << 28,
+    })
+      .split('\n')
+      .filter(Boolean);
+    for (const t of tests) {
+      const text = readFileSync(join(ROOT, t), 'utf8');
+      const words = [...new Set([...text.matchAll(/\.contains\("([^"]{8,})"\)/gu)].map((m) => m[1]))];
+      const reads = [t];
+      for (const m of text.matchAll(/include_str!\(\s*"([^"]+\.rs)"/gu)) reads.push(normalize(join(dirname(t), m[1])));
+      for (const m of text.matchAll(/read_to_string\([^;]*?"([^"]+\.rs)"/gu)) reads.push('*' + m[1].replace(/^(?:\.\.?\/)+/u, '/'));
+      if (/read_dir\(/u.test(text)) reads.push(crateOf(t) + '/');
+      for (const r of reads) asserted.set(r, [...(asserted.get(r) ?? []), ...words]);
+    }
+  }
+  const words = [];
+  for (const [r, w] of asserted)
+    if (r === path || (r.endsWith('/') && path.startsWith(r)) || (r.startsWith('*') && path.endsWith(r.slice(1)))) words.push(...w);
+  return words;
 }
 
 /** The comments a file loses: outside the keep-list, not a surprise, not a suppression's reason. */
 function doomed(path, text) {
   const cs = classify(path, text);
-  const words = path.endsWith('.rs') ? assertedWords() : [];
+  const words = path.endsWith('.rs') ? assertedWordsFor(path) : [];
   return cs.filter((c, i) => {
     if (c.keep) return false;
     if (words.length && words.some((w) => text.slice(c.start, c.end).includes(w))) return false;
@@ -43,12 +68,15 @@ function doomed(path, text) {
 
 /** JSX containers that hold nothing but doomed comments: '{/* x *\/}' goes whole. */
 function emptyContainers(path, text, dead) {
-  if (!/\.[cm]?[jt]sx$/u.test(path) || !text.includes('{/*') && !text.includes('{ /*') && !/\{\s*\/[/*]/u.test(text)) return [];
+  if (!/\.[cm]?[jt]sx$/u.test(path) || (!text.includes('{/*') && !text.includes('{ /*') && !/\{\s*\/[/*]/u.test(text))) return [];
   const r = parseSync(path, text, { lang: path.endsWith('tsx') ? 'tsx' : 'jsx' });
   const out = [];
   const walk = (n) => {
     if (!n || typeof n !== 'object') return;
-    if (Array.isArray(n)) { for (const x of n) walk(x); return; }
+    if (Array.isArray(n)) {
+      for (const x of n) walk(x);
+      return;
+    }
     if (n.type === 'JSXExpressionContainer' && n.expression?.type === 'JSXEmptyExpression') {
       const inside = dead.filter((c) => c.start >= n.start && c.end <= n.end);
       const all = commentsOf(path, text).filter((c) => c.start >= n.start && c.end <= n.end);
@@ -96,8 +124,10 @@ function removeSpans(text, spans) {
   const merged = [];
   for (const c of cuts) {
     const m = merged.at(-1);
-    if (m && c.start <= m.end) { m.end = Math.max(m.end, c.end); m.line = m.line && c.line; }
-    else merged.push({ ...c });
+    if (m && c.start <= m.end) {
+      m.end = Math.max(m.end, c.end);
+      m.line = m.line && c.line;
+    } else merged.push({ ...c });
   }
   let out = '';
   let at = 0;
@@ -146,7 +176,10 @@ function cleanJsxText(s) {
     let l = lines[i].replace(/\t/gu, ' ');
     if (i !== 0) l = l.replace(/^[ ]+/u, '');
     if (i !== lines.length - 1) l = l.replace(/[ ]+$/u, '');
-    if (l) { if (i !== last) l += ' '; str += l; }
+    if (l) {
+      if (i !== last) l += ' ';
+      str += l;
+    }
   }
   return str;
 }
@@ -157,7 +190,10 @@ function jsxChildren(children) {
   const merged = [];
   for (const c of children) {
     if (c.type === 'JSXExpressionContainer' && c.expression?.type === 'JSXEmptyExpression') continue;
-    if (c.type !== 'JSXText') { merged.push(c); continue; }
+    if (c.type !== 'JSXText') {
+      merged.push(c);
+      continue;
+    }
     const value = cleanJsxText(c.value);
     if (!value) continue;
     const m = merged.at(-1);
@@ -187,7 +223,10 @@ function tokens(path, text) {
   const cs = commentsOf(path, text);
   let out = '';
   let at = 0;
-  for (const c of cs) { out += text.slice(at, c.start) + ' '; at = c.end; }
+  for (const c of cs) {
+    out += text.slice(at, c.start) + ' ';
+    at = c.end;
+  }
   out += text.slice(at);
   return out.split(/\s+/u).filter(Boolean).join(' ');
 }
@@ -197,7 +236,10 @@ function tokens(path, text) {
 const SETTING_DOC = /\/\*\*((?:(?!\*\/)[\s\S])*)\*\/\s*\n\s*([A-Z][A-Z0-9_]*)\s*:/gu;
 function ownerSettings(path, text) {
   if (!/(?:^|\/)src\/env\.ts$/u.test(path)) return '';
-  return [...text.matchAll(SETTING_DOC)].filter((m) => /NO DEFAULT|Never invent|_unset/u.test(m[1])).map((m) => m[2] + m[1]).join('\n');
+  return [...text.matchAll(SETTING_DOC)]
+    .filter((m) => /NO DEFAULT|Never invent|_unset/u.test(m[1]))
+    .map((m) => m[2] + m[1])
+    .join('\n');
 }
 
 /** True when only comments and layout differ between the two texts. */
@@ -221,7 +263,10 @@ function cutText(path, text) {
   dead = dead.filter((c) => !boxed.has(c) || boxes.some((b) => b.covers.includes(c)));
   const loose = dead.filter((c) => !boxed.has(c));
   const lines = (cs) => cs.reduce((n, c) => n + c.last - c.first + 1, 0);
-  for (const [spans, gone] of [[[...boxes, ...loose], dead], [loose, loose]]) {
+  for (const [spans, gone] of [
+    [[...boxes, ...loose], dead],
+    [loose, loose],
+  ]) {
     if (!gone.length) continue;
     const out = removeSpans(text, spans);
     if (same(path, text, out) && ownerSettings(path, text) === ownerSettings(path, out)) return { text: out, removed: lines(gone), gone };
@@ -240,16 +285,28 @@ function main(argv) {
   const files = execFileSync('git', ['ls-files', '-z', '--', ...paths], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 })
     .split('\0')
     .filter((f) => f && fams.has(familyOf(f)));
-  let changed = 0, removed = 0;
+  let changed = 0,
+    removed = 0;
   const refused = [];
   for (const f of files) {
     const p = join(ROOT, f);
     const before = readFileSync(p, 'utf8');
     // git shows a file with a NUL byte as binary, so no reviewer could read its diff.
-    if (before.slice(0, 8000).includes('\0')) { refused.push(f + ' (binary to git)'); continue; }
+    if (before.slice(0, 8000).includes('\0')) {
+      refused.push(f + ' (binary to git)');
+      continue;
+    }
     let r;
-    try { r = cutText(f, before); } catch (e) { refused.push(f + ' (' + e.message.split('\n')[0] + ')'); continue; }
-    if (r === null) { refused.push(f); continue; }
+    try {
+      r = cutText(f, before);
+    } catch (e) {
+      refused.push(f + ' (' + e.message.split('\n')[0] + ')');
+      continue;
+    }
+    if (r === null) {
+      refused.push(f);
+      continue;
+    }
     if (r.text === before) continue;
     changed++;
     removed += r.removed;

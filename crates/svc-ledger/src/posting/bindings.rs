@@ -325,7 +325,6 @@ pub fn withdraw_return(l: &dyn Reader, r: &PostRequest) -> Result<(), PostError>
     Ok(())
 }
 
-/// `feeOf(meta)`: `meta.fee` as an amount above zero, none when absent; anything else refuses.
 fn fee_of(fee: Option<&Json>) -> Result<Option<Amount>, PostError> {
     const LEAD: &str = "A withdrawal fee must match its posted hold";
     let Some(raw) = fee else { return Ok(None) };

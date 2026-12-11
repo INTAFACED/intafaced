@@ -1,19 +1,3 @@
-//! An operator's corrective reversal of a posted transaction (OPS-ledger-desk-02): `POST /trpc/operatorReverse`, which
-//! svc-ops alone may call once two founders approved the correction on its desk.
-//!
-//! The ledger builds the post itself, from the stored original: [`operator_reverse`] is
-//! `packages/ledger-client/src/recipes/operator-reverse.ts`'s `operatorReverse`, case for case (the tests below are
-//! that file's). Every leg of the original, its direction flipped, the same amount, under
-//! `ops:reversal:<originalTxId>:<n>` with `meta.reverses` naming the original. The caller names the original and the
-//! desk's stored ordinal `n`, never a leg. The post is booked with [`crate::posting::book`], so the custody switch, the
-//! freeze, the balance checks, the chain and the replay of a booked key all apply unchanged. It is not a recipe of the
-//! gate's catalog, so `/trpc/post` refuses a hand-assembled reversal (`ledger.recipe_required`).
-//!
-//! One original has one reversal. The door refuses a second key with `ledger.reversal_already_reversed`, naming the
-//! first; the database holds the rule for a race (`ledger_tx_one_operator_reversal_idx`, migration
-//! `20261123173000_operator_reversal_once.sql`): of two keys racing, one books, and the other's insert fails, after
-//! which the door finds the winner and answers the same refusal.
-
 use postgres::{GenericClient, IsolationLevel};
 use service_kit::json::Json;
 use service_kit::money::{js_trim, parse_amount};
@@ -52,7 +36,6 @@ fn is_ordinal(s: &str) -> bool {
         && b.iter().all(u8::is_ascii_digit)
 }
 
-/// `operatorReversalKey(originalTxId, ordinal)`.
 pub fn reversal_key(original_tx_id: &str, ordinal: &str) -> Result<String, Failure> {
     if !is_uuid(original_tx_id) {
         return Err(invalid(
@@ -70,7 +53,6 @@ pub fn reversal_key(original_tx_id: &str, ordinal: &str) -> Result<String, Failu
     ))
 }
 
-/// `operatorReverse(input)`: the original's legs, each flipped, keyed and linked to it.
 pub fn operator_reverse(
     original_tx_id: &str,
     entries: &[Entry],
@@ -94,7 +76,6 @@ pub fn operator_reverse(
     if entries.is_empty() {
         return Err(invalid("A reversal needs the original transaction legs"));
     }
-    // Our own obligations only (launch money model): a customer's balance is never an operator's to move back.
     if entries.iter().any(|e| e.account.is_customer_balance()) {
         return Err(invalid(
             "A reversal touches only INTAFACED's own records; the original moves a customer's balance",
@@ -211,7 +192,6 @@ fn text<'a>(input: &'a Value, key: &str) -> &'a str {
     input.get(key).as_str().unwrap_or("")
 }
 
-/// `operatorReverse` past the door's caller check and its input schema (`operatorReverse` in `door/schemas.json`).
 pub fn answer(store: &Store, posting: &Posting, input: &Value) -> (u16, Json) {
     let original = text(input, "originalTxId").to_ascii_lowercase();
     let ordinal = text(input, "ordinal");
@@ -288,7 +268,6 @@ mod tests {
     use super::*;
     use service_kit::money::Amount;
 
-    // The cases of `packages/ledger-client/src/recipes/operator-reverse.test.ts`, case for case.
     const ORIGINAL: &str = "AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA";
     const CUSTOMER: &str = "11111111-1111-4111-8111-111111111111";
 

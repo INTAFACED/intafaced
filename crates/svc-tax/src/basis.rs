@@ -295,7 +295,6 @@ fn active_of(row: &BasisRow) -> Option<ActiveBasis> {
     })
 }
 
-/// `createMemoryBasisStore`: append-only versions; the same payload twice is one version.
 #[derive(Default)]
 pub struct MemoryBasisStore {
     rows: Mutex<Vec<BasisRow>>,

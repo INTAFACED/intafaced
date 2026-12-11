@@ -1,15 +1,3 @@
-//! Slice `card-programme` against the Rust slice on a real Postgres. Ports the checks of the TypeScript's two suites
-//! that fall on the slice's calls, each test named after the TypeScript test's words:
-//! `cards/programme/programme-ops.db.test.ts` (the card programme desk) and `cards/programme-funding.money.test.ts`
-//! (programme funding). A call on `CardProgrammeOps` is the slice's own function (`svc_bank::card_programme`), and a call
-//! on `CardService`'s `authorize`, `capture` or `reverse` is slice `card-ops`' own move (`cards::moves`), each given the
-//! dependencies the door gives it (`BankDoor::cards_deps`, `Moves::bare`), against svc-ledger's stand-in
-//! (`card_ops_kit::Book`, the TypeScript's `MemoryLedger`).
-//!
-//! Not ported, with the reason: a partner that fails once after the approval is the TypeScript's hand-made issuer; the
-//! Rust issuer is a closed set, so the retry is tested from the state that failure leaves (an approved row with no
-//! partner reference).
-//! Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -153,9 +141,6 @@ fn reported_with(edit: impl FnOnce(&mut BTreeMap<&'static str, &'static str>)) -
 fn reported() -> PartnerTerms {
     reported_with(|_| {})
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// Stand-ins: svc-identity's directory, verification tiers and approvals; svc-trade's ticker; svc-ledger's freeze.
 
 type Accounts = (BTreeMap<String, String>, BTreeMap<String, String>);
 
