@@ -132,7 +132,7 @@ export function TableViewMenu({ caption, columns, freeOrder, value, sorts, filte
                     <button
                       type="button"
                       aria-label={words.narrower(label)}
-                      disabled={hidden.has(key)}
+                      disabled={hidden.has(key) || (value.w?.[key] ?? Infinity) <= WIDTH_MIN}
                       onClick={() => resize(key, -WIDTH_STEP)}
                     >
                       <Minus aria-hidden="true" />
@@ -140,7 +140,7 @@ export function TableViewMenu({ caption, columns, freeOrder, value, sorts, filte
                     <button
                       type="button"
                       aria-label={words.wider(label)}
-                      disabled={hidden.has(key)}
+                      disabled={hidden.has(key) || (value.w?.[key] ?? 0) >= WIDTH_MAX}
                       onClick={() => resize(key, WIDTH_STEP)}
                     >
                       <Plus aria-hidden="true" />

@@ -992,12 +992,8 @@ fn sorter_of<'a>(d: &'a Deps<'a>) -> Sorter<'a> {
     }
 }
 
-#[allow(
-    clippy::cast_possible_truncation,
-    reason = "whole numbers the schema checked"
-)]
 fn int(v: &Value) -> i64 {
-    v.as_number().map_or(0, |n| n as i64)
+    v.as_whole().unwrap_or(0)
 }
 
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {

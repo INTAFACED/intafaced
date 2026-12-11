@@ -194,11 +194,7 @@ pub fn answer(door: &BankDoor, req: &Request<'_>, open: bool) -> Option<Response
         .unwrap_or_default()
         .to_owned();
     let id = parsed.get("id").as_str().unwrap_or_default().to_owned();
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "the schema holds ms to an integer in 1..=86400000"
-    )]
-    let ms = parsed.get("ms").as_number().unwrap_or(0.0) as i64;
+    let ms = parsed.get("ms").as_whole().unwrap_or(0);
     if !SUBJECTS.contains(&subject.as_str()) {
         return Some(refusal(
             400,

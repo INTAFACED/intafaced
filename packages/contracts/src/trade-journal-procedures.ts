@@ -176,17 +176,17 @@ export const TRADE_JOURNAL_AFTER_LOSS = defineProcedure({
   name: 'trade.journal.afterLoss',
   kind: 'mutation',
   path: 'journal.afterLoss',
-  access: { caller: 'service', callers: ['svc-agents'] },
+  access: READ,
   refusals: refuse({
     'trade.journal_unavailable': 'SERVICE_UNAVAILABLE',
     'trade.journal_request_invalid': 'BAD_REQUEST',
     'trade.journal_wallet_not_own': 'FORBIDDEN',
   }),
-  input: z.object({ userId: z.string().min(1).max(128), owner: z.string().min(1).max(64) }),
+  input: z.object({ owner: z.string().min(1).max(64) }),
   output: journalAfterLossSchema,
   samples: [
-    { verdict: 'accept', input: { userId: 'user-1', owner: OWNER } },
-    { verdict: 'refuse', input: { userId: 'user-1' } },
+    { verdict: 'accept', input: { owner: OWNER } },
+    { verdict: 'refuse', input: {} },
   ],
 });
 

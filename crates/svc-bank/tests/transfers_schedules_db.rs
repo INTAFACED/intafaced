@@ -673,9 +673,7 @@ fn run_bounded_at(
 fn n(j: &Json, key: &str) -> i64 {
     match j.get(key) {
         Some(Json::Number(v)) => {
-            #[allow(clippy::cast_possible_truncation, reason = "a count")]
-            let i = *v as i64;
-            i
+            service_kit::json::whole(*v).unwrap_or_else(|| panic!("{key}: {v} is not whole"))
         }
         other => panic!("{key}: {other:?} in {}", j.compact()),
     }
@@ -836,9 +834,7 @@ fn skipped(a: &Answer) -> Vec<i64> {
         .iter()
         .map(|v| match v {
             Json::Number(x) => {
-                #[allow(clippy::cast_possible_truncation, reason = "an occurrence")]
-                let i = *x as i64;
-                i
+                service_kit::json::whole(*x).unwrap_or_else(|| panic!("{x} is not whole"))
             }
             other => panic!("{other:?}"),
         })

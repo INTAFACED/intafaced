@@ -241,15 +241,11 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, TrpcError>> {
             )
             .map_err(guard),
         "portfolio.balanceEntries" => {
-            #[allow(
-                clippy::cast_possible_truncation,
-                clippy::cast_sign_loss,
-                reason = "the schema holds it to an integer from 1 to 200"
-            )]
             let limit = input
                 .get("limit")
-                .as_number()
-                .map_or(service::BALANCE_ENTRIES_DEFAULT_LIMIT, |n| n as usize);
+                .as_whole()
+                .and_then(|n| usize::try_from(n).ok())
+                .unwrap_or(service::BALANCE_ENTRIES_DEFAULT_LIMIT);
             svc.balance_entries(
                 user,
                 &EntriesInput {
