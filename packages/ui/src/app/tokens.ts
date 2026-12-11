@@ -42,7 +42,7 @@ export const roles: readonly AppToken[] = [
   ['hit', '44px', 'the smallest thing a thumb is asked to press'],
   ['focus-ring', `2px solid ${app('focus')}`, 'one focus ring everywhere'],
   ['focus-gap', '2px', "the ring's gap"],
-  ['r-key', '0.428571429rem', 'action keys, as the desk builds them'],
+  ['r-action', '0.428571429rem', 'action keys, as the desk builds them'],
 ];
 
 /** The app layer: light, type, space, rows, controls, shape, depth, the metal card and motion. */
@@ -110,7 +110,7 @@ export const tokens: readonly AppToken[] = [
   ['r-sheet', '16px', "a sheet's top corners"],
   ['r-tile', '8px', 'a tile'],
   ['r-chip', '6px', 'a chip'],
-  ['r-app-key', app('r-key'), 'a key'],
+  ['r-app-key', app('r-action'), 'a key'],
   ['r-field', '8px', 'a field'],
   ['r-round', '999px', 'the tab bar, avatars, discs, tags'],
   ['r-card', '14px', 'the metal wallet card'],

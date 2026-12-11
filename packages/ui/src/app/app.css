@@ -33,7 +33,7 @@
   --app-hit: 44px; /* the smallest thing a thumb is asked to press */
   --app-focus-ring: 2px solid var(--app-focus); /* one focus ring everywhere */
   --app-focus-gap: 2px; /* the ring's gap */
-  --app-r-key: 0.428571429rem; /* action keys, as the desk builds them */
+  --app-r-action: 0.428571429rem; /* action keys, as the desk builds them */
 
   --app-glow: color-mix(in srgb, var(--app-key) 12%, var(--app-page)); /* the page's one light from above */
   --app-glow-reach: 280px; /* how far down the glow fades */
@@ -92,7 +92,7 @@
   --app-r-sheet: 16px; /* a sheet's top corners */
   --app-r-tile: 8px; /* a tile */
   --app-r-chip: 6px; /* a chip */
-  --app-r-app-key: var(--app-r-key); /* a key */
+  --app-r-app-key: var(--app-r-action); /* a key */
   --app-r-field: 8px; /* a field */
   --app-r-round: 999px; /* the tab bar, avatars, discs, tags */
   --app-r-card: 14px; /* the metal wallet card */
