@@ -129,7 +129,7 @@ const PERIOD_ONCE = 'once';
 const MY_REWARDS_LIMIT = 200;
 export const LOCK_FILL_GRACE_SECONDS = 60;
 
-function statusOf(state: RewardRecord['state'], holdUntil: Date | null, now: Date): MyRewards['rewards'][number]['status'] {
+export function statusOf(state: RewardRecord['state'], holdUntil: Date | null, now: Date): MyRewards['rewards'][number]['status'] {
   if (state === 'owed' && holdUntil && holdUntil > now) return 'on_hold';
   return REWARD_STATUS_OF[state];
 }
