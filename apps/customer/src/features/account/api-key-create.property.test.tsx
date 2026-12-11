@@ -55,7 +55,6 @@ describe('Create a key is offered only while the account can hold another key', 
   // person fills the form and confirms a second factor only to be refused; types and lint can't see the cap, and the
   // example cases pin one unset cap, one full cap and one cap with room, not every cap and count.
   it('holds Create back with its reason exactly when the cap is unset or full, on the list and on the form', async () => {
-    // A fixed clock: the keys list reads the time, which this app's year-ahead run forbids a test to take from the real one.
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-11-02T09:00:00.000Z'));
     const cap = fc.record({

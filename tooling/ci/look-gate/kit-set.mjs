@@ -13,13 +13,16 @@ const DESK_SET = {
 const KIT_CONTROL_WRAPPER =
   '^(?:lit|lt)-[a-z-]*(?:field|choice|radio|date|amount|search|select|chip|segment|tab|switch|check|pick|sort|star|stepper|toggle|input|key|button|tip|legal|chart-mark|disclosure-head)';
 
-export const KIT_CONFIG = { oldNames: OLD_NAMES, deskSet: DESK_SET, controlWrapper: KIT_CONTROL_WRAPPER };
+const APP_SYSTEM = '[data-system="app"]';
 
-export function measureKit({ oldNames, deskSet, controlWrapper }) {
+export const KIT_CONFIG = { oldNames: OLD_NAMES, deskSet: DESK_SET, controlWrapper: KIT_CONTROL_WRAPPER, appSystem: APP_SYSTEM };
+
+export function measureKit({ oldNames, deskSet, controlWrapper, appSystem }) {
   const room = document.querySelector('main') ?? document.body;
   const old = new RegExp(oldNames, 'g');
   const kitClass = (el) => !!el?.classList && [...el.classList].some((c) => /^(?:lit|lt)-/.test(c));
-  const isKit = (el) => kitClass(el) || kitClass(el.parentElement);
+  const isApp = (el) => !!appSystem && !!el.closest?.(appSystem);
+  const isKit = (el) => kitClass(el) || kitClass(el.parentElement) || isApp(el);
   const name = (el) => {
     const id = el.getAttribute('data-testid');
     const cls = typeof el.className === 'string' ? el.className.trim().split(/\s+/)[0] : '';
@@ -36,7 +39,7 @@ export function measureKit({ oldNames, deskSet, controlWrapper }) {
   };
 
   const legacy = room.querySelector('.legacy-room, .if-business');
-  if (legacy) put('wrapper', 'renders in the older wrapper (app/LegacyRoom.tsx, .legacy-room)', legacy);
+  if (legacy && !isApp(legacy)) put('wrapper', 'renders in the older wrapper (app/LegacyRoom.tsx, .legacy-room)', legacy);
 
   const rules = [];
   const fullSelector = (r) => {
@@ -85,7 +88,7 @@ export function measureKit({ oldNames, deskSet, controlWrapper }) {
     return false;
   };
   for (const el of room.querySelectorAll('button, input:not([type="hidden"]), select, textarea')) {
-    if (wrapped(el) || el.hasAttribute('data-slot')) continue;
+    if (wrapped(el) || isApp(el) || el.hasAttribute('data-slot')) continue;
     if (!shown(el) && !(el.labels && [...el.labels].some(shown))) continue;
     const tag = el.tagName.toLowerCase();
     put('control', 'raw <' + tag + (tag === 'input' ? ' type=' + (el.getAttribute('type') || 'text') : '') + '>', el);

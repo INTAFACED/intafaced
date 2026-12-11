@@ -1,12 +1,4 @@
 #!/usr/bin/env node
-// F2 survivors (project-state#4696): F2 planted a fault in product code under every proven step, and every plant was caught
-// (tooling/ci/f2-plants.json, from project-state's research/f2/ledger.json). A pull request that changes such a step's test
-// replays its plant: the plant's change on the pull request's head, that step's journey files run by hand
-// (real-app-journeys.yml). A step whose test passes there, and fails on the same plant at the merge base, survived; it
-// fails this change over main's ceiling. A plant that no longer applies, or a run that never reached the step, says so
-// and counts nothing.
-//   node tooling/ci/f2-survivors.mjs --base <sha> --head <sha> --pr <n> --ceilings <file>
-//   node tooling/ci/f2-survivors.mjs --clean --pr <n>
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';

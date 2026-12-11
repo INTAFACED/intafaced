@@ -1521,8 +1521,6 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
   // Catches: a unified or portfolio-margin account's perp read listed again as USDC-PERP beside its spot USDC, so Assets
   // counts the same dollars twice; the types and schemas take both rows as valid and no other case sets a mode.
   it('balances (#14919): a unified account holds one USDC balance, never its perp read beside it; standard keeps both', async () => {
-    // A unified account's answers as the test network recorded them (fixtures/liquidation-positions.json, TEST): the
-    // spot USDC hold is the perp read's margin in use, the same dollars, so the perp read is not a second balance.
     const recorded = JSON.parse(readFileSync(new URL('./fixtures/liquidation-positions.json', import.meta.url), 'utf8')) as {
       accounts: { userAbstraction: string; clearinghouseState: unknown; spotClearinghouseState: unknown }[];
     };
@@ -1536,7 +1534,6 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
         { asset: 'USDC', free: a('8158475.2284826'), locked: a('39852.779196'), total: a('8198328.0076786') },
       ]);
     }
-    // Standard mode: spot and perps are two balances, both listed.
     fake.info.userAbstraction = () => 'default';
     expect((await venueWith(fake).balances(account)).value.map((row) => [row.asset, row.total])).toEqual([
       ['USDC', a('8198328.0076786')],

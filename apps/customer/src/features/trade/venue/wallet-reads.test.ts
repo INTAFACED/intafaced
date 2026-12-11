@@ -150,7 +150,6 @@ describe("the desk's own-wallet reads", () => {
     const read = await venueApi(api).balances(OWNER);
     expect(asked).toEqual([]);
     expect(new Set(sent.map((s) => s.url))).toEqual(new Set(['https://api.hyperliquid-testnet.xyz/info']));
-    // The account's mode too: only a standard account's perp USDC is a balance beside spot USDC.
     expect(sent.map((s) => s.body).sort((x, y) => String(x.type).localeCompare(String(y.type)))).toEqual([
       { type: 'clearinghouseState', user: OWNER.toLowerCase() },
       { type: 'spotClearinghouseState', user: OWNER.toLowerCase() },
@@ -258,7 +257,6 @@ describe("the desk's own-wallet reads", () => {
     expect(sent).toHaveLength(3);
     await venue.submit('order:test:1', { digest: '0x01', signature: '0x02', signedBy: OWNER });
     await venue.balances(OWNER);
-    // All three read again, fresh.
     expect(sent).toHaveLength(6);
   });
 
