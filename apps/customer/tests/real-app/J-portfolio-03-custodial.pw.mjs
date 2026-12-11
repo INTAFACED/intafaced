@@ -327,8 +327,6 @@ test(`${J} #2 filters by date, asset, type, account, address and year, and sorts
 
   // Date: from tomorrow, nothing; from the newest line's local day, exactly the lines dated that day in the zone. The
   // run's lines can straddle local midnight (11:00 UTC in Auckland's December), so "today" may hold only some of them.
-  await bar.getByLabel('From', { exact: true }).fill(dayFromToday(1));
-  await expect(activity(page)).toContainText('Nothing matches');
   const dayOf = (iso) => new Intl.DateTimeFormat('en-CA', { timeZone: ZONE }).format(Date.parse(iso));
   const days = (
     await list.locator('[data-testid="money-act__time"] time').evaluateAll((els) => els.map((el) => el.getAttribute('datetime')))
@@ -336,6 +334,8 @@ test(`${J} #2 filters by date, asset, type, account, address and year, and sorts
   expect(days, 'every line carries its posting time').toHaveLength(all);
   const newestDay = days.reduce((max, day) => (day > max ? day : max));
   const onNewestDay = days.filter((day) => day === newestDay).length;
+  await bar.getByLabel('From', { exact: true }).fill(dayFromToday(1));
+  await expect(activity(page)).toContainText('Nothing matches');
   await bar.getByLabel('From', { exact: true }).fill(newestDay);
   await expect(list).toHaveCount(onNewestDay);
   await bar.getByRole('button', { name: 'Clear filters' }).click();
