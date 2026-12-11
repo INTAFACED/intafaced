@@ -46,6 +46,8 @@ test('logs: a TAP not ok names its file by its location', () => {
   assert.deepEqual(failedInLog(log), ['tooling/truth/forecast.test.mjs']);
 });
 
+// Catches: a fix commit's test edit read under the wrong file or lines (a renamed path, a deleted line counted as none),
+// so the list names the wrong cases as that fix's regression tests and the case cut deletes the real ones.
 test('a fix commit names each test file it created or changed, by its line ranges on the new side', () => {
   const log = [
     '\0' + 'a'.repeat(40) + ' 2026-12-01T00:00:00Z fix(pay): refuse a doubled post (#12)',
@@ -133,6 +135,8 @@ test("cases from annotations: the case after the file in vitest's title; a file 
 });
 
 // Catches: a regression case lost because a fix's added title is misread from its patch (quotes, .each, template titles), so check 8 would pass a cut that deleted it
+// Catches: a fix that changed a case's assertions, or only setup a case needs, read as naming no case, so the case
+// cut deletes the regression test the fix wrote (the old regex read only an added `it(` line).
 test('cases a fix changed: each case its lines touch; setup lines alone or a title built at run time keep the file whole', () => {
   const src = [
     "import { a } from './a';",
@@ -236,6 +240,9 @@ test('cases from annotations: a run at the annotation cap keeps every file whole
   assert.deepEqual([...casesInAnnotations(ann.slice(0, 9)).get('services/svc-pay/src/a.test.ts')].length, 9);
 });
 
+// Catches: a catch recorded under a file's old path replaced by a newer catch under its new path, so its catching
+// cases drop off the list (customer's screens/ move: cost.test.ts #10707, ticket-summary.test.ts #14643; CI review of
+// intafaced#15200's first head).
 test('a catch under a name the file had before a rename joins its catches under the new name: one naming no case keeps it whole', () => {
   const now = renamedNow([
     ['src/screens/buy/cost.test.ts', 'src/features/buy/cost.test.ts'],
