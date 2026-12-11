@@ -6,11 +6,12 @@ use base64::engine::general_purpose::{GeneralPurpose, GeneralPurposeConfig, URL_
 use postgres::error::SqlState;
 use postgres::{GenericClient, Row};
 use service_kit::json::{self, Json};
-use service_kit::money::{Amount, format_amount, js_trim, parse_amount};
+use service_kit::money::{Amount, format_amount, js_trim};
 use service_kit::time::{Instant, js_date};
 
 use super::policy::{self, Capability};
 use crate::errors::Refusal;
+use crate::global::{Pooled, Sql, amount, get_o, get_s, get_t, is_uuid, iso, ms, opt};
 use crate::partner::refuse;
 use crate::spaces::ports::{DirError, LedgerAccount, LedgerTx, Lookup, PostFailure};
 use crate::spaces::shared::{email_query, handle_query};
@@ -19,10 +20,6 @@ use crate::transfers::Deps;
 use crate::transfers::moves::{
     self, MoveAsk, bank_transfer_key, post_refusal, resolve_for_credit, resolve_for_debit,
 };
-
-fn ms(col: &str) -> String {
-    format!("floor(extract(epoch from {col}) * 1000)::int8")
-}
 
 fn account_cols(p: &str) -> String {
     format!(
@@ -39,32 +36,6 @@ fn approval_cols(p: &str) -> String {
         ms(&format!("{p}created_at")),
         ms(&format!("{p}decided_at"))
     )
-}
-
-fn get_s(r: &Row, i: usize) -> Result<String, Refusal> {
-    r.try_get::<_, String>(i).map_err(|e| pg(&e))
-}
-
-fn get_o(r: &Row, i: usize) -> Result<Option<String>, Refusal> {
-    r.try_get::<_, Option<String>>(i).map_err(|e| pg(&e))
-}
-
-fn get_t(r: &Row, i: usize) -> Result<Option<Instant>, Refusal> {
-    Ok(r.try_get::<_, Option<i64>>(i)
-        .map_err(|e| pg(&e))?
-        .map(Instant))
-}
-
-fn amount(s: &str) -> Result<Amount, Refusal> {
-    parse_amount(s).map_err(Refusal::Other)
-}
-
-fn iso(t: Option<Instant>) -> Json {
-    t.map_or(Json::Null, |t| Json::str(t.iso()))
-}
-
-fn opt(s: Option<&str>) -> Json {
-    s.map_or(Json::Null, Json::str)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -462,15 +433,13 @@ fn hold_input(id: &str, from: &LedgerAccount, amount: Amount) -> Json {
 }
 
 fn account_in(c: &mut impl GenericClient, id: &str) -> Result<Account, Refusal> {
-    let rows = c
-        .query(
-            &format!(
-                "SELECT {} FROM bank.business_accounts WHERE id = $1::text::uuid",
-                account_cols("")
-            ),
-            &[&id],
-        )
-        .map_err(|e| pg(&e))?;
+    let rows = c.rows(
+        &format!(
+            "SELECT {} FROM bank.business_accounts WHERE id = $1::text::uuid",
+            account_cols("")
+        ),
+        &[&id],
+    )?;
     match rows.first() {
         Some(r) => Account::from_row(r),
         None => Err(refuse(
@@ -485,15 +454,13 @@ fn account(d: &Deps<'_>, id: &str) -> Result<Account, Refusal> {
 }
 
 fn approval_in(c: &mut impl GenericClient, id: &str) -> Result<Option<Approval>, Refusal> {
-    let rows = c
-        .query(
-            &format!(
-                "SELECT {} FROM bank.business_approvals WHERE id = $1::text::uuid",
-                approval_cols("")
-            ),
-            &[&id],
-        )
-        .map_err(|e| pg(&e))?;
+    let rows = c.rows(
+        &format!(
+            "SELECT {} FROM bank.business_approvals WHERE id = $1::text::uuid",
+            approval_cols("")
+        ),
+        &[&id],
+    )?;
     rows.first().map(Approval::from_row).transpose()
 }
 
@@ -516,11 +483,10 @@ fn member_role(
     user_id: &str,
 ) -> Result<String, Refusal> {
     let rows = c
-        .query(
+        .rows(
             "SELECT role::text FROM bank.business_members WHERE account_id = $1::text::uuid AND user_id = $2",
             &[&account_id, &user_id],
-        )
-        .map_err(|e| pg(&e))?;
+        )?;
     match rows.first() {
         Some(r) => get_s(r, 0),
         None => Err(not_member()),
@@ -549,11 +515,10 @@ fn lock_members(
     account_id: &str,
 ) -> Result<Vec<(String, String)>, Refusal> {
     let rows = c
-        .query(
+        .rows(
             "SELECT user_id, role::text FROM bank.business_members WHERE account_id = $1::text::uuid FOR UPDATE",
             &[&account_id],
-        )
-        .map_err(|e| pg(&e))?;
+        )?;
     rows.iter()
         .map(|r| Ok((get_s(r, 0)?, get_s(r, 1)?)))
         .collect()
@@ -607,7 +572,7 @@ pub fn create_account(d: &Deps<'_>, ask: &NewAccount<'_>) -> Result<Account, Ref
     let threshold = format_amount(ask.spend_threshold);
     let account = in_tx(d.store, |tx| {
         let inserted = tx
-            .query(
+            .rows(
                 &format!(
                     "INSERT INTO bank.business_accounts (id, name, asset_id, spend_threshold, status, owner_user_id) \
                      VALUES ($1::text::uuid, $2, $3, $4::text::numeric, 'active', $5) \
@@ -615,24 +580,21 @@ pub fn create_account(d: &Deps<'_>, ask: &NewAccount<'_>) -> Result<Account, Ref
                     account_cols("")
                 ),
                 &[&ask.account_id, &name, &ask.asset_id, &threshold, &ask.creator_user_id],
-            )
-            .map_err(|e| pg(&e))?;
+            )?;
         if let Some(r) = inserted.first() {
             let a = Account::from_row(r)?;
-            tx.execute(
+            tx.exec(
                 "INSERT INTO bank.business_members (account_id, user_id, role) VALUES ($1::text::uuid, $2, 'admin')",
                 &[&a.id, &ask.creator_user_id],
-            )
-            .map_err(|e| pg(&e))?;
+            )?;
             return Ok(a);
         }
         let existing = account_in(tx, ask.account_id)?;
         let role = tx
-            .query(
+            .rows(
                 "SELECT role::text FROM bank.business_members WHERE account_id = $1::text::uuid AND user_id = $2",
                 &[&ask.account_id, &ask.creator_user_id],
-            )
-            .map_err(|e| pg(&e))?
+            )?
             .first()
             .map(|r| get_s(r, 0))
             .transpose()?;
@@ -672,14 +634,13 @@ pub fn add_member(
             return Err(last_admin("demoted"));
         }
         let rows = tx
-            .query(
+            .rows(
                 "INSERT INTO bank.business_members (account_id, user_id, role) \
                  VALUES ($1::text::uuid, $2, $3::text::bank.business_member_role) \
                  ON CONFLICT (account_id, user_id) DO UPDATE SET role = EXCLUDED.role, custom_role_id = NULL, advisor = false \
                  RETURNING account_id::text, user_id, role::text",
                 &[&account_id, &user_id, &role],
-            )
-            .map_err(|e| pg(&e))?;
+            )?;
         let r = rows
             .first()
             .ok_or_else(|| Refusal::Other("member upsert returned no row".to_owned()))?;
@@ -699,29 +660,26 @@ pub fn accounts_of(
     let page = owner_list_limit(limit, "bank.business_list_limit_unset", "business.list")?;
     with(d.store, |c| {
         let rows = c
-            .query(
+            .rows(
                 &format!(
                     "SELECT {} FROM bank.business_accounts a JOIN bank.business_members m ON m.account_id = a.id \
                      WHERE m.user_id = $1 ORDER BY a.created_at DESC LIMIT $2",
                     account_cols("a.")
                 ),
                 &[&user_id, &page],
-            )
-            .map_err(|e| pg(&e))?;
+            )?;
         rows.iter().map(Account::from_row).collect()
     })
 }
 
 pub fn my_role(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<String, Refusal> {
     let role = with(d.store, |c| {
-        let rows = c
-            .query(
-                "SELECT m.role::text FROM bank.business_accounts a \
+        let rows = c.rows(
+            "SELECT m.role::text FROM bank.business_accounts a \
                  JOIN bank.business_members m ON m.account_id = a.id AND m.user_id = $2 \
                  WHERE a.id = $1::text::uuid",
-                &[&account_id, &user_id],
-            )
-            .map_err(|e| pg(&e))?;
+            &[&account_id, &user_id],
+        )?;
         rows.first().map(|r| get_s(r, 0)).transpose()
     })?;
     match role {
@@ -740,12 +698,10 @@ pub fn approver_eligibility(
 ) -> Result<Json, Refusal> {
     with(d.store, |c| {
         let state = |s: &str| Json::obj([("state", Json::str(s))]);
-        let rows = c
-            .query(
-                "SELECT status FROM bank.business_accounts WHERE id = $1::text::uuid",
-                &[&account_id],
-            )
-            .map_err(|e| pg(&e))?;
+        let rows = c.rows(
+            "SELECT status FROM bank.business_accounts WHERE id = $1::text::uuid",
+            &[&account_id],
+        )?;
         let Some(a) = rows.first() else {
             return Ok(state("no_such_account"));
         };
@@ -753,11 +709,10 @@ pub fn approver_eligibility(
             return Ok(state("account_closed"));
         }
         let rows = c
-            .query(
+            .rows(
                 "SELECT role::text FROM bank.business_members WHERE account_id = $1::text::uuid AND user_id = $2",
                 &[&account_id, &user_id],
-            )
-            .map_err(|e| pg(&e))?;
+            )?;
         let Some(m) = rows.first() else {
             return Ok(state("not_a_member"));
         };
@@ -893,7 +848,7 @@ pub fn propose_transfer(d: &Deps<'_>, ask: &Propose<'_>) -> Result<Proposed, Ref
     let amount_text = format_amount(ask.amount);
     let claimed = with(d.store, |c| {
         let rows = c
-            .query(
+            .rows(
                 &format!(
                     "INSERT INTO bank.business_approvals \
                        (id, account_id, maker_user_id, from_space_id, to_space_id, asset_id, amount, status, transfer_id, decided_at) \
@@ -915,8 +870,7 @@ pub fn propose_transfer(d: &Deps<'_>, ask: &Propose<'_>) -> Result<Proposed, Ref
                     &transfer_id,
                     &decided,
                 ],
-            )
-            .map_err(|e| pg(&e))?;
+            )?;
         rows.first().map(Approval::from_row).transpose()
     })?;
     let row = match claimed {
@@ -982,15 +936,12 @@ fn resume_proposal(d: &Deps<'_>, a: Approval, ask: &Propose<'_>) -> Result<Propo
             "The ledger transfer differs from the original proposal",
         ));
     }
-    let recorded = with(d.store, |c| {
-        c.query(
-            "UPDATE bank.business_approvals SET ledger_tx_id = $2 \
+    let recorded = d.store.rows(
+        "UPDATE bank.business_approvals SET ledger_tx_id = $2 \
              WHERE id = $1::text::uuid AND status = 'approved' AND hold_ledger_tx_id IS NULL \
                AND (ledger_tx_id IS NULL OR ledger_tx_id = $2) RETURNING id",
-            &[&a.id, &ledger_tx_id],
-        )
-        .map_err(|e| pg(&e))
-    })?;
+        &[&a.id, &ledger_tx_id],
+    )?;
     if recorded.is_empty() {
         return Err(conflict("The proposal no longer names this transfer"));
     }
@@ -1024,15 +975,12 @@ fn resume_hold(d: &Deps<'_>, a: Approval, ask: &Propose<'_>) -> Result<Proposed,
             "The ledger hold differs from the original proposal",
         ));
     }
-    let recorded = with(d.store, |c| {
-        c.query(
-            "UPDATE bank.business_approvals SET hold_ledger_tx_id = $2 \
+    let recorded = d.store.rows(
+        "UPDATE bank.business_approvals SET hold_ledger_tx_id = $2 \
              WHERE id = $1::text::uuid AND status = 'pending' \
                AND (hold_ledger_tx_id IS NULL OR hold_ledger_tx_id = $2) RETURNING id",
-            &[&a.id, &held.id],
-        )
-        .map_err(|e| pg(&e))
-    })?;
+        &[&a.id, &held.id],
+    )?;
     let current = approval(d, &a.id)?;
     if recorded.is_empty() {
         if current.status == "cancelled" || current.status == "rejected" {
@@ -1083,15 +1031,12 @@ pub fn approve(
     self_approval(&a, checker)?;
     assert_role(d, &a.account_id, checker, Capability::Approve)?;
     resolve_settle_target(d, &a)?;
-    let claimed = with(d.store, |c| {
-        c.query(
-            "UPDATE bank.business_approvals \
-                SET status = 'approved', checker_user_id = $2, transfer_id = $1, decided_at = now() \
-              WHERE id = $1::text::uuid AND status = 'pending' AND hold_ledger_tx_id IS NOT NULL RETURNING id",
-            &[&a.id, &checker],
-        )
-        .map_err(|e| pg(&e))
-    })?;
+    let claimed = d.store.rows(
+        "UPDATE bank.business_approvals \
+            SET status = 'approved', checker_user_id = $2, transfer_id = $1, decided_at = now() \
+          WHERE id = $1::text::uuid AND status = 'pending' AND hold_ledger_tx_id IS NOT NULL RETURNING id",
+        &[&a.id, &checker],
+    )?;
     if claimed.is_empty() {
         return Err(inactive(format!("Approval {} is no longer pending", a.id)));
     }
@@ -1119,15 +1064,12 @@ fn finish_settle(d: &Deps<'_>, a: &Approval) -> Result<(String, String), Refusal
             if !is_code(&refusal, "bank.recipient_cannot_receive") {
                 return Err(refusal);
             }
-            let closed = with(d.store, |c| {
-                c.query(
-                    "UPDATE bank.business_approvals \
-                        SET status = 'rejected', rejection_code = 'bank.recipient_cannot_receive', decided_at = now() \
-                      WHERE id = $1::text::uuid AND status = 'approved' AND ledger_tx_id IS NULL RETURNING id",
-                    &[&a.id],
-                )
-                .map_err(|e| pg(&e))
-            })?;
+            let closed = d.store.rows(
+                "UPDATE bank.business_approvals \
+                    SET status = 'rejected', rejection_code = 'bank.recipient_cannot_receive', decided_at = now() \
+                  WHERE id = $1::text::uuid AND status = 'approved' AND ledger_tx_id IS NULL RETURNING id",
+                &[&a.id],
+            )?;
             if !closed.is_empty()
                 && let Err(release_error) = release_hold(d, a)
             {
@@ -1156,15 +1098,12 @@ fn finish_settle(d: &Deps<'_>, a: &Approval) -> Result<(String, String), Refusal
                 if !funds {
                     return Err(error.refusal());
                 }
-                let rejected = with(d.store, |c| {
-                    c.query(
-                        "UPDATE bank.business_approvals \
-                            SET status = 'rejected', rejection_code = 'bank.business_settle_unposted', decided_at = now() \
-                          WHERE id = $1::text::uuid AND status = 'approved' AND ledger_tx_id IS NULL RETURNING id",
-                        &[&a.id],
-                    )
-                    .map_err(|e| pg(&e))
-                })?;
+                let rejected = d.store.rows(
+                    "UPDATE bank.business_approvals \
+                        SET status = 'rejected', rejection_code = 'bank.business_settle_unposted', decided_at = now() \
+                      WHERE id = $1::text::uuid AND status = 'approved' AND ledger_tx_id IS NULL RETURNING id",
+                    &[&a.id],
+                )?;
                 if rejected.is_empty() {
                     let current = approval(d, &a.id)?;
                     if current.status == "approved"
@@ -1190,16 +1129,13 @@ fn record_settled(
     a: &Approval,
     ledger_tx_id: &str,
 ) -> Result<(String, String), Refusal> {
-    let recorded = with(d.store, |c| {
-        c.query(
-            "UPDATE bank.business_approvals SET ledger_tx_id = $2, status = 'approved', rejection_code = NULL \
-             WHERE id = $1::text::uuid \
-               AND (status = 'approved' OR (status = 'rejected' AND rejection_code = 'bank.recipient_cannot_receive')) \
-               AND (ledger_tx_id IS NULL OR ledger_tx_id = $2) RETURNING id",
-            &[&a.id, &ledger_tx_id],
-        )
-        .map_err(|e| pg(&e))
-    })?;
+    let recorded = d.store.rows(
+        "UPDATE bank.business_approvals SET ledger_tx_id = $2, status = 'approved', rejection_code = NULL \
+         WHERE id = $1::text::uuid \
+           AND (status = 'approved' OR (status = 'rejected' AND rejection_code = 'bank.recipient_cannot_receive')) \
+           AND (ledger_tx_id IS NULL OR ledger_tx_id = $2) RETURNING id",
+        &[&a.id, &ledger_tx_id],
+    )?;
     if recorded.is_empty() {
         return Err(conflict("The proposal no longer names this transfer"));
     }
@@ -1228,15 +1164,12 @@ fn claim_and_release(
     status: &str,
     rejection_code: &str,
 ) -> Result<(), Refusal> {
-    let claimed = with(d.store, |c| {
-        c.query(
-            "UPDATE bank.business_approvals \
-                SET status = $2::text::bank.business_approval_status, checker_user_id = $3, rejection_code = $4, decided_at = now() \
-              WHERE id = $1::text::uuid AND status = 'pending' RETURNING id",
-            &[&a.id, &status, &actor, &rejection_code],
-        )
-        .map_err(|e| pg(&e))
-    })?;
+    let claimed = d.store.rows(
+        "UPDATE bank.business_approvals \
+            SET status = $2::text::bank.business_approval_status, checker_user_id = $3, rejection_code = $4, decided_at = now() \
+          WHERE id = $1::text::uuid AND status = 'pending' RETURNING id",
+        &[&a.id, &status, &actor, &rejection_code],
+    )?;
     if claimed.is_empty() {
         return Err(inactive(format!("Approval {} is no longer pending", a.id)));
     }
@@ -1350,12 +1283,10 @@ fn space_owners(d: &Deps<'_>, space_ids: &[String]) -> Result<BTreeMap<String, S
         return Ok(BTreeMap::new());
     }
     with(d.store, |c| {
-        let rows = c
-            .query(
-                "SELECT id::text, user_id FROM bank.spaces WHERE id = ANY($1::text[]::uuid[])",
-                &[&ids],
-            )
-            .map_err(|e| pg(&e))?;
+        let rows = c.rows(
+            "SELECT id::text, user_id FROM bank.spaces WHERE id = ANY($1::text[]::uuid[])",
+            &[&ids],
+        )?;
         rows.iter()
             .map(|r| Ok((get_s(r, 0)?, get_s(r, 1)?)))
             .collect()
@@ -1449,15 +1380,14 @@ pub fn list_pending(
     )?;
     let rows = with(d.store, |c| {
         let rows = c
-            .query(
+            .rows(
                 &format!(
                     "SELECT {} FROM bank.business_approvals WHERE account_id = $1::text::uuid AND status = 'pending' \
                      ORDER BY created_at ASC LIMIT $2",
                     approval_cols("")
                 ),
                 &[&account_id, &page],
-            )
-            .map_err(|e| pg(&e))?;
+            )?;
         rows.iter()
             .map(Approval::from_row)
             .collect::<Result<Vec<_>, _>>()
@@ -1469,12 +1399,11 @@ pub fn team(d: &Deps<'_>, account_id: &str, actor: &str) -> Result<Json, Refusal
     assert_member(d, account_id, actor)?;
     let (members, controls) = with(d.store, |c| {
         let members = c
-            .query(
+            .rows(
                 "SELECT account_id::text, user_id, role::text FROM bank.business_members \
                  WHERE account_id = $1::text::uuid ORDER BY created_at ASC LIMIT 201",
                 &[&account_id],
-            )
-            .map_err(|e| pg(&e))?
+            )?
             .iter()
             .map(|r| Ok((get_s(r, 0)?, get_s(r, 1)?, get_s(r, 2)?)))
             .collect::<Result<Vec<_>, Refusal>>()?;
@@ -1485,15 +1414,14 @@ pub fn team(d: &Deps<'_>, account_id: &str, actor: &str) -> Result<Json, Refusal
             ));
         }
         let controls = c
-            .query(
+            .rows(
                 &format!(
                     "SELECT id::text, kind, spend_threshold::text, proposed_by, {} FROM bank.business_control_requests \
                      WHERE account_id = $1::text::uuid AND status = 'pending' ORDER BY created_at ASC",
                     ms("created_at")
                 ),
                 &[&account_id],
-            )
-            .map_err(|e| pg(&e))?
+            )?
             .iter()
             .map(|r| Ok((get_s(r, 0)?, get_s(r, 1)?, get_o(r, 2)?, get_s(r, 3)?, get_t(r, 4)?)))
             .collect::<Result<Vec<_>, Refusal>>()?;
@@ -1610,15 +1538,6 @@ fn decode_cursor(cursor: &str) -> Option<Json> {
     json::parse(&String::from_utf8_lossy(&bytes)).ok()
 }
 
-fn is_uuid_text(s: &str) -> bool {
-    let b = s.as_bytes();
-    b.len() == 36
-        && b.iter().enumerate().all(|(i, c)| match i {
-            8 | 13 | 18 | 23 => *c == b'-',
-            _ => c.is_ascii_hexdigit(),
-        })
-}
-
 pub struct ApprovalsAsk<'a> {
     pub account_id: &'a str,
     pub actor: &'a str,
@@ -1643,7 +1562,7 @@ pub fn list_approvals(d: &Deps<'_>, ask: &ApprovalsAsk<'_>) -> Result<Json, Refu
                 return Err(cursor_invalid());
             };
             let at_ms = js_date(at_text).ok_or_else(cursor_invalid)?;
-            if !is_uuid_text(id) {
+            if !is_uuid(id) {
                 return Err(cursor_invalid());
             }
             Some((at_ms.iso(), id.clone()))
@@ -1653,7 +1572,7 @@ pub fn list_approvals(d: &Deps<'_>, ask: &ApprovalsAsk<'_>) -> Result<Json, Refu
     let id_param = cursor.as_ref().map(|c| c.1.clone());
     let rows = with(d.store, |c| {
         let rows = c
-            .query(
+            .rows(
                 &format!(
                     "SELECT {} FROM bank.business_approvals \
                      WHERE account_id = $1::text::uuid \
@@ -1664,8 +1583,7 @@ pub fn list_approvals(d: &Deps<'_>, ask: &ApprovalsAsk<'_>) -> Result<Json, Refu
                     approval_cols("")
                 ),
                 &[&ask.account_id, &ask.status, &at_param, &id_param, &page],
-            )
-            .map_err(|e| pg(&e))?;
+            )?;
         rows.iter()
             .map(Approval::from_row)
             .collect::<Result<Vec<_>, _>>()
@@ -1704,13 +1622,11 @@ struct Command {
 }
 
 fn member_command(c: &mut impl GenericClient, id: &str) -> Result<Option<Command>, Refusal> {
-    let rows = c
-        .query(
-            "SELECT account_id::text, actor_user_id, target_user_id, action, role::text \
+    let rows = c.rows(
+        "SELECT account_id::text, actor_user_id, target_user_id, action, role::text \
              FROM bank.business_member_commands WHERE id = $1::text::uuid FOR UPDATE",
-            &[&id],
-        )
-        .map_err(|e| pg(&e))?;
+        &[&id],
+    )?;
     rows.first()
         .map(|r| {
             Ok(Command {
@@ -1800,12 +1716,11 @@ pub fn change_member(d: &Deps<'_>, ch: &MemberChange<'_>) -> Result<Json, Refusa
         }
         if ch.role.is_none() {
             let waiting = tx
-                .query(
+                .rows(
                     "SELECT id FROM bank.business_approvals \
                      WHERE account_id = $1::text::uuid AND maker_user_id = $2 AND status = 'pending' LIMIT 1",
                     &[&ch.account_id, &ch.user_id],
-                )
-                .map_err(|e| pg(&e))?;
+                )?;
             if !waiting.is_empty() {
                 return Err(refuse(
                     "bank.business_member_has_pending",
@@ -1814,13 +1729,12 @@ pub fn change_member(d: &Deps<'_>, ch: &MemberChange<'_>) -> Result<Json, Refusa
             }
         }
         let inserted = tx
-            .query(
+            .rows(
                 "INSERT INTO bank.business_member_commands (id, account_id, actor_user_id, target_user_id, action, role) \
                  VALUES ($1::text::uuid, $2::text::uuid, $3, $4, $5, $6::text::bank.business_member_role) \
                  ON CONFLICT (id) DO NOTHING RETURNING id",
                 &[&ch.request_id, &ch.account_id, &ch.actor, &ch.user_id, &ch.action(), &ch.role],
-            )
-            .map_err(|e| pg(&e))?;
+            )?;
         if inserted.is_empty() {
             let Some(raced) = member_command(tx, ch.request_id)? else {
                 return Err(conflict("The member change could not be recorded"));
@@ -1853,13 +1767,11 @@ struct ControlRow {
 }
 
 fn control_row(c: &mut impl GenericClient, id: &str) -> Result<Option<ControlRow>, Refusal> {
-    let rows = c
-        .query(
-            "SELECT account_id::text, kind, spend_threshold::text, proposed_by, status \
+    let rows = c.rows(
+        "SELECT account_id::text, kind, spend_threshold::text, proposed_by, status \
              FROM bank.business_control_requests WHERE id = $1::text::uuid FOR UPDATE",
-            &[&id],
-        )
-        .map_err(|e| pg(&e))?;
+        &[&id],
+    )?;
     rows.first()
         .map(|r| {
             Ok(ControlRow {
@@ -1964,11 +1876,10 @@ fn assert_no_pending_payment(
         return Ok(());
     }
     let waiting = c
-        .query(
+        .rows(
             "SELECT id FROM bank.business_approvals WHERE account_id = $1::text::uuid AND status = 'pending' LIMIT 1",
             &[&account_id],
-        )
-        .map_err(|e| pg(&e))?;
+        )?;
     if !waiting.is_empty() {
         return Err(refuse(
             "bank.business_close_blocked",
@@ -1996,12 +1907,11 @@ fn apply_control(c: &mut impl GenericClient, ask: &ControlAsk<'_>) -> Result<(),
         return Err(closed());
     }
     let recorded = c
-        .query(
+        .rows(
             "UPDATE bank.business_control_requests SET status = 'applied', confirmed_by = $2, decided_at = now() \
              WHERE id = $1::text::uuid AND status = 'pending' RETURNING id",
             &[&ask.request_id, &ask.actor],
-        )
-        .map_err(|e| pg(&e))?;
+        )?;
     if recorded.is_empty() {
         return Err(inactive("The change is no longer waiting"));
     }
@@ -2038,13 +1948,11 @@ fn control(d: &Deps<'_>, ask: &ControlAsk<'_>) -> Result<Control, Refusal> {
             return Err(closed());
         }
         assert_no_pending_payment(tx, ask.account_id, ask.kind)?;
-        let pending = tx
-            .query(
-                "SELECT id FROM bank.business_control_requests \
+        let pending = tx.rows(
+            "SELECT id FROM bank.business_control_requests \
                  WHERE account_id = $1::text::uuid AND kind = $2 AND status = 'pending' FOR UPDATE",
-                &[&ask.account_id, &ask.kind],
-            )
-            .map_err(|e| pg(&e))?;
+            &[&ask.account_id, &ask.kind],
+        )?;
         if !pending.is_empty() {
             return Err(change_pending());
         }
@@ -2112,12 +2020,11 @@ pub fn cancel_control(
         }
         if existing.status == "pending" {
             let updated = tx
-                .query(
+                .rows(
                     "UPDATE bank.business_control_requests SET status = 'cancelled', confirmed_by = $2, decided_at = now() \
                      WHERE id = $1::text::uuid AND status = 'pending' RETURNING id",
                     &[&request_id, &actor],
-                )
-                .map_err(|e| pg(&e))?;
+                )?;
             if updated.is_empty() {
                 return Err(inactive(format!(
                     "Request {request_id} is no longer waiting"
@@ -2138,7 +2045,7 @@ fn payroll_run_in(
     lock: bool,
 ) -> Result<Option<PayrollRun>, Refusal> {
     let rows = c
-        .query(
+        .rows(
             &format!(
                 "SELECT id::text, account_id::text, actor_user_id, from_space_id::text, asset_id, ledger_tx_id, {} \
                  FROM bank.business_payroll_runs WHERE id = $1::text::uuid{}",
@@ -2146,18 +2053,16 @@ fn payroll_run_in(
                 if lock { " FOR UPDATE" } else { "" }
             ),
             &[&id],
-        )
-        .map_err(|e| pg(&e))?;
+        )?;
     let Some(r) = rows.first() else {
         return Ok(None);
     };
     let lines = c
-        .query(
+        .rows(
             "SELECT to_space_id::text, amount::text FROM bank.business_payroll_lines \
              WHERE payroll_id = $1::text::uuid ORDER BY to_space_id ASC",
             &[&id],
-        )
-        .map_err(|e| pg(&e))?
+        )?
         .iter()
         .map(|l| Ok((get_s(l, 0)?, amount(&get_s(l, 1)?)?)))
         .collect::<Result<Vec<_>, Refusal>>()?;
@@ -2318,20 +2223,18 @@ pub fn run_payroll(d: &Deps<'_>, ask: &Payroll<'_>) -> Result<PayrollRun, Refusa
     let could_not = || conflict(format!("Payroll {} could not be recorded", ask.payroll_id));
     in_tx(d.store, |tx| {
         let inserted = tx
-            .query(
+            .rows(
                 "INSERT INTO bank.business_payroll_runs (id, account_id, actor_user_id, from_space_id, asset_id, ledger_tx_id) \
                  VALUES ($1::text::uuid, $2::text::uuid, $3, $4::text::uuid, $5, $6) ON CONFLICT DO NOTHING RETURNING id",
                 &[&ask.payroll_id, &ask.account_id, &ask.actor_user_id, &ask.from_space_id, &acct.asset_id, &posted.id],
-            )
-            .map_err(|e| pg(&e))?;
+            )?;
         if !inserted.is_empty() {
             for (to, a) in &ask.recipients {
-                tx.execute(
+                tx.exec(
                     "INSERT INTO bank.business_payroll_lines (payroll_id, to_space_id, amount) \
                      VALUES ($1::text::uuid, $2::text::uuid, $3::text::numeric)",
                     &[&ask.payroll_id, to, &format_amount(*a)],
-                )
-                .map_err(|e| pg(&e))?;
+                )?;
             }
             let recorded = payroll_run_in(tx, ask.payroll_id, false)?.ok_or_else(could_not)?;
             assert_same_payroll(&recorded, ask)?;
@@ -2345,12 +2248,11 @@ pub fn run_payroll(d: &Deps<'_>, ask: &Payroll<'_>) -> Result<PayrollRun, Refusa
             if locked.recipients.iter().any(|(s, _)| s == to) {
                 continue;
             }
-            tx.execute(
+            tx.exec(
                 "INSERT INTO bank.business_payroll_lines (payroll_id, to_space_id, amount) \
                  VALUES ($1::text::uuid, $2::text::uuid, $3::text::numeric) ON CONFLICT (payroll_id, to_space_id) DO NOTHING",
                 &[&ask.payroll_id, to, &format_amount(*a)],
-            )
-            .map_err(|e| pg(&e))?;
+            )?;
         }
         let recorded = payroll_run_in(tx, ask.payroll_id, false)?.ok_or_else(could_not)?;
         assert_same_payroll(&recorded, ask)?;
@@ -2398,7 +2300,7 @@ pub fn operator_approvals(
             else {
                 return Err(cursor_invalid());
             };
-            if !operator_stamp_ok(at_key) || !is_uuid_text(id) {
+            if !operator_stamp_ok(at_key) || !is_uuid(id) {
                 return Err(cursor_invalid());
             }
             Some((at_key.clone(), id.clone()))
@@ -2407,23 +2309,20 @@ pub fn operator_approvals(
     let stamp = cursor.as_ref().map(|c| c.0.clone());
     let stamp_id = cursor.as_ref().map(|c| c.1.clone());
     let key_expr = "to_char(a.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US')";
-    let rows = with(d.store, |c| {
-        c.query(
-            &format!(
-                "SELECT {}, b.spend_threshold::text, {key_expr} \
-                 FROM bank.business_approvals a JOIN bank.business_accounts b ON b.id = a.account_id \
-                 WHERE a.status::text = $1 \
-                   AND ($2::text IS NULL OR {key_expr} > $2 OR ({key_expr} = $2 AND a.id > $3::text::uuid)) \
-                 ORDER BY a.created_at ASC, a.id ASC LIMIT $4",
-                approval_cols("a.")
-            ),
-            &[&status, &stamp, &stamp_id, &limit],
-        )
-        .map_err(|e| pg(&e))?
+    let rows = d.store.rows(
+        &format!(
+            "SELECT {}, b.spend_threshold::text, {key_expr} \
+             FROM bank.business_approvals a JOIN bank.business_accounts b ON b.id = a.account_id \
+             WHERE a.status::text = $1 \
+               AND ($2::text IS NULL OR {key_expr} > $2 OR ({key_expr} = $2 AND a.id > $3::text::uuid)) \
+             ORDER BY a.created_at ASC, a.id ASC LIMIT $4",
+            approval_cols("a.")
+        ),
+        &[&status, &stamp, &stamp_id, &limit],
+    )?
         .iter()
         .map(|r| Ok((Approval::from_row(r)?, amount(&get_s(r, 15)?)?, get_s(r, 16)?)))
-        .collect::<Result<Vec<_>, Refusal>>()
-    })?;
+        .collect::<Result<Vec<_>, Refusal>>()?;
     let parties = parties_for(
         d,
         &rows
