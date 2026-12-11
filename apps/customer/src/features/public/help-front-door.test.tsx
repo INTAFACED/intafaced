@@ -73,7 +73,7 @@ afterEach(async () => {
 
 describe('the help centre front door', () => {
   async function searchFor(words: string) {
-    const search = host.querySelector<HTMLInputElement>('input[name="help-search"]')!;
+    const search = host.querySelector<HTMLInputElement>('form[data-testid="help-search"] input')!;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, words);
       search.dispatchEvent(new Event('input', { bubbles: true }));
@@ -90,7 +90,7 @@ describe('the help centre front door', () => {
     await act(async () => contact.click());
     const prompt = host.querySelector('[data-testid="request-sign-in"]')!;
     expect(prompt.querySelector('a')!.getAttribute('href')).toBe('/login?redirect=%2Fsupport%2Fnew%3Fsubject%3Dlost%2Bphone');
-    expect(host.querySelector<HTMLInputElement>('input[name="help-search"]')!.value).toBe('lost phone');
+    expect(host.querySelector<HTMLInputElement>('form[data-testid="help-search"] input')!.value).toBe('lost phone');
     const top = [...host.querySelectorAll('[data-testid="help-request"] button')].find((b) => b.textContent === 'Send a request')!;
     expect(top).toBeDefined();
   });
@@ -143,7 +143,7 @@ describe('the help centre on the app system (#13332, #15110)', () => {
     expect(search.className).toBe('app-helphead__search');
     expect(search.getAttribute('role')).toBe('search');
     expect(search.querySelector(':scope > button[type="submit"]')).not.toBeNull();
-    expect(search.querySelector(':scope > .app-field input[name="help-search"]')).not.toBeNull();
+    expect(search.querySelector(':scope > .app-field input')).not.toBeNull();
   });
   it("signed in, the contact card's button is secondary and sized to its words", async () => {
     world.signedIn = true;

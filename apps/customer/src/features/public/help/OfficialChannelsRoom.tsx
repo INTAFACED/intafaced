@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent, type Ref } from 'react';
 import { checkOfficialChannel, type OfficialChannelList } from '@intafaced/contracts/support-official-channels';
-import { DeadEnd, FIELD_INPUT, Field, Key } from '@intafaced/ui/app';
+import { DeadEnd, Key, TextField } from '@intafaced/ui/app';
 import { useResource } from '../../../shared/resource';
 import { useSession } from '../../session';
 import { defineCopy } from '../../../shared/i18n';
@@ -137,7 +137,6 @@ function Published({ list }: { list: OfficialChannelList }) {
 
 function Check({ list }: { list: OfficialChannelList | null }) {
   const { t } = copy.useCopy();
-  const field = useId();
   const [value, setValue] = useState('');
   const [result, setResult] = useState<ReturnType<typeof checkOfficialChannel> | null>(null);
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -152,22 +151,18 @@ function Check({ list }: { list: OfficialChannelList | null }) {
       </h3>
       <p className="app-label app-t2">{t('checkBody')}</p>
       <form className="app-art__words" onSubmit={submit} noValidate>
-        <Field label={t('checkField')} htmlFor={field}>
-          <input
-            id={field}
-            className={FIELD_INPUT}
-            name="official-check"
-            lang="zxx"
-            value={value}
-            onChange={(event) => {
-              setValue(event.target.value);
-              setResult(null);
-            }}
-            disabled={!list}
-            autoComplete="off"
-            spellCheck={false}
-          />
-        </Field>
+        <TextField
+          label={t('checkField')}
+          lang="zxx"
+          value={value}
+          onChange={(event) => {
+            setValue(event.target.value);
+            setResult(null);
+          }}
+          disabled={!list}
+          autoComplete="off"
+          spellCheck={false}
+        />
         <div className="app-keys">
           <Key variant="grey" type="submit" aria-disabled={!list}>
             {t('check')}
