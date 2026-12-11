@@ -99,9 +99,7 @@ describe('MoveOut: the venue’s payout chain (#13178)', () => {
     expect(host.querySelector('[data-refusal-body]')!.textContent).toBe(
       'TEST venue (testnet) pays a withdrawal of 25 USDC on network 421614, and TEST partner receives on network 84532, so it would wait in your wallet and never reach your partner account. Nothing was sent.',
     );
-    expect(host.querySelector('[data-testid="move-out-refusal"] [data-testid="refusal-reference"] [lang="zxx"]')!.textContent).toBe(
-      'trade.move_out_payout_chain',
-    );
+    expect(host.querySelector('[data-testid="move-out-refusal"] code')!.textContent).toBe('trade.move_out_payout_chain');
     expect(host.querySelector('[data-testid="move-out-review"]')).toBeNull();
     expect(stepUp).not.toHaveBeenCalled();
     expect(run).not.toHaveBeenCalled();
