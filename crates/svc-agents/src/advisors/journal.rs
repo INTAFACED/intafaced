@@ -111,6 +111,7 @@ pub fn journal_system_prompt(journal: &Json) -> String {
 mod tests {
     use super::*;
 
+    // Catches: svc-trade's "not your wallet" refusal shown as "unavailable" (or a body that is not JSON panicking), so the person is told to retry what can never succeed; types miss it, the code sits inside the tRPC error's cause.
     #[test]
     fn a_refusal_names_a_wallet_not_their_own_and_any_other_as_unavailable() {
         let refused = |code: &str| {

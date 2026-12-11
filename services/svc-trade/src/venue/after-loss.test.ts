@@ -10,6 +10,7 @@ const journal = (trades: JournalTrade[]) =>
   partial<TradeJournal>({ venue: { id: 'v', name: 'TEST venue', test: true }, asOf: 'now', since: 'then', trades });
 
 describe('afterLoss: the trades opened after a losing close', () => {
+  // Catches: a trade overlapping the one before it judged by the wrong close, or a close of unknown result counted as a loss, so the Coach names trades that did not follow a loss; types and the journal's own tests miss it, since only the order of opens and closes exposes it.
   it('takes only a trade whose last close before it lost, with its minutes after that loss, and sums what they made', () => {
     const worked = afterLoss(
       journal([
