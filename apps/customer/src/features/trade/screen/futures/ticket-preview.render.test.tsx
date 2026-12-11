@@ -313,7 +313,7 @@ describe('the futures order form before any wallet or session', () => {
     type('Size (BTC)', '0.01');
     type('Leverage (times)', '5');
     const summary = host.querySelector('[data-testid="venue-ticket-preview-summary"]')!.textContent;
-    expect(summary).toContain('Liquidation price51,348If only');
+    expect(summary).toContain('Liquidation price51,348.4 USDC');
     expect(summary).toContain('If only this order’s margin backs it.');
     expect(summary).not.toContain('At review');
   });
