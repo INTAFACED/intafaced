@@ -78,7 +78,7 @@ describe('verification', () => {
     expect(verifyTotp(secret, totp(secret, { at: future }), { at: now })).toBe(true);
   });
 
-  // Catches: a widened default drift window (window 2) accepting a code exactly two steps old or ahead (#15153); the old case only tried three steps back, which window 2 still refuses, and types cannot see the default.
+  // Catches: a widened default drift window (window 2) accepting a code exactly two steps old or ahead; the old case only tried three steps back, which window 2 still refuses, and types cannot see the default.
   it('rejects a code two steps away — the window is bounded on purpose', () => {
     const now = new Date();
     const stale = new Date(now.getTime() - 90_000);

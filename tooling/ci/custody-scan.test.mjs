@@ -8,7 +8,7 @@ import { join } from 'node:path';
 const REPO = process.cwd();
 const SCAN = join(REPO, 'tooling', 'ci', 'custody-scan.mjs');
 
-// Catches: the custody scan no longer failing when the vendored Java exchange tree (vendor/) returns (#15153); the scan
+// Catches: the custody scan no longer failing when the vendored Java exchange tree (vendor/) returns; the scan
 // reads the working tree it runs in and had no test, so a dropped or disabled vendor/ check stays green everywhere.
 test('the scan fails when a vendor/ tree is back beside the code', () => {
   const root = mkdtempSync(join(tmpdir(), 'custody-scan-'));

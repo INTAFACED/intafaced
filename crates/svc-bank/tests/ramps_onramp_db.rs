@@ -942,7 +942,7 @@ fn with_a_rate_source_each_way_has_its_own_quote_a_blank_estimate_stays_blank_an
             ("payStandIn", Json::Null),
         ])
     );
-    // Catches: an on-ramp quote kept with an expiry nobody published (e.g. a 60 s one invented) when the rate source gives none (#15153); expires_at is an Option the code may fill, and every other source here publishes one.
+    // Catches: an on-ramp quote kept with an expiry nobody published (e.g. a 60 s one invented) when the rate source gives none; expires_at is an Option the code may fill, and every other source here publishes one.
     let before = b.count("SELECT count(*) FROM bank.ramp_onramp_quotes");
     let at = methods(&door, ADA, "20", "at");
     assert_eq!(s(method(&at, "bank_transfer"), "quote"), "null");

@@ -456,7 +456,7 @@ describe('executeOmsRoute', () => {
     expect(venue.calls).toHaveLength(before);
   });
 
-  // Catches: a missing or blank buying power read as '0' or any invented figure so worst-case pre-trade risk goes ahead and submits (#15153); the field is typed string | null so types allow both, and no existing test sends an unset buying power.
+  // Catches: a missing or blank buying power read as '0' or any invented figure so worst-case pre-trade risk goes ahead and submits; the field is typed string | null so types allow both, and no existing test sends an unset buying power.
   it('refuses a null or blank buying power as buying_power_unset before submit', async () => {
     const venue = new FakeSource('bp-venue');
     for (const buyingPower of [null, '']) {

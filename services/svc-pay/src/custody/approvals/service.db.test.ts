@@ -43,7 +43,7 @@ describe('custody task approvals (real Postgres)', () => {
     await adminStop();
   }, 30_000);
 
-  // Catches: a custody task running before the owner-set quorum of distinct active approvers is reached (#15153); the count check is one runtime comparison that types, schemas and lint cannot see, and no other test drives this service.
+  // Catches: a custody task running before the owner-set quorum of distinct active approvers is reached; the count check is one runtime comparison that types, schemas and lint cannot see, and no other test drives this service.
   it('runs a task only once the required number of approvers other than the initiator approve', async () => {
     const ran: TaskExecution[] = [];
     const svc = new CustodyApprovalService({

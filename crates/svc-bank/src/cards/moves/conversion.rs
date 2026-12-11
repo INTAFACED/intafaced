@@ -260,7 +260,7 @@ mod tests {
         assert_eq!(q.rate, amt("1.5"));
     }
 
-    // Catches: the frozen card conversion storing the time it was made instead of the time of the rate it used (rate_as_of on bank.card_conversions, kept for a dispute) (#15153); both are an Instant, so types miss it, and every other case quotes a mark timed at `now`.
+    // Catches: the frozen card conversion storing the time it was made instead of the time of the rate it used (rate_as_of on bank.card_conversions, kept for a dispute); both are an Instant, so types miss it, and every other case quotes a mark timed at `now`.
     #[test]
     fn keeps_the_time_of_the_rate_not_the_time_of_the_quote() {
         let as_of = Instant(NOW.0 - 5_000);

@@ -147,7 +147,7 @@ describe('the live run store on Postgres', () => {
     expect((await store.events(USER, RUN)).map((e) => e.kind)).toEqual(['stopped']);
   });
 
-  // Catches: the founder who proposed a restore confirming it, or being the one who approved it, so one person lifts a halt (#15153); only a browser journey ran this, and the approval book's own requester check hides the second refusal.
+  // Catches: the founder who proposed a restore confirming it, or being the one who approved it, so one person lifts a halt; only a browser journey ran this, and the approval book's own requester check hides the second refusal.
   it('a halt is lifted only by two founders: the proposer can neither confirm the restore nor be its approver', async () => {
     const founder = (n: string) => ({ userId: n, sub: n, scopes: ['admin:read', 'admin:write'] }) as unknown as Principal;
     const [first, second, third] = [

@@ -48,7 +48,7 @@ describe('the desk chart feed as the data status reads it (J-charts-desk-02 #4)'
     expect(chipOf(streamed).feed).toBe('connected');
   });
 
-  // Catches: the chip never reading stale by age, or judging the trade's age on the client clock instead of the server's (#15153); both are plain numbers and no test set an owner stale age or a clock offset.
+  // Catches: the chip never reading stale by age, or judging the trade's age on the client clock instead of the server's; both are plain numbers and no test set an owner stale age or a clock offset.
   it('reads stale once the newest trade is past the owner stale age on the server clock', () => {
     const feed = deskFeed([BAR], false, true, NOW, NOW, retry);
     const status = chipOf(feed, NOW - 30_000, {

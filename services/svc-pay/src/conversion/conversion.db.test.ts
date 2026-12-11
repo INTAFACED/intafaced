@@ -2415,7 +2415,7 @@ describe('W6 USD to USDT conversion', () => {
 });
 
 describe('conversion boot config', () => {
-  // Catches: the sandbox conversion venue booting against a non-testnet REST base, i.e. a live exchange (#15153); the base is a free-form env string, so types, schemas and lint pass, and no existing test reads the boot config.
+  // Catches: the sandbox conversion venue booting against a non-testnet REST base, i.e. a live exchange; the base is a free-form env string, so types, schemas and lint pass, and no existing test reads the boot config.
   it('boots only against a known testnet REST base', () => {
     const sandbox = { PAY_CONVERSION_MODE: 'sandbox' };
     expect(readConversionConfig({ ...sandbox, PAY_CONVERSION_REST_BASE: 'https://testnet.binance.vision' }).restBase).toBe(

@@ -55,7 +55,7 @@ describe('My tier: our builder fee beside the staking discount', () => {
   it('once they answer, the cell holds our fee', () => {
     const html = renderToString(<VenueTierView tier={tier} builder={builder} />);
     expect(builderCell(html)).toContain('data-value="3"');
-    // The venue's staking discount reads as the venue reports it, apart from our fee (J-cex-spot-21 #4, #15153).
+    // The venue's staking discount reads as the venue reports it, apart from our fee (J-cex-spot-21 #4).
     expect(html).toContain('tier TEST Bronze, 10% off the venue’s own fee.');
   });
 

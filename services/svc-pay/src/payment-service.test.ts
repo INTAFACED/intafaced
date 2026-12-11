@@ -1855,7 +1855,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       expect(ledger.reconcile()).toEqual({ ok: true });
     });
 
-    // Catches: the loser of two concurrent deliveries of one event answered as a fresh delivery instead of duplicate: true (#15153); both pass the early seen check, so only the marker insert's ON CONFLICT decides, and the sequential replay test above stops at the seen check.
+    // Catches: the loser of two concurrent deliveries of one event answered as a fresh delivery instead of duplicate: true; both pass the early seen check, so only the marker insert's ON CONFLICT decides, and the sequential replay test above stops at the seen check.
     it('two concurrent deliveries of one event: one claims the marker, the other is answered duplicate', async () => {
       const m = await merchant();
       const payment = await cardPayment(m.id, '100');

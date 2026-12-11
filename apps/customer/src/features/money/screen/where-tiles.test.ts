@@ -11,7 +11,7 @@ describe('Assets tiles: withdrawable, locked and moving, only from what the page
     expect(tiles.withdrawable).toEqual({ known: true, valueUsd: '1000', unpriced: [], any: true, missing: ['wallet'] });
   });
 
-  // Catches: Assets counting the venue's whole balance, its locks included, as withdrawable (#15153); free and total are both decimal strings, and no test read a venue row whose locks were not zero.
+  // Catches: Assets counting the venue's whole balance, its locks included, as withdrawable; free and total are both decimal strings, and no test read a venue row whose locks were not zero.
   it('counts only the venue’s own free figure as withdrawable, never what it holds locked', () => {
     const venue = venueRows([{ asset: 'USDC', free: '60', locked: '40', total: '100' }], []);
     const tiles = tilesOf({ venue, wallet: [], partner: 'none', moving: null, priceOf });

@@ -146,7 +146,7 @@ describe('read-only venue rooms: one trading wallet hook (connected, else made I
     expect(html).toContain('Connect the wallet that owns your venue accounts to see their positions.');
   });
 
-  // Catches: each venue's positions read without naming that venue, so one venue position shows under every venue (#15153); the venueId is optional in the call's type and no test listed two venues.
+  // Catches: each venue's positions read without naming that venue, so one venue position shows under every venue; the venueId is optional in the call's type and no test listed two venues.
   it('the Positions panel (All venues) reads each venue’s positions from that venue alone', async () => {
     walletState.connected = null;
     walletState.made = MADE;
