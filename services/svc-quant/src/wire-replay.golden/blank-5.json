@@ -1,0 +1,278 @@
+{
+  "blank backtest.search valid anon": {
+    "status": 401,
+    "body": "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"backtest.search\",\"requestId\":\"replay-request\"}}}"
+  },
+  "blank backtest.search valid signed": {
+    "status": 412,
+    "body": "{\"error\":{\"message\":\"quant.database_url_unset — DATABASE_URL is unset\",\"code\":-32012,\"data\":{\"code\":\"PRECONDITION_FAILED\",\"httpStatus\":412,\"path\":\"backtest.search\",\"requestId\":\"replay-request\",\"cause\":{\"code\":\"quant.database_url_unset\"}}}}"
+  },
+  "blank backtest.search valid signed-US": {
+    "status": 403,
+    "body": "{\"error\":{\"message\":\"The United States is not served at launch.\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"backtest.search\",\"requestId\":\"replay-request\",\"intafacedCode\":\"denied.region_blocked\",\"cause\":{\"code\":\"denied.region_blocked\"}}}}"
+  },
+  "blank backtest.search valid signed-KP": {
+    "status": 403,
+    "body": "{\"error\":{\"message\":\"Not served in KP (sanctions screening, §24 Lane A)\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"backtest.search\",\"requestId\":\"replay-request\",\"intafacedCode\":\"denied.region_blocked\",\"cause\":{\"code\":\"denied.region_blocked\"}}}}"
+  },
+  "blank backtest.search valid tier-none": {
+    "status": 412,
+    "body": "{\"error\":{\"message\":\"quant.database_url_unset — DATABASE_URL is unset\",\"code\":-32012,\"data\":{\"code\":\"PRECONDITION_FAILED\",\"httpStatus\":412,\"path\":\"backtest.search\",\"requestId\":\"replay-request\",\"cause\":{\"code\":\"quant.database_url_unset\"}}}}"
+  },
+  "blank backtest.search valid member": {
+    "status": 412,
+    "body": "{\"error\":{\"message\":\"quant.database_url_unset — DATABASE_URL is unset\",\"code\":-32012,\"data\":{\"code\":\"PRECONDITION_FAILED\",\"httpStatus\":412,\"path\":\"backtest.search\",\"requestId\":\"replay-request\",\"cause\":{\"code\":\"quant.database_url_unset\"}}}}"
+  },
+  "blank backtest.search valid key": {
+    "status": 404,
+    "body": "{\"error\":{\"message\":\"backtest.search is not in the strategy API; an API key can't call it (see /developers/quant)\",\"code\":-32004,\"data\":{\"code\":\"NOT_FOUND\",\"httpStatus\":404,\"path\":\"backtest.search\",\"cause\":{\"code\":\"quant.key_no_such_endpoint\"}}}}"
+  },
+  "blank backtest.search valid ops": {
+    "status": 412,
+    "body": "{\"error\":{\"message\":\"quant.database_url_unset — DATABASE_URL is unset\",\"code\":-32012,\"data\":{\"code\":\"PRECONDITION_FAILED\",\"httpStatus\":412,\"path\":\"backtest.search\",\"requestId\":\"replay-request\",\"cause\":{\"code\":\"quant.database_url_unset\"}}}}"
+  },
+  "blank backtest.search valid forged": {
+    "status": 401,
+    "body": "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"backtest.search\",\"requestId\":\"replay-request\"}}}"
+  },
+  "blank backtest.search no-pair anon": {
+    "status": 401,
+    "body": "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"backtest.search\",\"requestId\":\"replay-request\"}}}"
+  },
+  "blank backtest.search no-pair signed": {
+    "status": 400,
+    "body": "{\"error\":{\"message\":\"quant.search_invalid — search — no fast average is shorter than a slow one, so nothing would run\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"backtest.search\",\"requestId\":\"replay-request\",\"cause\":{\"code\":\"quant.search_invalid\"}}}}"
+  },
+  "blank backtest.search no-pair signed-US": {
+    "status": 403,
+    "body": "{\"error\":{\"message\":\"The United States is not served at launch.\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"backtest.search\",\"requestId\":\"replay-request\",\"intafacedCode\":\"denied.region_blocked\",\"cause\":{\"code\":\"denied.region_blocked\"}}}}"
+  },
+  "blank backtest.search no-pair signed-KP": {
+    "status": 403,
+    "body": "{\"error\":{\"message\":\"Not served in KP (sanctions screening, §24 Lane A)\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"backtest.search\",\"requestId\":\"replay-request\",\"intafacedCode\":\"denied.region_blocked\",\"cause\":{\"code\":\"denied.region_blocked\"}}}}"
+  },
+  "blank backtest.search no-pair tier-none": {
+    "status": 400,
+    "body": "{\"error\":{\"message\":\"quant.search_invalid — search — no fast average is shorter than a slow one, so nothing would run\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"backtest.search\",\"requestId\":\"replay-request\",\"cause\":{\"code\":\"quant.search_invalid\"}}}}"
+  },
+  "blank backtest.search no-pair member": {
+    "status": 400,
+    "body": "{\"error\":{\"message\":\"quant.search_invalid — search — no fast average is shorter than a slow one, so nothing would run\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"backtest.search\",\"requestId\":\"replay-request\",\"cause\":{\"code\":\"quant.search_invalid\"}}}}"
+  },
+  "blank backtest.search no-pair key": {
+    "status": 404,
+    "body": "{\"error\":{\"message\":\"backtest.search is not in the strategy API; an API key can't call it (see /developers/quant)\",\"code\":-32004,\"data\":{\"code\":\"NOT_FOUND\",\"httpStatus\":404,\"path\":\"backtest.search\",\"cause\":{\"code\":\"quant.key_no_such_endpoint\"}}}}"
+  },
+  "blank backtest.search no-pair ops": {
+    "status": 400,
+    "body": "{\"error\":{\"message\":\"quant.search_invalid — search — no fast average is shorter than a slow one, so nothing would run\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"backtest.search\",\"requestId\":\"replay-request\",\"cause\":{\"code\":\"quant.search_invalid\"}}}}"
+  },
+  "blank backtest.search no-pair forged": {
+    "status": 401,
+    "body": "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"backtest.search\",\"requestId\":\"replay-request\"}}}"
+  },
+  "blank backtest.search absent signed": {
+    "status": 400,
+    "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"backtest.search\",\"requestId\":\"replay-request\"}}}"
+  },
+  "blank backtest.search absent ops": {
+    "status": 400,
+    "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"backtest.search\",\"requestId\":\"replay-request\"}}}"
+  },
+  "blank backtest.search null signed": {
+    "status": 400,
+    "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"backtest.search\",\"requestId\":\"replay-request\"}}}"
+  },
+  "blank backtest.search null ops": {
+    "status": 400,
+    "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"backtest.search\",\"requestId\":\"replay-request\"}}}"
+  },
+  "blank backtest.search wrong-type signed": {
+    "status": 400,
+    "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"backtest.search\",\"requestId\":\"replay-request\"}}}"
+  },
+  "blank backtest.search wrong-type ops": {
+    "status": 400,
+    "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"backtest.search\",\"requestId\":\"replay-request\"}}}"
+  },
+  "blank backtest.search empty signed": {
+    "status": 400,
+    "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"strategyId\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"number\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"strategyVersion\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected number, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"cash\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"from\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"to\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"fillTiming\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"costs\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"grid\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"backtest.search\",\"requestId\":\"replay-request\"}}}"
+  },
+  "blank backtest.search empty ops": {
+    "status": 400,
+    "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"strategyId\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"number\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"strategyVersion\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected number, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"cash\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"from\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"to\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"fillTiming\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"costs\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"grid\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"backtest.search\",\"requestId\":\"replay-request\"}}}"
+  },
+  "blank backtest.search extra-key signed": {
+    "status": 412,
+    "body": "{\"error\":{\"message\":\"quant.database_url_unset — DATABASE_URL is unset\",\"code\":-32012,\"data\":{\"code\":\"PRECONDITION_FAILED\",\"httpStatus\":412,\"path\":\"backtest.search\",\"requestId\":\"replay-request\",\"cause\":{\"code\":\"quant.database_url_unset\"}}}}"
+  },
+  "blank backtest.search extra-key ops": {
+    "status": 412,
+    "body": "{\"error\":{\"message\":\"quant.database_url_unset — DATABASE_URL is unset\",\"code\":-32012,\"data\":{\"code\":\"PRECONDITION_FAILED\",\"httpStatus\":412,\"path\":\"backtest.search\",\"requestId\":\"replay-request\",\"cause\":{\"code\":\"quant.database_url_unset\"}}}}"
+  },
+  "blank backtest.search all-null signed": {
+    "status": 400,
+    "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"strategyId\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"number\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"strategyVersion\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected number, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"cash\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"from\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"to\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"fillTiming\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"costs\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected object, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"grid\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected object, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"backtest.search\",\"requestId\":\"replay-request\"}}}"
+  },
+  "blank backtest.search all-null ops": {
+    "status": 400,
+    "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"strategyId\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"number\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"strategyVersion\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected number, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"cash\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"from\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"to\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"fillTiming\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"costs\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected object, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"grid\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected object, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"backtest.search\",\"requestId\":\"replay-request\"}}}"
+  },
+  "blank backtest.chance valid anon": {
+    "status": 401,
+    "body": "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"backtest.chance\",\"requestId\":\"replay-request\"}}}"
+  },
+  "blank backtest.chance valid signed": {
+    "status": 412,
+    "body": "{\"error\":{\"message\":\"quant.database_url_unset — DATABASE_URL is unset\",\"code\":-32012,\"data\":{\"code\":\"PRECONDITION_FAILED\",\"httpStatus\":412,\"path\":\"backtest.chance\",\"requestId\":\"replay-request\",\"cause\":{\"code\":\"quant.database_url_unset\"}}}}"
+  },
+  "blank backtest.chance valid signed-US": {
+    "status": 403,
+    "body": "{\"error\":{\"message\":\"The United States is not served at launch.\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"backtest.chance\",\"requestId\":\"replay-request\",\"intafacedCode\":\"denied.region_blocked\",\"cause\":{\"code\":\"denied.region_blocked\"}}}}"
+  },
+  "blank backtest.chance valid signed-KP": {
+    "status": 403,
+    "body": "{\"error\":{\"message\":\"Not served in KP (sanctions screening, §24 Lane A)\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"backtest.chance\",\"requestId\":\"replay-request\",\"intafacedCode\":\"denied.region_blocked\",\"cause\":{\"code\":\"denied.region_blocked\"}}}}"
+  },
+  "blank backtest.chance valid tier-none": {
+    "status": 412,
+    "body": "{\"error\":{\"message\":\"quant.database_url_unset — DATABASE_URL is unset\",\"code\":-32012,\"data\":{\"code\":\"PRECONDITION_FAILED\",\"httpStatus\":412,\"path\":\"backtest.chance\",\"requestId\":\"replay-request\",\"cause\":{\"code\":\"quant.database_url_unset\"}}}}"
+  },
+  "blank backtest.chance valid member": {
+    "status": 412,
+    "body": "{\"error\":{\"message\":\"quant.database_url_unset — DATABASE_URL is unset\",\"code\":-32012,\"data\":{\"code\":\"PRECONDITION_FAILED\",\"httpStatus\":412,\"path\":\"backtest.chance\",\"requestId\":\"replay-request\",\"cause\":{\"code\":\"quant.database_url_unset\"}}}}"
+  },
+  "blank backtest.chance valid key": {
+    "status": 404,
+    "body": "{\"error\":{\"message\":\"backtest.chance is not in the strategy API; an API key can't call it (see /developers/quant)\",\"code\":-32004,\"data\":{\"code\":\"NOT_FOUND\",\"httpStatus\":404,\"path\":\"backtest.chance\",\"cause\":{\"code\":\"quant.key_no_such_endpoint\"}}}}"
+  },
+  "blank backtest.chance valid ops": {
+    "status": 412,
+    "body": "{\"error\":{\"message\":\"quant.database_url_unset — DATABASE_URL is unset\",\"code\":-32012,\"data\":{\"code\":\"PRECONDITION_FAILED\",\"httpStatus\":412,\"path\":\"backtest.chance\",\"requestId\":\"replay-request\",\"cause\":{\"code\":\"quant.database_url_unset\"}}}}"
+  },
+  "blank backtest.chance valid forged": {
+    "status": 401,
+    "body": "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"backtest.chance\",\"requestId\":\"replay-request\"}}}"
+  },
+  "blank backtest.chance unknown anon": {
+    "status": 401,
+    "body": "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"backtest.chance\",\"requestId\":\"replay-request\"}}}"
+  },
+  "blank backtest.chance unknown signed": {
+    "status": 412,
+    "body": "{\"error\":{\"message\":\"quant.database_url_unset — DATABASE_URL is unset\",\"code\":-32012,\"data\":{\"code\":\"PRECONDITION_FAILED\",\"httpStatus\":412,\"path\":\"backtest.chance\",\"requestId\":\"replay-request\",\"cause\":{\"code\":\"quant.database_url_unset\"}}}}"
+  },
+  "blank backtest.chance unknown signed-US": {
+    "status": 403,
+    "body": "{\"error\":{\"message\":\"The United States is not served at launch.\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"backtest.chance\",\"requestId\":\"replay-request\",\"intafacedCode\":\"denied.region_blocked\",\"cause\":{\"code\":\"denied.region_blocked\"}}}}"
+  },
+  "blank backtest.chance unknown signed-KP": {
+    "status": 403,
+    "body": "{\"error\":{\"message\":\"Not served in KP (sanctions screening, §24 Lane A)\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"backtest.chance\",\"requestId\":\"replay-request\",\"intafacedCode\":\"denied.region_blocked\",\"cause\":{\"code\":\"denied.region_blocked\"}}}}"
+  },
+  "blank backtest.chance unknown tier-none": {
+    "status": 412,
+    "body": "{\"error\":{\"message\":\"quant.database_url_unset — DATABASE_URL is unset\",\"code\":-32012,\"data\":{\"code\":\"PRECONDITION_FAILED\",\"httpStatus\":412,\"path\":\"backtest.chance\",\"requestId\":\"replay-request\",\"cause\":{\"code\":\"quant.database_url_unset\"}}}}"
+  },
+  "blank backtest.chance unknown member": {
+    "status": 412,
+    "body": "{\"error\":{\"message\":\"quant.database_url_unset — DATABASE_URL is unset\",\"code\":-32012,\"data\":{\"code\":\"PRECONDITION_FAILED\",\"httpStatus\":412,\"path\":\"backtest.chance\",\"requestId\":\"replay-request\",\"cause\":{\"code\":\"quant.database_url_unset\"}}}}"
+  },
+  "blank backtest.chance unknown key": {
+    "status": 404,
+    "body": "{\"error\":{\"message\":\"backtest.chance is not in the strategy API; an API key can't call it (see /developers/quant)\",\"code\":-32004,\"data\":{\"code\":\"NOT_FOUND\",\"httpStatus\":404,\"path\":\"backtest.chance\",\"cause\":{\"code\":\"quant.key_no_such_endpoint\"}}}}"
+  },
+  "blank backtest.chance unknown ops": {
+    "status": 412,
+    "body": "{\"error\":{\"message\":\"quant.database_url_unset — DATABASE_URL is unset\",\"code\":-32012,\"data\":{\"code\":\"PRECONDITION_FAILED\",\"httpStatus\":412,\"path\":\"backtest.chance\",\"requestId\":\"replay-request\",\"cause\":{\"code\":\"quant.database_url_unset\"}}}}"
+  },
+  "blank backtest.chance unknown forged": {
+    "status": 401,
+    "body": "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"backtest.chance\",\"requestId\":\"replay-request\"}}}"
+  },
+  "blank backtest.chance one anon": {
+    "status": 400,
+    "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"origin\\\": \\\"array\\\",\\n    \\\"code\\\": \\\"too_small\\\",\\n    \\\"minimum\\\": 2,\\n    \\\"inclusive\\\": true,\\n    \\\"path\\\": [\\n      \\\"runIds\\\"\\n    ],\\n    \\\"message\\\": \\\"Too small: expected array to have >=2 items\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"backtest.chance\",\"requestId\":\"replay-request\"}}}"
+  },
+  "blank backtest.chance one signed": {
+    "status": 400,
+    "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"origin\\\": \\\"array\\\",\\n    \\\"code\\\": \\\"too_small\\\",\\n    \\\"minimum\\\": 2,\\n    \\\"inclusive\\\": true,\\n    \\\"path\\\": [\\n      \\\"runIds\\\"\\n    ],\\n    \\\"message\\\": \\\"Too small: expected array to have >=2 items\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"backtest.chance\",\"requestId\":\"replay-request\"}}}"
+  },
+  "blank backtest.chance one signed-US": {
+    "status": 403,
+    "body": "{\"error\":{\"message\":\"The United States is not served at launch.\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"backtest.chance\",\"requestId\":\"replay-request\",\"intafacedCode\":\"denied.region_blocked\",\"cause\":{\"code\":\"denied.region_blocked\"}}}}"
+  },
+  "blank backtest.chance one signed-KP": {
+    "status": 403,
+    "body": "{\"error\":{\"message\":\"Not served in KP (sanctions screening, §24 Lane A)\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"backtest.chance\",\"requestId\":\"replay-request\",\"intafacedCode\":\"denied.region_blocked\",\"cause\":{\"code\":\"denied.region_blocked\"}}}}"
+  },
+  "blank backtest.chance one tier-none": {
+    "status": 400,
+    "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"origin\\\": \\\"array\\\",\\n    \\\"code\\\": \\\"too_small\\\",\\n    \\\"minimum\\\": 2,\\n    \\\"inclusive\\\": true,\\n    \\\"path\\\": [\\n      \\\"runIds\\\"\\n    ],\\n    \\\"message\\\": \\\"Too small: expected array to have >=2 items\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"backtest.chance\",\"requestId\":\"replay-request\"}}}"
+  },
+  "blank backtest.chance one member": {
+    "status": 400,
+    "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"origin\\\": \\\"array\\\",\\n    \\\"code\\\": \\\"too_small\\\",\\n    \\\"minimum\\\": 2,\\n    \\\"inclusive\\\": true,\\n    \\\"path\\\": [\\n      \\\"runIds\\\"\\n    ],\\n    \\\"message\\\": \\\"Too small: expected array to have >=2 items\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"backtest.chance\",\"requestId\":\"replay-request\"}}}"
+  },
+  "blank backtest.chance one key": {
+    "status": 404,
+    "body": "{\"error\":{\"message\":\"backtest.chance is not in the strategy API; an API key can't call it (see /developers/quant)\",\"code\":-32004,\"data\":{\"code\":\"NOT_FOUND\",\"httpStatus\":404,\"path\":\"backtest.chance\",\"cause\":{\"code\":\"quant.key_no_such_endpoint\"}}}}"
+  },
+  "blank backtest.chance one ops": {
+    "status": 400,
+    "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"origin\\\": \\\"array\\\",\\n    \\\"code\\\": \\\"too_small\\\",\\n    \\\"minimum\\\": 2,\\n    \\\"inclusive\\\": true,\\n    \\\"path\\\": [\\n      \\\"runIds\\\"\\n    ],\\n    \\\"message\\\": \\\"Too small: expected array to have >=2 items\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"backtest.chance\",\"requestId\":\"replay-request\"}}}"
+  },
+  "blank backtest.chance one forged": {
+    "status": 400,
+    "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"origin\\\": \\\"array\\\",\\n    \\\"code\\\": \\\"too_small\\\",\\n    \\\"minimum\\\": 2,\\n    \\\"inclusive\\\": true,\\n    \\\"path\\\": [\\n      \\\"runIds\\\"\\n    ],\\n    \\\"message\\\": \\\"Too small: expected array to have >=2 items\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"backtest.chance\",\"requestId\":\"replay-request\"}}}"
+  },
+  "blank backtest.chance absent signed": {
+    "status": 400,
+    "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"backtest.chance\",\"requestId\":\"replay-request\"}}}"
+  },
+  "blank backtest.chance absent ops": {
+    "status": 400,
+    "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"backtest.chance\",\"requestId\":\"replay-request\"}}}"
+  },
+  "blank backtest.chance null signed": {
+    "status": 400,
+    "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"backtest.chance\",\"requestId\":\"replay-request\"}}}"
+  },
+  "blank backtest.chance null ops": {
+    "status": 400,
+    "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"backtest.chance\",\"requestId\":\"replay-request\"}}}"
+  },
+  "blank backtest.chance wrong-type signed": {
+    "status": 400,
+    "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"backtest.chance\",\"requestId\":\"replay-request\"}}}"
+  },
+  "blank backtest.chance wrong-type ops": {
+    "status": 400,
+    "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"backtest.chance\",\"requestId\":\"replay-request\"}}}"
+  },
+  "blank backtest.chance empty signed": {
+    "status": 400,
+    "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"array\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"runIds\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected array, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"backtest.chance\",\"requestId\":\"replay-request\"}}}"
+  },
+  "blank backtest.chance empty ops": {
+    "status": 400,
+    "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"array\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"runIds\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected array, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"backtest.chance\",\"requestId\":\"replay-request\"}}}"
+  },
+  "blank backtest.chance extra-key signed": {
+    "status": 412,
+    "body": "{\"error\":{\"message\":\"quant.database_url_unset — DATABASE_URL is unset\",\"code\":-32012,\"data\":{\"code\":\"PRECONDITION_FAILED\",\"httpStatus\":412,\"path\":\"backtest.chance\",\"requestId\":\"replay-request\",\"cause\":{\"code\":\"quant.database_url_unset\"}}}}"
+  },
+  "blank backtest.chance extra-key ops": {
+    "status": 412,
+    "body": "{\"error\":{\"message\":\"quant.database_url_unset — DATABASE_URL is unset\",\"code\":-32012,\"data\":{\"code\":\"PRECONDITION_FAILED\",\"httpStatus\":412,\"path\":\"backtest.chance\",\"requestId\":\"replay-request\",\"cause\":{\"code\":\"quant.database_url_unset\"}}}}"
+  },
+  "blank backtest.chance all-null signed": {
+    "status": 400,
+    "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"array\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"runIds\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected array, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"backtest.chance\",\"requestId\":\"replay-request\"}}}"
+  },
+  "blank backtest.chance all-null ops": {
+    "status": 400,
+    "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"array\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"runIds\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected array, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"backtest.chance\",\"requestId\":\"replay-request\"}}}"
+  }
+}

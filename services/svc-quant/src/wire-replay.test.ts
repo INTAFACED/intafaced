@@ -904,6 +904,13 @@ function calls(seed: Seed): Call[] {
     m('studio.delete', ['valid', { id: s, idempotencyKey: 'del-1' }], ['unknown', { id: MISSING, idempotencyKey: 'del-2' }]),
     q('studio.listDeleted', ['valid', { limit: 10 }], ['no-limit', {}]),
     m('studio.restore', ['valid', { id: s, idempotencyKey: 'restore-1' }], ['unknown', { id: MISSING, idempotencyKey: 'restore-2' }]),
+    // Recorded last (J-algo-dev-02 #8), so the runs a search stores change no answer recorded before them.
+    m(
+      'backtest.search',
+      ['valid', { ...backtestInput(s), grid: { fast: ['1'], slow: ['2', '3'] } }],
+      ['no-pair', { ...backtestInput(s), grid: { fast: ['5'], slow: ['3'] } }],
+    ),
+    q('backtest.chance', ['valid', { runIds: [r, r] }], ['unknown', { runIds: [r, MISSING] }], ['one', { runIds: [r] }]),
   ];
 }
 

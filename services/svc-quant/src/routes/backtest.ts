@@ -332,8 +332,9 @@ export function backtestRoutes(core: QuantCore) {
               barSize: version.modules.barSize,
               keyPrefix: BAR_BACKTEST_KEY_PREFIX,
             });
+            // Named by what it tried, not by the strategy's id, so the same search of the same inputs has the same key.
             const searchKey = createHash('sha256')
-              .update(JSON.stringify([run, pairs]))
+              .update(JSON.stringify([{ ...run, strategyId: null, accountId: null }, pairs]))
               .digest('hex')
               .slice(0, 12);
             const variants: QuantSearchResult['variants'] = [];
