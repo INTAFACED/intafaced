@@ -100,11 +100,17 @@ it('a sheet taken out in the same commit that moves the region into it leaves th
         </ToastProvider>,
       ),
     );
-    await act(async () => {
-      mount!.querySelector('dialog')!.showModal();
-      await Promise.resolve();
-      hide!();
-    });
+    let fell: unknown = null;
+    try {
+      await act(async () => {
+        mount!.querySelector('dialog')!.showModal();
+        await Promise.resolve();
+        hide!();
+      });
+    } catch (error) {
+      fell = error;
+    }
+    expect(fell, 'the room does not fall to its error screen').toBeNull();
     await flush();
     act(() => void api!.add({ title: 'Saved.' }));
     await flush();
