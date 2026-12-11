@@ -95,7 +95,6 @@ test('destinations: choose the default, see a refusal in plain words, remove one
 
 test('an approved payout can be sent: the page says so, the form is filled in, and sending uses the approval', async ({ page }) => {
   const { mock } = await setup(page);
-  // The stand-in's waiting payout is bigger than today's payout limit on purpose; this test is about sending one that fits.
   const waiting = mock.world.settlementById(STL_WAITING);
   Object.assign(waiting, { gross: '1120.00', fees: '20.00', net: '1100.00' });
   mock.state.approvals.find((a) => a.settlementId === STL_WAITING).amount = '1100.00';

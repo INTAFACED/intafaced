@@ -46,7 +46,6 @@ const REFUSALS: Readonly<Record<string, CopyKey>> = {
   'agents.execute_person_only': 'personOnly',
 };
 
-/** The same question on the same account is the same request: a retry looks the answer up, never asks twice. */
 async function requestIdFor(owner: string, question: string): Promise<string> {
   const bytes = new TextEncoder().encode(`journal:${owner.toLowerCase()}\n${question.trim()}`);
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
@@ -60,7 +59,6 @@ type Asked =
   | { kind: 'uncertain'; question: string }
   | { kind: 'error'; code?: string };
 
-/** The Coach asked from Journal (J-portfolio-19 #7): an answer over the person's own trades opened after a losing close. */
 export function JournalCoach({ owner, journal }: { owner: string; journal: TradeJournal }) {
   const api = useApi();
   const { t, Copy } = journalCoachCopy.useCopy();
@@ -214,7 +212,6 @@ function CoachAnswer({ result }: { result: Answered }) {
   );
 }
 
-/** In place of a trade call (J-portfolio-19 #8): the person's own stop, size and daily loss figures, as a checklist. */
 function OwnChecklist({ owner, journal }: { owner: string; journal: TradeJournal }) {
   const { t, Copy } = journalCoachCopy.useCopy();
   const figures = ownFigures(journal);

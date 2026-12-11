@@ -129,7 +129,6 @@ export function maintenanceBpsFor(notional: Amount, depthNotional: Amount, polic
   for (const tier of policy.tiers) {
     if (ratio <= tier.uptoDepthBps) return tier.maintenanceBps;
   }
-  // Unreachable while the policy is coherent — the last tier is the catch-all.
   /* c8 ignore next */
   return policy.tiers[policy.tiers.length - 1]!.maintenanceBps;
 }

@@ -2,10 +2,6 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { registeredCopy } from './i18n';
 
-/**
- * Every trading-room catalog, wherever its room keeps it (the desk's copy moved from screens/trade to features/trade/screen).
- * Loading a module registers its catalogs; nothing below names a message, so a room's new copy is held the day it lands.
- */
 const modules = import.meta.glob(['../features/trade/**/{copy,*-copy}.ts', '../screens/trade/**/{copy,*-copy}.ts'], { eager: true });
 
 type Catalog = { namespace: string; forLocale(locale: 'en'): { t(key: string, params?: Record<string, string | number>): string } };
@@ -18,13 +14,10 @@ const catalogs = new Map<string, Catalog>();
 for (const exported of Object.values(modules))
   for (const value of Object.values(exported as object)) if (isCatalog(value)) catalogs.set(value.namespace, value);
 
-/** The placeholder a count fills: a plural message's {count}, or a plain message's {count}, {n} or {…Count}. */
 const isCount = (name: string) => name === 'count' || name === 'n' || name.endsWith('Count');
-/** A count the room never says as one: a ladder sends at least MIN_ORDERS (2) orders. */
 const NEVER_ONE = new Set(['trade.execution.Confirm ladder body']);
 
 type CountMessage = { at: string; render(n: number): string[] };
-/** Each English message of those catalogs that says a count, rendered with that count set to n and every other value fixed. */
 const countMessages: CountMessage[] = registeredCopy()
   .filter(({ namespace }) => catalogs.has(namespace))
   .flatMap(({ namespace, messages }) => {
@@ -45,9 +38,7 @@ const countMessages: CountMessage[] = registeredCopy()
     });
   });
 
-/** Words that may follow a count and end in s without being a plural noun. */
 const NOT_A_PLURAL = new Set(['bps', 'news', 'series', 'its', 'this', 'has', 'was', 'is', 'as', 'plus', 'less', 'across']);
-/** Words that end the phrase a count governs: after them the words belong to something else ("1 of 3 steps"). */
 const ENDS_PHRASE = new Set([
   'of',
   'in',
@@ -69,10 +60,6 @@ const ENDS_PHRASE = new Set([
 ]);
 const looksPlural = (word: string) => /^[a-z][a-z-]+s$/.test(word) && !/(?:ss|us|is)$/.test(word) && !NOT_A_PLURAL.has(word);
 
-/**
- * Where the many-rendering says a plural noun right after its count ("2 open spot orders"), the one-rendering must not say
- * that same word at the same place ("1 open spot orders"): the noun the count governs changes with the count.
- */
 function sameNounForOne(one: string[], many: string[], n: number): string | null {
   for (let at = 0; at < many.length; at++) {
     if (many[at] !== String(n) || one[at] !== '1') continue;
@@ -103,7 +90,6 @@ describe('a count and its noun agree in every trading-room message', () => {
           expect(wrong).toEqual([]);
         },
       ),
-      // A seed of its own: fast-check's default seed reads the clock.
       { includeErrorInReport: true, seed: Math.floor(Math.random() * 0x7fffffff) },
     );
   });

@@ -1,4 +1,3 @@
-/** One 24-grid line set, drawn here; decorative, so hidden from assistive tech. */
 const PATHS = {
   home: 'M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z',
   trade: 'M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z',

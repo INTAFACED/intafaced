@@ -7,8 +7,6 @@ pub const JOURNAL_UNAVAILABLE: &str = "agents.coach_journal_unavailable";
 pub const JOURNAL_NOT_OWN: &str = "agents.coach_journal_not_own";
 pub const JOURNAL_FORBIDDEN: &str = "agents.coach_journal_forbidden";
 
-/// The person's own journal in svc-trade: the trades they opened after a losing close (J-portfolio-19 #7). It is read
-/// as the person, their signed principal forwarded, so svc-trade's own scope, region and tier checks hold.
 pub trait JournalReader: Send + Sync {
     fn after_loss(&self, forwarded: &[(String, String)], owner: &str)
     -> Result<Json, &'static str>;
@@ -21,8 +19,6 @@ pub struct TradeJournalHttp {
     pub fetch: Arc<dyn Fetch>,
 }
 
-/// svc-trade's refusal of a journal read, in the Coach's code: a wallet not their own, the person refused (scope,
-/// region or tier), or the journal unavailable.
 pub fn refusal_of(status: u16, body: &str) -> &'static str {
     let cause = json::parse(body).ok().and_then(|b| {
         b.get("error")
@@ -82,7 +78,6 @@ fn text_of(v: Option<&Json>) -> String {
     }
 }
 
-/// The engine's brief: only the person's own trades after a loss, and never a trade call.
 pub fn journal_system_prompt(journal: &Json) -> String {
     let asset = text_of(journal.get("feeAsset"));
     let mut lines = vec![

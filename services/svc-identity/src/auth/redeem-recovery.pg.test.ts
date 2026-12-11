@@ -8,7 +8,7 @@ import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db'
 import { SESSION_SCOPES, verifyAccessToken } from '@intafaced/auth';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { AuthService } from './auth-service.js';
-import { ATTEMPT_POLICY } from './attempt-lockout.js';
+import { ATTEMPT_POLICY, type Reservation } from './attempt-lockout.js';
 import { RankService } from '../rank/rank-service.js';
 import { totp } from './totp.js';
 import { indexOfVerifiedRecoveryCode } from './passwords.js';
@@ -19,6 +19,8 @@ import { rotateApiKeyAfterRecoveryCode } from './redeem-recovery-rotate.js';
 import { revokeApiKeyAfterRecoveryCode } from './redeem-recovery-revoke-key.js';
 import { revokeAllApiKeysAfterRecoveryCode } from './redeem-recovery-revoke-keys.js';
 import { revokeOtherSessionsAfterRecoveryCode } from './redeem-recovery-revoke-sessions.js';
+
+const TEST_MFA = {} as Reservation<'mfa'>;
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const PASSWORD = 'correct horse battery staple';
@@ -118,7 +120,7 @@ if (!available) {
       }
       expect(await keyCount(a.userId)).toBe(1);
       expect(await hashesOf(a.userId)).toHaveLength(9);
-      expect(await indexOfVerifiedRecoveryCode(await hashesOf(a.userId), a.codes[0]!)).toBe(-1);
+      expect(await indexOfVerifiedRecoveryCode(TEST_MFA, await hashesOf(a.userId), a.codes[0]!)).toBe(-1);
     });
 
     it('four parallel session redeems with one code succeed once', async () => {
@@ -176,7 +178,7 @@ if (!available) {
       }
       await expect(mint(a, a.codes[0]!)).rejects.toMatchObject({ code: 'auth.too_many_attempts' });
       expect(await keyCount(a.userId)).toBe(0);
-      expect(await indexOfVerifiedRecoveryCode(await hashesOf(a.userId), a.codes[0]!)).toBeGreaterThanOrEqual(0);
+      expect(await indexOfVerifiedRecoveryCode(TEST_MFA, await hashesOf(a.userId), a.codes[0]!)).toBeGreaterThanOrEqual(0);
     });
 
     it('shares the budget with login step-up: wrong step-up codes lock the recovery modules', async () => {
@@ -262,9 +264,9 @@ if (!available) {
           grantorScopes: GRANTOR,
         }),
       ).rejects.toThrow('mint down');
-      expect(await indexOfVerifiedRecoveryCode(await hashesOf(a.userId), a.codes[0]!)).toBeGreaterThanOrEqual(0);
+      expect(await indexOfVerifiedRecoveryCode(TEST_MFA, await hashesOf(a.userId), a.codes[0]!)).toBeGreaterThanOrEqual(0);
       await expect(mint(a, a.codes[0]!)).resolves.toMatchObject({ prefix: expect.any(String) });
-      expect(await indexOfVerifiedRecoveryCode(await hashesOf(a.userId), a.codes[0]!)).toBe(-1);
+      expect(await indexOfVerifiedRecoveryCode(TEST_MFA, await hashesOf(a.userId), a.codes[0]!)).toBe(-1);
       await expect(mint(a, a.codes[0]!)).rejects.toMatchObject({ code: 'auth.recovery_invalid' });
       await db.sql`UPDATE users SET recovery_code_hashes = '[]'::jsonb WHERE id = ${a.userId}`;
       await expect(mint(a, a.codes[1]!)).rejects.toMatchObject({ code: 'auth.recovery_spent' });

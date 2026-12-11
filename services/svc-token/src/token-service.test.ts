@@ -2172,25 +2172,6 @@ describe('svc-token money PG-hard', () => {
       await expect(token.mintEpoch(10_000_000)).rejects.toMatchObject({ code: 'token.supply_exhausted' });
     });
 
-    /**
-     * ═══════════════════════════════════════════════════════════════════════
-     * THE MINT CEILING WAS MEASURED AGAINST A PLAN THAT CAN BE EDITED
-     * ═══════════════════════════════════════════════════════════════════════
-     *
-     * `token.supply_exhausted` is the only thing between a mis-tuned curve and
-     * permanent supply inflation, and it had NO test naming it — the one case
-     * above asserted `TokenError` and nothing more, and it only ever reached the
-     * schedule-exhausted branch.
-     *
-     * The cap branch was worse than untested. It compares
-     * `cumulativeEmission(epoch, params)` — what the CURVE says should have been
-     * emitted — against `params.maxSupply`. Both live in `token_params`, which
-     * §4.3 hands to governance on purpose and which the README's kill-switch
-     * argument assumes can be retuned. Lower the curve after minting under a
-     * generous one and the cumulative recomputes small, the cap passes, and more
-     * supply is created on top of what is already out. Nothing looked at what had
-     * actually been minted.
-     */
     describe('against a retuned curve', () => {
       let original: { total_supply: string; halving_interval: number; emission_curve: unknown };
 

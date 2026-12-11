@@ -2,7 +2,6 @@ import fc from 'fast-check';
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-// Server rendering has no browser store to subscribe to, so the preferences hook answers with the stored defaults.
 vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
@@ -41,7 +40,6 @@ const search = fc.oneof(
 );
 const visitor = fc.constantFrom('signed-out', 'signed-in', 'restore-failed');
 
-/** Every in-app address an anchor in the rendered markup points at, without its query, hash or trailing slash. */
 function inAppAddresses(html: string): string[] {
   return [...html.matchAll(/<a\b[^>]*\bhref="([^"]*)"/g)]
     .map((match) => match[1]!.replace(/&amp;/g, '&'))

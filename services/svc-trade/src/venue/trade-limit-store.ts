@@ -18,7 +18,6 @@ export interface TradeLimitKey {
 export interface TradeLimitRecord extends TradeLimitKey {
   readonly active: TradeLimitTerms | null;
   readonly pending: { readonly terms: TradeLimitTerms | null; readonly effectiveAt: Date } | null;
-  /** When the limit was last turned on: opening orders placed before it are not counted. */
   readonly countsFrom: Date | null;
   readonly createdAt: Date;
   readonly updatedAt: Date;
@@ -129,7 +128,6 @@ export class SqlTradeLimitStore implements TradeLimitStore {
   }
 }
 
-/** The TEST age door's `trade-limit` subject: a waiting loosening of the owner's trade limit, made `ms` older. */
 export function ageTradeLimit(sql: Sql) {
   return async (owner: string, ms: number) => {
     const rows = z

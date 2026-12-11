@@ -174,7 +174,6 @@ describe('expiry', () => {
 
     expect(evaluateSessionCall({ ...call, now: NOW }).code).toBe('session.not_yet_valid');
     expect(evaluateSessionCall({ ...call, now: NOW + 150 }).allowed).toBe(true);
-    // The boundary is exclusive on purpose: the contract uses `>=`.
     expect(evaluateSessionCall({ ...call, now: NOW + 200 }).code).toBe('session.expired');
   });
 });

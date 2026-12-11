@@ -1,9 +1,5 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 
-/**
- * A key. One lime key per screen. Full width only on a money flow's last step, lime, and on its
- * receipt's key back, grey: the type refuses any other wide key. With an address it is a link drawn as a key.
- */
 export type KeyProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'className' | 'style'> & { children: ReactNode; href?: string } & (
     { variant: 'lime'; wide?: 'money-last-step' } | { variant: 'grey'; wide?: 'receipt-back' }
   );

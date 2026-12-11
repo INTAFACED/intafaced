@@ -8,9 +8,6 @@ import { TestVenueSimulator } from './simulator.js';
 import type { TestVenueTypedData } from './signing.js';
 import { TEST_VENUE_MARKETS, seedTestVenue } from './http-server.js';
 
-// A preview promises the figures "from the same rules submit applies": a desk that shows a fee for an order the venue
-// will refuse offers the person something the venue never does.
-
 const key = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet post-only-preview')));
 const owner = key.address.toLowerCase();
 const signer = { role: 'owner' as const, address: owner };
@@ -30,7 +27,6 @@ async function freshVenue() {
   return { sim, account, submit };
 }
 
-// The seeded BTC-USDC ladder rests bids at 59,990 down and asks at 60,010 up, so these prices land on both sides of it.
 const postOnly = fc.record({
   side: fc.constantFrom('buy' as const, 'sell' as const),
   price: fc.integer({ min: 5993, max: 6007 }).map((tens) => parseAmount(String(tens * 10))),
