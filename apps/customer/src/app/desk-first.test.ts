@@ -1,15 +1,8 @@
 // @vitest-environment happy-dom
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DESK_FIRST_SCRIPT } from './desk-first';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DESK_FIRST_SCRIPT, FIRST_VIEW } from './desk-first';
 
-const here = dirname(fileURLToPath(import.meta.url));
 const html = document.documentElement;
-/** index.html's first view, as the page carries it. */
-const page = readFileSync(join(here, '../../index.html'), 'utf8');
-const frameHtml = page.slice(page.indexOf('<div id="desk-first"'), page.indexOf('<div id="root">'));
 
 const MARKETS = {
   value: [
@@ -20,9 +13,8 @@ const MARKETS = {
 };
 const CANDLE = { openAt: '2026-12-11T00:00:00.000Z', openPrice: '60000', highPrice: '60123.4', lowPrice: '59876.5', closePrice: '60001.2' };
 
-/** The venue's two public reads, answered; each address the script asked for is kept. */
+/** The venue's two public reads, answered ('refused': a 503); each address the script asked for is kept. */
 function venue(answers: { markets?: unknown; candles?: unknown } = {}) {
-  // 'refused': the read answers 503
   const asked: string[] = [];
   vi.stubGlobal(
     'fetch',
@@ -35,49 +27,59 @@ function venue(answers: { markets?: unknown; candles?: unknown } = {}) {
   return asked;
 }
 
-/** Runs the script as the browser would, on a page with the first view and an empty #root, at a phone's width or not. */
+/** Runs the script as the browser would, in the head of a page whose body holds an empty #root, at a phone's width or not. */
 function open(path: string, phone = true) {
   history.replaceState(null, '', path);
   html.removeAttribute('data-boot');
+  document.getElementById('desk-first')?.remove();
+  document.getElementById('desk-first-look')?.remove();
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: phone && query === '(max-width: 47.99rem)' }));
-  document.body.innerHTML = frameHtml + '<div id="root"></div>';
+  document.body.innerHTML = '<div id="root"></div>';
   new Function(DESK_FIRST_SCRIPT)();
   return document.getElementById('root')!;
 }
 const frame = () => document.getElementById('desk-first');
+const look = () => document.getElementById('desk-first-look');
 const shown = (field: string) => frame()?.querySelector(`[data-f="${field}"]`)?.getAttribute('data-v') ?? null;
-/** Lets the page's mutation records and the reads' answers through (each a microtask). */
-const settle = async () => {
-  for (let i = 0; i < 10; i++) await Promise.resolve();
-};
+/** One of the script's looks at the page (CHECK_MS). */
+const check = () => vi.advanceTimersByTimeAsync(100);
 const DESK =
   '<div class="pd-frame pd-phone" data-testid="perps-frame" data-tab="chart"><div data-testid="venue-chart"><span data-testid="pc-ohlc">O <b></b></span></div></div>';
 
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance'] });
+});
 afterEach(() => {
+  vi.clearAllTimers();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   html.removeAttribute('data-boot');
+  frame()?.remove();
+  look()?.remove();
   localStorage.clear();
 });
 
-describe("the desk's first view (index.html, desk-first.ts)", () => {
+describe("the desk's first view (desk-first.ts)", () => {
   it('holds no words, roles or test ids a page selector could find twice, and takes no press', () => {
     const holder = document.createElement('div');
-    holder.innerHTML = frameHtml;
+    holder.innerHTML = FIRST_VIEW.html;
     const view = holder.firstElementChild!;
+    expect(holder.children).toHaveLength(1);
     expect(view.id).toBe('desk-first');
     expect(view.getAttribute('aria-hidden')).toBe('true');
     expect(view.hasAttribute('inert')).toBe(true);
     expect(view.textContent!.trim()).toBe('');
     expect(view.querySelectorAll('[id], [role], [data-testid], a, button, input, img')).toHaveLength(0);
-    expect(page).toMatch(/#desk-first \{[^}]*pointer-events: none/);
+    expect(FIRST_VIEW.css).toMatch(/#desk-first\{[^}]*pointer-events: none/);
   });
 
-  it('shows on the desk at a phone width, and nowhere else', () => {
+  it('goes on the page before the body at a phone width on the desk, and nowhere else', () => {
     venue();
     for (const path of ['/trade/futures', '/trade/perps']) {
       open(path);
       expect(html.getAttribute('data-boot'), path).toBe('desk');
+      expect(frame()?.nextElementSibling, path).toBe(document.body);
+      expect(look()?.textContent, path).toBe(FIRST_VIEW.css);
     }
     for (const [path, phone] of [
       ['/trade/futures', false],
@@ -87,6 +89,7 @@ describe("the desk's first view (index.html, desk-first.ts)", () => {
       open(path, phone);
       expect(html.hasAttribute('data-boot'), path).toBe(false);
       expect(frame(), path).toBeNull();
+      expect(look(), path).toBeNull();
     }
   });
 
@@ -117,7 +120,7 @@ describe("the desk's first view (index.html, desk-first.ts)", () => {
     venue({ candles: 'refused' });
     open('/trade/futures');
     await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
-    await settle();
+    await check();
     expect(html.getAttribute('data-boot')).toBe('desk');
     expect(frame()!.hasAttribute('data-ready')).toBe(false);
     expect(shown('close')).toBeNull();
@@ -127,26 +130,26 @@ describe("the desk's first view (index.html, desk-first.ts)", () => {
     venue();
     const root = open('/trade/futures');
     root.innerHTML = DESK;
-    await settle();
+    await check();
     expect(html.getAttribute('data-boot')).toBe('desk');
     root.querySelector('b')!.textContent = '60,000.0';
-    await settle();
+    await check();
     expect(html.hasAttribute('data-boot')).toBe(false);
     expect(frame()).toBeNull();
+    expect(look()).toBeNull();
   });
 
   it("leaves when the app's desk opens on a part that is not the chart, or 1.5 s after the app's desk is drawn", async () => {
     venue();
     let root = open('/trade/futures');
     root.innerHTML = DESK.replace('data-tab="chart"', 'data-tab="order"');
-    await settle();
+    await check();
     expect(frame()).toBeNull();
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance'] });
     root = open('/trade/futures');
     root.innerHTML = DESK;
     await vi.advanceTimersByTimeAsync(1000);
     expect(html.getAttribute('data-boot')).toBe('desk');
-    await vi.advanceTimersByTimeAsync(750);
+    await vi.advanceTimersByTimeAsync(700);
     expect(frame()).toBeNull();
   });
 
@@ -154,15 +157,14 @@ describe("the desk's first view (index.html, desk-first.ts)", () => {
     venue();
     let root = open('/trade/futures');
     root.innerHTML = '<p role="alert">Layout not drawable</p>';
-    await settle();
+    await check();
     expect(frame()).toBeNull();
     open('/trade/futures');
     window.dispatchEvent(new Event('error'));
     expect(frame()).toBeNull();
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance'] });
     open('/trade/futures');
     history.replaceState(null, '', '/home');
-    await vi.advanceTimersByTimeAsync(300);
+    await check();
     expect(frame()).toBeNull();
     root = open('/trade/futures');
     root.innerHTML = '<div class="loading">Opening room…</div>';
