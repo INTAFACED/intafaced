@@ -207,6 +207,8 @@ jobs:
       contents: read
       actions: read # the Test-diff guard reads earlier heads' Tests jobs; the journey baseline guard and the map rebuild read main's journeys runs
       pull-requests: read # the guards read the pull request's current body
+      checks: read # the Test-diff guard reads a found-code replay's notices (check 8, a property test's proof)
+      issues: read # and the bug's close, whose commit's first parent is the pre-fix code
     # What tells main-bisect's automatic revert (exact-revert.mjs autoRevertOf), as the Doctrine gates job sets it: read
     # by the Test-diff guard and Look drift, which judge a proven revert of X against X^ (project-state#3635, #3697).
     env:
