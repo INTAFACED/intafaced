@@ -3,28 +3,6 @@ import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { fakeMarket, presentCcxtMarket } from '../public-rest.js';
 
 describe('listed markets do not invent perp contract or funding fields', () => {
-  it('reads contractSize and settle only from the stored listing; expiry is listed dated or null; leverage min is null', () => {
-    const perp = presentCcxtMarket(fakeMarket({ symbol: 'BTC/USDT-PERP', kind: 'futures' }), 0, { futuresMaxLeverage: '5' });
-    expect(perp).toMatchObject({ settle: null, settleAsset: null, expiry: null, expiryDatetime: null, type: 'swap' });
-    expect(perp.limits.leverage.min).toBeNull();
-    const expiry = new Date('2026-12-26T08:00:00.000Z');
-    const dated = presentCcxtMarket(
-      {
-        ...fakeMarket({ symbol: 'BTC/USDT-261226', kind: 'futures' }),
-        futuresContractStyle: 'dated',
-        futuresExpiryAt: expiry,
-        futuresSettleAsset: 'USDT',
-      },
-      0,
-    );
-    expect(dated).toMatchObject({ type: 'future', expiry: expiry.getTime(), expiryDatetime: expiry.toISOString(), settle: 'USDT' });
-    const undated = presentCcxtMarket(
-      { ...fakeMarket({ symbol: 'BTC/USDT-X', kind: 'futures' }), futuresContractStyle: 'dated', futuresExpiryAt: null },
-      0,
-    );
-    expect(undated.expiry).toBeNull();
-  });
-
   it('on every kind, style, stored size, expiry and flag, invents no contract size, expiry, leverage min or funding quote', () => {
     const expiry = new Date('2026-12-26T08:00:00.000Z');
     for (const kind of ['spot', 'futures', 'options'] as const) {

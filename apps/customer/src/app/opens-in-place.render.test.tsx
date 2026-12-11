@@ -61,6 +61,9 @@ describe('a deleted address opens its target in place (beta blueprint, issue 150
     ['/uc/trade', 'Display · INTAFACED'],
     ['/cannot-sign-in', 'Password recovery · INTAFACED'],
     ['/recover-account', 'Password recovery · INTAFACED'],
+    ['/status/confirm', 'Platform status · INTAFACED'],
+    ['/status/manage', 'Platform status · INTAFACED'],
+    ['/status/unsubscribe', 'Platform status · INTAFACED'],
   ] as const) {
     // Catches: App redirecting a deleted address or drawing its old room instead of its target in place; App's routing is not typed against the room table and no other test renders these addresses.
     it(`${path} draws ${title} and keeps ${path} in the bar`, async () => {
@@ -68,6 +71,18 @@ describe('a deleted address opens its target in place (beta blueprint, issue 150
       await vi.waitFor(() => expect(document.title).toBe(title), { timeout: 60_000 });
       expect(location.pathname).toBe(path);
       expect(host.querySelector('.team-desk, [data-testid="team-desk-console"]')).toBeNull();
+    }, 90_000);
+  }
+  for (const [path, heading] of [
+    ['/status/confirm?token=abc', 'Confirm status updates'],
+    ['/status/unsubscribe?token=abc', 'Stop status updates'],
+    ['/status/manage', 'This link doesn’t work'],
+  ] as const) {
+    // Catches: a folded status link opening Platform status without its part, or with focus left at the top of the page, so the reader of the emailed link never sees what it was for.
+    it(`${path} opens Platform status at its part, focus on "${heading}"`, async () => {
+      await open(path);
+      await vi.waitFor(() => expect(document.activeElement?.textContent).toBe(heading), { timeout: 60_000 });
+      expect(document.activeElement?.closest('[data-room="status"]')).not.toBeNull();
     }, 90_000);
   }
 });

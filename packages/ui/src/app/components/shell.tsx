@@ -13,7 +13,6 @@ const TABS: readonly { id: AppTab; label: string; icon: IconName }[] = [
   { id: 'account', label: 'Account', icon: 'account' },
 ];
 
-/** The TEST bar: the only amber on a screen besides the TEST tag. */
 export function TestBar({ words = 'Test prices, test USDC, not real money' }: { words?: string }) {
   return (
     <div className="app-testbar" role="note">
@@ -24,7 +23,6 @@ export function TestBar({ words = 'Test prices, test USDC, not real money' }: { 
   );
 }
 
-/** The Ctrl K search: markets and screens, opened from either bar's search field. */
 export function Palette({ items, onClose }: { items: readonly PaletteItem[]; onClose: () => void }) {
   const [query, setQuery] = useState('');
   const shown = items.filter((i) => `${i.name} ${i.sub ?? ''}`.toLowerCase().includes(query.trim().toLowerCase()));
@@ -57,10 +55,6 @@ export function Palette({ items, onClose }: { items: readonly PaletteItem[]; onC
   );
 }
 
-/**
- * The app's frame: the TEST bar, the phone's top bar and floating tab bar, the laptop's one top bar with the one lime
- * Trade key, and the Ctrl K palette. Layout changes at 1024. `sheetOpen` hands the one lime key to the open sheet.
- */
 export function Shell({
   tab,
   title,

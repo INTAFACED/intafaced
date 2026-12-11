@@ -774,6 +774,45 @@ jobs:
           node "$guard" --dex "$RUNNER_TEMP/pr/target/release/svc-dex" \
             --drive tooling/bench/shadow/drive-rs/target/release/shadow-drive --ceilings tooling/ci/ceilings.json
 
+  # F2 survivors (tooling/ci/f2-survivors.mjs, project-state#4696): a pull request that changes the test of a step F2
+  # planted a caught fault under replays that plant on its head (real-app-journeys.yml by hand on a branch it deletes when
+  # it ends), and fails when the step's test passes there and fails on the same plant at the merge base. Main's guard
+  # judges, the pull request's own only while main has none. A fork's pull request gets no write token: it does not run.
+  f2-survivors:
+    name: F2 survivors
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120 # healthy run: seconds when no planted step's test changed, about 20 min a replay round
+    permissions:
+      contents: write # the replay branches f2/judge-<pr>-*, deleted when the job ends
+      actions: write # real-app-journeys.yml by hand on them, and their reports
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      PR: ${{ github.event.pull_request.number }}
+      PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      GIT_AUTHOR_NAME: github-actions[bot]
+      GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+      GIT_COMMITTER_NAME: github-actions[bot]
+      GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: F2 survivors ceiling (rules from main)
+        run: |
+          guard=tooling/ci/f2-survivors.mjs
+          if [ ! -f "$GITHUB_WORKSPACE/$guard" ]; then echo "main has no $guard yet: the pull request's own judges"; git fetch --no-tags --quiet origin "$PR_HEAD_SHA"; git checkout -q FETCH_HEAD; fi
+          node "$GITHUB_WORKSPACE/$guard" --base "$PR_BASE_SHA" --head "$PR_HEAD_SHA" --pr "$PR" --ceilings "$GITHUB_WORKSPACE/tooling/ci/ceilings.json"
+      - name: Delete the replay branches
+        if: always()
+        run: node "$GITHUB_WORKSPACE/tooling/ci/f2-survivors.mjs" --clean --pr "$PR"
+
   # CI time (tooling/ci/ci-time.mjs, project-state#4696): the Doctrine gates step, the fixed part of every run's critical
   # path, keeps its time in this run under its ceiling in main's tooling/ci/ceilings.json. It reads the step's times from
   # GitHub and runs none of the pull request's code; the pull request's own copy judges only while main has none. Also on
@@ -813,7 +852,7 @@ jobs:
     needs: [build]
     if: github.event_name == 'pull_request' && needs.build.outputs.customer == 'true' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
-    timeout-minutes: 40 # healthy run: about 12 min
+    timeout-minutes: 40 # healthy run: about 5 min, 9 when no Rust build is cached
     permissions:
       contents: read
     env:
@@ -854,6 +893,27 @@ jobs:
           if [ ! -f tooling/ci/phone-cold.mjs ]; then echo "main has no tooling/ci/phone-cold.mjs yet: the pull request's own bench judges"; git checkout -q "$MERGE_SHA"; fi
           pnpm install --frozen-lockfile
           (cd "$RUNNER_TEMP/pr" && pnpm install --frozen-lockfile)
+      # The Rust services' release binaries, from the cache Real-app journeys keeps (its key and path, so main's entry is
+      # found): `start` checks each against the hash of its own inputs kept beside it (stack-bin-inputs.sha256) and builds
+      # again any that does not match, so a copy built from other source is never started. Building them all took 219 s
+      # of this job's 332 s stack start (run 48826146892), and this job was the longest path of the run (project-state#4696).
+      - name: The Rust builds' key
+        id: bins-key
+        working-directory: ${{ runner.temp }}/pr
+        run: |
+          id=$(git ls-files -s -- Cargo.lock Cargo.toml rust-toolchain.toml crates | sha256sum | cut -c1-24)
+          { echo "key=stack-bins-$RUNNER_OS-$id"; echo "prefix=stack-bins-$RUNNER_OS-"; } >> "$GITHUB_OUTPUT"
+      - name: Restore the Rust builds
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            crates/*/dist
+          key: ${{ steps.bins-key.outputs.key }}
+          restore-keys: ${{ steps.bins-key.outputs.prefix }}
+      - name: Put them in the pull request's checkout
+        run: |
+          shopt -s nullglob
+          for d in crates/*/dist; do mkdir -p "$RUNNER_TEMP/pr/$d" && cp -a "$d/." "$RUNNER_TEMP/pr/$d/"; done
       - name: Install the browser
         timeout-minutes: 15
         uses: ./.github/actions/browser
@@ -1468,7 +1528,7 @@ jobs:
   seal-start:
     name: Start the seal
     # prettier-ignore
-    needs: [changes, gates, rules, build, wire, test-full, rust-parts, rust, rust-p99, phone-cold, ci-time, look, bug-test, merge-seal]
+    needs: [changes, gates, rules, build, wire, test-full, rust-parts, rust, rust-p99, phone-cold, ci-time, f2-survivors, look, bug-test, merge-seal]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && !startsWith(github.base_ref, 'volt/') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 70 # healthy run: seconds; up to 4 minutes for a seal already running, up to 61 for a spent API budget's reset

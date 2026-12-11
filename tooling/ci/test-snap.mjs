@@ -244,7 +244,8 @@ export function cited(files, grep, gone, tracked = [], read = () => '') {
 }
 
 const TEST_ROOTS = new Set(['it', 'test', 'describe', 'suite']);
-const JOURNEY_STEP = /\bJ-[a-z0-9-]+ #\d+/;
+const JOURNEY_NAMED = /\bJ-[a-z][a-z0-9]*(?:-[a-z0-9]+)*-\d+\b/;
+const CITES_ISSUE = /#\d{4,}\b/;
 
 function testCall(stmt) {
   if (stmt.type !== 'ExpressionStatement' || stmt.expression.type !== 'CallExpression') return null;
@@ -314,9 +315,7 @@ export function cutCases(file, src, keep) {
           want.has(t.title) ||
           (t.dynamic &&
             [...want].some((w) => titleMatches([...path, t.title].join(' > '), w) || titleMatches(t.title, w.split(' > ').pop()))));
-      // A case is titled for a journey step when its vitest name is: its own title or any describe around it
-      // (REVIEW.md's d76 entry; the CI review of intafaced#14961 found 16 such cases cut by their describe).
-      const stays = t.title === null || t.dynamic || JOURNEY_STEP.test(name) || wanted;
+      const stays = t.title === null || t.dynamic || JOURNEY_NAMED.test(name) || CITES_ISSUE.test(name) || wanted;
       if (wanted) matched++;
       if (stays) {
         left++;

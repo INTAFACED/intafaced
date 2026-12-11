@@ -2,26 +2,24 @@ use std::sync::Arc;
 
 use service_kit::http::{Fetch, HttpRequest};
 use service_kit::json::{self, Json};
-use service_kit::s2s::CallSigner;
 
 pub const JOURNAL_UNAVAILABLE: &str = "agents.coach_journal_unavailable";
 pub const JOURNAL_NOT_OWN: &str = "agents.coach_journal_not_own";
+pub const JOURNAL_FORBIDDEN: &str = "agents.coach_journal_forbidden";
 
-/// The person's own journal in svc-trade: the trades they opened after a losing close (J-portfolio-19 #7).
 pub trait JournalReader: Send + Sync {
-    fn after_loss(&self, user_id: &str, owner: &str) -> Result<Json, &'static str>;
+    fn after_loss(&self, forwarded: &[(String, String)], owner: &str)
+    -> Result<Json, &'static str>;
 }
 
 pub const AFTER_LOSS_PATH: &str = "/trpc/journal.afterLoss";
 
 pub struct TradeJournalHttp {
     pub base_url: String,
-    pub signer: CallSigner,
     pub fetch: Arc<dyn Fetch>,
 }
 
-/// svc-trade's refusal of a journal read, in the Coach's code.
-pub fn refusal_of(body: &str) -> &'static str {
+pub fn refusal_of(status: u16, body: &str) -> &'static str {
     let cause = json::parse(body).ok().and_then(|b| {
         b.get("error")
             .and_then(|e| e.get("data"))
@@ -31,20 +29,23 @@ pub fn refusal_of(body: &str) -> &'static str {
     });
     match cause {
         Some(Json::String(c)) if c == "trade.journal_wallet_not_own" => JOURNAL_NOT_OWN,
+        _ if matches!(status, 401 | 403) => JOURNAL_FORBIDDEN,
         _ => JOURNAL_UNAVAILABLE,
     }
 }
 
 impl JournalReader for TradeJournalHttp {
-    fn after_loss(&self, user_id: &str, owner: &str) -> Result<Json, &'static str> {
-        let payload =
-            Json::obj([("userId", Json::str(user_id)), ("owner", Json::str(owner))]).compact();
+    fn after_loss(
+        &self,
+        forwarded: &[(String, String)],
+        owner: &str,
+    ) -> Result<Json, &'static str> {
+        if forwarded.is_empty() {
+            return Err(JOURNAL_FORBIDDEN);
+        }
+        let payload = Json::obj([("owner", Json::str(owner))]).compact();
         let mut headers = vec![("content-type".to_owned(), "application/json".to_owned())];
-        headers.extend(
-            self.signer
-                .sign(&payload, "POST", AFTER_LOSS_PATH, "application/json")
-                .map_err(|_| JOURNAL_UNAVAILABLE)?,
-        );
+        headers.extend(forwarded.iter().cloned());
         let res = self
             .fetch
             .fetch(&HttpRequest {
@@ -57,7 +58,7 @@ impl JournalReader for TradeJournalHttp {
             })
             .map_err(|_| JOURNAL_UNAVAILABLE)?;
         if !res.ok() {
-            return Err(refusal_of(&res.body));
+            return Err(refusal_of(res.status, &res.body));
         }
         let data = json::parse(&res.body)
             .ok()
@@ -77,7 +78,6 @@ fn text_of(v: Option<&Json>) -> String {
     }
 }
 
-/// The engine's brief: only the person's own trades after a loss, and never a trade call.
 pub fn journal_system_prompt(journal: &Json) -> String {
     let asset = text_of(journal.get("feeAsset"));
     let mut lines = vec![
@@ -111,22 +111,26 @@ pub fn journal_system_prompt(journal: &Json) -> String {
 mod tests {
     use super::*;
 
-    // Catches: svc-trade's "not your wallet" refusal shown as "unavailable" (or a body that is not JSON panicking), so the person is told to retry what can never succeed; types miss it, the code sits inside the tRPC error's cause.
+    // Catches: svc-trade's "not your wallet" or region refusal shown as "unavailable" (or a body that is not JSON panicking), so the person is told to retry what can never succeed; types miss it, the code sits inside the tRPC error's cause.
     #[test]
-    fn a_refusal_names_a_wallet_not_their_own_and_any_other_as_unavailable() {
+    fn a_refusal_names_a_wallet_not_their_own_a_refused_person_and_any_other_as_unavailable() {
         let refused = |code: &str| {
             format!(
                 r#"{{"error":{{"message":"x","data":{{"code":"FORBIDDEN","cause":{{"code":"{code}"}}}}}}}}"#
             )
         };
         assert_eq!(
-            refusal_of(&refused("trade.journal_wallet_not_own")),
+            refusal_of(403, &refused("trade.journal_wallet_not_own")),
             JOURNAL_NOT_OWN
         );
         assert_eq!(
-            refusal_of(&refused("trade.journal_unavailable")),
+            refusal_of(403, &refused("denied.region_blocked")),
+            JOURNAL_FORBIDDEN
+        );
+        assert_eq!(
+            refusal_of(503, &refused("trade.journal_unavailable")),
             JOURNAL_UNAVAILABLE
         );
-        assert_eq!(refusal_of("not json"), JOURNAL_UNAVAILABLE);
+        assert_eq!(refusal_of(502, "not json"), JOURNAL_UNAVAILABLE);
     }
 }

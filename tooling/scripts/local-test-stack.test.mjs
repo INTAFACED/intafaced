@@ -886,7 +886,6 @@ console.log('local-test-stack: 6 refusal checks passed');
   console.log('local-test-stack: matching ledger hold wiring check passed');
 }
 
-// stack starts or is listed as intentionally absent with a reason. `plan` changes nothing.
 const repo = resolve(here, '..', '..');
 const planHome = mkdtempSync(join(tmpdir(), 'local-test-stack-plan-'));
 try {

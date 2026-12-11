@@ -131,6 +131,7 @@ function fakeVenue(): Fake {
       }),
       activeAssetData: () => ({ leverage: { type: 'cross', value: 10 } }),
       clearinghouseState: () => ({ marginSummary: { accountValue: '0' }, withdrawable: '0', assetPositions: [], time: NOW }),
+      userAbstraction: () => 'default',
       frontendOpenOrders: () => [],
     },
     fetch: async (url, init) => {
@@ -1515,6 +1516,32 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       if (m.kind === 'spot') expect(m.marginBalance).toBeNull();
       else expect(b.value.filter((row) => row.asset === m.marginBalance).map((row) => row.free)).toEqual([a('800.25')]);
     }
+  });
+
+  // Catches: a unified or portfolio-margin account's perp read listed again as USDC-PERP beside its spot USDC, so Assets
+  // counts the same dollars twice; the types and schemas take both rows as valid and no other case sets a mode.
+  it('balances (#14919): a unified account holds one USDC balance, never its perp read beside it; standard keeps both', async () => {
+    // A unified account's answers as the test network recorded them (fixtures/liquidation-positions.json, TEST): the
+    // spot USDC hold is the perp read's margin in use, the same dollars, so the perp read is not a second balance.
+    const recorded = JSON.parse(readFileSync(new URL('./fixtures/liquidation-positions.json', import.meta.url), 'utf8')) as {
+      accounts: { userAbstraction: string; clearinghouseState: unknown; spotClearinghouseState: unknown }[];
+    };
+    const unified = recorded.accounts.find((held) => held.userAbstraction === 'unifiedAccount')!;
+    const fake = fakeVenue();
+    fake.info.clearinghouseState = () => unified.clearinghouseState as never;
+    fake.info.spotClearinghouseState = () => unified.spotClearinghouseState as never;
+    for (const reported of ['unifiedAccount', 'portfolioMargin']) {
+      fake.info.userAbstraction = () => reported;
+      expect((await venueWith(fake).balances(account)).value).toEqual([
+        { asset: 'USDC', free: a('8158475.2284826'), locked: a('39852.779196'), total: a('8198328.0076786') },
+      ]);
+    }
+    // Standard mode: spot and perps are two balances, both listed.
+    fake.info.userAbstraction = () => 'default';
+    expect((await venueWith(fake).balances(account)).value.map((row) => [row.asset, row.total])).toEqual([
+      ['USDC', a('8198328.0076786')],
+      [PERP_COLLATERAL_ASSET, a('39846.626755')],
+    ]);
   });
 
   it("balances: an empty perp account is listed at zero, the venue's answer, so its margin never reads as unread (#13861)", async () => {
@@ -3608,6 +3635,7 @@ describe("our builder address's account mode (J-ops-console-28)", () => {
     const { fake } = withBuilder('somethingNew');
     expect((await venueWith(fake).builderAccountMode(BUILDER)).value.mode).toEqual({ known: false });
     const down = fakeVenue();
+    delete down.info.userAbstraction;
     await expect(venueWith(down).builderAccountMode(BUILDER)).rejects.toBeInstanceOf(VenueRefusalError);
     await expect(venueWith(fakeVenue()).builderAccountMode('not-an-address')).rejects.toMatchObject({
       refusal: { code: 'venue_rejected' },

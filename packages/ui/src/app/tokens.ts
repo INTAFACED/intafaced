@@ -1,9 +1,3 @@
-/**
- * The APP system's tokens: the everyday screens (Home, Money, Account, the coin page, Move money, receipts), the
- * desk's calmer twin. Colours are only mixes of the lit roles (--lit-*, src/lit/lit.css): the app sets no colour of
- * its own. GENERATED into app.css by src/app/generate.ts; src/app/app.test.ts fails when the two drift.
- */
-
 export type AppToken = readonly [name: string, value: string, note: string];
 
 const lit = (role: string) => `var(--lit-${role})`;
@@ -11,7 +5,6 @@ const mix = (a: string, pct: number, b: string) => `color-mix(in srgb, ${a} ${pc
 const mixLab = (a: string, pct: number, b: string) => `color-mix(in oklab, ${a} ${pct}%, ${b})`;
 const app = (name: string) => `var(--app-${name})`;
 
-/** The base's colour roles and shared measures, each read from the lit role that holds it. */
 export const roles: readonly AppToken[] = [
   ['page', lit('page'), 'the page'],
   ['panel', lit('solid-bg'), 'a panel'],
@@ -45,12 +38,9 @@ export const roles: readonly AppToken[] = [
   ['r-action', '0.428571429rem', 'action keys, as the desk builds them'],
 ];
 
-/** The app layer: light, type, space, rows, controls, shape, depth, the metal card and motion. */
 export const tokens: readonly AppToken[] = [
-  // Light
   ['glow', mix(app('key'), 12, app('page')), "the page's one light from above"],
   ['glow-reach', '280px', 'how far down the glow fades'],
-  // Type: five sizes, weights 400 to 600, tabular figures
   ['t-hero', '40px', 'the one hero figure'],
   ['lh-hero', '44px', ''],
   ['w-hero', '400', ''],
@@ -73,7 +63,6 @@ export const tokens: readonly AppToken[] = [
   ['cents', app('t-title'), 'cents a step down, no sixth size'],
   ['track-hero', '-0.01em', "the hero figure's tracking"],
   ['numerals', 'tabular-nums', 'figures are tabular'],
-  // Space: a 4-point grid
   ['sp-1', '4px', '4-point grid'],
   ['sp-2', '8px', ''],
   ['sp-3', '12px', ''],
@@ -86,13 +75,11 @@ export const tokens: readonly AppToken[] = [
   ['gap-panel', '8px', 'between panels'],
   ['pad', '16px', 'inside a panel: = the phone margin, so rows line up with the page edge'],
   ['content-max', '1376px', '1440 less two laptop margins'],
-  // Rows
   ['row-1', '52px', 'a one-line row'],
   ['row-2', '60px', 'a two-line row'],
   ['row-card', '64px', 'a card row'],
   ['row-receipt', '40px', 'a receipt line'],
   ['row-head', '48px', "a panel's head"],
-  // Controls
   ['key-h', '44px', 'a key: 44 on a phone, 40 on a laptop'],
   ['chip-h', '28px', 'a chip, drawn; its hit band is --app-hit'],
   ['field-h', '44px', '= the key, so a field and a key sit level'],
@@ -105,7 +92,6 @@ export const tokens: readonly AppToken[] = [
   ['tabbar-h', '64px', 'the floating tab bar'],
   ['tabbar-inset', '12px', "the tab bar's distance from the screen's sides and foot"],
   ['sheet-w', '480px', 'Move money on a laptop'],
-  // Shape
   ['r-panel', '12px', 'a panel'],
   ['r-sheet', '16px', "a sheet's top corners"],
   ['r-tile', '8px', 'a tile'],
@@ -115,7 +101,6 @@ export const tokens: readonly AppToken[] = [
   ['r-round', '999px', 'the tab bar, avatars, discs, tags'],
   ['r-card', '14px', 'the metal wallet card'],
   ['hairline', '1px', 'rows are divided, never boxed'],
-  // Depth: four steps, light from above; no sheen, no glow on the key
   ['rim', mix(app('text-1'), 6, 'transparent'), "a panel's lit top edge"],
   ['rim-hi', mix(app('text-1'), 10, 'transparent'), 'the same on floating things'],
   ['edge', mix(app('text-1'), 3.5, 'transparent'), "a panel's side, so it parts from the page without a drawn border"],
@@ -137,11 +122,9 @@ export const tokens: readonly AppToken[] = [
     'floating',
   ],
   ['e-sunk', `inset 0 1px 2px ${app('shade')}, inset 0 0 0 1px ${app('edge')}`, 'a field, and a pressed thing'],
-  // The metal wallet card: flat metal, no sheen
   ['metal', mix(app('page'), 42, app('panel')), 'darker than a panel; flat, no sheen'],
   ['metal-cut', mix(app('page'), 60, 'transparent'), "the engraving's floor"],
   ['metal-lip', mix(app('text-1'), 9, 'transparent'), "the engraving's lit lower lip"],
-  // Motion: the desk's
   ['ease', 'cubic-bezier(0.2, 0.8, 0.2, 1)', "the desk's curve"],
   ['m-quick', '120ms', 'hover, press'],
   ['m-tab', '150ms', 'tab and chip selection'],
@@ -153,7 +136,6 @@ export const tokens: readonly AppToken[] = [
   ['nudge', '2px', "a row's chevron toward where it goes"],
 ];
 
-/** Sizes the parts draw, named so a part takes every size, radius, shadow and duration from a token. */
 export const parts: readonly AppToken[] = [
   ['ic', '20px', 'an icon'],
   ['ic-s', '16px', 'a small icon'],
@@ -196,7 +178,6 @@ export const parts: readonly AppToken[] = [
   ['m-track', '2400ms', 'an arrival stage filling'],
 ];
 
-/** Layout changes at 1024: a pointer, not a thumb. */
 export const laptop: readonly AppToken[] = [
   ['key-h', '40px', 'a key: 44 on a phone, 40 on a laptop'],
   ['field-h', '40px', '= the key, so a field and a key sit level'],
@@ -204,7 +185,6 @@ export const laptop: readonly AppToken[] = [
   ['action-disc', '40px', "a quick action's disc"],
 ];
 
-/** With reduced motion, everything is 0. */
 export const still: readonly AppToken[] = [
   ...['m-quick', 'm-tab', 'm-swap', 'm-sheet', 'm-flash', 'm-live', 'm-caret', 'm-track'].map((n) => [n, '0ms', 'reduced motion'] as const),
   ['press', '1', 'reduced motion'],

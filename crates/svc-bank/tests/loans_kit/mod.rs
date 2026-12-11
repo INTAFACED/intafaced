@@ -166,11 +166,8 @@ fn field(j: &Json, k: &str) -> Result<String, PostFailure> {
 
 fn int(j: &Json, k: &str) -> Result<i64, PostFailure> {
     match j.get(k) {
-        Some(Json::Number(n)) if n.fract() == 0.0 && *n >= 0.0 =>
-        {
-            #[allow(clippy::cast_possible_truncation, reason = "a whole number")]
-            Ok(*n as i64)
-        }
+        Some(Json::Number(n)) if n.fract() == 0.0 && *n >= 0.0 => service_kit::json::whole(*n)
+            .ok_or_else(|| invalid(&format!("{k} must be a non-negative integer, got {n:?}"))),
         other => Err(invalid(&format!(
             "{k} must be a non-negative integer, got {other:?}"
         ))),

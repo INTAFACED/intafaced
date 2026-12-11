@@ -279,7 +279,6 @@ function CertificateSheet({
             </Button>
           </div>
         )}
-        {/* Outside the printed sheet on purpose: the account id and the grant reference are private record keys. */}
         <details className="lt-muted">
           <summary>
             <Copy k="sheetPrivate" />

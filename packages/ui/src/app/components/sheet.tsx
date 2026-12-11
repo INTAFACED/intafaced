@@ -6,7 +6,6 @@ import { Key } from './key.js';
 import { Row, Rows } from './row.js';
 import { Tag } from './status-word.js';
 
-/** A sheet over the screen: from the foot on a phone, centred on a laptop. Its key is the lime one. */
 export function Sheet({
   title,
   onClose,
@@ -50,7 +49,6 @@ export type Line = { label: string; value: ReactNode };
 
 const PAD: readonly PadKey[] = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'back'];
 
-/** A route box: From and To, then the lines of the move, each 40 high. */
 export function RouteBox({
   from,
   to,
@@ -102,11 +100,6 @@ export function Lines({ lines }: { lines: readonly Line[] }) {
 
 export type MoveKind<Id extends string> = { id: Id; label: string };
 
-/**
- * Move money: one sheet, four kinds of move as a segmented control, the amount typed at 56 on a keypad, the route
- * and its lines, and the one full-width lime key that names the move and amount. A move of 0, or more than is there,
- * shows no key. Pressing it hands the move to `onGo`; this part moves no money.
- */
 export function MoveMoney<Id extends string>({
   kinds,
   kind,
@@ -194,10 +187,6 @@ export function MoveMoney<Id extends string>({
   );
 }
 
-/**
- * Every move ends on a receipt: what happened, its status and time, lines at 40, and one key back: grey and
- * full width, since nothing is left to press.
- */
 export function Receipt({
   title,
   status,

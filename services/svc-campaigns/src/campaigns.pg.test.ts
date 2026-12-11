@@ -471,7 +471,6 @@ if (!db) {
       expect(await code(s.transition({ id: c.id, action: 'archive', revision: 2, actor: A }))).toBe('campaign.archive_active');
     });
 
-    /** Waits until `n` other sessions are blocked on a lock, so a race is set up on purpose, not by timing. */
     async function blocked(n: number, locktype: 'advisory' | 'transactionid') {
       for (let i = 0; i < 400; i++) {
         const [w] = await db!.sql<{ n: number }[]>`

@@ -56,8 +56,6 @@ test('passes: a worktree of main, a comment, and a data file read from main', ()
   assert.deepEqual(copiesOutOfMain('git show origin/main:docs/roadmap/journeys.json > "$RUNNER_TEMP/journeys.json"'), []);
 });
 
-// The one job that runs main's script beside the pull request's code on purpose: its verdict is the pull request's own
-// tests failing on the base, so it runs them; main's copy only picks which bug the pull request fixes.
 export const RUNS_PR_CODE_BY_DESIGN = {
   'bug-test': "it runs the pull request's own tests on the base",
   'rust-p99': "it times the svc-dex the pull request builds; main's copy only drives the calls and reads the times",

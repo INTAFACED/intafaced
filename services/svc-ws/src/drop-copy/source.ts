@@ -2,12 +2,7 @@ import type { EventBus, Subscription } from '@intafaced/events';
 import type { HubLogger } from '../depth/hub.js';
 import type { DropCopyHub } from './hub.js';
 
-export async function subscribeDropCopyFills(input: {
-  bus: EventBus;
-  hub: DropCopyHub;
-  durable: string;
-  log?: HubLogger;
-}): Promise<Subscription> {
+async function subscribeDropCopyFills(input: { bus: EventBus; hub: DropCopyHub; durable: string; log?: HubLogger }): Promise<Subscription> {
   const { bus, hub, durable, log } = input;
 
   return bus

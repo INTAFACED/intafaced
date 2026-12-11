@@ -91,7 +91,6 @@ export type ToastProviderProps = {
 
 const WAY_OUT_BOUND_MS = 1000;
 
-/** The open modal dialog drawn on top (a sheet, a dialog), or null: a modal dialog makes the rest of the page inert. */
 function topModal(): HTMLDialogElement | null {
   let top: HTMLDialogElement | null = null;
   for (const d of document.querySelectorAll<HTMLDialogElement>('dialog[open]')) {
@@ -104,13 +103,6 @@ function topModal(): HTMLDialogElement | null {
   return top;
 }
 
-/**
- * Toasts sit above sheets and dialogs. A modal dialog is drawn in the top layer, over any z-index, and makes the
- * rest of the page inert; so while one is open the region is drawn inside it, as a manual popover shown after it: above
- * the dialog, placed against the window, and its close key pressable. A press anywhere else on a toast reaches the
- * dialog's own keys beneath it. There it is still a polite live region, but not a `status` of the dialog's own: the
- * dialog's statuses are its outcomes.
- */
 function useModalHost(): HTMLDialogElement | null {
   const [host, setHost] = React.useState<HTMLDialogElement | null>(null);
   React.useEffect(() => {
