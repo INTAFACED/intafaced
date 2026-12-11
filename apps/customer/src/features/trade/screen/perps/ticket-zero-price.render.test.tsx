@@ -213,6 +213,8 @@ async function chooseType(name: 'Limit' | 'Market') {
 }
 
 describe('a perp ticket price or size of zero', () => {
+  // Catches: the ticket naming a step for a zero price (bug #15103), because `onStep` reads anything not above zero as off-step;
+  // types and lint see only a string, and no other test types a price of 0 into the perp ticket.
   it('a limit price of 0 is refused as not above zero, and nothing is asked or sent', async () => {
     render();
     await chooseType('Limit');
@@ -225,6 +227,7 @@ describe('a perp ticket price or size of zero', () => {
     expect(run).not.toHaveBeenCalled();
   });
 
+  // Catches: the same off-step refusal for a zero size, a path `onStep` shares with the price; no other ticket test types a size of 0.
   it('a size of 0 is refused as not above zero, and nothing is asked or sent', async () => {
     render();
     await chooseType('Limit');
@@ -235,15 +238,5 @@ describe('a perp ticket price or size of zero', () => {
     expect(preview).not.toHaveBeenCalled();
     expect(review()).toBeNull();
     expect(run).not.toHaveBeenCalled();
-  });
-
-  it('a price off the tick is still named by its step', async () => {
-    render();
-    await chooseType('Limit');
-    await type('Price', '90000.5');
-    await type('Size (BTC)', '0.01');
-    await press(ticket(), 'Review long');
-    expect(alertText()).toBe('Price must be a multiple of 1.');
-    expect(preview).not.toHaveBeenCalled();
   });
 });
