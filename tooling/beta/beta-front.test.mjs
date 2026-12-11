@@ -1297,6 +1297,8 @@ test('the join front serves the invitation site at join.intafaced.com, with the 
 // front lets that one address through, the watch script reads its mailed code from the front (which answers only for
 // exactly that email), fills it and sends the form; that read records the viewer with their email, so the invited pass
 // approves and funds that account and revoke ends it. Any other address answers nothing, as before.
+// Catches: the front refusing a tester's own Access email again, the own-email code door answering another address's
+// code, or the invite pass not counting that account; only this test drives the front, mailbox and watch script together.
 test("#14902: a viewer's own Access email signs up with its code filled for them; no other address's code is ever answered", async () => {
   const fs = await import('node:fs');
   const os = await import('node:os');
