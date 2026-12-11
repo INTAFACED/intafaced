@@ -1,9 +1,12 @@
 // World: book, gates, restart
+import path from 'node:path';
 import { randomBytes } from 'node:crypto';
+import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
-import { api, journeyState, toUnits } from './stack.mjs';
+import { api, journeyState, ROOT, toUnits } from './stack.mjs';
 import { signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
+import { addAuthenticator, nextCode } from './identity-factors.mjs';
 import { ageRecord } from './test-age.mjs';
 import {
   continueInWallet,
@@ -12,10 +15,12 @@ import {
   sameDecimal,
   testDeposit,
   testVenue,
+  venueAccount,
   venueForThisFile,
   venueRecord,
+  walletDoorAct,
 } from './venue.mjs';
-import { ledgerUntouched, ledgerView } from './venue-door.mjs';
+import { doorCalls, ledgerUntouched, ledgerView } from './venue-door.mjs';
 import { connectWhenAsked } from './dex.mjs';
 import { clearOfDayTurn, dayTurnWait, HOUR, MINUTE } from './clock.mjs';
 
@@ -30,7 +35,9 @@ import { clearOfDayTurn, dayTurnWait, HOUR, MINUTE } from './clock.mjs';
 // (`trade.dailyLoss.get`), the orders, fills and positions from the TEST venue itself, never the page. The TEST perpetual
 // ETH-PERP's TEST mark and ladder start at 3000; #2 moves both to 2600 so the half it closes realises a TEST loss of more
 // than 100 USDC, and the file puts them back after. #5's 24 hours pass on the TEST age door (`daily-loss-limit`), which
-// moves only this account's waiting change back in time; no clock moves.
+// moves only this account's waiting change back in time; no clock moves. #10 holds the account in standard mode by the
+// simulator's TEST control (`/test/account-mode`), so spot and perps are two balances to move between, and adds a TEST
+// authenticator app, since a venue withdrawal is a stepped-up action.
 const J = 'J-derivatives-35';
 const SYMBOL = 'ETH-PERP';
 const DESK = `/trade/futures?symbol=${SYMBOL}`;
@@ -56,9 +63,9 @@ function state() {
 }
 
 /** svc-trade's own record of the limit: the terms in force, a change waiting, and today's loss with its times. */
-async function limitView() {
+async function limitView(session = null) {
   const s = state();
-  const me = await api(s.account);
+  const me = session ?? (await api(s.account));
   const res = await me.get(`/api/trade/trpc/dailyLoss.get?input=${encodeURIComponent(JSON.stringify({ owner: s.owner }))}`);
   expect(res.status, JSON.stringify(res.body).slice(0, 300)).toBe(200);
   return res.body.result.data;
@@ -1007,4 +1014,162 @@ test(`${J} #9 loosens either rule (a shorter cool-down, a higher limit, or off),
   await expect(limitPending).toHaveCount(0);
   expect(await tradeLimitView()).toMatchObject({ active: { mode: 'blocking', perHour: 2, perDay: 10 }, pending: null });
   await ledgerUntouched(state());
+});
+
+/** The TEST venue's own record of the account's mode and its spot and perps USDC. */
+const modeOf = async (owner) => (await venueRecord(owner, '/account-mode')).value;
+const usdcIn = (rows) => rows?.find((b) => b.asset === 'USDC') ?? { free: '0', locked: '0', total: '0' };
+const totpLib = () => import(path.join(ROOT, 'services/svc-identity/dist/auth/totp.js'));
+
+/** The limit as svc-trade counts it and as Risk rules shows it: the figures #10 holds unchanged. */
+async function limitStatus(page, session) {
+  const view = await limitView(session);
+  const section = rules(page);
+  const today = section.getByTestId('daily-loss-today');
+  await expect(today).toHaveAttribute('data-loss', view.today.loss, { timeout: 20_000 });
+  return {
+    view: {
+      active: view.active,
+      pending: view.pending,
+      today: { loss: view.today.loss, reached: view.today.reached, since: view.today.since },
+    },
+    page: {
+      state: await section.getByTestId('daily-loss-state').innerText(),
+      mode: await section.getByTestId('daily-loss-state').getAttribute('data-mode'),
+      limit: await section.getByTestId('daily-loss-state').getAttribute('data-limit'),
+      loss: await today.getAttribute('data-loss'),
+      reached: (await section.getByTestId('daily-loss-reached').count()) > 0,
+    },
+  };
+}
+
+/** Moves `amount` TEST USDC on the trading account's own form in `direction`, the wallet signing once; answers the prepared intent. */
+async function moveBetween(page, wallet, calls, direction, amount) {
+  const move = page.getByTestId('mode-move');
+  await move.getByTestId('mode-move-direction').selectOption(direction);
+  await move.getByTestId('mode-move-amount').fill(amount);
+  await move.getByTestId('mode-move-review').click();
+  const asked = signatures(wallet);
+  const prepared = calls.of('prepare').length;
+  await move.getByTestId('mode-move-sign').click();
+  await continueInWallet(page);
+  const result = move.locator('[data-accepted]');
+  await expect(result).toHaveAttribute('data-accepted', 'true', { timeout: 20_000 });
+  expect(signatures(wallet)).toBe(asked + 1);
+  const sent = calls.of('prepare').slice(prepared);
+  expect(sent).toHaveLength(1);
+  expect(sent[0].body.intent).toMatchObject({ kind: 'spot_perps_transfer', direction, asset: 'USDC' });
+  expect(sameDecimal(sent[0].body.intent.amount, amount)).toBe(true);
+}
+
+test(`${J} #10 moves TEST USDC between spot and perps, and withdraws some, while a limit is set: today's counted loss and the limit's status do not change: only closed trades count`, async ({
+  page,
+  stepPicture,
+}) => {
+  // Two signed moves, a second factor set up, a stepped-up withdrawal; all inside one UTC day, so the day's count is one.
+  test.setTimeout(420_000 + dayTurnWait(Date.now(), 15 * MINUTE));
+  await clearOfDayTurn(page, 15 * MINUTE);
+  const s = state();
+  const { owner } = s;
+  const since = new Date().toISOString();
+
+  // The limit as the earlier steps left it: set, with today's loss counted from the venue's closed trades.
+  await openRules(page);
+  // A session signed in before the second factor reads svc-trade and the ledger until #10 adds one; adding it ends that
+  // session, so the reads after sign in again with the authenticator's next code.
+  const session = await api(s.account);
+  const before = await limitStatus(page, session);
+  expect(before.view.active, 'a daily loss limit is set').not.toBeNull();
+  expect(toUnits(before.view.today.loss)).toBe(await venueLoss(owner, before.view.today.since));
+
+  // TEST setup, not this step: the TEST venue holds the account in standard mode (`/test/account-mode`, the simulator's
+  // TEST control), where spot and perps are two balances, so there is something to move between them. The simulator
+  // changes the mode only with no order open, so the orders #2 to #9 left resting are cancelled first, each signed by
+  // the person's own wallet key through our door, one per signed batch; a cancel opens nothing and is no closed trade.
+  const key = privateKeyToAccount(s.walletKey);
+  // The TEST venue takes a cancel by the order's venue client id only in a batch, off unless its TEST switch sets one.
+  expect((await testVenue('/test/switches', { cancelsPerAction: 2 })).status).toBe(200);
+  try {
+    for (const o of (await venueRecord(owner, '/open-orders')).value)
+      await walletDoorAct(session, key, {
+        intent: { kind: 'cancel_orders', orders: [{ symbol: o.symbol, venueClientOrderId: o.venueClientOrderId }] },
+        actionKey: `cancel:${owner}:${J}-10:${o.venueClientOrderId}`,
+      });
+  } finally {
+    await testVenue('/test/switches', { cancelsPerAction: null });
+  }
+  expect((await venueRecord(owner, '/open-orders')).value).toEqual([]);
+  const set = await testVenue('/test/account-mode', { account: await venueAccount(owner), mode: 'standard' });
+  expect(set.status, JSON.stringify(set.body)).toBe(200);
+  expect(set.body.value.mode).toBe('standard');
+
+  // Moves TEST 20 USDC from perps to spot, then TEST 10 back, each one signed venue transfer on the trading account.
+  const wallet = await goWithWallet(page, '/trade/account');
+  await expect(page.getByTestId('account-mode-line')).toHaveText('Account mode: standard', { timeout: 30_000 });
+  const calls = doorCalls(page);
+  const moved = await modeOf(owner);
+  await moveBetween(page, wallet, calls, 'perps_to_spot', '20');
+  await moveBetween(page, wallet, calls, 'spot_to_perps', '10');
+  const afterMoves = await modeOf(owner);
+  expect(toUnits(usdcIn(moved.perps).total) - toUnits(usdcIn(afterMoves.perps).total)).toBe(toUnits('10'));
+  expect(toUnits(usdcIn(afterMoves.spot).total) - toUnits(usdcIn(moved.spot).total)).toBe(toUnits('10'));
+
+  // Withdraws TEST 5 USDC to the wallet from the desk's venue account. A venue withdrawal is a stepped-up action, so the
+  // person sets up an authenticator app in Security first.
+  const { totp } = await totpLib();
+  const { secret, step } = await addAuthenticator(page, totp);
+  // To the venue's BTC/USDC spot desk from the Markets list, as a trader goes there.
+  await page.goto('/trade');
+  const grid = page.getByRole('grid', { name: 'Markets', exact: true });
+  await expect(grid).toBeVisible({ timeout: 30_000 });
+  const more = page.getByRole('button', { name: /^Show \d+ more markets?$/ });
+  await expect(grid.getByTestId('mkt-name__ticker').first()).toBeVisible({ timeout: 30_000 });
+  while (await more.isVisible()) await more.click();
+  const btc = grid.getByRole('row').filter({ has: page.getByTestId('mkt-name__ticker').filter({ hasText: /^BTC\/USDC$/ }) });
+  await btc.getByRole('button', { name: /^(Trade|Buy) / }).click();
+  await expect(page).toHaveURL(/\/trade\/spot\/BTC-USDC$/, { timeout: 30_000 });
+  await expect(page.getByRole('button', { name: 'Buy BTC', exact: true })).toBeVisible({ timeout: 30_000 });
+  const panel = page.getByRole('region', { name: /venue account/i });
+  await expect(panel).toBeVisible();
+  await connectWhenAsked(page, panel.getByText(owner), panel);
+  await expect(panel).toContainText(owner);
+  const perpsBefore = usdcIn((await modeOf(owner)).perps);
+  const asked = wallet.requests.length;
+  await panel.getByRole('button', { name: /^Withdraw/ }).click();
+  const withdraw = page.getByRole('dialog', { name: /withdraw/i });
+  await withdraw.getByRole('textbox', { name: /^Amount/ }).fill('5');
+  await withdraw
+    .getByRole('button', { name: /withdraw|sign|confirm/i })
+    .last()
+    .click();
+  const stepUp = page.getByRole('dialog', { name: 'Confirm it’s you', exact: true });
+  await expect(stepUp).toBeVisible();
+  const next = await nextCode(totp, secret, step);
+  await stepUp.getByLabel('Authenticator code or recovery code', { exact: true }).fill(next.code);
+  await stepUp.getByRole('button', { name: 'Confirm', exact: true }).click();
+  await continueInWallet(page);
+  await expect.poll(() => wallet.requests.length, { timeout: 20_000 }).toBe(asked + 1);
+  expect(wallet.requests.at(-1).method).toBe('eth_signTypedData_v4');
+  const shownWithdrawal = page.getByTestId('venue-withdrawal').first();
+  await expect(shownWithdrawal).toContainText(/pending|done/i, { timeout: 20_000 });
+  const nonce = await shownWithdrawal.getAttribute('data-nonce');
+  expect(nonce, 'the withdrawal names the venue nonce it was signed with').toBeTruthy();
+  const w = (await venueRecord(owner, '/withdrawal', { nonce })).value;
+  expect(w).toMatchObject({ asset: 'USDC', destination: owner });
+  expect(toUnits(w.amount)).toBe(toUnits('5'));
+  const fee = w.fee.known ? toUnits(w.fee.value) : 0n;
+  // The venue took the amount and its fee from perps, where the withdrawal is drawn.
+  expect(toUnits(perpsBefore.total) - toUnits(usdcIn((await modeOf(owner)).perps).total)).toBe(toUnits('5') + fee);
+
+  // None of it is a trade: the venue has no fill since the step began, so nothing closed and nothing counts.
+  expect((await venueRecord(owner, '/fills', { since })).value).toEqual([]);
+
+  // Today's counted loss and the limit's status, in svc-trade's record and on Risk rules: as they were.
+  await goWithWallet(page, RULES);
+  const signedIn = await api(s.account, { totpCode: (await nextCode(totp, secret, next.step)).code });
+  const after = await limitStatus(page, signedIn);
+  expect(after).toEqual(before);
+  expect(toUnits(after.view.today.loss)).toBe(await venueLoss(owner, after.view.today.since));
+  await stepPicture();
+  expect(await signedIn.balances()).toEqual(s.ledger);
 });

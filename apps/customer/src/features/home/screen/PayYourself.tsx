@@ -97,7 +97,7 @@ export default function PayYourself({
         ? t('partVenue', { name: status.venue.displayName })
         : t('partWallet');
   const venueRows = venue.data?.rows ?? [];
-  const { withdrawable } = venueFigures(venueRows);
+  const { asset: payAsset, withdrawable } = venueFigures(venueRows);
   const parts = spendableNow([
     sourceFigure('partner', partner.state === 'read' ? { state: 'read', asOf: partner.asOf, rows: partner.rows } : partner),
     sourceFigure(
@@ -124,7 +124,7 @@ export default function PayYourself({
     setRefusal(null);
     setBusy(true);
     try {
-      const terms = await account.withdrawalTerms(owner, PAY_ASSET);
+      const terms = await account.withdrawalTerms(owner, payAsset);
       const published = terms.ok ? terms.data.value : null;
       const fee = published && published.fee.known ? published.fee.value : null;
       const why = payRefusal(value, withdrawable, fee);
@@ -146,7 +146,7 @@ export default function PayYourself({
     purpose: 'venue.withdraw',
     target: a.moveKey,
     amount: a.amount,
-    fields: { withdrawalKey: a.moveKey, owner, subAccount: '', asset: PAY_ASSET, amount: a.amount, destination },
+    fields: { withdrawalKey: a.moveKey, owner, subAccount: '', asset: payAsset, amount: a.amount, destination },
   });
 
   async function send(a: Ask, destination: string, stepUpApprovalId: string | null) {
@@ -155,7 +155,7 @@ export default function PayYourself({
     try {
       const prepared = await account.prepareWithdrawal({
         owner,
-        asset: PAY_ASSET,
+        asset: payAsset,
         amount: a.amount,
         destination,
         withdrawalKey: a.moveKey,
