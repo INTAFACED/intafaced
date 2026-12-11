@@ -56,7 +56,12 @@ const ROOT = path.resolve(HERE, '..', '..');
 export const KINDS = ['document', 'js', 'css', 'font', 'image', 'api', 'ws', 'other'];
 
 /** Lighthouse's mobile throttling ("Slow 4G" and a 4x slower CPU), the phone's default. */
-export const PHONE_THROTTLE = { cpuRate: 4, latencyMs: 150, downloadBps: (1.6 * 1024 * 1024) / 8, uploadBps: (750 * 1024) / 8 };
+export const PHONE_THROTTLE = {
+  cpuRate: Number(process.env.PROBE_CPU ?? 4),
+  latencyMs: Number(process.env.PROBE_LATENCY ?? 150),
+  downloadBps: Number(process.env.PROBE_DOWN ?? (1.6 * 1024 * 1024) / 8),
+  uploadBps: Number(process.env.PROBE_UP ?? (750 * 1024) / 8),
+};
 
 /** The two sizes. */
 export const SIZES = {
