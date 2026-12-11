@@ -6,6 +6,7 @@ import type { Principal } from '@intafaced/auth';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import type { ApprovalBook } from '../../admin/common.js';
+import { principalFor } from '../../spot/testing.js';
 import { StrategyHaltDesk } from './halts.js';
 import { SqlLiveRunStore } from './sql-store.js';
 import { liveOrderKey, type LiveOrderRecord, type LiveRunRecord } from './store.js';
@@ -149,7 +150,7 @@ describe('the live run store on Postgres', () => {
 
   // Catches: the founder who proposed a restore confirming it, or being the one who approved it, so one person lifts a halt; only a browser journey ran this, and the approval book's own requester check hides the second refusal.
   it('a halt is lifted only by two founders: the proposer can neither confirm the restore nor be its approver', async () => {
-    const founder = (n: string) => ({ userId: n, sub: n, scopes: ['admin:read', 'admin:write'] }) as unknown as Principal;
+    const founder = (n: string): Principal => principalFor(n, ['admin:read', 'admin:write']);
     const [first, second, third] = [
       'f0000000-0000-4000-8000-0000000000a1',
       'f0000000-0000-4000-8000-0000000000a2',
