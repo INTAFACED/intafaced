@@ -246,7 +246,7 @@
   padding: var(--app-sp-2) var(--app-pad) var(--app-sp-3);
 }
 .app-methods .app-chip {
-  flex: 1;
+  flex: 1 0 auto;
 }
 .app-panel > .app-label--pad {
   display: block;
@@ -705,6 +705,7 @@
 /* the list panel's head: the kinds, a coin's chip, the search and its filters */
 .app-acthead {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--app-sp-3);
   padding-block-end: var(--app-sp-1);
 }

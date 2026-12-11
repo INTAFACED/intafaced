@@ -1195,6 +1195,14 @@
   inline-size: max(100%, var(--app-hit));
   block-size: max(100%, var(--app-hit));
 }
+/* right to left, the start side is the right: the hit area moves back right by half itself, so it stays centred */
+.app-chip:dir(rtl)::after,
+.app-door:dir(rtl)::after,
+.app-avatar:dir(rtl)::after,
+.app-iconkey:dir(rtl)::after,
+.app-seg button:dir(rtl)::after {
+  transform: translate(50%, -50%);
+}
 
 /* ══ laptop: one top bar with the one lime Trade key ══ */
 @media (min-width: 1024px) {
