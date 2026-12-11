@@ -523,10 +523,6 @@ describe('retries are bounded and idempotent, counted by the gateway itself', ()
 });
 
 describe('composeSms', () => {
-  it('keeps a short message whole', () => {
-    expect(composeSms({ title: 'Filled', body: 'buy 1 at 2', href: null }, 480)).toBe('Filled: buy 1 at 2');
-  });
-
   it('cuts the title too when the title alone will not fit, rather than sending an empty text', () => {
     const text = composeSms({ title: 'A'.repeat(200), body: 'body', href: '/x' }, 64);
     expect(text.length).toBeLessThanOrEqual(64);

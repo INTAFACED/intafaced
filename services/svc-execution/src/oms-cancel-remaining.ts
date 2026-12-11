@@ -18,7 +18,7 @@ export type OmsCancelRemainingInput = {
   readonly kindsByVenue?: Readonly<Record<string, VenueKind>>;
 };
 
-export type OmsCancelRemainingOk = {
+type OmsCancelRemainingOk = {
   readonly ok: true;
   readonly parent: { readonly parentClientOrderId: string };
   readonly children: readonly OmsDrainChild[];

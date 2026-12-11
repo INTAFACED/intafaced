@@ -63,7 +63,7 @@ const GUIDANCE = {
   },
 } as const satisfies Record<DisputeReasonCategory, { meaning: string; recommended: readonly EvidenceKind[] }>;
 
-export function disputeReasonCategory(reasonCode: string | null): DisputeReasonCategory {
+function disputeReasonCategory(reasonCode: string | null): DisputeReasonCategory {
   const code = (reasonCode ?? '').trim().toLowerCase();
   return (DISPUTE_REASON_CATEGORIES as readonly string[]).includes(code) ? (code as DisputeReasonCategory) : 'general';
 }
@@ -77,7 +77,7 @@ export function disputeGuidance(category: DisputeReasonCategory) {
 const DAY_MS = 86_400_000;
 
 /** Pure: whole days left until the rail's due date, or past due. Null due stays null. */
-export function disputeCountdown(dueAt: Date | null, now: Date) {
+function disputeCountdown(dueAt: Date | null, now: Date) {
   if (!dueAt) return null;
   const ms = dueAt.getTime() - now.getTime();
   return { dueAt: dueAt.toISOString(), pastDue: ms <= 0, daysLeft: ms <= 0 ? 0 : Math.ceil(ms / DAY_MS) };

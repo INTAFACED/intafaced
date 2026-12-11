@@ -15,7 +15,7 @@ import { vi } from 'vitest';
 const SRC = new URL('../../', import.meta.url);
 
 /** A path under `services/svc-trade/src/` (as `index.ts` imports it, `.js` or `.ts`) as the absolute file path vitest mocks. */
-export function srcFile(path: string): string {
+function srcFile(path: string): string {
   return new URL(path.replace(/\.js$/, '.ts'), SRC).pathname;
 }
 

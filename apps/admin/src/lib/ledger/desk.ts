@@ -28,7 +28,7 @@ const OWNER_TYPES = ['user', 'subaccount', 'module', 'house', 'treasury'] as con
 /** `<owner type>:<first 1 to 128 characters of the owner id>`, as svc-ledger checks it. */
 export const ADDRESS_PREFIX = new RegExp(`^(${OWNER_TYPES.join('|')}):(.{1,128})$`);
 
-export interface DeskTransactionRow {
+interface DeskTransactionRow {
   readonly txId: string;
   readonly seq: string;
   readonly businessKey: string;
@@ -46,7 +46,7 @@ export interface DeskTransactionPage {
   readonly nextCursor: string | null;
 }
 
-export interface DeskAccountRow {
+interface DeskAccountRow {
   readonly accountId: string;
   readonly address: string;
   readonly ownerType: string;

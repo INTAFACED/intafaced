@@ -48,7 +48,7 @@ test('CI runs the venue offer scan: green on the repo, red on a planted screen t
     rmSync(tree, { recursive: true, force: true });
   }
 });
-const EXIT_LINES = 'apps/customer/src/screens/trade/futures/ExitLines.tsx';
+const EXIT_LINES = 'apps/customer/src/features/trade/screen/futures/ExitLines.tsx';
 const ACCOUNT_MODE = 'apps/customer/src/features/trade/account/AccountMode.tsx';
 
 /** One adapter refusing `kinds`, with `code` as its sources. */
@@ -89,22 +89,22 @@ test("today's main without the in-flight lines fails on each open case, naming t
   }
 });
 
-test('the past mistake: a stop or target line that drags without the venue saying it moves triggers in place fails', async () => {
+test('the past mistake: a stop or target moved by a move_trigger without the venue saying it moves triggers in place fails', async () => {
   const { repo, scanOffers } = await load();
-  const real = repo.screens.find((s) => s.file === EXIT_LINES);
-  assert.ok(real, `${EXIT_LINES} is read`);
-  const before = scanOffers(repo);
-  assert.ok(
-    before.checked.some((c) => c.startsWith(`${EXIT_LINES}: move_trigger`)),
-    before.checked.join('\n'),
+  // The dragged line and the exit order's Edit move through our door (`moveTrigger`, svc-trade protections.ts `move`),
+  // which reads movesTriggersInPlace itself and, where the venue moves none in place, places anew and cancels the old
+  // (protections.test.ts "#13878"; J-derivatives-32 #3 and #4 on such a venue): no screen sends a move_trigger.
+  assert.equal(scanOffers(repo).failures.filter((f) => / offers move_trigger,/.test(f)).length, 0);
+  // A screen that signed a move_trigger itself, unchecked, is the mistake the beta showed: it fails.
+  const planted = screen(
+    EXIT_LINES,
+    "export const drop = (run, id, to) => run({ kind: 'move_trigger', symbol: 'BTC-PERP', venueClientOrderId: id, triggerPrice: to, price: to });\n",
   );
-  // The line as it was before it took the venue's answer: the same door call, no `movesInPlace`.
-  const planted = { file: EXIT_LINES, code: real.code.replace(/\bmovesInPlace\b/g, 'dragging') };
   const { failures } = scanOffers({ ...repo, screens: repo.screens.map((s) => (s.file === EXIT_LINES ? planted : s)) });
   assert.equal(failures.length, 1, failures.join('\n'));
   assert.match(
     failures[0],
-    /^apps\/customer\/src\/screens\/trade\/futures\/ExitLines\.tsx offers move_trigger, which packages\/venue-hyperliquid refuses/,
+    /^apps\/customer\/src\/features\/trade\/screen\/futures\/ExitLines\.tsx offers move_trigger, which packages\/venue-hyperliquid refuses/,
   );
   assert.match(failures[0], /without checking the venue descriptor's movesTriggersInPlace first/);
 });

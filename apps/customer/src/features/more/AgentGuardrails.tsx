@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
 import type { ApiResult } from '../../shared/api';
-import { Button, Select } from '@intafaced/ui/lit';
+import { Button, Select, Text } from '@intafaced/ui/lit';
 import { DataTable, Dialog, Failure, Field, Panel, Read } from './agent-room/parts';
 import { agentGuardrailsCopy, hasGuardrailWords } from './agent-guardrails-copy';
 import {
@@ -186,7 +186,9 @@ function RulesForm({ agent, stored }: { agent: OwnAgent; stored: OwnAgentRule[] 
       )}
       {saved ? <p role="status">{t('ruleSaved')}</p> : null}
       {refused ? <Answer failed={refused} /> : null}
-      <h3>{t('yourRules')}</h3>
+      <Text as="h3" variant="label">
+        {t('yourRules')}
+      </Text>
       {rules.length ? (
         <ul aria-label={t('yourRules')}>
           {rules.map((rule) => (
@@ -219,7 +221,9 @@ export function PermissionsPage({ agent }: { agent: OwnAgent }) {
     <>
       <Panel title={t('permissionsTitle')}>
         <p data-testid="acts-as-you">{t('actsAsYou')}</p>
-        <h3>{t('classesTitle')}</h3>
+        <Text as="h3" variant="label">
+          {t('classesTitle')}
+        </Text>
         <Read resource={catalogue.resource} retry={catalogue.reload}>
           {(offered) => (
             <Read resource={consents.resource} retry={consents.reload}>

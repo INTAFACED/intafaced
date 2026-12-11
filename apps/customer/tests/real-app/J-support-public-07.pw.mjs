@@ -1,6 +1,8 @@
 // World: restart
 import { test, expect } from './journey.mjs';
 import { draftNotice, publishNotice, publishedNotices } from './notices.mjs';
+import { createHash } from 'node:crypto';
+import { statusChallengeMet, statusChallengeText } from '@intafaced/contracts/status-subscriptions';
 import { configureStatusPage, failingNonce, findSubscriber, recordReading, statusDefinition } from './status-page.mjs';
 import { ORIGIN, restartWith, restartWithSetting, statusMail } from './stack.mjs';
 
@@ -27,6 +29,14 @@ const COMPONENTS = [
 const TEST_VALUES = { componentCap: 5, stalenessSeconds: 600, uptimeDays: 7 };
 /** TEST subscription safeguards: proof-of-work strength (leading zero bits) and subscribe requests per address per hour. */
 const TEST_SAFEGUARDS = { challengeBits: 12, subscribeRatePerHour: 5 };
+
+/** A nonce whose proof of work holds for `token` at `bits`, as the browser's form finds one. */
+function passingNonce(token, bits) {
+  for (let i = 0; ; i += 1) {
+    const nonce = i.toString(36);
+    if (statusChallengeMet(createHash('sha256').update(statusChallengeText(token, nonce)).digest(), bits)) return nonce;
+  }
+}
 const SUBSCRIBER = `status-${RUN}@example.com`;
 
 /** The app path of the first link to `path` in a status message. */
@@ -458,6 +468,22 @@ test(`${J} #7 confirm by the emailed link, twice is one subscriber; choose compo
   expect(JSON.stringify(failed.json)).toContain('status.challenge_failed');
   expect(await findSubscriber(other)).toBeNull();
   expect(statusMail(other)).toHaveLength(0);
+  // Not even a rate-limit count: as many failed checks as the hourly limit allows, and the address still subscribes.
+  for (let i = 1; i < TEST_SAFEGUARDS.subscribeRatePerHour; i += 1) {
+    const more = await publicMutate('statusPage.subscriptions.subscribe', {
+      email: other,
+      componentIds: ['trading'],
+      challenge: { token, nonce: failingNonce(token, bits) },
+    });
+    expect(JSON.stringify(more.json)).toContain('status.challenge_failed');
+  }
+  const solved = await publicMutate('statusPage.subscriptions.subscribe', {
+    email: other,
+    componentIds: ['trading'],
+    challenge: { token, nonce: passingNonce(token, bits) },
+  });
+  expect(JSON.stringify(solved.json)).not.toContain('status.rate_limited');
+  expect(solved.status).toBe(200);
   await page.context().close();
   await again.context().close();
 });

@@ -10,6 +10,7 @@
  * and filters and sorts its rows (`filterRows`, `sortRowsBy`). Without `view` the table draws exactly as before.
  */
 import * as React from 'react';
+import { createPortal } from 'react-dom';
 import { useWindowVirtualizer } from '@tanstack/react-virtual';
 import {
   ariaSortOf,
@@ -19,6 +20,7 @@ import {
   filterAsks,
   filterRows,
   nextSort,
+  placeColumn,
   pressSort,
   sortRows,
   sortRowsBy,
@@ -73,6 +75,12 @@ export interface TableViewControl {
   filters?: Readonly<Record<string, ColumnFilterKind>>;
   total: number;
   words: TableViewWords;
+  /**
+   * Where the settings key is drawn in place of the table's own tools: the head of the panel the table sits in, as the
+   * redesign's desk puts it before the panel's ⋮. Null while that head is not drawn yet: no key until it is. The filter
+   * chips, count and Clear filters stay with the table. Absent, the key stays with the table.
+   */
+  keyAt?: HTMLElement | null;
 }
 
 /**
@@ -227,6 +235,8 @@ function WindowBody<Row>({
 
 /** A column's width, in CSS pixels, before the person sets one (a column shown after the others were sized). */
 const DEFAULT_WIDTH = 112;
+/** How far, in CSS pixels, a pressed header moves before it takes its column along. */
+const DRAG_START = 4;
 
 export function Table<Row>({
   caption,
@@ -317,6 +327,80 @@ export function Table<Row>({
     edge.addEventListener('pointerup', up);
     edge.addEventListener('pointercancel', cancel);
   };
+  // A free column's header is dragged along the header row to move the column: pressed anywhere in it but its width's edge,
+  // it moves once the pointer has gone DRAG_START px, and drops just before or after the header it is let go over. A press
+  // that never moves that far stays a press (its sort key sorts). Fixed columns neither move nor take a drop.
+  const dragFrom = (event: React.PointerEvent<HTMLElement>, key: string) => {
+    const table = tableRef.current;
+    if (
+      !view ||
+      !table ||
+      event.button !== 0 ||
+      event.pointerType === 'touch' ||
+      (event.target instanceof Element && event.target.closest('.lt-col-edge'))
+    )
+      return;
+    const head = event.currentTarget;
+    const free = arrangeColumns(
+      inMode.filter((c) => !c.fixed),
+      view.value.order,
+    ).map((c) => c.key);
+    const x0 = event.clientX;
+    const y0 = event.clientY;
+    let moving = false;
+    let drop: { th: HTMLElement; key: string; after: boolean } | null = null;
+    const mark = (next: typeof drop) => {
+      if (drop?.th !== next?.th || drop?.after !== next?.after) {
+        drop?.th.removeAttribute('data-drop');
+        next?.th.setAttribute('data-drop', next.after ? 'after' : 'before');
+      }
+      drop = next;
+    };
+    const over = (e: PointerEvent) => {
+      const rtl = getComputedStyle(table).direction === 'rtl';
+      for (const th of table.querySelectorAll<HTMLElement>(':scope > thead > tr > th[data-col-free]')) {
+        const r = th.getBoundingClientRect();
+        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) continue;
+        const k = th.dataset.colKey;
+        if (k === undefined || k === key) return null;
+        const later = e.clientX > r.left + r.width / 2;
+        return { th, key: k, after: rtl ? !later : later };
+      }
+      return null;
+    };
+    const move = (e: PointerEvent) => {
+      if (!moving && Math.hypot(e.clientX - x0, e.clientY - y0) < DRAG_START) return;
+      if (!moving) {
+        moving = true;
+        head.setAttribute('data-moving', '');
+        table.setAttribute('data-moving-col', '');
+      }
+      mark(over(e));
+    };
+    const end = (keep: boolean) => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', cancel);
+      head.removeAttribute('data-moving');
+      table.removeAttribute('data-moving-col');
+      const to = drop;
+      mark(null);
+      if (!moving) return;
+      // The press moved a column, so the click it ends in (dispatched right after this pointerup) is not a sort.
+      const swallow = (e: MouseEvent) => {
+        e.stopPropagation();
+        e.preventDefault();
+      };
+      window.addEventListener('click', swallow, { capture: true, once: true });
+      window.setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 0);
+      if (keep && to) view.onChange({ ...view.value, order: placeColumn(free, { key, target: to.key, after: to.after }) });
+    };
+    const up = () => end(true);
+    const cancel = () => end(false);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', cancel);
+  };
   const shownSorts = view ? view.sorts : sort ? [sort] : [];
   const orderOf = (key: string) => (view ? ariaSortOf(view.sorts[0] ?? null, key) : ariaSortOf(sort ?? null, key));
   const markOf = (key: string) => {
@@ -403,9 +487,15 @@ export function Table<Row>({
               scope="col"
               data-align={c.align ?? 'start'}
               data-col-key={view ? c.key : undefined}
+              data-col-free={view && !c.fixed ? '' : undefined}
               style={sized ? { inlineSize: `${widthOf(c.key)}px` } : undefined}
               aria-sort={headSorts(c) ? orderOf(c.key) : undefined}
+              data-said={headSorts(c) ? c.label : undefined}
+              onPointerDown={view && !c.fixed ? (e) => dragFrom(e, c.key) : undefined}
             >
+              {/* The header's drag area (the redesign's), drawn under its words and sort key: it shows the pointer can take
+                  the column, and holds the press. Pointer only: the keyboard moves a column from the table's settings. */}
+              {view && !c.fixed ? <span className="lt-col-drag" role="button" aria-hidden="true" /> : null}
               {headSorts(c) ? (
                 <button type="button" className="lt-sort" aria-label={c.sortLabel} onClick={(e) => pressHead(c, e.shiftKey)}>
                   {c.label}
@@ -434,10 +524,15 @@ export function Table<Row>({
       )}
     </table>
   );
-  const corner = view !== undefined && askedFilters(view, inMode).length === 0;
-  const tools = view ? (
-    <TableTools columns={inMode} view={view} count={rows.length} measure={measure} caption={caption} corner={corner} />
-  ) : null;
+  const asked = view !== undefined && askedFilters(view, inMode).length > 0;
+  const keyAway = view?.keyAt !== undefined;
+  const corner = view !== undefined && !asked && !keyAway;
+  const tools =
+    view && (asked || !keyAway) ? (
+      <TableTools columns={inMode} view={view} count={rows.length} measure={measure} caption={caption} corner={corner} />
+    ) : null;
+  const awayKey =
+    view?.keyAt != null ? createPortal(<TableKey columns={inMode} view={view} measure={measure} caption={caption} />, view.keyAt) : null;
   const drawn = scroll ? (
     <div className="lt-table-scroll" tabIndex={0} role="region" aria-label={caption}>
       {corner ? tools : null}
@@ -451,6 +546,7 @@ export function Table<Row>({
     <div className="lt-table-view">
       {corner && scroll ? null : tools}
       {drawn}
+      {awayKey}
     </div>
   );
 }
@@ -460,7 +556,7 @@ function askedFilters<Row>(view: TableViewControl, columns: readonly Column<Row>
   return Object.entries(view.value.filter ?? {}).filter(([key, f]) => filterAsks(f) && columns.some((c) => c.key === key));
 }
 
-/** Above an arranged table: a chip per filter in force (each takes its filter off), the count they leave, and the key. */
+/** Above an arranged table: a chip per filter in force (each takes its filter off), the count they leave, and the key (unless it is drawn at `keyAt`). */
 function TableTools<Row>({
   columns,
   view,
@@ -483,10 +579,6 @@ function TableTools<Row>({
     return c ? (c.chooserLabel ?? c.label) : key;
   };
   const asked = askedFilters(view, columns);
-  const free = arrangeColumns(
-    columns.filter((c) => !c.fixed),
-    value.order,
-  ).map((c) => c.key);
   return (
     <div className="lt-table-tools" data-corner={corner ? '' : undefined}>
       {asked.length > 0 ? (
@@ -519,18 +611,39 @@ function TableTools<Row>({
           </button>
         </>
       ) : null}
-      <TableViewMenu
-        caption={caption}
-        columns={columns.map((c) => ({ key: c.key, label: c.chooserLabel ?? c.label, fixed: c.fixed, sortType: c.sortType }))}
-        freeOrder={free}
-        value={value}
-        sorts={view.sorts}
-        filters={view.filters ?? {}}
-        words={words}
-        onChange={view.onChange}
-        measure={measure}
-      />
+      {view.keyAt === undefined ? <TableKey columns={columns} view={view} measure={measure} caption={caption} /> : null}
     </div>
+  );
+}
+
+/** The table's settings key and its popover, wherever it is drawn. */
+function TableKey<Row>({
+  columns,
+  view,
+  measure,
+  caption,
+}: {
+  columns: readonly Column<Row>[];
+  view: TableViewControl;
+  measure: () => Record<string, number>;
+  caption: string;
+}) {
+  const free = arrangeColumns(
+    columns.filter((c) => !c.fixed),
+    view.value.order,
+  ).map((c) => c.key);
+  return (
+    <TableViewMenu
+      caption={caption}
+      columns={columns.map((c) => ({ key: c.key, label: c.chooserLabel ?? c.label, fixed: c.fixed, sortType: c.sortType }))}
+      freeOrder={free}
+      value={view.value}
+      sorts={view.sorts}
+      filters={view.filters ?? {}}
+      words={view.words}
+      onChange={view.onChange}
+      measure={measure}
+    />
   );
 }
 

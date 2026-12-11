@@ -1,34 +1,24 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useRef } from 'react';
+import { useDeviceStored } from '../../shared/device-stored';
+
+/* Display settings remain usable without browser storage. */
+const keep = () => {};
 
 export function useDeviceSetting<T>(key: string, initial: T, validate: (value: unknown) => value is T) {
-  const read = (k: string): T => {
+  const read = (): T => {
     try {
-      const stored: unknown = JSON.parse(localStorage.getItem(k) ?? 'null');
+      const stored: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
       return validate(stored) ? stored : initial;
     } catch {
       return initial;
     }
   };
-  const [state, setState] = useState<{ key: string; value: T }>(() => ({ key, value: read(key) }));
   // When the key changes (another user signs in, another market), the value is read again in this same render, so the
   // value held for the old key is never written under the new one.
-  let current = state;
-  if (state.key !== key) {
-    current = { key, value: read(key) };
-    setState(current);
-  }
-  useEffect(() => {
-    if (state.key !== key) return;
-    try {
-      localStorage.setItem(key, JSON.stringify(state.value));
-    } catch {
-      /* Display settings remain usable without browser storage. */
-    }
-  }, [key, state]);
-  const setValue = useCallback(
-    (next: T | ((prev: T) => T)) =>
-      setState((s) => ({ key: s.key, value: typeof next === 'function' ? (next as (prev: T) => T)(s.value) : next })),
-    [],
-  );
-  return [current.value, setValue] as const;
+  const [value, set] = useDeviceStored(key, read, keep);
+  // One setter for the room's life, as React's own: a room may name it in a callback's or a hook's inputs.
+  const latest = useRef(set);
+  latest.current = set;
+  const setValue = useCallback((next: T | ((prev: T) => T)) => latest.current(next), []);
+  return [value, setValue] as const;
 }

@@ -229,7 +229,7 @@ export const DEFAULT_MIN_BEST_LEVEL_NOTIONAL = '100';
  * sits and an operator looks at it), but a real cost, and the reason
  * per-market risk parameters are a table the owner owns.
  */
-export const DEFAULT_MIN_BEST_LEVEL_BPS_OF_NOTIONAL = 100;
+const DEFAULT_MIN_BEST_LEVEL_BPS_OF_NOTIONAL = 100;
 
 /** Basis-point denominator. Integer arithmetic only — no floats in this path. */
 const BPS = 10_000n;
@@ -303,7 +303,7 @@ const SCALE = 10n ** 18n;
  * from somebody else's matching engine. One threshold, one fallback, one place
  * for the owner's ruling to land.
  */
-export function minBestLevelNotional(policy: DepthQuotePolicy = DEFAULT_DEPTH_QUOTE_POLICY): Amount {
+function minBestLevelNotional(policy: DepthQuotePolicy = DEFAULT_DEPTH_QUOTE_POLICY): Amount {
   try {
     return parseAmount(policy.minBestLevelNotional);
   } catch {
@@ -319,7 +319,7 @@ export function minBestLevelNotional(policy: DepthQuotePolicy = DEFAULT_DEPTH_QU
  * does. Zero is honoured, because zero is a value an operator can only get by
  * typing it.
  */
-export function minBestLevelBpsOfNotional(policy: DepthQuotePolicy = DEFAULT_DEPTH_QUOTE_POLICY): number {
+function minBestLevelBpsOfNotional(policy: DepthQuotePolicy = DEFAULT_DEPTH_QUOTE_POLICY): number {
   const raw = policy.minBestLevelBpsOfNotional;
   if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 0) return DEFAULT_MIN_BEST_LEVEL_BPS_OF_NOTIONAL;
   return raw;
@@ -473,7 +473,7 @@ export function bestFromDepth(
  * and an operator look at it, which is what this codebase already does with a
  * missing mark.
  */
-export function sideDepthNotional(
+function sideDepthNotional(
   depth: EngineDepth | null | undefined,
   side: 'long' | 'short',
   policy: DepthQuotePolicy = DEFAULT_DEPTH_QUOTE_POLICY,

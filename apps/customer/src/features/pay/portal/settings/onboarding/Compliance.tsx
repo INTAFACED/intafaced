@@ -48,7 +48,7 @@ function Compliance({ portal, merchantId, role }: { portal: PortalApi; merchantI
   );
 }
 
-export function ComplianceView({
+function ComplianceView({
   current,
   activation,
   retryActivation,

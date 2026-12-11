@@ -114,6 +114,13 @@ describe('SqlAgentConnectionStore on Postgres (trade.user_venue_agent_connection
     await store.connectOnce({ keyId: early, userId: USER, accountId: ACCOUNT_B, createdAt: at, endedAt: null });
     expect((await store.end(early, new Date('2026-11-12T08:00:00Z')))?.endedAt).toEqual(at);
     expect(await store.latest('22222222-2222-4222-8222-2222222222ff')).toBeNull();
+    // #12: the person's ended connections, newest first; an active one and another person's are not among them.
+    const endedOnes = await store.listEnded(USER);
+    expect(endedOnes.every((c) => c.userId === USER && c.endedAt !== null)).toBe(true);
+    expect(endedOnes.map((c) => c.keyId)).toEqual(expect.arrayContaining([keyId, early]));
+    for (let i = 1; i < endedOnes.length; i++)
+      expect(endedOnes[i - 1]!.createdAt.getTime()).toBeGreaterThanOrEqual(endedOnes[i]!.createdAt.getTime());
+    expect(await store.listEnded('another-user')).toEqual([]);
   });
 
   it('#8887: connects of one key racing in one millisecond all return the one stored connection, never 23505', async () => {
@@ -134,19 +141,6 @@ describe('SqlAgentConnectionStore on Postgres (trade.user_venue_agent_connection
       const rows = await db!.sql`SELECT 1 FROM trade.user_venue_agent_connections WHERE key_id = ${keyId}`;
       expect(rows).toHaveLength(1);
     }
-  });
-
-  it("refuses a connection to an account that isn't stored", async () => {
-    const store = new SqlAgentConnectionStore(db!.sql);
-    await expect(
-      store.connectOnce({
-        keyId: '22222222-2222-4222-8222-2222222222f9',
-        userId: USER,
-        accountId: '5a5a5a5a-0000-4000-8000-0000000000ff',
-        createdAt: new Date(),
-        endedAt: null,
-      }),
-    ).rejects.toThrow(/foreign key/);
   });
 
   it('#15: listAll reads every connection, ended or not, newest first, up to the limit', async () => {

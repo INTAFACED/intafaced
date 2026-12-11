@@ -15,7 +15,6 @@ import { CardSandboxAdapter } from './rails/card-sandbox.js';
 import { CryptoNativeAdapter } from './rails/crypto-native.js';
 import { BankPayoutAbsentAdapter } from './rails/bank-payout.js';
 import { MemoryChain } from './rails/chain-port.js';
-import { railFailure } from './rails/rail-adapter.js';
 import { REFERENCE_RAIL_ROUTING_PROFILES } from './routing/decide.js';
 import { payLedgerOver } from './ledger-client.js';
 

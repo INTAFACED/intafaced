@@ -366,8 +366,7 @@ struct Stack {
 }
 
 fn stack() -> Option<Stack> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     let store = db.store();
     Some(Stack {
         db,

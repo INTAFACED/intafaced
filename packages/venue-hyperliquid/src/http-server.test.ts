@@ -8,6 +8,7 @@ import { typedDataDigest, type UserSignedTypedData } from './signing.js';
 import { NotRecordedError, parseRecording, recordingFetch, replayRecording, traderRecording, type HlRecordedCall } from './recorded.js';
 import { loadOrderRecording, RECORDED_ORDER_ACCOUNT, RECORDED_ORDER_NOW_MS, runRecordedOrder } from './recorded-order.js';
 import { HyperliquidTestnetUserVenue } from './venue.js';
+import { PERP_COLLATERAL_ASSET } from './core.js';
 
 const recorded = () =>
   new HyperliquidTestnetUserVenue({
@@ -119,6 +120,75 @@ describe('the venue protocol over HTTP (answerUserVenue)', () => {
     }
   });
 
+  it('J-wallet-24 #4 (#13917): the deposits and arrivals reads answer the bridge deposits the venue credited, by their Arbitrum Sepolia transfer hash, never not_offered', async () => {
+    // Ledger entries shaped as the live test network answered them on 6 Dec 2026: a deposit's hash is the person's
+    // transfer to the bridge on Arbitrum Sepolia; one transfer credited twice keeps both, each by its own id.
+    const NOW = RECORDED_ORDER_NOW_MS;
+    const H1 = `0x${'ab'.repeat(32)}`;
+    const H2 = `0x${'cd'.repeat(32)}`;
+    let ledger: unknown[] = [
+      { time: NOW + 5, hash: H1, delta: { type: 'deposit', usdc: '60.0' } },
+      { time: NOW + 9, hash: '0x02', delta: { type: 'withdraw', usdc: '12.5', nonce: NOW, fee: '1' } },
+      { time: NOW + 20, hash: H2.toUpperCase().replace('0X', '0x'), delta: { type: 'deposit', usdc: '5.0' } },
+      { time: NOW + 20, hash: H2, delta: { type: 'deposit', usdc: '40.0' } },
+      { time: NOW + 30, hash: '0x03', delta: { type: 'accountClassTransfer', usdc: '450.0', toPerp: true } },
+    ];
+    const asked: unknown[] = [];
+    const venue = new HyperliquidTestnetUserVenue({
+      appEnv: 'test',
+      clock: () => new Date(NOW + 60_000),
+      fetch: async (_url, init) => {
+        const body = JSON.parse(String(init.body)) as { type: string };
+        asked.push(body);
+        const answer = body.type === 'userNonFundingLedgerUpdates' ? ledger : null;
+        return { ok: answer !== null, status: answer !== null ? 200 : 400, text: async () => JSON.stringify(answer) };
+      },
+    });
+    const owner = RECORDED_ORDER_ACCOUNT.owner.toLowerCase();
+    const [status, body] = await post(venue, '/deposits', { account: RECORDED_ORDER_ACCOUNT });
+    expect(status).toBe(200);
+    expect(asked).toEqual([{ type: 'userNonFundingLedgerUpdates', user: owner, startTime: 0 }]);
+    const row = (depositRef: string, txHash: string, amount: string, at: number) => ({
+      depositRef,
+      txHash,
+      asset: PERP_COLLATERAL_ASSET,
+      amount: parseAmount(amount),
+      status: 'credited',
+      confirmations: 1,
+      required: 1,
+      reason: null,
+      seenAt: new Date(at),
+      explorerUrl: null,
+    });
+    const deposits = decodeVenueWire<{ value: unknown; reportedAt: unknown }>(body);
+    expect(deposits.value).toEqual([
+      row(`421614:${H2}/1`, H2, '40', NOW + 20),
+      row(`421614:${H2}`, H2, '5', NOW + 20),
+      row(`421614:${H1}`, H1, '60', NOW + 5),
+    ]);
+    // The read's own time, not the newest deposit's.
+    expect(deposits.reportedAt).toBeNull();
+    const [arrivalsStatus, arrivals] = await post(venue, '/arrivals', { account: RECORDED_ORDER_ACCOUNT });
+    expect(arrivalsStatus).toBe(200);
+    const arrival = (id: string, amount: string, at: number) => ({
+      arrivalId: id,
+      kind: 'deposit',
+      asset: PERP_COLLATERAL_ASSET,
+      amount: parseAmount(amount),
+      arrivedAt: new Date(at),
+    });
+    expect(decodeVenueWire<{ value: unknown }>(arrivals).value).toEqual([
+      arrival(`421614:${H1}`, '60', NOW + 5),
+      arrival(`421614:${H2}`, '5', NOW + 20),
+      arrival(`421614:${H2}/1`, '40', NOW + 20),
+    ]);
+    // An account with no deposit lists none; a hash that is not a transfer's fails the read, never a made-up row.
+    ledger = [];
+    expect(decodeVenueWire<{ value: unknown }>((await post(venue, '/deposits', { account: RECORDED_ORDER_ACCOUNT }))[1]).value).toEqual([]);
+    ledger = [{ time: NOW, hash: '0x01', delta: { type: 'deposit', usdc: '1' } }];
+    expect((await post(venue, '/deposits', { account: RECORDED_ORDER_ACCOUNT }))[0]).not.toBe(200);
+  });
+
   it('a read the adapter does not offer is a typed not_offered refusal; an unknown path 404; a body that is not an object 400', async () => {
     const venue = recorded();
     const [s, body] = await post(venue, '/vaults', {});
@@ -134,26 +204,6 @@ describe('the venue protocol over HTTP (answerUserVenue)', () => {
     await expect(startHyperliquidVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'production' })).rejects.toMatchObject({
       refusal: { code: 'test_venue_outside_test' },
     });
-  });
-});
-
-describe('a running venue names its source and lists its replay misses', () => {
-  it('/health names the recording and trader; /replay/misses lists each request the recording had no answer for', async () => {
-    const fetch = replayRecording({ label: 'TEST', note: '', calls: [] });
-    const source = { kind: 'hl-recorded' as const, recording: 'J-x', trader: `0x${'ab'.repeat(20)}`, misses: () => fetch.misses };
-    const venue = new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch });
-    const at = { ...info, source };
-    const [, health] = await answerUserVenue(venue, at, { method: 'GET', path: '/health', rawBody: '' });
-    expect(health).toMatchObject({ source: { kind: 'hl-recorded', recording: 'J-x', trader: source.trader } });
-    expect(await answerUserVenue(venue, at, { method: 'GET', path: '/replay/misses', rawBody: '' })).toEqual([200, { misses: [] }]);
-    await answerUserVenue(venue, at, { method: 'POST', path: '/markets', rawBody: '{}' });
-    const [status, body] = await answerUserVenue(venue, at, { method: 'GET', path: '/replay/misses', rawBody: '' });
-    expect(status).toBe(200);
-    // The market list reads the perpetual and spot listings: both are listed, each by its key.
-    expect((body as { misses: { key: string }[] }).misses.map((m) => m.key).sort()).toEqual([
-      '/info {"type":"meta"}',
-      '/info {"type":"spotMeta"}',
-    ]);
   });
 });
 

@@ -95,7 +95,6 @@ import {
   claimSlot,
   dropClaim,
   SLOTS,
-  FIX_SOCKET_PORTS,
   localStackSlot,
   releaseSlot,
   slotClaims,
@@ -113,7 +112,6 @@ import {
 import { reduceMaps } from './journey-reach.mjs';
 import { agentStart, memoryShort, QUEUE_MINUTES, queueTurn, SHARED_SLOTS, startGate } from './stack-rule.mjs';
 import { codeReachDir, nodeServiceReach } from './service-reach.mjs';
-import { runMvnSync } from './mvn-run.mjs';
 import { buildCommand } from './build-scope.mjs';
 import { marketStatus } from './local-test-market.mjs';
 import { serveRailStatements } from './local-test-rail-statements.mjs';
@@ -135,13 +133,13 @@ import {
 import { serveTestWalletProvider, TEST_WALLET_PROVIDER_CLIENT_PATH, walletNodeUrls } from './local-test-wallet-provider.mjs';
 import { ensureTestCert, httpsGetTrusting, serveTeamTls } from './local-test-team-tls.mjs';
 import { serveVideoStore } from './local-video-store.mjs';
+import { apiEncoding, encodedFiles, sendEncoded } from './static-encoding.mjs';
 import academy from './local-stack-services/academy.mjs';
 import agents, { AGENTS_EMPTY_CATALOGUE_DB, agentsCatalogueOff, onEmptyAgentsDb } from './local-stack-services/agents.mjs';
 import bank from './local-stack-services/bank.mjs';
 import blueprint from './local-stack-services/blueprint.mjs';
 import edge from './local-stack-services/edge.mjs';
 import execution from './local-stack-services/execution.mjs';
-import fix from './local-stack-services/fix.mjs';
 import identity, { confirmLocalFounderEmails } from './local-stack-services/identity.mjs';
 import { RETRUST_DONE_FILE, retrustDecision, retrustOldTestAccountsSql } from './local-test-retrust.mjs';
 import indexer from './local-stack-services/indexer.mjs';
@@ -174,7 +172,6 @@ import {
   writeFounderPinStamp,
 } from './local-test-founders.mjs';
 import { consoleTreasuryToken, makeContext } from './local-test-gates.mjs';
-import { ensureToolchain } from '../../services/svc-fix/scripts/ensure-toolchain.mjs';
 import { RailRecordError, readRail, recordRailMovement } from './local-test-rail-records.mjs';
 import { loadProfile, profileEnvFor } from './owner-settings.mjs';
 import {
@@ -411,7 +408,6 @@ const SECRET_NAMES = [
   'identityApiKeySigning', // identity's sealing key for API-key request-signing secrets (API_KEY_SIGNING_ENC_KEY, 32 bytes as hex)
   'identityKycDoc', // identity's key for the KYC document vault (IDENTITY_KYC_DOC_KEY, 32 bytes as hex); this stack's own, valid nowhere else
   'identityPayQr', // identity's TEST pay QR signing key (IDENTITY_PAY_QR_KEY carries it after `local-test:`); this stack's own, valid nowhere else
-  'fixStatusRead', // the read key svc-edge signs svc-fix's adapter status with (FIX_STATUS_READ_SECRET on both); this stack's own
   'wsStatusRead', // the read key svc-edge signs svc-ws's SBE consumer list with (WS_STATUS_READ_SECRET on both); this stack's own
   'tradeVipProofKey', // trade's key for VIP application proof files (TRADE_VIP_PROOF_KEY, 32 bytes as hex); this stack's own, valid nowhere else
   'tradeAgentKeySeed',
@@ -472,7 +468,6 @@ export const S2S_SERVICES = [
   'svc-campaigns',
   'svc-edge',
   'svc-execution',
-  'svc-fix',
   'svc-identity',
   'svc-ledger',
   'svc-market',
@@ -978,12 +973,15 @@ const settingsEditsNow = () => worktreeEdits(SERVICE_SETTINGS_PATHS);
  * content), '' when there are none. A build made from a dirty tree vouches only for that same dirt.
  */
 /**
- * The state files a running service writes in its own folder of the checkout (`services/<name>/.data/`, the default of
- * paths such as TRADE_MM_SEED_STATE_PATH, relative to the service's working folder). They are no source and git does not
- * ignore them, so counting them made every restart after a journey that wrote one rebuild the whole stack (#7463). Only
- * this folder, one level under `services/`: any other untracked or edited file still counts.
+ * The files the running stack writes in the checkout: a service's state in its own folder (`services/<name>/.data/`,
+ * the default of paths such as TRADE_MM_SEED_STATE_PATH, relative to the service's working folder), and the Hyperliquid
+ * recordings the live venue rewrites after each call (`packages/venue-hyperliquid/recordings/`, local-test-venue.mjs
+ * `hlRecordingPath`; read at run time, built into nothing). They are no build input, so counting them made every restart
+ * after a journey that wrote one rebuild and restart the whole stack: #7463 for the state files, and #13608 for the
+ * recordings, where the daily live run's switch-off restarted every service, the world restore restarted them all
+ * again, and the restarts spent the box's venue weight. Only these folders: any other untracked or edited file still counts.
  */
-export const RUNTIME_STATE = ['services/*/.data/**'];
+export const RUNTIME_STATE = ['services/*/.data/**', 'packages/venue-hyperliquid/recordings/**'];
 
 export function worktreeEdits(paths, exclude = [], repo = REPO) {
   const spec = [...paths, ...[...exclude, ...RUNTIME_STATE].map((p) => `:(exclude,glob)${p}`)];
@@ -1282,65 +1280,6 @@ function ensureInvitationBuilt(rebuild) {
   );
 }
 
-// ── svc-fix, the FIX adapter (Java) ─────────────────────────────────────────
-
-const FIX_ROOT = path.join(REPO, 'services', 'svc-fix');
-const FIX_JAR = path.join(FIX_ROOT, 'target', 'svc-fix-0.0.0.jar');
-/** Beside the jar (target/ is ignored by git, so the journeys' shared build carries both): the inputs it was built from. */
-const FIX_JAR_INPUTS = path.join(FIX_ROOT, 'target', 'stack-jar-inputs.sha256');
-/** The pinned JDK and Maven (services/svc-fix/scripts/ensure-toolchain.mjs), in this stack's state, never in the repo. */
-const javaTools = () => path.join(STATE, 'java-tools');
-
-/** A hash of everything the jar is built from: the pom, the QuickFIX/J pin and the main sources. */
-export function fixJarInputs(root = FIX_ROOT) {
-  const walk = (dir) =>
-    fs.existsSync(dir)
-      ? fs
-          .readdirSync(dir, { withFileTypes: true })
-          .flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]))
-      : [];
-  const files = [path.join(root, 'pom.xml'), path.join(root, 'PIN.quickfixj'), ...walk(path.join(root, 'src', 'main'))].sort();
-  const hash = crypto.createHash('sha256');
-  for (const f of files) hash.update(path.relative(root, f)).update('\0').update(fs.readFileSync(f)).update('\0');
-  return hash.digest('hex');
-}
-
-/** Builds svc-fix's shaded jar when its inputs changed since the last build, or on --rebuild. */
-function ensureFixJar(rebuild) {
-  const want = fixJarInputs();
-  const have = fs.existsSync(FIX_JAR_INPUTS) ? fs.readFileSync(FIX_JAR_INPUTS, 'utf8').trim() : '';
-  if (!rebuild && fs.existsSync(FIX_JAR) && have === want) return;
-  say('  build: svc-fix (the FIX adapter, Java)…');
-  const tc = ensureToolchain(javaTools());
-  const logPath = path.join(P.logs, 'build-fix.log');
-  const fd = fs.openSync(logPath, 'a', 0o600);
-  const r = runMvnSync(tc.MVN, ['-q', '-B', `-Dmaven.repo.local=${tc.MAVEN_REPO}`, '-DskipTests', 'package'], {
-    cwd: FIX_ROOT,
-    env: { ...baseEnv(), JAVA_HOME: tc.JAVA_HOME, PATH: `${path.join(tc.JAVA_HOME, 'bin')}:${PNPM_PATH}` },
-    out: (attempt) => fs.writeSync(fd, `${attempt.stdout ?? ''}${attempt.stderr ?? ''}`),
-    log: (line) => (fs.writeSync(fd, `${line}\n`), say(`  ${line}`)),
-  });
-  fs.closeSync(fd);
-  if (r.status !== 0 || !fs.existsSync(FIX_JAR)) fail(`svc-fix did not build (see ${logPath})`);
-  fs.writeFileSync(FIX_JAR_INPUTS, `${want}\n`);
-}
-
-/**
- * The Java that runs svc-fix: the pinned JDK this stack fetched to build it, else a runner's own Java 21 (a CI shard runs
- * the shared build's jar and builds nothing), else the pinned JDK, fetched now.
- */
-function javaBin() {
-  try {
-    const own = JSON.parse(fs.readFileSync(path.join(javaTools(), 'env.json'), 'utf8')).JAVA_HOME;
-    if (own && fs.existsSync(path.join(own, 'bin', 'java'))) return path.join(own, 'bin', 'java');
-  } catch {
-    /* not fetched here */
-  }
-  const runner = process.env.JAVA_HOME_21_X64;
-  if (runner && fs.existsSync(path.join(runner, 'bin', 'java'))) return path.join(runner, 'bin', 'java');
-  return path.join(ensureToolchain(javaTools()).JAVA_HOME, 'bin', 'java');
-}
-
 // ── Rust services (svc-tax, svc-academy, svc-ledger, svc-matching, svc-agents, svc-bank) ───────────────────────────────────
 
 /** The stack's Rust services: each `local-stack-services/<name>.mjs` that says `rust: true` runs `crates/svc-<name>`. */
@@ -1448,7 +1387,6 @@ function ensureRustBinaries(rebuild) {
 function ensureBuilt(rebuild, { admin = true } = {}) {
   const act = activeCustomerDist();
   if (act.error) fail(`customer folder override is unusable: ${act.error}\n  Fix it, or run: pnpm local:stack customer-dist --clear`);
-  ensureFixJar(rebuild);
   ensureRustBinaries(rebuild);
   const { head, edits, stamp, override, missing, backend } = buildPlan(rebuild, act);
   if (override) say(`  build: customer app is ${act.dir} (override); not building it`);
@@ -1779,8 +1717,6 @@ const SERVICES = [
   dex,
   campaigns,
   ws,
-  // After ws and before edge: the edge's adapter status door reads both (startDependencies).
-  fix,
   edge,
 ];
 
@@ -1840,7 +1776,6 @@ function serviceDefs(secrets) {
     dbUrl,
     urlOf,
     PORTS,
-    FIX_SOCKET_PORTS,
     STATE,
     P,
     UNUSED,
@@ -2216,15 +2151,11 @@ export async function startNodeService(def, { stop = stopForNewBuild } = {}) {
   for (const d of ['matching', 'execution']) fs.mkdirSync(path.join(P.data, d), { recursive: true, mode: 0o700 });
   if (def.name === 'identity') writeFounderPinStamp(STATE, env);
   const entry = path.join(REPO, 'services', `svc-${def.name}`, 'dist', def.entry ?? 'index.js');
-  // A Java service (svc-fix) runs its shaded jar (ensureFixJar) on a Java runtime (javaBin); a Rust one (svc-tax,
-  // svc-academy, svc-ledger, svc-agents) runs its binary (ensureRustBinaries); every other one is Node.
+  // A Rust service (svc-tax, svc-academy, svc-ledger, svc-agents) runs its binary (ensureRustBinaries); every other one
+  // is Node.
   // A Node service records which of its own files ran, for the touched-journeys map (service-reach.mjs).
-  const node = !def.java && !def.rust ? nodeServiceReach(codeReachDir(STATE), def.name, env) : null;
-  const argv = def.java
-    ? [javaBin(), '-cp', FIX_JAR, def.java.main]
-    : def.rust
-      ? [rustBin(def.name)]
-      : [process.execPath, ...node.flags, entry];
+  const node = !def.rust ? nodeServiceReach(codeReachDir(STATE), def.name, env) : null;
+  const argv = def.rust ? [rustBin(def.name)] : [process.execPath, ...node.flags, entry];
   const cwd = def.rust ? rustCrate(def.name) : path.join(REPO, 'services', `svc-${def.name}`);
   const pid = startProc(def.name, argv, node ? node.env : env, cwd, { build, settings });
   if (def.name === 'ops') {
@@ -3589,8 +3520,7 @@ function cmdPlan(flags) {
     port: Number(d.env().HTTP_PORT),
     url: `http://${HOST}:${d.env().HTTP_PORT}`,
     schema: SCHEMAS.find((s) => serviceOfSchema(s) === d.name) ?? null,
-    // A Java service is built as its jar (ensureFixJar), a Rust one as its binary (ensureRustBinaries), not as a Node package.
-    java: Boolean(d.java),
+    // A Rust service is built as its binary (ensureRustBinaries), not as a Node package.
     rust: Boolean(d.rust),
     running: ownedAlive(procs[d.name]),
     // Started on the build on disk now; false means a start would restart it onto the newer build (verify doctor reads it).
@@ -3822,13 +3752,21 @@ export function apiCacheControl(pathname, upstream) {
   return pathname === STATUS_BADGE_PATH && typeof upstream === 'string' && upstream.length > 0 ? upstream : 'no-store';
 }
 
+/**
+ * The request-signing headers an API client sends itself (INTAFACED-REQ-V1, svc-edge api-key-request-sign.ts): Edge
+ * checks them, so they pass as nginx passes them. Dropping them made every signed key call through the Customer origin
+ * `auth.request_unsigned`, the copied MCP setup's included.
+ */
+const CLIENT_SIGNING_HEADERS = new Set(['x-intafaced-request-timestamp', 'x-intafaced-request-nonce', 'x-intafaced-request-signature']);
+
 /** Request headers to forward upstream: no hop-by-hop headers, and none only Edge may mint. */
-function proxyHeaders(req, { upgrade = false } = {}) {
+export function proxyHeaders(req, { upgrade = false } = {}) {
   const headers = {};
   for (const [k, v] of Object.entries(req.headers)) {
     const lk = k.toLowerCase();
     if (['connection', 'keep-alive', 'transfer-encoding', 'upgrade'].includes(lk) && !upgrade) continue;
-    if (lk.startsWith('x-intafaced-') || lk.startsWith('x-service-')) continue; // only Edge may mint these
+    // Only Edge may mint these, but for the client's own request signature.
+    if ((lk.startsWith('x-intafaced-') && !CLIENT_SIGNING_HEADERS.has(lk)) || lk.startsWith('x-service-')) continue;
     headers[k] = v;
   }
   headers['x-forwarded-for'] = forwardedFor(req.headers['x-forwarded-for'], req.socket.remoteAddress ?? HOST, publicOrigin() !== null);
@@ -3855,6 +3793,8 @@ function serveCustomer(port = PORTS.customer, site = SITES.customer) {
   const wsUpstream = wsUrl ? { host: wsUrl.hostname, port: Number(wsUrl.port) || 80 } : null;
   // nginx sets these on every response (`always`), errors included.
   const security = site.headers();
+  // Built text files go out brotli or gzip compressed, as a browser asks (static-encoding.mjs).
+  const encoded = encodedFiles();
   const send = (res, status, type, body, extra = {}) => {
     res.writeHead(status, {
       ...security,
@@ -3938,12 +3878,18 @@ function serveCustomer(port = PORTS.customer, site = SITES.customer) {
     }
     if (p.startsWith('/api/')) {
       const up = http.request({ ...edge, method: req.method, path: req.url, headers: proxyHeaders(req) }, (ur) => {
-        res.writeHead(ur.statusCode ?? 502, {
-          ...ur.headers,
-          ...API_SECURITY,
-          'cache-control': apiCacheControl(p, ur.headers['cache-control']),
-        });
-        ur.pipe(res);
+        // JSON and the other text answers go out compressed, as production's nginx sends them (static-encoding.mjs)
+        const status = ur.statusCode ?? 502;
+        const { encoding, vary } = apiEncoding(req.method, status, ur.headers, req.headers['accept-encoding']);
+        const headers = { ...ur.headers, ...API_SECURITY, 'cache-control': apiCacheControl(p, ur.headers['cache-control']) };
+        if (vary) headers.vary = ur.headers.vary ? `${ur.headers.vary}, Accept-Encoding` : 'Accept-Encoding';
+        if (encoding) {
+          delete headers['content-length'];
+          headers['content-encoding'] = encoding;
+        }
+        res.writeHead(status, headers);
+        if (encoding) sendEncoded(ur, encoding, res);
+        else ur.pipe(res);
       });
       up.on('error', () =>
         res.headersSent ? res.destroy() : send(res, 502, 'application/json', JSON.stringify({ error: 'edge_unreachable' })),
@@ -3994,15 +3940,21 @@ function serveCustomer(port = PORTS.customer, site = SITES.customer) {
       }
     }
     if (target) {
-      const body = fs.readFileSync(target);
       const immutable = p.startsWith('/assets/');
-      res.writeHead(200, {
-        ...security,
-        'content-type': MIME[path.extname(target)] ?? 'application/octet-stream',
-        'content-length': body.length,
-        'cache-control': immutable ? 'public, max-age=31536000, immutable' : 'no-store',
-      });
-      return void res.end(req.method === 'HEAD' ? undefined : body);
+      return void encoded.read(target, req.headers['accept-encoding']).then(
+        ({ body, encoding, vary }) => {
+          res.writeHead(200, {
+            ...security,
+            'content-type': MIME[path.extname(target)] ?? 'application/octet-stream',
+            'content-length': body.length,
+            'cache-control': immutable ? 'public, max-age=31536000, immutable' : 'no-store',
+            ...(encoding ? { 'content-encoding': encoding } : {}),
+            ...(vary ? { vary: 'Accept-Encoding' } : {}),
+          });
+          res.end(req.method === 'HEAD' ? undefined : body);
+        },
+        () => send(res, 404, 'text/plain; charset=utf-8', 'not found'),
+      );
     }
     if (p.startsWith('/assets/')) return send(res, 404, 'text/plain; charset=utf-8', 'not found');
     let html;
@@ -4066,7 +4018,11 @@ function serveCustomer(port = PORTS.customer, site = SITES.customer) {
     up.on('error', () => refuse(502, 'Bad Gateway', { error: 'ws_unreachable' }));
     up.end();
   });
-  server.listen(port, HOST);
+  server.listen(port, HOST, () => {
+    // The build's assets compressed before the first browser asks; a folder override or rebuild is compressed on demand.
+    const active = site.dist();
+    if (!active.error) void encoded.warm(path.join(active.dir, 'assets'));
+  });
 }
 
 /**

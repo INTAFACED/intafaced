@@ -116,36 +116,3 @@ test('approver sessions on a fresh gates context per door call fire; on a kept o
   });
   assert.deepEqual(after, []);
 });
-
-test('a founder sign-in straight in a step fires; the fixture, a beforeAll and a helper module pass', skip, () => {
-  const out = findings({
-    [at('J-cex-spot-18')]: lines(
-      "import { test } from './journey.mjs';",
-      "import { founderSignIn } from './admin.mjs';",
-      "test('J-cex-spot-18 #5 reads the trade audit', async ({ page }) => {",
-      "  await founderSignIn(page, 'b');",
-      '});',
-    ),
-    [at('J-agents-17')]: lines(
-      "import { test } from './journey.mjs';",
-      "import { founderSignIn } from './admin.mjs';",
-      'let desk;',
-      'test.beforeAll(async ({ browser }) => {',
-      '  desk = await (await browser.newContext()).newPage();',
-      "  await founderSignIn(desk, 'a');",
-      '});',
-      "test('J-agents-17 #1 opens the desk', async ({ founders }) => {",
-      "  const { page } = await founders.console('b');",
-      '  await page.goto(desk.url());',
-      '});',
-    ),
-    'apps/customer/tests/real-app/agents.mjs': lines(
-      'export async function openFounderDesk(page, route, heading, key) {',
-      "  const { founderSignIn } = await import('./admin.mjs');",
-      '  return founderSignIn(page, key);',
-      '}',
-    ),
-  });
-  assert.equal(out.length, 1, out.join('\n'));
-  assert.ok(out[0].startsWith(`${at('J-cex-spot-18')}:4:`) && out[0].includes('founderSignIn inside a journey step'), out[0]);
-});

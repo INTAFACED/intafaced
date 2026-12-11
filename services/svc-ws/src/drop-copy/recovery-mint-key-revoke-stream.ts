@@ -11,7 +11,7 @@ import {
   type LiveCredentialPort,
 } from '../private/live-credential.js';
 
-export class RecoveredMintKeyDropCopyStreamError extends Error {
+class RecoveredMintKeyDropCopyStreamError extends Error {
   constructor(
     message: string,
     readonly code: 'auth.api_key_live',

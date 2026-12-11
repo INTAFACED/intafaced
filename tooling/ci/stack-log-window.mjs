@@ -8,7 +8,10 @@
  * failure (#13030: a dialog never showed just after the page loaded; #12973: matching's health read took over 5 s).
  *
  * The windows come from the shard's own Playwright report: every attempt that did not pass (failed, timedOut,
- * interrupted), from MARGIN_MS before it started to MARGIN_MS after it ended. A line's time is its own (a service's
+ * interrupted), from MARGIN_MS before it started to MARGIN_MS after it ended. An attempt the report times at 0 ms failed
+ * in a hook Playwright does not time (a beforeAll): it ran on until the next attempt on its worker slot started, or until
+ * the shard ended, and its window reaches that far (#13780: J-derivatives-01 #6 was reported at 06:49:04 for 0 ms while
+ * its beforeAll ran from 06:49:37 to 06:52:38, so none of the hook's minutes were printed). A line's time is its own (a service's
  * `"time":<ms>`, or a leading ISO or Postgres timestamp); a line with none (a stack trace) takes the time of the line
  * before it. Lines the tail prints anyway are not printed twice. A report with no failed attempt prints exactly what the
  * step printed before: each log's tail.
@@ -29,31 +32,58 @@ export const MARGIN_MS = 60_000;
 /** The most lines one window prints for one log: its first and last half, with the count left out between. */
 export const WINDOW_MAX_LINES = 4000;
 
-/** Every attempt in the report that did not pass: { title, status, start, end } in ms. */
+/**
+ * Every attempt in the report that did not pass: { title, status, retry, start, end, until } in ms. `end` is what the
+ * report says; `until` is where its window ends: `end`, or for an attempt timed at 0 ms (a failed hook), the start of the
+ * next attempt on the same worker slot, else the shard's end.
+ */
 export function failedAttempts(report) {
   const out = [];
+  const all = [];
   const walk = (suite, path) => {
     for (const spec of suite?.specs ?? []) {
       const title = [...path, spec.title].filter(Boolean).join(' › ');
       for (const t of spec.tests ?? [])
         for (const r of t.results ?? []) {
-          if (r.status === 'passed' || r.status === 'skipped') continue;
           const start = Date.parse(r.startTime);
           if (!Number.isFinite(start)) continue;
-          out.push({ title, status: r.status, retry: r.retry ?? 0, start, end: start + Math.max(0, Number(r.duration) || 0) });
+          all.push({ start, slot: r.parallelIndex });
+          if (r.status === 'passed' || r.status === 'skipped') continue;
+          const duration = Math.max(0, Number(r.duration) || 0);
+          out.push({
+            title,
+            status: r.status,
+            retry: r.retry ?? 0,
+            start,
+            end: start + duration,
+            slot: r.parallelIndex,
+            untimed: duration === 0,
+          });
         }
     }
     for (const s of suite?.suites ?? []) walk(s, [...path, s.title]);
   };
   for (const s of report?.suites ?? []) walk(s, []);
-  return out.sort((a, b) => a.start - b.start);
+  const shardStart = Date.parse(report?.stats?.startTime);
+  const shardEnd = Number.isFinite(shardStart) ? shardStart + Math.max(0, Number(report?.stats?.duration) || 0) : null;
+  return out
+    .map(({ slot, untimed, ...a }) => {
+      let until = a.end;
+      if (untimed) {
+        const next = all.filter((x) => x.slot === slot && x.start > a.start).reduce((m, x) => Math.min(m, x.start), Infinity);
+        if (Number.isFinite(next)) until = next;
+        else if (shardEnd !== null && shardEnd > a.end) until = shardEnd;
+      }
+      return { ...a, until };
+    })
+    .sort((a, b) => a.start - b.start);
 }
 
 /** The attempts' windows, widened by MARGIN_MS and merged where they meet: [{ from, to }]. */
 export function windows(attempts, margin = MARGIN_MS) {
   const out = [];
   for (const a of [...attempts].sort((x, y) => x.start - y.start)) {
-    const w = { from: a.start - margin, to: a.end + margin };
+    const w = { from: a.start - margin, to: Math.max(a.end, a.until ?? a.end) + margin };
     const last = out.at(-1);
     if (last && w.from <= last.to) last.to = Math.max(last.to, w.to);
     else out.push(w);
@@ -119,7 +149,10 @@ export function render(report, logsDir, opts = {}) {
     out.push(
       `Failed attempts in this shard (each log first prints its lines from ${MARGIN_MS / 1000}s before to ${MARGIN_MS / 1000}s after each):`,
     );
-    for (const a of attempts) out.push(`  ${iso(a.start)} → ${iso(a.end)}  ${a.status}, try ${a.retry + 1}: ${a.title}`);
+    for (const a of attempts) {
+      const hook = a.until > a.end ? ` (timed at 0 ms: a hook ran on until ${iso(a.until)})` : '';
+      out.push(`  ${iso(a.start)} → ${iso(a.end)}${hook}  ${a.status}, try ${a.retry + 1}: ${a.title}`);
+    }
   }
   let names = [];
   try {

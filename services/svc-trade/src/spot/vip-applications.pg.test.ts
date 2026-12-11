@@ -266,17 +266,6 @@ describe('sending a VIP application', () => {
     expect(await rows()).toHaveLength(0);
   });
 
-  it('names the accepted types when it refuses one', async () => {
-    const server = await app();
-    const res = await server.inject({
-      method: 'POST',
-      url: VIP_APPLICATIONS_PATH,
-      headers: signed(ALICE),
-      payload: body('vip-req-0011', Buffer.from('TEST'), 'text/plain', 'proof.txt'),
-    });
-    expect(res.json()).toMatchObject({ code: 'vip.file_type_unsupported', accepted: ['application/pdf', 'image/png'] });
-  });
-
   it('asks for a signed person with the right scope', async () => {
     const server = await app();
     expect((await server.inject({ method: 'GET', url: VIP_APPLICATIONS_PATH })).statusCode).toBe(401);

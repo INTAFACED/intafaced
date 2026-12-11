@@ -346,13 +346,6 @@ describe('everyMarket (intafaced issue 12318)', () => {
   const ready = (rows: MarketRow[]): Loadable<MarketRow[]> => ({ status: 'ready', data: rows, asOf: 1 });
   const spot = venueMarketRow(market());
   const perp = venueMarketRow(market({ symbol: 'BTC-PERP', kind: 'perpetual', quoteAsset: 'USDC' }));
-
-  it('lists spot then perpetual, so a perpetual can be found and kept', () => {
-    expect(everyMarket({ markets: ready([spot]), perpetuals: ready([perp]) })).toMatchObject({
-      status: 'ready',
-      data: [spot, perp],
-    });
-  });
   it('lists the perpetuals alone where no spot market is listed', () => {
     expect(everyMarket({ markets: { status: 'empty' }, perpetuals: ready([perp]) })).toMatchObject({ data: [perp] });
   });

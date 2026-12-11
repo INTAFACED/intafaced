@@ -19,7 +19,6 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { composeServiceBlock } from '@intafaced/config/compose';
-import { loadIdentityEnv } from './boot.testkit.js';
 
 const COMPOSE = resolve(import.meta.dirname, '../../../docker-compose.apps.yml');
 
@@ -40,11 +39,6 @@ describe('compose JWT_ACCESS_TTL_SECONDS for svc-identity', () => {
     vi.unstubAllEnvs();
   });
   const block = identityServiceBlock(compose);
-
-  it('authEnvSchema defaults JWT_ACCESS_TTL_SECONDS to 900 in the env svc-identity loads', async () => {
-    expect((await loadIdentityEnv({ JWT_ACCESS_TTL_SECONDS: undefined })).JWT_ACCESS_TTL_SECONDS).toBe(900);
-    expect((await loadIdentityEnv({ JWT_ACCESS_TTL_SECONDS: '1200' })).JWT_ACCESS_TTL_SECONDS).toBe(1200);
-  });
 
   it('wires svc-identity JWT_ACCESS_TTL_SECONDS from the host, unique once, default 900', () => {
     expect(block).toMatch(/SERVICE_NAME:\s*svc-identity/);

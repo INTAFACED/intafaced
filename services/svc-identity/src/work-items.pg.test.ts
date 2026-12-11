@@ -12,6 +12,7 @@ import { AuthService } from './auth/auth-service.js';
 import { RankService } from './rank/rank-service.js';
 import { createWorkItemsRouter } from './work-items.js';
 import { queueFactorChangedNotice } from './auth/factor-changed-notice.js';
+import { TRADING_CHECKS_REVIEWER } from './kyc/trading-checks.js';
 import { trustDevice } from './auth/trusted-devices.js';
 
 /**
@@ -61,6 +62,10 @@ if (!available) {
     const handle = `wi${process.pid}x${n}`;
     return (await auth.register({ handle, email: `${handle}@example.com`, password: 'correct horse battery staple', region: 'DE' })).userId;
   }
+  /** The draft `kyc.profile.start` opens when an unverified person asks for the bank account or a card. */
+  const askForBank = (userId: string) => db.sql`
+    INSERT INTO kyc_profile_drafts (user_id, tier, step, version, ciphertext, nonce)
+    VALUES (${userId}, 'full', 1, 1, ${randomBytes(16)}, ${randomBytes(12)})`;
   async function as(userId: string, extra: Record<string, unknown> = {}) {
     const { token } = await issueAccessToken(
       { userId, sessionId: '44444444-4444-4444-8444-444444444444', scopes: [...SESSION_SCOPES], tier: 'none', mfa: true },
@@ -75,10 +80,16 @@ if (!available) {
     return router.createCaller(ctx);
   }
 
-  it('follows the newest record: start, under review, approved (nothing), and a newer rejection', async () => {
+  it('asks nothing until the bank account or a card is asked for, then follows the newest record: start, under review, approved (nothing), and a newer rejection', async () => {
     const me = await signUp();
     const other = await signUp();
     const api = await as(me);
+    expect((await api.workItems.list()).items).toEqual([]);
+    // The trading checks' clearance is not a verification: with it alone, still nothing is asked, and it hides nothing later.
+    await db.sql`INSERT INTO kyc_records (user_id, tier, jurisdiction, status, reviewed_by, reviewed_at)
+      VALUES (${me}, 'basic', 'DE', 'approved', ${TRADING_CHECKS_REVIEWER}, now())`;
+    expect((await api.workItems.list()).items).toEqual([]);
+    await askForBank(me);
     expect((await api.workItems.list()).items).toEqual([
       expect.objectContaining({ id: `verification:${me}`, titleKey: 'identity.verification.start', severity: 'action' }),
     ]);
@@ -104,9 +115,7 @@ if (!available) {
     ]);
 
     // Someone else's records never show here.
-    expect((await (await as(other)).workItems.list()).items).toEqual([
-      expect.objectContaining({ id: `verification:${other}`, titleKey: 'identity.verification.start' }),
-    ]);
+    expect((await (await as(other)).workItems.list()).items).toEqual([]);
   });
 
   /** A device trusted by a completed new-device sign-in, with its event, as completeAuthorisation writes them. */

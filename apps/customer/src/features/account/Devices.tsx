@@ -115,7 +115,7 @@ export function Devices({ onChanged }: { onChanged?: () => void }) {
         </ul>
       )}
       {folded > 0 && (
-        <Button tone="quiet" aria-expanded={showIdle} onClick={() => setShowIdle((value) => !value)}>
+        <Button tone="quiet" flush aria-expanded={showIdle} onClick={() => setShowIdle((value) => !value)}>
           {showIdle ? t('showFewer') : t('showMore', { count: folded })}
         </Button>
       )}

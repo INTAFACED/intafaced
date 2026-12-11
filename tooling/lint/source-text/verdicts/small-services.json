@@ -319,17 +319,6 @@
     "why": "The same file quotes with maxAgeMs unset, NaN, 0 and 99 (refused, no fetch) and 2000 (quotes)."
   },
   {
-    "file": "services/svc-fix/src/matching-port.test.ts",
-    "target": "../src/matching-port.ts",
-    "verdict": "rewrite",
-    "asserts": "svc-fix never posts to the ledger, cannot load the ledger client, and sends no last price to matching.",
-    "guard": {
-      "kind": "test",
-      "ref": "services/svc-fix/src/matching-port.test.ts#never posts ledger and does not depend on ledger-client"
-    },
-    "why": "Asserts the recorded URLs, the declared dependencies and that importing the ledger client fails; no last price: the toMatchingSubmitBody tests in the same file."
-  },
-  {
     "file": "services/svc-mining-pool/src/epoch-jobs.money.test.ts",
     "target": "submit-share.ts",
     "verdict": "rewrite",

@@ -1,4 +1,5 @@
 import type { Sql } from 'postgres';
+import { z } from 'zod';
 
 /**
  * Which of the person's own agent API keys trades which of their agent accounts (J-agents-21 #6 #7; agent-orders.ts):
@@ -22,6 +23,8 @@ export interface AgentConnectionStore {
   active(keyId: string): Promise<AgentConnectionRecord | null>;
   /** The person's connections that have not ended, oldest first. */
   listActive(userId: string): Promise<readonly AgentConnectionRecord[]>;
+  /** The person's connections that have ended, newest first: what a revoke still waiting on the wallet is read from (#12). */
+  listEnded(userId: string): Promise<readonly AgentConnectionRecord[]>;
   /**
    * Store `record` unless the key already has an active connection; returns the active one (this one, or the one that
    * was there first: the caller compares and refuses a different account).
@@ -44,6 +47,12 @@ export class InMemoryAgentConnectionStore implements AgentConnectionStore {
 
   async listActive(userId: string) {
     return this.rows.filter((r) => r.userId === userId && r.endedAt === null).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  }
+
+  async listEnded(userId: string) {
+    return this.rows
+      .filter((r) => r.userId === userId && r.endedAt !== null)
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || a.keyId.localeCompare(b.keyId));
   }
 
   async connectOnce(record: AgentConnectionRecord) {
@@ -86,6 +95,14 @@ const recordOf = (r: Row): AgentConnectionRecord => ({
 });
 
 const COLUMNS = 'key_id, user_id, account_id, created_at, ended_at';
+/** A row as Postgres answers it, checked where it is read. */
+const ConnectionRow = z.object({
+  key_id: z.string(),
+  user_id: z.string(),
+  account_id: z.string(),
+  created_at: z.date(),
+  ended_at: z.date().nullable(),
+});
 
 export class SqlAgentConnectionStore implements AgentConnectionStore {
   constructor(private readonly sql: Sql) {}
@@ -100,6 +117,15 @@ export class SqlAgentConnectionStore implements AgentConnectionStore {
     const rows = await this.sql<Row[]>`
       SELECT ${this.sql.unsafe(COLUMNS)} FROM trade.user_venue_agent_connections
       WHERE user_id = ${userId} AND ended_at IS NULL ORDER BY created_at, key_id`;
+    return rows.map(recordOf);
+  }
+
+  async listEnded(userId: string) {
+    const rows = ConnectionRow.array().parse(
+      await this.sql`
+        SELECT ${this.sql.unsafe(COLUMNS)} FROM trade.user_venue_agent_connections
+        WHERE user_id = ${userId} AND ended_at IS NOT NULL ORDER BY created_at DESC, key_id`,
+    );
     return rows.map(recordOf);
   }
 

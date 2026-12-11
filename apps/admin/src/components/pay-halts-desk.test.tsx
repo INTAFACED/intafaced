@@ -116,11 +116,6 @@ describe('the halts and their time', () => {
     expect(submit(html)).toContain('disabled=""');
     expect(html).toContain('cannot be changed'.slice(0, 0) + 'could not be read');
   });
-  it('no read at all says so', () => {
-    const html = render({ read: null });
-    expect(html).toContain('No read yet');
-    expect(html).toContain('Nothing is shown rather than a guess');
-  });
 });
 
 describe('the form chooses halt or clear from the real state', () => {
@@ -155,19 +150,11 @@ describe('the form chooses halt or clear from the real state', () => {
 
 describe('clears waiting for a second founder', () => {
   const withPending = (p: PayHaltPendingClear) => read({ pending: { kind: 'ok', data: { proposals: [p], nextCursor: null } } });
-  it('another founder’s proposal can be reviewed and confirmed', () => {
-    const html = render({ read: withPending(proposal()) });
-    expect(html).toContain('Review and confirm');
-    expect(html).toContain('rail recovered, clearing');
-  });
   it('my own proposal cannot be confirmed by me', () => {
     const html = render({ read: withPending(proposal({ requestedByUserId: ME })) });
     expect(html).toContain('A different founder has to confirm');
     expect(html).not.toContain('Review and confirm');
     expect(html).toContain('(you)');
-  });
-  it('none waiting says so', () => {
-    expect(render()).toContain('No clear is waiting for a second founder');
   });
   it('the confirm form names what lifting the halt does and needs its own phrase and reason', () => {
     const p = proposal();

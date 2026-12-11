@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import * as bugScript from './bug-test-base.mjs';
 import { mainRuleSteps, otherRedJobs } from './ci-jobs-seal.mjs';
 
 const ci = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
@@ -17,6 +18,7 @@ const readOr = (path) => {
   }
 };
 const merged = readOr('../../.github/workflows/bug-test-merged.yml');
+const foundYml = readOr('../../.github/workflows/bug-test-found.yml');
 const job = (name) => {
   const at = ci.indexOf(`\n  ${name}:\n`);
   assert.notEqual(at, -1, `ci.yml has no job ${name}`);
@@ -33,6 +35,67 @@ test('a pull request that closes a bug runs its tests on the code before the fix
   assert.match(bug, /pull-requests: read/);
   assert.match(bug, /if: steps\.bug\.outputs\.issue != ''\n\s+env:\n\s+ISSUE: \$\{\{ steps\.bug\.outputs\.issue \}\}/);
   assert.match(bug, /run: node "\$SCRIPT" --issue "\$ISSUE" --base HEAD\^1/);
+});
+
+/**
+ * The bug-test job's judging steps, in order: the output each names its bug by (`issue`, `issue_2`, …), whether it runs
+ * main's copy on the base for exactly that bug, and whether it still runs after an earlier one went red.
+ */
+export function judgingSteps(text) {
+  const at = text.indexOf('\n  bug-test:\n');
+  const rest = text.slice(at + 1);
+  const end = rest.slice(1).search(/\n {2}[a-z][\w-]*:\n/);
+  const job = end === -1 ? rest : rest.slice(0, end + 1);
+  return job
+    .split(/\n {6}- /)
+    .slice(1)
+    .filter((s) => s.startsWith('name: The test for issue '))
+    .map((s) => {
+      const out = /^name: The test for issue \$\{\{ steps\.bug\.outputs\.(issue(?:_\d+)?) \}\} on the code before the fix\n/.exec(s)?.[1];
+      const esc = String(out).replace(/\./g, '\\.');
+      return {
+        out,
+        judges:
+          new RegExp(`\\n\\s+ISSUE: \\$\\{\\{ steps\\.bug\\.outputs\\.${esc} \\}\\}\\n`).test(s) &&
+          new RegExp(`\\n\\s+if: [^\\n]*steps\\.bug\\.outputs\\.${esc} != ''`).test(s) &&
+          /\n\s+SCRIPT: \$\{\{ steps\.bug\.outputs\.script \}\}\n\s+run: node "\$SCRIPT" --issue "\$ISSUE" --base HEAD\^1(?:\n|$)/.test(s),
+        afterRed: /\n\s+if: \$\{\{ !cancelled\(\) && steps\.judge\.outcome != 'skipped' && /.test(s),
+      };
+    });
+}
+
+// #14294: the job judged only the first bug a pull request closes.
+test('one judging step per bug slot, each named after its bug and judging it, the later ones run after a red one', () => {
+  assert.equal(typeof bugScript.BUG_SLOTS, 'number', 'bug-test-base.mjs has no BUG_SLOTS');
+  const steps = judgingSteps(ci);
+  assert.deepEqual(
+    steps.map((s) => s.out),
+    Array.from({ length: bugScript.BUG_SLOTS }, (_, i) => (i === 0 ? 'issue' : `issue_${i + 1}`)),
+  );
+  assert.ok(steps.every((s) => s.judges));
+  assert.ok(steps.slice(1).every((s) => s.afterRed));
+  assert.match(
+    job('bug-test'),
+    /- name: The test for issue \$\{\{ steps\.bug\.outputs\.issue \}\} on the code before the fix\n\s+id: judge\n/,
+  );
+});
+
+test('fails (planted): a slot dropped, one judging the wrong bug, or one skipped after a red', () => {
+  const slot = (k) => ci.indexOf(`      - name: The test for issue \${{ steps.bug.outputs.issue_${k} }}`);
+  const dropped = ci.slice(0, slot(5)) + ci.slice(ci.indexOf('\n\n', slot(5)) + 1);
+  const planted = [
+    dropped,
+    ci.replace('ISSUE: ${{ steps.bug.outputs.issue_3 }}', 'ISSUE: ${{ steps.bug.outputs.issue }}'),
+    ci.replace(
+      "if: ${{ !cancelled() && steps.judge.outcome != 'skipped' && steps.bug.outputs.issue_2 != '' }}",
+      "if: steps.bug.outputs.issue_2 != ''",
+    ),
+  ];
+  for (const text of planted) {
+    assert.notEqual(text, ci);
+    const steps = judgingSteps(text);
+    assert.equal(steps.length === bugScript.BUG_SLOTS && steps.every((s) => s.judges) && steps.slice(1).every((s) => s.afterRed), false);
+  }
 });
 
 /**
@@ -173,4 +236,71 @@ test('a red bug test holds the merge: the seal fails on a red job it does not ot
   const red = otherRedJobs([{ id: 1, name, status: 'completed', conclusion: 'failure' }]);
   assert.deepEqual(red, [`${name} was failure (a job that ran red stays red)`]);
   assert.deepEqual(otherRedJobs([{ id: 1, name, status: 'completed', conclusion: 'skipped' }]), []);
+});
+
+/**
+ * Whether the found-code replay (bug-test-found.yml, project-state#4434) runs main's rules alone: started by hand, on the
+ * default branch only, its tie and its judging from main's copy, both commits' installs and tests only inside the judge,
+ * the judge the last step, and no write. Its run and job names are what project-state's board reads.
+ */
+export function foundFromMain(text) {
+  const on = /\non:\n([\s\S]*?)\n\S/.exec(text)?.[1] ?? '';
+  const steps = text
+    .slice(text.indexOf('\n    steps:\n'))
+    .split(/\n {6}- /)
+    .slice(1);
+  const at = (re) => steps.findIndex((s) => re.test(s));
+  const which = at(/node "\$script" --found-fix "\$PR" --issue "\$ISSUE" --found "\$FOUND"/);
+  const fetch = at(/git fetch --no-tags --depth=1 origin "\$SHA"/);
+  const judge = at(/^name: The test for issue \$\{\{ inputs\.issue \}\} on the code it was found on\n/);
+  return (
+    /^ {2}workflow_dispatch:$/m.test(on) &&
+    !/^ {2}(?:pull_request|pull_request_target|push|schedule|workflow_run)\b/m.test(on) &&
+    text.includes("\nrun-name: 'Bug test on the found code: #${{ inputs.issue }} by #${{ inputs.pr }}'\n") &&
+    /\n {4}name: Bug test on the found code\n {4}if: github\.ref == format\('refs\/heads\/\{0\}', github\.event\.repository\.default_branch\)\n/.test(
+      text,
+    ) &&
+    /git worktree add --detach "\$RUNNER_TEMP\/rules" HEAD\n\s+script="\$RUNNER_TEMP\/rules\/tooling\/ci\/bug-test-base\.mjs"/.test(text) &&
+    which >= 0 &&
+    which < fetch &&
+    fetch < judge &&
+    judge === steps.length - 1 &&
+    /SCRIPT: \$\{\{ steps\.fix\.outputs\.script \}\}[\s\S]*run: node "\$SCRIPT" --issue "\$ISSUE" --found-code "\$SHA" --files "\$FILES"\n?$/.test(
+      steps[judge],
+    ) &&
+    !/pnpm install/.test(text) &&
+    !/test-infra/.test(text) &&
+    !/\n {4}services:\n/.test(text) &&
+    !/\n\s+cache: pnpm\n/.test(text) &&
+    !/node tooling\/ci\/bug-test-base\.mjs/.test(text) &&
+    !/run:[^\n]*\$\{\{ inputs\./.test(text) &&
+    !/: write\b/.test(text) &&
+    /uses: actions\/checkout@[0-9a-f]{40}[^\n]*\n\s+with:\n(?:\s+#[^\n]*\n)*\s+persist-credentials: false\n/.test(text) &&
+    (text.match(/uses: actions\/checkout@/g) ?? []).length === 1
+  );
+}
+
+test("a later check's replay runs main's rules on the found commit and on main, started by hand on main alone, fenced in the judge", () => {
+  assert.equal(foundFromMain(foundYml), true);
+});
+
+test("fails (planted): a found-code replay that runs the branch's copy, skips the tie, may write, or runs code outside the judge", () => {
+  const planted = [
+    foundYml.replace('run: node "$SCRIPT" --issue', 'run: node tooling/ci/bug-test-base.mjs --issue'),
+    foundYml.replace('git worktree add --detach "$RUNNER_TEMP/rules" HEAD', 'true'),
+    foundYml.replace("    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)\n", ''),
+    foundYml.replace('on:\n  workflow_dispatch:\n', 'on:\n  pull_request:\n  workflow_dispatch:\n'),
+    foundYml.replace('      contents: read\n', '      contents: write\n'),
+    foundYml.replace(/\nrun-name: .*\n/, '\nrun-name: replay\n'),
+    // The found commit taken from the input, not from main's tie.
+    foundYml.replace('node "$script" --found-fix "$PR" --issue "$ISSUE" --found "$FOUND"', 'echo "sha=$FOUND" >> "$GITHUB_OUTPUT"'),
+    foundYml.replace('      - name: The code the bug', '      - run: pnpm install --frozen-lockfile\n      - name: The code the bug'),
+    foundYml.replace('    steps:\n', '    services:\n      postgres:\n        image: postgres:16-alpine\n    steps:\n'),
+    `${foundYml}      - run: echo done\n`,
+    foundYml.replace('          persist-credentials: false\n', ''),
+  ];
+  for (const text of planted) {
+    assert.notEqual(text, foundYml);
+    assert.equal(foundFromMain(text), false);
+  }
 });

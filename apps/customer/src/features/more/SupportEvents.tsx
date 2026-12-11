@@ -15,7 +15,7 @@ export type SupportEvent = SupportTicketEvent;
  * ticket and, when a customer acted, by its owner; each once, in rising order; and a status on a row only when it is a
  * real status change. An answer that breaks any of these reads as unverified and nothing of it is shown.
  */
-export const supportEventsAccepted =
+const supportEventsAccepted =
   (ticketId: string, limit: number, ownerId: string) =>
   (rows: readonly SupportTicketEvent[]): boolean =>
     rows.length <= limit &&
@@ -28,7 +28,7 @@ export const supportEventsAccepted =
         : row.fromStatus === null && row.toStatus === null,
     );
 
-export function hasSupportEventGap(rows: SupportEvent[]) {
+function hasSupportEventGap(rows: SupportEvent[]) {
   return rows.some((row, index) => row.sequence !== (index === 0 ? 1 : rows[index - 1]!.sequence + 1));
 }
 

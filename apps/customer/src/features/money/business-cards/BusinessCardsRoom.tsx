@@ -1,8 +1,8 @@
 // volt-room: /bank/business/cards
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { z, type ZodType } from 'zod';
-import { Button } from '@intafaced/ui/lit';
-import { FlowTemplate, type RoomState } from '@intafaced/ui/lit/templates';
+import { Button, Select } from '@intafaced/ui/lit';
+import { FileField, FlowTemplate, TextField, type RoomState } from '@intafaced/ui/lit/templates';
 import {
   BUSINESS_CARD_API_PATHS,
   BUSINESS_RECEIPT_TYPES,
@@ -462,21 +462,14 @@ function IssueForm({
         );
       }}
     >
-      <label className="lt-field">
-        <span>{t('member')}</span>
-        <select value={who} onChange={(e) => setWho(e.target.value)} required>
-          <option value="" />
-          {members.map((m) => (
-            <option key={m.userId} value={m.userId}>
-              {m.handle}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="lt-field">
-        <span>{t('limit')}</span>
-        <input inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value)} required />
-      </label>
+      <Select
+        label={t('member')}
+        value={who}
+        onChange={setWho}
+        required
+        options={[{ value: '', label: '' }, ...members.map((m) => ({ value: m.userId, label: m.handle }))]}
+      />
+      <TextField label={t('limit')} inputMode="decimal" value={limit} onChange={setLimit} required />
       <Button type="submit" tone="primary" disabled={change.busy || !who || !limit.trim()}>
         {t('issue')}
       </Button>
@@ -505,22 +498,15 @@ function SpendForm({ cards, change, t }: { cards: BusinessCard[]; change: Change
     >
       <h3>{t('spendTitle')}</h3>
       {cards.length > 1 ? (
-        <select value={cardId} onChange={(e) => setCardId(e.target.value)} aria-label={t('cardsTitle')}>
-          {cards.map((c) => (
-            <option key={c.id} value={c.id}>
-              •••• {c.panTail}
-            </option>
-          ))}
-        </select>
+        <Select
+          label={t('cardsTitle')}
+          value={cardId}
+          onChange={setCardId}
+          options={cards.map((c) => ({ value: c.id, label: `•••• ${c.panTail}` }))}
+        />
       ) : null}
-      <label className="lt-field">
-        <span>{t('merchant')}</span>
-        <input value={merchant} onChange={(e) => setMerchant(e.target.value)} required />
-      </label>
-      <label className="lt-field">
-        <span>{t('amount')}</span>
-        <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required />
-      </label>
+      <TextField label={t('merchant')} value={merchant} onChange={setMerchant} required />
+      <TextField label={t('amount')} inputMode="decimal" value={amount} onChange={setAmount} required />
       <Button type="submit" tone="primary" disabled={change.busy || !merchant.trim() || !amount.trim()}>
         {t('spend')}
       </Button>
@@ -571,10 +557,7 @@ function PurchaseRow({ p, tail, mine, change, t }: { p: BusinessCardPurchase; ta
             );
           }}
         >
-          <label className="lt-field">
-            <span>{t('receiptFile')}</span>
-            <input type="file" accept={BUSINESS_RECEIPT_TYPES.join(',')} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-          </label>
+          <FileField label={t('receiptFile')} accept={BUSINESS_RECEIPT_TYPES.join(',')} onChange={setFile} />
           <Button tone="primary" type="submit" disabled={change.busy || !file}>
             {t('attach')}
           </Button>
@@ -596,10 +579,7 @@ function PolicyForm({ accountId, change, t }: { accountId: string; change: Chang
         );
       }}
     >
-      <label className="lt-field">
-        <span>{t('receiptOver')}</span>
-        <input inputMode="decimal" value={over} onChange={(e) => setOver(e.target.value)} required />
-      </label>
+      <TextField label={t('receiptOver')} inputMode="decimal" value={over} onChange={setOver} required />
       <Button tone="primary" type="submit" disabled={change.busy || !over.trim()}>
         {t('setPolicy')}
       </Button>
@@ -641,18 +621,9 @@ function ClaimForm({ accountId, change, t }: { accountId: string; change: Change
         });
       }}
     >
-      <label className="lt-field">
-        <span>{t('amount')}</span>
-        <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required />
-      </label>
-      <label className="lt-field">
-        <span>{t('claimFor')}</span>
-        <input value={description} onChange={(e) => setDescription(e.target.value)} required />
-      </label>
-      <label className="lt-field">
-        <span>{t('receiptFile')}</span>
-        <input type="file" accept={BUSINESS_RECEIPT_TYPES.join(',')} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-      </label>
+      <TextField label={t('amount')} inputMode="decimal" value={amount} onChange={setAmount} required />
+      <TextField label={t('claimFor')} value={description} onChange={setDescription} required />
+      <FileField label={t('receiptFile')} accept={BUSINESS_RECEIPT_TYPES.join(',')} onChange={setFile} />
       <Button type="submit" tone="primary" disabled={change.busy || !file || !amount.trim() || !description.trim()}>
         {t('submitClaim')}
       </Button>

@@ -645,8 +645,7 @@ pub struct Kit {
 }
 
 pub fn kit(o: Opts) -> Option<Kit> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     let ledger = Book::default();
     let desk = Desk::default();
     let bus = Recorder::default();

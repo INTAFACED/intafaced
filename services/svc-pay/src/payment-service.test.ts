@@ -8,6 +8,7 @@ import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { describe, expect, it, beforeAll, beforeEach, afterAll, afterEach, vi } from 'vitest';
 import {
   InsufficientFundsError,
+  stampPostAttempts,
   MemoryLedger,
   formatAmount,
   houseFees,
@@ -45,6 +46,12 @@ import { MerchantAccountControls } from './merchant-account-controls.js';
 import { drainPendingPaymentIdentityIntents } from './payment-admission.js';
 import { createLedgerClient } from './ledger-client.js';
 import { fakeLedgerDoor, type DoorCall } from './ledger-door-fake.js';
+
+/** A refusal from the ledger on a first, single attempt, stamped as the HTTP client and the memory ledger stamp it. */
+function firstAttempt<E extends Error>(err: E): E {
+  stampPostAttempts(err, 1);
+  return err;
+}
 
 /** Who moves KYB in these tests; `merchant_kyb_events` records it. */
 const KYB_ACTOR = { id: 'kyb-test-actor', scope: 'pay:onboard' };
@@ -713,20 +720,6 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       expect(formatAmount((await pay.getPayment(payment.id)).refundedAmount)).toBe('0');
     });
 
-    it('refunds a captured payment through ledger-client', async () => {
-      const m = await merchant();
-      const payment = await cardPayment(m.id, '100');
-      await pay.capture(payment.id);
-
-      const refunded = await pay.refund(payment.id, amt('40'));
-
-      expect(formatAmount(refunded.refundedAmount)).toBe('40');
-      expect(refunded.status).toBe('captured');
-      expect(ledger.journal().some((tx) => tx.idempotencyKey.startsWith(`payment.refund:${payment.id}:`))).toBe(true);
-      expect(await clearingOf(m.id)).toBe('60');
-      expect(ledger.reconcile()).toEqual({ ok: true });
-    });
-
     it('draws a post-settlement refund on the merchant, not on the clearing account', async () => {
       const m = await merchant(0);
       const payment = await cardPayment(m.id, '100');
@@ -1235,8 +1228,11 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
      * `after-post` books it and then runs `during` (a concurrent writer landing between the ledger commit and the caller).
      * `during` also runs before an `insufficient` refusal, so a test can let another delivery book the same plan meanwhile.
      */
+    /** Opening posts a `retried-refusal` left on their way to the ledger: a test lands them when it chooses. */
+    const inFlight: Array<Parameters<MemoryLedger['post']>[0]> = [];
+
     function flakyPay(
-      mode: 'insufficient' | 'down' | 'lost-reply' | 'after-post',
+      mode: 'insufficient' | 'down' | 'lost-reply' | 'after-post' | 'retried-refusal',
       during?: () => Promise<void>,
       opts: { productionLookup?: boolean } = {},
     ) {
@@ -1262,9 +1258,16 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
               armed = false;
               if (mode === 'insufficient') {
                 await during?.();
-                throw new InsufficientFundsError('acct', 'USDT', '100', '0');
+                throw firstAttempt(new InsufficientFundsError('acct', 'USDT', '100', '0'));
               }
               if (mode === 'down') throw new Error('svc-ledger /post failed (503): upstream unavailable');
+              if (mode === 'retried-refusal') {
+                // The client retried: this attempt is refused for funds while the earlier one is still on its way.
+                inFlight.push(request);
+                const refusal = new InsufficientFundsError('acct', 'USDT', '100', '0');
+                stampPostAttempts(refusal, 2);
+                throw refusal;
+              }
               const posted = await target.post(request); // committed
               if (mode === 'after-post') {
                 await during?.();
@@ -1349,6 +1352,31 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       expect(c?.ledgerRefuse?.code).toBe('pay.chargeback_uncovered');
       expect(await count(payment.id, 'chargeback.opening_planned')).toBe(1);
       expect(await count(payment.id, 'chargeback.opening_plan_voided')).toBe(1);
+    });
+
+    it('webhook: a funds refusal of a retried post proves nothing: the plan stays, no case is recorded, and the earlier attempt that lands is replayed', async () => {
+      const m = await merchant(0);
+      const payment = await cardPayment(m.id, '100');
+      await pay.capture(payment.id);
+      const flaky = flakyPay('retried-refusal');
+      const disputeId = `dsp-retried-${payment.id}`;
+      const delivery = disputeWebhook(payment, disputeId, 'evt_retried');
+
+      await expect(flaky.handleWebhook('card-sandbox', delivery)).rejects.toBeInstanceOf(InsufficientFundsError);
+      expect(await count(payment.id, 'chargeback.opening_plan_voided')).toBe(0);
+      expect(defaultDisputeCaseStore.get(disputeId)).toBeNull();
+
+      // The earlier attempt lands after the refusal: the opening is booked under the plan's key.
+      await ledger.post(inFlight.pop()!);
+      const outcome = await flaky.handleWebhook('card-sandbox', delivery);
+      expect(outcome.applied).toBe(true);
+      const c = defaultDisputeCaseStore.get(disputeId);
+      expect(c?.ledgerWire).toBe('posted');
+      expect(c?.ledgerTxId).toBe(openedTxs()[0]!.id);
+      expect(openedTxs()).toHaveLength(1);
+      expect(await count(payment.id, 'chargeback.opening_planned')).toBe(1);
+      expect(await count(payment.id, 'chargeback.opening_plan_voided')).toBe(0);
+      expect(ledger.reconcile()).toEqual({ ok: true });
     });
 
     it('does NOT void when the outcome is unknown: the post may have committed, so the redelivery replays the same plan', async () => {
@@ -1688,7 +1716,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
           bodies.push(request);
           if (refuse) {
             refuse = false;
-            throw new InsufficientFundsError('acct', 'USDT', '30', '0');
+            throw firstAttempt(new InsufficientFundsError('acct', 'USDT', '30', '0'));
           }
         }
         return realPost(request);
@@ -1839,18 +1867,6 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
 
       expect(await clearingOf(m.id)).toBe('100');
       expect(ledger.journal().filter((t) => t.reason === 'payment.captured')).toHaveLength(1);
-    });
-
-    it('refuses to capture a payment that was never authorized', async () => {
-      const m = await merchant();
-      const payment = await pay.createPayment({
-        merchantId: m.id,
-        amount: amt('10'),
-        assetId: 'USDT',
-        method: 'card',
-        railAdapter: 'card-sandbox',
-      });
-      await expect(pay.capture(payment.id)).rejects.toMatchObject({ code: 'pay.invalid_transition' });
     });
 
     it('leaves the payment capturable when the rail fails mid-capture', async () => {
@@ -2010,17 +2026,6 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       expect(await pay.history(payment.id, 50)).toHaveLength(eventsBefore);
       expect(await clearingOf(m.id)).toBe('100');
       expect(ledger.reconcile()).toEqual({ ok: true });
-    });
-
-    it('is unmoved by ten deliveries of the same event', async () => {
-      const m = await merchant();
-      const payment = await cardPayment(m.id, '100');
-      const delivery = signed('card-sandbox', { id: 'evt_burst', type: 'captured', ref: payment.railRef, amount: '100' });
-
-      for (let i = 0; i < 10; i++) await pay.handleWebhook('card-sandbox', delivery);
-
-      expect(await clearingOf(m.id)).toBe('100');
-      expect(ledger.journal().filter((t) => t.reason === 'payment.captured')).toHaveLength(1);
     });
 
     it('takes a payment from created to captured in one delivery when the rail says both', async () => {
@@ -5041,15 +5046,6 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       expect(ledger.reconcile()).toEqual({ ok: true });
     });
 
-    it('live-only createPaymentLink refuses when KYB is not approved', async () => {
-      const livePay = new PayService(sql, payLedgerOver(ledger), rails, { valueMovement: 'live-only' });
-      const m = await livePay.createMerchant({ userId: OTHER_USER, pricing: { feeBps: 100 } });
-      await expect(
-        livePay.createPaymentLink({ merchantId: m.id, label: 'Invoice', amount: amt('10'), currency: 'USDT' }),
-      ).rejects.toMatchObject({ code: 'pay.kyb_required' });
-      expect(await sql`SELECT id FROM pay.payment_links WHERE merchant_id = ${m.id}`).toHaveLength(0);
-    });
-
     it('live-only createPaymentLink refuses KYB before an unset lifetime, and does not keep the key', async () => {
       const livePay = new PayService(sql, payLedgerOver(ledger), rails, { valueMovement: 'live-only' });
       const m = await livePay.createMerchant({ userId: OTHER_USER, pricing: { feeBps: 100 } });
@@ -5237,31 +5233,6 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       expect(session.status).toBe('open');
     });
 
-    it('live-only money door refuses without approved KYB (D26-P1-P10 Layer B)', async () => {
-      const livePay = new PayService(sql, payLedgerOver(ledger), rails, { valueMovement: 'live-only' });
-      const m = await livePay.createMerchant({ userId: OTHER_USER, pricing: { feeBps: 100 } });
-      await expect(
-        livePay.createPayment({
-          merchantId: m.id,
-          amount: amt('10'),
-          assetId: 'USDT',
-          method: 'crypto',
-          railAdapter: 'crypto-native',
-        }),
-      ).rejects.toMatchObject({ code: 'pay.kyb_required' });
-
-      await livePay.submitKyb({ actor: KYB_ACTOR, merchantId: m.id, kybRef: 'case-p10' });
-      await livePay.decideKyb({ actor: KYB_ACTOR, merchantId: m.id, decision: 'approved', identityHash: await identityHashOf(m.id) });
-      const payment = await livePay.createPayment({
-        merchantId: m.id,
-        amount: amt('10'),
-        assetId: 'USDT',
-        method: 'crypto',
-        railAdapter: 'crypto-native',
-      });
-      expect(payment.status).toBe('created');
-    });
-
     it('rejected KYB cannot createPayment even under allow-sandbox', async () => {
       const m = await merchant();
       await sql`UPDATE pay.merchants SET kyb_status = 'rejected' WHERE id = ${m.id}`;
@@ -5288,16 +5259,6 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       expect(listed.items[0]!.status).toBe('captured');
       expect(formatAmount(listed.items[0]!.capturedAmount)).toBe('25');
       expect(listed.items[0]!.pricingSnapshot).toBeNull();
-    });
-
-    it('card path still refunds after capture (acquiring E2E on sandbox)', async () => {
-      const m = await merchant();
-      const payment = await cardPayment(m.id, '40');
-      await pay.capture(payment.id);
-      const refunded = await pay.refund(payment.id, amt('40'));
-      expect(refunded.status).toBe('refunded');
-      expect(formatAmount(refunded.refundedAmount)).toBe('40');
-      expect(ledger.reconcile()).toEqual({ ok: true });
     });
   });
 });

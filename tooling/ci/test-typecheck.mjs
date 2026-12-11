@@ -127,28 +127,11 @@ const PINNED = {
   // 1 — packages/db
   'packages/db': [[1, "src/db.test.ts | TS2339 | Property 'dbCredentials' does not exist on type 'Config'."]],
 
-  // 1 — services/svc-dex
-  'services/svc-dex': [[1, "src/quote/adapters.test.ts | TS2552 | Cannot find name 'RequestInfo'. Did you mean 'RequestInit'?"]],
+  // 0 — services/svc-dex (its pinned file, src/quote/adapters.test.ts, went with the 90-day purge, project-state#4594)
+  'services/svc-dex': [],
 
-  // 4 — services/svc-identity
-  'services/svc-identity': [
-    [
-      1,
-      "src/auth/webauthn.test.ts | TS1484 | 'AuthenticationResponseJSON' is a type and must be imported using a type-only import when 'verbatimModuleSyntax' is enabled.",
-    ],
-    [
-      1,
-      "src/auth/webauthn.test.ts | TS1484 | 'RegistrationResponseJSON' is a type and must be imported using a type-only import when 'verbatimModuleSyntax' is enabled.",
-    ],
-    [
-      1,
-      "src/auth/webauthn.test.ts | TS1484 | 'StoredWebAuthnCredential' is a type and must be imported using a type-only import when 'verbatimModuleSyntax' is enabled.",
-    ],
-    [
-      1,
-      "src/auth/webauthn.test.ts | TS2345 | Argument of type 'Map<unknown, unknown>' is not assignable to parameter of type 'CborValue'.",
-    ],
-  ],
+  // 0 — services/svc-identity (its pinned file, src/auth/webauthn.test.ts, went with the 90-day purge, project-state#4594)
+  'services/svc-identity': [],
 
   // 3 — services/svc-indexer
   'services/svc-indexer': [
@@ -165,22 +148,12 @@ const PINNED = {
   // 0 — services/svc-notify (Wave 13 L12: spawnSync arity fixed; pin deleted)
   'services/svc-notify': [],
 
-  // 2 — services/svc-p2p
-  'services/svc-p2p': [
-    [
-      1,
-      'src/reputation.test.ts | TS2322 | Type \'["completed"] | readonly ["escrowed"]\' is not assignable to type \'[TradeOutcome, (number | undefined)?]\'.',
-    ],
-    [
-      1,
-      "src/reputation.test.ts | TS4104 | The type 'readonly [\"escrowed\"]' is 'readonly' and cannot be assigned to the mutable type '[TradeOutcome, (number | undefined)?]'.",
-    ],
-  ],
+  // 0 — services/svc-p2p (its pinned file, src/reputation.test.ts, went with the 90-day purge, #14711)
+  'services/svc-p2p': [],
 
-  // 7 — services/svc-pay (broadcast-store TS2352 pin retired — cast via unknown; rails.test.ts's read-only adapter now has its mode)
+  // 3 — services/svc-pay (broadcast-store TS2352 pin retired — cast via unknown; rails.test.ts's read-only adapter now has its mode)
   'services/svc-pay': [
     [1, "src/ledger-client.test.ts | TS2552 | Cannot find name 'RequestInfo'. Did you mean 'RequestInit'?"],
-    [4, "src/rails/posture.test.ts | TS2339 | Property 'message' does not exist on type 'Error | { txHash: string; }'."],
     [
       1,
       "src/router.test.ts | TS2741 | Property 'service' is missing in type '{ principal: null; region: string; requestId: string; }' but required in type 'Context'.",

@@ -4,7 +4,7 @@
  *
  * svc-mining-pool ran for months with no tracer: its entry file never called
  * `startTelemetry`, so every span it could have made went to a no-op tracer and
- * nothing said so. svc-fix, the Java gateway, had no tracing at all. The only
+ * nothing said so. A Java gateway once had no tracing at all. The only
  * thing that ever noticed was a report-only script nobody read.
  *
  * The entry point is read from the compose `command`, because that is the file
@@ -136,7 +136,7 @@ export function untraced(composeFiles, read) {
           failures.push({
             service: name,
             file: composeName,
-            fix: `starts no tracing: ${problems.join('; ')}. See the svc-fix block and services/svc-fix/Dockerfile`,
+            fix: `starts no tracing: ${problems.join('; ')}. Load the OpenTelemetry Java agent in its image and set its OTEL_* environment`,
           });
         }
       }

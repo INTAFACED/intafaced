@@ -14,4 +14,3 @@ export * from './spine.js';
 export * from './market-lifecycle.js';
 export * from './market-lifecycle-admission-proof.js';
 export * from './matching-submit-order.js';
-export * from './trade-lifecycle-admission-proof.js';

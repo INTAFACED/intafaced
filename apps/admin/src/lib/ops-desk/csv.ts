@@ -20,13 +20,13 @@ const PLAIN_NEGATIVE_NUMBER = /^-\d+(\.\d+)?%?$/;
 const NUMERIC_KINDS: readonly CellKind[] = ['int', 'amount', 'bps'];
 
 /** One cell as safe CSV text: formula-guarded, then quoted when it holds a comma, quote, line break or edge spaces. */
-export function csvField(text: string, kind: CellKind = 'text'): string {
+function csvField(text: string, kind: CellKind = 'text'): string {
   const plainNumber = NUMERIC_KINDS.includes(kind) && PLAIN_NEGATIVE_NUMBER.test(text);
   const guarded = FORMULA_START.test(text) && !plainNumber ? `'${text}` : text;
   return /[",\r\n]/.test(guarded) || guarded !== guarded.trim() ? `"${guarded.replace(/"/g, '""')}"` : guarded;
 }
 
-export const CSV_NEWLINE = '\r\n';
+const CSV_NEWLINE = '\r\n';
 
 /** The header row, then one line per row shown. A cell the service sent as null is left empty, not "—". */
 export function listToCsv(spec: ReadSpec, data: Extract<ReadData, { shape: 'list' }>): string {

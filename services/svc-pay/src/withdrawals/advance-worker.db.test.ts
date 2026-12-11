@@ -56,7 +56,6 @@ async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> 
 
 const SECRET = 'svc-pay-send-out-test-secret-at-least-32-characters';
 const USER = '11111111-1111-4111-8111-111111111111';
-const OTHER = '22222222-2222-4222-8222-222222222222';
 const ADDRESS = '0x52908400098527886E0F7030069857D2E4169EE7';
 const FEE = amt('1.5');
 const RAIL = 'crypto-native';

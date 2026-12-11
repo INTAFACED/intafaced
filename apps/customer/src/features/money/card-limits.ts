@@ -59,11 +59,6 @@ function limitMoves(card: CardLimits, next: CardLimits): Record<LimitKey, LimitM
   };
 }
 
-/** True when any ceiling goes up or comes off. The bank may ask for an extra security confirmation then. */
-export function loosensCard(card: CardLimits, next: CardLimits): boolean {
-  return Object.values(limitMoves(card, next)).some((move) => move === 'higher' || move === 'removed');
-}
-
 export function limitsUnchanged(card: CardLimits, next: CardLimits): boolean {
   return Object.values(limitMoves(card, next)).every((move) => move === 'same');
 }

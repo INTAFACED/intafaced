@@ -12,15 +12,6 @@ export function readDepositLink(search: string): DepositLink {
   return { asset: pick('asset'), network: pick('network') };
 }
 
-/** The address that opens the deposit room on one asset, and on one network of it when that is given. */
-export function depositHref(asset?: string | null, network?: string | null): string {
-  const params = new URLSearchParams();
-  if (asset) params.set('asset', asset);
-  if (asset && network) params.set('network', network);
-  const query = params.toString();
-  return query ? `/uc/recharge?${query}` : '/uc/recharge';
-}
-
 export type DepositLinkResult =
   | { status: 'none' }
   | { status: 'ok'; asset: string; network: string }

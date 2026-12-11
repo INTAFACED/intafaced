@@ -116,3 +116,84 @@ describe('a guest link whose read fails (#13184)', () => {
     await unmount();
   });
 });
+
+async function sendReply(host: HTMLElement, words: string) {
+  const box = host.querySelector('textarea')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, words);
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () => host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+}
+
+describe('a closed guest request takes no reply, and a refused reply never says "Try again" (#13308)', () => {
+  it('a closed request shows no reply box, only the closed note', async () => {
+    answers = { guestThread: { ok: true, data: { ...THREAD, ticket: { ...THREAD.ticket, status: 'closed' } } } };
+    const { host, unmount } = await open();
+    expect(host.querySelector('form')).toBeNull();
+    expect(host.querySelector('textarea')).toBeNull();
+    expect(host.querySelector('[data-testid="support-guest-closed"]')?.textContent).toBe(
+      'This request is closed, so it cannot take replies. Start a new request if you need more help.',
+    );
+    await unmount();
+  });
+
+  it('a request closed while the page was open says so, then shows the closed note in place of the box', async () => {
+    answers = {
+      guestThread: { ok: true, data: THREAD },
+      guestReply: {
+        ok: false,
+        reason: 'error',
+        code: 'CONFLICT',
+        message: 'support.comment.terminal: comment refused: ticket is terminal',
+      },
+    };
+    const { host, unmount } = await open();
+    answers.guestThread = { ok: true, data: { ...THREAD, ticket: { ...THREAD.ticket, status: 'closed' } } };
+    await sendReply(host, 'TEST reply');
+    await vi.waitFor(() => expect(host.querySelector('[data-testid="support-guest-closed"]')).not.toBeNull());
+    const note = host.querySelector('[data-testid="support-guest-reply-note"]');
+    expect(note?.textContent).toContain('This request is closed, so it takes no replies. Your reply was not sent.');
+    expect(note?.getAttribute('data-code')).toBe('support.comment.terminal');
+    expect(host.textContent).not.toContain('Try again');
+    expect(host.querySelector('form')).toBeNull();
+    await unmount();
+  });
+
+  it('a reply over the cap says the cap and to start a new request, never "Try again"', async () => {
+    answers = {
+      guestThread: { ok: true, data: THREAD },
+      guestReply: { ok: false, reason: 'error', code: 'CONFLICT', message: 'support.comment_cap_reached: this request holds as many' },
+    };
+    const { host, unmount } = await open();
+    await sendReply(host, 'TEST reply');
+    await vi.waitFor(() => expect(host.querySelector('[data-testid="support-guest-reply-note"]')).not.toBeNull());
+    expect(host.querySelector('[data-testid="support-guest-reply-note"]')?.textContent).toContain(
+      'already holds as many of your replies as it can take',
+    );
+    expect(host.textContent).not.toContain('Try again');
+    await unmount();
+  });
+
+  it('a reply whose outcome is unknown still says "Try again"', async () => {
+    answers = { guestThread: { ok: true, data: THREAD }, guestReply: { ok: false, reason: 'uncertain', message: 'TEST timeout' } };
+    const { host, unmount } = await open();
+    await sendReply(host, 'TEST reply');
+    await vi.waitFor(() => expect(host.querySelector('[data-testid="support-guest-reply-note"]')).not.toBeNull());
+    expect(host.querySelector('[data-testid="support-guest-reply-note"]')?.textContent).toBe('Couldn’t send your reply. Try again.');
+    expect(host.querySelector('textarea')).not.toBeNull();
+    await unmount();
+  });
+
+  it('a link that expired while the page was open shows the expired page', async () => {
+    answers = {
+      guestThread: { ok: true, data: THREAD },
+      guestReply: { ok: false, reason: 'error', code: 'UNAUTHORIZED', message: 'support.guest_link_expired' },
+    };
+    const { host, unmount } = await open();
+    await sendReply(host, 'TEST reply');
+    await vi.waitFor(() => expect(host.querySelector('[data-testid="support-guest-link-dead"]')).not.toBeNull());
+    expect(host.textContent).toContain('This link has expired');
+    await unmount();
+  });
+});

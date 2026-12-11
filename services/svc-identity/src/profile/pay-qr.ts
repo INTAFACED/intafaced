@@ -22,7 +22,7 @@ import type { Sql } from 'postgres';
 import { hasLocalTestMarker, isExplicitDevOrTest } from '@intafaced/config';
 import { PAY_QR_PAYLOAD_MAX, type PayQrCode } from '@intafaced/contracts/identity-handles';
 
-export { PAY_QR_PAYLOAD_MAX, type PayQrCode };
+export { type PayQrCode };
 
 export class PayQrError extends Error {
   constructor(
@@ -75,7 +75,7 @@ function same(a: string, b: string): boolean {
 }
 
 /** The account id and handle tag a payload carries, or null when it does not verify under `key`. Reads nothing. */
-export function verifyPayQr(key: string, payload: string): { userId: string; tag: string } | null {
+function verifyPayQr(key: string, payload: string): { userId: string; tag: string } | null {
   if (payload.length > PAY_QR_PAYLOAD_MAX) return null;
   const parts = payload.split('.');
   if (parts.length !== 4) return null;

@@ -62,6 +62,8 @@ function review(value: VenuePreview, approved: string) {
   const host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
+  const run = vi.fn(async () => ({ kind: 'wallet_failed', message: 'declined' }) as never);
+  const onConfirm = vi.fn();
   const unread = { data: null, failure: null, reload: vi.fn() };
   const account: VenueAccount = {
     balances: unread,
@@ -80,17 +82,17 @@ function review(value: VenuePreview, approved: string) {
         status={STATUS}
         account={account}
         owner="0x1111111111111111111111111111111111111111"
-        run={vi.fn()}
+        run={run}
         confirmLabel="Open long"
         result={null}
-        onConfirm={vi.fn()}
+        onConfirm={onConfirm}
         onClose={vi.fn()}
       />,
     ),
   );
   const sheet = document.querySelector<HTMLElement>('[data-testid="venue-review"]')!;
   const confirm = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Open long')!;
-  return { sheet, confirm, line: (name: string) => sheet.querySelector(`[data-line="${name}"]`)?.textContent?.trim() };
+  return { sheet, confirm, run, onConfirm, line: (name: string) => sheet.querySelector(`[data-line="${name}"]`)?.textContent?.trim() };
 }
 
 it('a perp immediate-or-cancel order that can’t fill says so, and never mentions spot', () => {
@@ -101,10 +103,12 @@ it('a perp immediate-or-cancel order that can’t fill says so, and never mentio
   expect(confirm.disabled).toBe(false);
 });
 
-it('still asks for the builder approval the venue needs before it takes that order', () => {
-  const { confirm, line } = review(FAR_IOC, '0');
+it('still asks for the builder approval the venue needs before it takes that order: declined, no order is sent', async () => {
+  const { confirm, line, run, onConfirm } = review(FAR_IOC, '0');
   expect(line('builder-approval')).toMatch(/^Not signed/);
-  expect(confirm.disabled).toBe(true);
+  await act(async () => confirm.click());
+  expect(run).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ kind: 'approve_builder_fee' }), expect.anything());
+  expect(onConfirm).not.toHaveBeenCalled();
 });
 
 it('a fully discounted fee reads zero, not "fills nothing"', () => {

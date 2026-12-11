@@ -7,10 +7,8 @@ import { Button, StateBlock } from '@intafaced/ui/lit';
 import { DateTime } from './ui/DateTime';
 import { activeHalts, type PayoutState } from './model';
 import { portalCopy } from './copy';
-import { StatusChip } from './ui/StatusChip';
 import { CopyReference } from './ui/CopyReference';
 import { uiCopy } from './ui/copy';
-import type { ChipKind } from './ui/status-vocabulary';
 import { NotLiveCard } from './chrome/NotLiveCard';
 import { isNotLive, notLiveReason, refusalText, refusalTitle } from './refusal';
 import type { AssetAmount, HaltScope, HaltStatus } from './schemas';
@@ -53,7 +51,7 @@ export function PortalLoading({ rows = 3, label }: { rows?: number; label?: stri
 }
 
 /** A feature that is not live yet. One calm card; see NotLiveCard. */
-export const NotLive = NotLiveCard;
+const NotLive = NotLiveCard;
 
 /**
  * A refusal in plain words. When the service has not switched the feature on, it is a card naming the blocker instead:
@@ -121,11 +119,6 @@ export function Money({ value, asset }: { value: string; asset: string }) {
       <MoneyDisplay value={value} asset={asset} unit={asset} />
     </span>
   );
-}
-
-/** One shared vocabulary per entity (B4): the words come from `ui/StatusChip`. Kept under this name for existing pages. */
-export function Chip({ kind, value }: { kind: ChipKind; value: string }) {
-  return <StatusChip entity={kind} value={value} />;
 }
 
 export function SelectField({

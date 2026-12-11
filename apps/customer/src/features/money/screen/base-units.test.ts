@@ -43,7 +43,7 @@ describe('a wallet line whose token did not answer decimals()', () => {
       .slice(1)
       .trim()
       .split('\r\n');
-    expect(rows[1]).toBe('2023-11-14T22:13:20.000Z,Title,TEST network,in,USDC (base units),25000000,completed,0xc1');
-    expect(rows[2]).toBe('2023-11-14T22:13:20.000Z,Title,TEST network,in,USDC,25,completed,0xc1');
+    expect(rows[1]).toBe('2023-11-14T22:13:20.000Z,Title,TEST network,in,USDC (base units),25000000,completed,0xc1,,,,,,,,');
+    expect(rows[2]).toBe('2023-11-14T22:13:20.000Z,Title,TEST network,in,USDC,25,completed,0xc1,,,,,,,,');
   });
 });

@@ -1,3 +1,4 @@
+import { betaDropsLink } from '../../app/beta-links';
 import { copy, t as copyText, Text } from './copy';
 import { isHiddenPath } from '../../app/feature-registry';
 import { agentConnectCopy } from './agent-connect-copy';
@@ -9,14 +10,15 @@ import { useApi, useSession } from '../session';
 import { useResource, type Resource } from '../../shared/resource';
 import { displayAmount, parseAmount } from '../../shared/money';
 import type { ApiResult } from '../../shared/api';
-import { Button, Field, Select, TextArea } from '@intafaced/ui/lit';
+import { Button, Field, Select, TextArea, Text as KitText } from '@intafaced/ui/lit';
 import { SectionTabs, SelectField } from '@intafaced/ui/lit/templates';
 import { FailureNote, KitRead as Read, ScrollTable, Section } from './volt-parts';
 import { Details, Limit } from './catalogue-parts';
 import { useKitAction as useAction } from './volt-action';
 import { presentActionFailure } from './action-state';
 import { Campaigns } from './Campaigns';
-import { AgentsCatalogue, refusalKeyWords, refusalWords } from './AgentsCatalogue';
+import { AgentsCatalogue, agentRefusal, coachReasonWords, refusalKeyWords } from './AgentsCatalogue';
+import { RefusalReference } from '../../shared/refusal-reference';
 import { agentsCatalogueCopy } from './agents-catalogue-copy';
 import { costRange, runCosts, SESSION_AGENT_IDS } from './agents-catalogue';
 import { preservePaperHref } from './trade-context';
@@ -423,7 +425,9 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
               ? entry
               : res.ok
                 ? { ...entry, status: 'completed', cost: res.data.cost }
-                : { ...entry, status: res.reason === 'uncertain' ? 'unknown' : 'refused', code: res.message },
+                : res.reason === 'uncertain'
+                  ? { ...entry, status: 'unknown', code: null }
+                  : { ...entry, status: 'refused', code: res.message },
           ),
         );
         if (res.ok && action.isCurrent() && contextMatches(expected)) setReply(res.data);
@@ -920,7 +924,9 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
                   {reply && (
                     <>
                       <section role="region" aria-label={agentsCatalogueCopy.t('reply')}>
-                        <h3>{agentsCatalogueCopy.t('reply')}</h3>
+                        <KitText as="h3" variant="label">
+                          {agentsCatalogueCopy.t('reply')}
+                        </KitText>
                         {reply.provenance ? (
                           <ResearchReply text={reply.text} provenance={reply.provenance} />
                         ) : (
@@ -1028,7 +1034,7 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
               c.status === 'refuse' ? (
                 <p role="status">
                   <Text k="agents.the.coach.cannot.ground.this.request" />
-                  {c.reason}
+                  {coachReasonWords(c.reason)}
                   <Text k="agents.nothing.was.generated" />
                 </p>
               ) : (
@@ -1040,9 +1046,14 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
                   <ul>
                     {c.citations.map((r) => (
                       <li key={r.slug}>
-                        <a className="lt-link" href={`/academy/${encodeURIComponent(r.slug)}`}>
-                          {r.title}
-                        </a>
+                        {/* The beta leaves the Academy out (app/beta-links.ts): the lesson keeps its title, unlinked. */}
+                        {betaDropsLink(`/academy/${encodeURIComponent(r.slug)}`) ? (
+                          r.title
+                        ) : (
+                          <a className="lt-link" href={`/academy/${encodeURIComponent(r.slug)}`}>
+                            {r.title}
+                          </a>
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -1104,11 +1115,13 @@ function Activity({ rows }: { rows: z.infer<typeof actionSchema>[] }) {
           </td>
           <td>
             {r.sequence}. {r.kind}
-            <small>{r.tool ?? r.task ?? ''}</small>
+            <KitText as="small" variant="label">
+              {r.tool ?? r.task ?? ''}
+            </KitText>
           </td>
           <td>
-            {r.status}
-            {r.refusalCode && <small>{r.refusalCode}</small>}
+            {agentsReviewCopy.t(`status_${r.status}`)}
+            {r.refusalCode && <RefusalWords code={r.refusalCode} />}
           </td>
           <td>
             {r.cost}
@@ -1141,13 +1154,15 @@ function SessionHistory({ rows }: { rows: AgentAction[] }) {
             <span lang={authored.languageFor(row.kind)}>{authored.t(row.kind)}</span> ·{' '}
             <span lang={authored.languageFor(row.status)}>{authored.t(row.status)}</span>
           </strong>
-          <small lang="zxx">
+          <KitText as="small" variant="label" lang="zxx">
             {row.sequence} · {row.id}
-          </small>
-          <small>
+          </KitText>
+          <KitText as="small" variant="label">
             <time dateTime={row.occurredAt}>{sessionTime(row.occurredAt, preferences)}</time>
-          </small>
-          <small lang="zxx">{row.tool ?? row.task ?? ''}</small>
+          </KitText>
+          <KitText as="small" variant="label" lang="zxx">
+            {row.tool ?? row.task ?? ''}
+          </KitText>
           <dl>
             <div>
               <dt>{sessionCopy.t('input')}</dt>
@@ -1164,14 +1179,10 @@ function SessionHistory({ rows }: { rows: AgentAction[] }) {
               </dd>
             </div>
           </dl>
-          <small>
+          <KitText as="small" variant="label">
             <Text k="agents.asset.not.supplied.by.log" />
-          </small>
-          {row.refusalCode && (
-            <small>
-              {refusalWords(row.refusalCode)} <span lang="zxx">{row.refusalCode}</span>
-            </small>
-          )}
+          </KitText>
+          {row.refusalCode && <RefusalWords code={row.refusalCode} />}
         </li>
       ))}
     </ol>
@@ -1198,7 +1209,9 @@ function CostEstimate({
   const { t } = agentsCatalogueCopy.useCopy();
   return (
     <section role="region" aria-label={t('estimateTitle')}>
-      <h3>{t('estimateTitle')}</h3>
+      <KitText as="h3" variant="label">
+        {t('estimateTitle')}
+      </KitText>
       <p data-testid="worst-case">
         {cap && assetId && parseAmount(cap) > 0n ? t('worstCase', { amount: displayAmount(cap), asset: assetId }) : t('worstCaseNoCap')}
       </p>
@@ -1227,6 +1240,16 @@ type RunRow = {
   code: string | null;
 };
 
+/** A refusal's words, with its code only as the labelled support reference */
+function RefusalWords({ code }: { code: string }) {
+  const refusal = agentRefusal(code);
+  return (
+    <KitText as="small" variant="label">
+      {refusal.words} {refusal.code ? <RefusalReference code={refusal.code} /> : null}
+    </KitText>
+  );
+}
+
 const RETURNS_BOARD_REFUSAL = 'agents.refused.copy_intel.returns_board_refused';
 
 /** This session's runs on this page, newest first: each row exists before the engine is called. */
@@ -1247,7 +1270,7 @@ function Runs({ rows, onSendAgain }: { rows: RunRow[]; onSendAgain: (row: RunRow
           </td>
           <td>
             {t(`run_${row.status}`)}
-            {row.code ? <small lang="zxx"> {row.code}</small> : null}
+            {row.code ? <RefusalWords code={row.code} /> : null}
             {row.status === 'completed' ? (
               <div>
                 <Button tone="secondary" onClick={() => onSendAgain(row)}>

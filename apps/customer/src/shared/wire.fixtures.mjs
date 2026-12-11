@@ -142,19 +142,6 @@ export const trpc = (data) => ({ result: { data } });
 
 /** identity kyc.status */
 export const kycAnswer = (tier = 'basic', records = []) => ({ tier, records });
-export const kycPending = () =>
-  kycAnswer('none', [
-    {
-      id: '00000000-0000-4000-8000-0000000000a1',
-      userId: '00000000-0000-4000-8000-000000000001',
-      tier: 'basic',
-      jurisdiction: 'ID',
-      status: 'pending',
-      reviewedAt: null,
-      expiresAt: null,
-      createdAt: '2026-10-13T11:00:00Z',
-    },
-  ]);
 /** identity webauthn.list */
 export const passkeyList = (count = 1) =>
   Array.from({ length: count }, (_, index) => ({ credentialId: `cred${index}`, createdAt: '2026-10-13T11:00:00Z' }));

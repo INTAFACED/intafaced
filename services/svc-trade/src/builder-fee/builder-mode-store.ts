@@ -66,38 +66,3 @@ export class SqlBuilderModeAlertStore implements BuilderModeAlertStore {
     return AlertRow.array().parse(rows).map(alertOf);
   }
 }
-
-/** The same contract in memory, for the check's own tests: one open alert per venue and address. */
-export class MemoryBuilderModeAlertStore implements BuilderModeAlertStore {
-  readonly rows: BuilderModeAlert[] = [];
-
-  async open(a: Parameters<BuilderModeAlertStore['open']>[0]): Promise<BuilderModeAlert | null> {
-    if (this.rows.some((r) => r.venueId === a.venueId && r.builder === a.builder && r.clearedAt === null)) return null;
-    const row: BuilderModeAlert = {
-      id: String(this.rows.length + 1),
-      venueId: a.venueId,
-      builder: a.builder,
-      modeSeen: a.modeSeen,
-      requiredMode: a.requiredMode,
-      contact: a.contact,
-      openedAt: a.at,
-      clearedAt: null,
-      clearedMode: null,
-    };
-    this.rows.push(row);
-    return row;
-  }
-
-  async clear(a: Parameters<BuilderModeAlertStore['clear']>[0]): Promise<BuilderModeAlert | null> {
-    const i = this.rows.findIndex((r) => r.venueId === a.venueId && r.builder === a.builder && r.clearedAt === null);
-    const open = this.rows[i];
-    if (open === undefined) return null;
-    const cleared = { ...open, clearedAt: a.at, clearedMode: a.mode };
-    this.rows[i] = cleared;
-    return cleared;
-  }
-
-  async recent(limit: number): Promise<readonly BuilderModeAlert[]> {
-    return [...this.rows].sort((x, y) => y.openedAt.getTime() - x.openedAt.getTime() || Number(y.id) - Number(x.id)).slice(0, limit);
-  }
-}

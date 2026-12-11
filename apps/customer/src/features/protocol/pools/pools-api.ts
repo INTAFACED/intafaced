@@ -6,7 +6,6 @@ import {
   type IndexerCandleInterval,
   type PoolCursor,
 } from '@intafaced/contracts/indexer-procedures';
-import type { ProtocolPoolFees } from '@intafaced/contracts/protocol-fees';
 import type { ApiClient } from '../../../shared/api';
 
 export type { Pool, PoolCandle, PoolCursor, PoolDay, PoolListRow, PoolSwapsPage, PoolToken } from '@intafaced/contracts/indexer-procedures';
@@ -18,8 +17,6 @@ export type CandleInterval = IndexerCandleInterval;
  */
 export const isNotAPool = (failure: { code?: string; message?: string }) =>
   failure.code === 'indexer.not_a_pool' || failure.message === 'indexer.not_a_pool';
-
-export type PoolFees = ProtocolPoolFees;
 
 /** The protocol service's codes for the Fees panel; a code is matched exactly, never guessed from other text. */
 const hasCode = (failure: { code?: string; message?: string }, code: string) =>

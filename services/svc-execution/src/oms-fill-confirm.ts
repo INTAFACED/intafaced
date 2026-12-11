@@ -59,7 +59,7 @@ export type ChildFillFacts = {
   readonly status: 'filled' | 'partial';
 };
 
-export type OmsFillConfirmOk = {
+type OmsFillConfirmOk = {
   readonly ok: true;
   readonly confirmed: true;
   readonly clientAccepted: true;
@@ -70,7 +70,7 @@ export type OmsFillConfirmOk = {
   readonly confirmedAt: string;
 };
 
-export type OmsFillViewOk = {
+type OmsFillViewOk = {
   readonly ok: true;
   readonly confirmed: boolean;
   readonly clientAccepted: boolean;
@@ -81,7 +81,7 @@ export type OmsFillViewOk = {
   readonly confirmedAt: string | null;
 };
 
-export type OmsFillConfirmRefuse =
+type OmsFillConfirmRefuse =
   | { readonly ok: false; readonly reason: 'missing_parent'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'parent_store_unwired'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'not_found'; readonly detail: string }

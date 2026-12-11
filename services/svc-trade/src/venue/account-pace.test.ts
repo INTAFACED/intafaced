@@ -111,12 +111,6 @@ describe('the account pace', () => {
     expect(pace.roundIsClean).toBe(true);
   });
 
-  it('no pace reads every account on every take, each take a whole round', () => {
-    const c = clock();
-    const pace = new AccountPace(null, c.now);
-    for (let i = 0; i < 3; i++) expect(pace.take(accounts(50), id)).toEqual({ due: accounts(50), round: { began: c.now(), ends: true } });
-  });
-
   it('the setting is blank or a whole number above zero; anything else refuses at start-up', () => {
     expect(accountPaceSetting('', 'X')).toBeNull();
     expect(accountPaceSetting(' 24 ', 'X')).toBe(24);

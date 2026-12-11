@@ -147,6 +147,12 @@ export const liveOrderKey = (runId: string, seq: number) => `algo:order:${runId}
 export const liveLiquidateKey = (runId: string, seq: number) => `algo:liquidate:${runId}:${seq}`;
 export const liveStopKey = (runId: string, seq: number) => `algo:stop:${runId}:${seq}`;
 export const liveApproveKey = (strategyId: string, runId: string) => `algo:deploy:${strategyId}:${runId}:approve`;
+/**
+ * The one funding move of a run (J-algo-dev-06 #8): the person's wallet moves the amount the deploy wizard stated from
+ * their main venue account into the run's sub-account, under this key, before it signs the run's agent permission. A
+ * run has one funding move, so its sequence is always 1.
+ */
+export const liveFundKey = (strategyId: string, runId: string, seq = 1) => `algo:fund:${strategyId}:${runId}:${seq}`;
 
 export class InMemoryLiveRunStore implements LiveRunStore {
   private readonly runs = new Map<string, LiveRunRecord>();

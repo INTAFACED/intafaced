@@ -123,14 +123,10 @@ const schema = baseEnvSchema
       MATCHING_EDGE_SIGNING_SECRET: z.string().min(32).optional(),
 
       /**
-       * The protocol adapters' own status for the founder console (J-cex-spot-20 #3): svc-fix's listener that serves
-       * `GET /internal/status` (its FIX sessions and CompID map) and svc-ws's `GET /internal/sbe/consumers`. Each read is
-       * signed as `svc-edge` with that adapter's dedicated read key, never INTERNAL_SERVICE_SECRET. A blank URL or key
-       * leaves that half of `/admin/trade-ops/adapters/status` refused by name (`fix_status_unconfigured`,
-       * `ws_status_unconfigured`).
+       * The SBE adapter's own status for the founder console: svc-ws's `GET /internal/sbe/consumers`, signed as
+       * `svc-edge` with its dedicated read key, never INTERNAL_SERVICE_SECRET. A blank URL or key leaves
+       * `/admin/trade-ops/adapters/status` refused by name (`ws_status_unconfigured`).
        */
-      FIX_STATUS_URL: z.string().url().optional(),
-      FIX_STATUS_READ_SECRET: z.string().min(32).optional(),
       WS_STATUS_URL: z.string().url().optional(),
       WS_STATUS_READ_SECRET: z.string().min(32).optional(),
 

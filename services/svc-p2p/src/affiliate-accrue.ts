@@ -12,7 +12,7 @@ import { formatAmount, type Amount } from '@intafaced/ledger-client';
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 
-export const AFFILIATE_PRODUCER_PATH = '/internal/affiliates/accrue';
+const AFFILIATE_PRODUCER_PATH = '/internal/affiliates/accrue';
 
 export type AffiliateP2pFeeLeg = {
   readonly userId: string;
@@ -49,17 +49,6 @@ export function affiliateLegAfterP2pRelease(input: AffiliateLegAfterP2pReleaseIn
       feeEventId: `p2p.release:${input.tradeId}`,
     },
   ];
-}
-
-/** Awaited after ledger post; never throws (escrowRelease already happened). */
-export async function fireAffiliateAccrue(port: AffiliateAccruePort, legs: readonly AffiliateP2pFeeLeg[]): Promise<void> {
-  for (const leg of legs) {
-    try {
-      await port.accrueP2pFee(leg);
-    } catch {
-      /* identity down / 5xx / timeout — do not unwind escrowRelease */
-    }
-  }
 }
 
 const FETCH_MS = 2_000;

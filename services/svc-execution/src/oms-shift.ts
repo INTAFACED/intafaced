@@ -14,7 +14,7 @@ import type { FillConfirmStore } from './oms-fill-confirm.js';
 import type { AlgoKind, ApprovedAlgoParent, ApprovedAlgoParentStore } from './oms-start.js';
 import { refuseUnconfirmedHandoff } from './oms-unconfirmed.js';
 
-export type OmsShiftOk = {
+type OmsShiftOk = {
   readonly ok: true;
   readonly shifted: true;
   readonly parent: { readonly parentClientOrderId: string; readonly kind: AlgoKind };
@@ -22,7 +22,7 @@ export type OmsShiftOk = {
   readonly executionOwner: string;
 };
 
-export type OmsShiftRefuse =
+type OmsShiftRefuse =
   | { readonly ok: false; readonly reason: 'missing_parent'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'parent_store_unwired'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'not_found'; readonly detail: string }

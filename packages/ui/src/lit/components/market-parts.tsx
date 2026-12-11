@@ -40,7 +40,8 @@ export interface MarketTableLabels {
   /** The table's accessible name. */
   caption: string;
   market: string;
-  price: string;
+  /** With no label the price column is left out (a screen whose person hid its Last or Mark column). */
+  price?: string;
   /** With no label the change column is left out (a market whose venue publishes no 24h change). */
   change?: string;
   /** The 7-day line's header; with no `trend` on any row the column is left out. */
@@ -201,8 +202,15 @@ function MarketGrid<R extends MarketRow>({
         ),
     },
     ...lead.map(marked),
-    { key: 'price', label: labels.price, align: 'end', sortType: 'decimal', cell: (r) => (loading ? null : <Price value={r.price} />) },
   );
+  if (labels.price !== undefined)
+    columns.push({
+      key: 'price',
+      label: labels.price,
+      align: 'end',
+      sortType: 'decimal',
+      cell: (r) => (loading ? null : <Price value={r.price} />),
+    });
   if (labels.change !== undefined)
     columns.push({
       key: 'change',

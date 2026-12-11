@@ -82,6 +82,8 @@
   { "path": "notify.verifyTarget", "type": "mutation", "caller": "scope" },
   { "path": "notify.watchlistAlerts", "type": "query", "caller": "scope" },
   { "path": "reconciliationAlertFeed.list", "type": "query", "caller": "scope" },
+  { "path": "securityPage.read", "type": "query", "caller": "public" },
+  { "path": "securityPage.record", "type": "mutation", "caller": "scope" },
   { "path": "statusPage.badge", "type": "query", "caller": "public" },
   { "path": "statusPage.configure", "type": "mutation", "caller": "scope" },
   { "path": "statusPage.definition", "type": "query", "caller": "scope" },

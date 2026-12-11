@@ -23,7 +23,7 @@ export const COMPLETION_DEFINITION = {
  * part/whole as a percent string with two decimals, computed in integers (no
  * float). Null when nothing is counted: no finished order is not 0% completed.
  */
-export function percentString(part: number, whole: number): string | null {
+function percentString(part: number, whole: number): string | null {
   if (whole <= 0) return null;
   // basis points of a percent, rounded half up: part * 10000 / whole
   const bp = Math.floor((part * 10_000 * 2 + whole) / (whole * 2));

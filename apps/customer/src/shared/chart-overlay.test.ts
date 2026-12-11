@@ -13,3 +13,17 @@ describe('takingIn: the price scale takes in the lines as well as the bars', () 
     expect(takingIn([95, 110])(() => ({ priceRange: null })).priceRange).toEqual({ minValue: 95, maxValue: 110 });
   });
 });
+
+describe('takingIn over the chart’s own answer: a band the chart keeps clear at the top stays clear', () => {
+  it('keeps the margins the answer under it gives, with the lines taken into view', () => {
+    const bars = () => ({ priceRange: { minValue: 100, maxValue: 101 } });
+    const keepingBand = (original: () => { priceRange: { minValue: number; maxValue: number } | null } | null) => ({
+      ...original()!,
+      margins: { above: 44, below: 0 },
+    });
+    expect(takingIn([95, 110], keepingBand)(bars)).toEqual({
+      priceRange: { minValue: 95, maxValue: 110 },
+      margins: { above: 44, below: 0 },
+    });
+  });
+});

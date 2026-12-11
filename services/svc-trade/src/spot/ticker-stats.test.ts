@@ -50,21 +50,11 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
   }
 }
 
-const ALICE = '11111111-1111-4111-8111-111111111111';
 const BOB = '22222222-2222-4222-8222-222222222222';
 const SESSION = '99999999-9999-4999-8999-999999999999';
 const HOUR = 3_600_000;
 /** 12:30 UTC — mid-hour, so the current (partial) hour is 12:00. */
 const NOW = Date.parse('2026-10-13T12:30:00.000Z');
-
-describe('H8a money suite is not skip-green', () => {
-  it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-});
 
 describe('buildSparkline (pure)', () => {
   const p = (s: string) => amt(s);

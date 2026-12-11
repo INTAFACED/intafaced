@@ -4,9 +4,9 @@
  * PX-S03 invariant 12: never map to a plain limit without preview+consent.
  * Paper pegged stays paper.
  */
-export type OmsPegRefuseReason = 'peg_unsupported' | 'midpoint_unsupported' | 'relative_unsupported';
+type OmsPegRefuseReason = 'peg_unsupported' | 'midpoint_unsupported' | 'relative_unsupported';
 
-export type OmsPegRefuseField = 'peg' | 'midpoint' | 'relative' | 'pegOffset' | 'pegType' | 'kind';
+type OmsPegRefuseField = 'peg' | 'midpoint' | 'relative' | 'pegOffset' | 'pegType' | 'kind';
 
 export type OmsPegRefusal = {
   readonly ok: false;

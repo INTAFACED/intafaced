@@ -16,8 +16,8 @@
   width: 3rem;
   height: 2.5rem;
   padding: 0;
-  border: 1px solid var(--if-line);
-  border-radius: var(--if-r-sm);
+  border: 1px solid var(--lit-line-strong);
+  border-radius: var(--lit-radius-tile);
   background: none;
 }
 .pp-look-preview {
@@ -25,9 +25,9 @@
 }
 .pp-look-card {
   padding: 1.25rem;
-  border: 1px solid var(--if-line);
-  border-radius: var(--if-r-md);
-  background: var(--if-panel);
+  border: 1px solid var(--lit-line-strong);
+  border-radius: var(--lit-radius-tile);
+  background: var(--lit-solid-bg);
 }
 .pp-look-logo {
   display: block;
@@ -41,7 +41,7 @@
   font-size: 0.75rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--if-fg-3);
+  color: var(--lit-text-3);
 }
 .pp-look-item {
   margin: 0 0 0.5rem;
@@ -56,7 +56,7 @@
 .pp-look-button {
   display: block;
   padding: 0.7rem 1rem;
-  border-radius: var(--if-r-sm);
+  border-radius: var(--lit-radius-tile);
   text-align: center;
   font-weight: 650;
   background: var(--look-accent);
@@ -73,9 +73,9 @@
 }
 .pp-method {
   padding: 0.85rem 1rem;
-  border: 1px solid var(--if-line);
-  border-radius: var(--if-r-md);
-  background: var(--if-panel);
+  border: 1px solid var(--lit-line-strong);
+  border-radius: var(--lit-radius-tile);
+  background: var(--lit-solid-bg);
 }
 .pp-method-head {
   display: flex;

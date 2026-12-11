@@ -5,14 +5,14 @@
  * svc-ledger. Job flags are env pins, not cron proof. Process readiness
  * stays `ready: true`.
  */
-export const TOKEN_LEDGER_UNWIRED = 'token.ledger_unwired' as const;
-export const TOKEN_LEDGER_UNPROBED = 'token.ledger_unprobed' as const;
+const TOKEN_LEDGER_UNWIRED = 'token.ledger_unwired' as const;
+const TOKEN_LEDGER_UNPROBED = 'token.ledger_unprobed' as const;
 
 export type TokenLedgerReadyHonesty =
   | { readonly status: 'absent'; readonly code: typeof TOKEN_LEDGER_UNWIRED }
   | { readonly status: 'configured'; readonly code: typeof TOKEN_LEDGER_UNPROBED };
 
-export function tokenLedgerReadyHonesty(ledgerUrl: string | undefined | null): TokenLedgerReadyHonesty {
+function tokenLedgerReadyHonesty(ledgerUrl: string | undefined | null): TokenLedgerReadyHonesty {
   if (typeof ledgerUrl !== 'string' || ledgerUrl.trim().length === 0) {
     return { status: 'absent', code: TOKEN_LEDGER_UNWIRED };
   }

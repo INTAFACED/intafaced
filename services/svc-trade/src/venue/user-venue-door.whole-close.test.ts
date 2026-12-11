@@ -252,4 +252,32 @@ describe('UserVenueDoor: one whole take profit and one whole stop loss (J-deriva
     }
     expect(await resting()).toEqual(before);
   });
+
+  it("a stop move's new whole stop is judged without the one it replaces, and the old one is cancelled after it rests", async () => {
+    const wholeStops = async () => (await resting()).filter((o) => o.trigger?.role === 'stop_loss' && o.remaining === a('1'));
+    const [old] = await wholeStops();
+    expect(old?.venueClientOrderId).toBeTruthy();
+    const tp = (await resting()).find((o) => o.trigger?.role === 'take_profit' && o.remaining === a('1'))!;
+    const moved = trigger('sl-moved', 'stop_loss');
+    const prepareMove = (replacesClose: string) =>
+      d.prepare(principal, { owner, signer, intent: moved }, { replacesClose }).then(
+        (p) => p,
+        (e: unknown) => e,
+      );
+    // Naming any other order than the resting whole stop changes nothing: still refused, nothing prepared.
+    expect(((await prepareMove(tp.venueClientOrderId!)) as UserVenueDoorError).code).toBe('trade.venue_whole_close_taken');
+    expect((await refusal(moved))?.code).toBe('trade.venue_whole_close_taken');
+    // Naming the stop it replaces, the new stop is prepared, signed and rests beside it; then the old one is cancelled.
+    const prepared = await prepareMove(old!.venueClientOrderId!);
+    expect(prepared).not.toBeInstanceOf(Error);
+    const p = prepared as Awaited<ReturnType<UserVenueDoor['prepare']>>;
+    expect((await d.submit(principal, p.actionKey, await sign(p.prepared))).outcome).toMatchObject({ accepted: true });
+    expect(await wholeStops()).toHaveLength(2);
+    expect(
+      (await run({ kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: `order:${owner}:sl-whole-again` })).outcome,
+    ).toMatchObject({ accepted: true });
+    const left = await wholeStops();
+    expect(left).toHaveLength(1);
+    expect(left[0]?.venueClientOrderId).not.toBe(old!.venueClientOrderId);
+  });
 });

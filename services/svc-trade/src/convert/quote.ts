@@ -121,7 +121,7 @@ export function requireConvertQuoteTtlMs(convertQuoteTtlMs: number | null | unde
  * Floor/ceil a price onto the tick grid after a spread adjustment.
  * Buys round UP (user never underfunded); sells round DOWN (user never over-credited).
  */
-export function snapToTick(price: Amount, tickSize: Amount, side: OrderSide): Amount {
+function snapToTick(price: Amount, tickSize: Amount, side: OrderSide): Amount {
   if (tickSize <= 0n) return price;
   const rem = price % tickSize;
   if (rem === 0n) return price;

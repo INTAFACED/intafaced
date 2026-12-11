@@ -13,7 +13,6 @@ const en = {
   noCertificate: 'No certificate is published for this learning path.',
   xpPublished: '{xp} XP published',
   xpNotPublished: 'XP not published',
-  grantReference: 'Certificate grant reference',
   xpPublishedBoundary: 'XP publication does not confirm that Identity applied the award or changed your rank.',
   progressChanged: 'Certificate progress changed. No certification request was sent. Refresh this certificate and review again.',
   progressBoundary: 'Completion records are learning progress. They do not award a grade, certificate or XP.',
@@ -63,7 +62,6 @@ const es: Record<keyof typeof en, string> = {
   noCertificate: 'No hay ningún certificado publicado para esta ruta de aprendizaje.',
   xpPublished: '{xp} XP publicados',
   xpNotPublished: 'XP no publicados',
-  grantReference: 'Referencia de concesión del certificado',
   xpPublishedBoundary: 'La publicación de XP no confirma que Identity haya aplicado la recompensa o cambiado tu rango.',
   progressChanged:
     'El progreso del certificado ha cambiado. No se envió ninguna solicitud de certificación. Actualiza este certificado y revísalo de nuevo.',
@@ -118,7 +116,6 @@ const fr: Record<keyof typeof en, string> = {
   noCertificate: 'Aucun certificat n’est publié pour ce parcours d’apprentissage.',
   xpPublished: '{xp} XP publiés',
   xpNotPublished: 'XP non publiés',
-  grantReference: 'Référence d’attribution du certificat',
   xpPublishedBoundary: 'La publication des XP ne confirme pas qu’Identity a appliqué la récompense ou modifié votre rang.',
   progressChanged:
     'La progression du certificat a changé. Aucune demande de certification n’a été envoyée. Actualisez ce certificat et examinez-le de nouveau.',

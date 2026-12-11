@@ -319,7 +319,7 @@ describe('TradingSession', () => {
 
     // End refuses an ApproveAgent for an attacker key and keeps the live session key.
     act(() => root.unmount());
-    const liveKey = freshKey('u1');
+    const liveKey = await freshKey('u1');
     currentSession = {
       sessionId: 'fam.1',
       actionKey: 'session-key:u1:test-venue:fam.1',
@@ -535,7 +535,7 @@ describe('TradingSession uncertain order across reload (#12465)', () => {
   };
 
   it('after an uncertain answer and a reload, reads the order back by its business key and shows its real outcome with no second venue order', async () => {
-    const key = freshKey('u1');
+    const key = await freshKey('u1');
     const expectedKey = 'order:u1:session:fam.1:1';
     const { api, prepares, submits, byKeyReads } = liveApi({
       agentAddress: key.address,
@@ -582,7 +582,7 @@ describe('TradingSession uncertain order across reload (#12465)', () => {
   });
 
   it('when the reloaded tab still gets unknown from svc-trade, warns that it may be open, points to Open orders, blocks a new order, and unlocks once found', async () => {
-    const key = freshKey('u1');
+    const key = await freshKey('u1');
     const expectedKey = 'order:u1:session:fam.1:1';
     let found = false;
     const { api, prepares, submits, byKeyReads } = liveApi({
@@ -651,7 +651,7 @@ describe('TradingSession uncertain order across reload (#12465)', () => {
   });
 
   it('when the reloaded tab reads back a definite refusal, shows the refusal and clears the pending order', async () => {
-    const key = freshKey('u1');
+    const key = await freshKey('u1');
     const expectedKey = 'order:u1:session:fam.1:1';
     const { api, prepares, submits, byKeyReads } = liveApi({
       agentAddress: key.address,
@@ -688,7 +688,7 @@ describe('TradingSession uncertain order across reload (#12465)', () => {
   });
 
   it('after a 503 timeout on submit and a reload with no key held, reads back the real outcome even before starting a new session', async () => {
-    const key = freshKey('u1');
+    const key = await freshKey('u1');
     const expectedKey = 'order:u1:session:fam.1:1';
     const { api, prepares, submits, byKeyReads } = liveApi({
       agentAddress: key.address,
@@ -725,7 +725,7 @@ describe('TradingSession uncertain order across reload (#12465)', () => {
   });
 
   it('when the reloaded tab gets 404 (not on svc-trade), clears the pending order and explains nothing was placed', async () => {
-    const key = freshKey('u1');
+    const key = await freshKey('u1');
     const expectedKey = 'order:u1:session:fam.1:1';
     const { api, prepares, submits, byKeyReads } = liveApi({
       agentAddress: key.address,

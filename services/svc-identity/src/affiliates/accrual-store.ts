@@ -16,7 +16,7 @@ import { DEFAULT_AFFILIATE_FEE_SOURCE_MODULE, type CommissionRow } from './commi
 
 /** Blank / non-integer / out of 1..500 myAccruals window. Never invent 100. */
 export const IDENTITY_ACCRUALS_LIMIT_UNSET = 'identity.accruals_limit_unset' as const;
-export const ACCRUALS_LIMIT_MAX = 500;
+const ACCRUALS_LIMIT_MAX = 500;
 /** Incoming accrual rows disagree with immutable stored terms for the same fee event. */
 const AFFILIATE_ACCRUAL_CONFLICT = 'affiliate.accrual.conflict' as const;
 
@@ -115,7 +115,7 @@ function assertBatchSelfConsistent(rows: readonly CommissionRow[]): void {
 }
 
 /** Owner-published accrual page window. Missing / null / non-int / out of 1..max refuses. Never invent 100. */
-export function publishedAccrualsLimit(value: number | undefined | null): number {
+function publishedAccrualsLimit(value: number | undefined | null): number {
   if (value === undefined || value === null || !Number.isInteger(value) || value < 1 || value > ACCRUALS_LIMIT_MAX) {
     throw new AccrualsLimitUnsetError('Accruals limit is unset — refuse to invent 100', IDENTITY_ACCRUALS_LIMIT_UNSET);
   }
