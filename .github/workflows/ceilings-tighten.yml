@@ -63,6 +63,8 @@ jobs:
         run: |
           set -euo pipefail
           node tooling/ci/ceilings.mjs --tighten --built
+          # Every run's counts, one line, for project-state#4696's scorer: wire bytes are counted only on a build.
+          echo "ceilings reading: $(node tooling/ci/ceilings.mjs --json --built --ref HEAD | node -e 'process.stdout.write(JSON.stringify(JSON.parse(require("fs").readFileSync(0, "utf8")).counts))')"
           if git diff --quiet -- tooling/ci/ceilings.json; then echo "every ceiling is at its count + room"; exit 0; fi
           git diff -- tooling/ci/ceilings.json
           branch=ceilings/tighten
