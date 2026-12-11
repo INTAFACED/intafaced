@@ -627,26 +627,6 @@
         "!$TURBO_ROOT$/**/*.tsbuildinfo"
       ]
     },
-    "@intafaced/svc-pay#typecheck": {
-      "outputs": [],
-      "dependsOn": ["^build"],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/tooling/tracker/features.*",
-        "!$TURBO_ROOT$/**/{node_modules,dist,.next,.turbo,coverage}/**",
-        "!$TURBO_ROOT$/**/*.tsbuildinfo"
-      ]
-    },
-    "@intafaced/svc-protocol#typecheck": {
-      "outputs": [],
-      "dependsOn": ["^build"],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/tooling/tracker/features.*",
-        "!$TURBO_ROOT$/**/{node_modules,dist,.next,.turbo,coverage}/**",
-        "!$TURBO_ROOT$/**/*.tsbuildinfo"
-      ]
-    },
     "@intafaced/svc-support#typecheck": {
       "outputs": [],
       "dependsOn": ["^build", "@intafaced/connect-data-lake#build", "@intafaced/ledger-client#build", "@intafaced/quant-honesty#build"],
@@ -678,7 +658,6 @@
       "dependsOn": ["^build", "@intafaced/i18n#build", "@intafaced/money-math#build", "@intafaced/ui#build"],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/apps/admin/**",
         "$TURBO_ROOT$/apps/customer/**",
         "$TURBO_ROOT$/packages/i18n/**",
         "$TURBO_ROOT$/packages/money-math/**",
