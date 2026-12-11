@@ -5,11 +5,6 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { assertTestDatabase, createTestDatabase, postgresAvailable, type TestDatabase } from '@intafaced/db';
 import { PostgresSupportStore } from './store.js';
 
-/**
- * A stale reply on the real tables (SP-tickets-09, J-support-public-10 #8): a trail row someone else wrote after the
- * agent's last read refuses the comment or the status change under the ticket lock, and nothing is written.
- */
-
 const ADMIN_URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
 const migrationsDir = join(here, '..', 'drizzle');
@@ -19,8 +14,6 @@ const MIGRATIONS = readdirSync(migrationsDir)
   .map((f) => readFileSync(join(migrationsDir, f), 'utf8'));
 const USER = '5c0e0e01-1111-4111-8111-111111111111';
 
-// A per-run database (#6713): on the shared intafaced_test, another file's migration replay rewrote the status trigger
-// under this file's tests.
 const available = await postgresAvailable(ADMIN_URL);
 const db: TestDatabase | null = available ? await createTestDatabase({ service: 'support', url: ADMIN_URL, migrations: MIGRATIONS }) : null;
 const sql = db?.sql ?? null;

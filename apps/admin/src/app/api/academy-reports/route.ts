@@ -2,13 +2,6 @@ import { adminBffSession } from '@/lib/admin-bff-gate';
 import { moduleDisabledResponse } from '@/lib/modules';
 import { reportFile } from '@/lib/academy/enrolment-server';
 
-/**
- * A finished learner export (J-academy-15 #7) as the CSV file svc-academy stored, with its SHA-256 in a header, so the
- * download can be checked against the hash the page shows. An unfinished or expired export answers its refusal.
- *
- *   GET ?id=<task>
- */
-
 export const dynamic = 'force-dynamic';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

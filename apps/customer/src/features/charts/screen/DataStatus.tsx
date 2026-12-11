@@ -1,8 +1,3 @@
-/**
- * The chart's data status: the chip beside the title, the banner for the states that stop the chart reading as live, the
- * TEST label on test markets, and the source line. Every word comes from the data status (data-status.ts), never from
- * the page: a state the rules do not name is never guessed.
- */
 import type { ReactNode } from 'react';
 import type { DataStatus, TradeRefusal } from './data-status';
 import { chartsCopy } from './copy';
@@ -28,7 +23,6 @@ const CHIP_KEY = {
   loading: 'Status loading',
 } as const;
 
-/** The chip's words, with the age of the newest trade where the state judges one. */
 function chipText(status: DataStatus, t: Words): string {
   const word = t(CHIP_KEY[status.chip]);
   const showsAge = ['live', 'delayed', 'stale', 'down', 'threshold_unset'].includes(status.chip);
@@ -65,11 +59,6 @@ export function TestLabel({ status }: { status: DataStatus }) {
   );
 }
 
-/**
- * The banner for a state that stops the chart reading as live. Halted and not-open states give the time they took effect;
- * a time the route does not name is said so, never guessed. Nothing is shown for a live, class-unset or threshold-unset
- * chart: the chip carries those words.
- */
 export function StatusBanner({ status, format }: { status: DataStatus; format: (ms: number) => string }): ReactNode {
   const { t } = chartsCopy.useCopy();
   const tick = status.lastTradeMs === null ? t('Banner time unknown') : format(status.lastTradeMs);
@@ -98,7 +87,6 @@ export function StatusBanner({ status, format }: { status: DataStatus; format: (
     kind = 'stale';
     body = t('Banner stale', { seconds: String(status.feedAgeSeconds ?? 0), tick });
   } else if (status.chip === 'delayed' && status.delayedBy === 'class' && status.ageSeconds === null) {
-    // The class says delayed whatever the tape: the banner says so even when the newest trade is not read.
     kind = 'delayed';
     body = t('Banner delayed class no age');
   } else if (status.chip === 'delayed' && status.ageSeconds !== null) {
@@ -117,7 +105,6 @@ export function StatusBanner({ status, format }: { status: DataStatus; format: (
   );
 }
 
-/** The one line that says where the candles come from, so no bar is read as a trade it is not. */
 export function SourceLine() {
   const { t } = chartsCopy.useCopy();
   return (
@@ -127,7 +114,6 @@ export function SourceLine() {
   );
 }
 
-/** The words for a refusal of order entry, from the one rule (tradeRefusal) the chip and the trade link share. */
 export function refusalText(refusal: { code: TradeRefusal; state: string | null } | null, t: Words): string | null {
   if (refusal === null) return null;
   if (refusal.code === 'loading') return t('Refused loading');

@@ -2,10 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApiClient } from '../../../shared/api';
 import { venueApi } from '../venue-api';
 
-// Where the door names the venue's public read endpoint, a person's own fills, balances, positions, open orders and
-// orders by client id are read from this browser, so they count against the person's IP and not the box's;
-// everything else reads through the door. The person's own order labels come from the door's record, not the venue.
-
 const OWNER = '0x00000000000000000000000000000000000000AA';
 const STATUS = {
   enabled: true,
@@ -18,7 +14,6 @@ const STATUS = {
 };
 const NAMED = { baseUrl: 'https://api.hyperliquid-testnet.xyz', perpDexs: [] };
 
-/** The venue's own answers, by request type (TEST figures). */
 const VENUE: Record<string, unknown> = {
   clearinghouseState: {
     marginSummary: { accountValue: '125.5', totalNtlPos: '0', totalRawUsd: '125.5', totalMarginUsed: '0' },
@@ -74,7 +69,6 @@ const VENUE: Record<string, unknown> = {
       },
     },
   },
-  /** Three orders as the venue keeps them, oldest first here: the reader lists them newest placed first. */
   historicalOrders: [
     { n: 11, side: 'B', status: 'canceled', at: 1795435100000 },
     { n: 12, side: 'A', status: 'filled', at: 1795435150000 },
@@ -115,15 +109,12 @@ const VENUE: Record<string, unknown> = {
   userFunding: [],
 };
 
-/** The person's own labels, as the door's record answers them (TEST). */
 const LABELS = [{ venueClientOrderId: '0x000000000000000000000000000000ab', label: 'my-dip-buy' }];
-/** The type the person placed each order as, from the door's record: the venue recorded 0x…13, a market order, as a limit. */
 const TYPES = [
   { venueClientOrderId: '0x000000000000000000000000000000ab', type: 'limit' },
   { venueClientOrderId: '0x00000000000000000000000000000013', type: 'market' },
 ];
 
-/** A door that answers its status and counts every other read it is asked. */
 function door(status: unknown) {
   const asked: string[] = [];
   const api = createApiClient({
@@ -139,7 +130,6 @@ function door(status: unknown) {
   return { api, asked };
 }
 
-/** The test network, answering by request type, with every request it was sent. */
 function testNetwork() {
   const sent: { url: string; body: Record<string, unknown> }[] = [];
   const fetchMock = vi.fn(async (url: string, init: { body: string }) => {
@@ -229,7 +219,6 @@ describe("the desk's own-wallet reads", () => {
       { type: 'userFunding', user: OWNER.toLowerCase(), startTime: Date.parse('2026-11-20T10:00:00.000Z') },
     ]);
     expect(read.ok && read.data.value).toEqual([]);
-    // With no market named, each is refused in the door's words before anything is read; none goes through the door.
     for (const r of [await venue.leverage(OWNER, ''), await venue.isolatedMargin(OWNER, { symbol: '' })])
       expect(r).toMatchObject({ ok: false, code: 'trade.venue_request_invalid', status: 400 });
     expect(asked).toEqual([]);
@@ -287,9 +276,7 @@ describe("the desk's own-wallet reads", () => {
       oid: '0x000000000000000000000000000000ab',
     });
     expect(one.ok && one.data.value && [one.data.value.label, one.data.value.status]).toEqual(['my-dip-buy', 'canceled']);
-    // Only the labels went through the door, once: the second read's order was already covered by the kept list.
     expect(asked).toEqual(['/api/trade/trpc/venueOrderLabels.list']);
-    // The person's own signed action may set a label: the next order read asks for the labels again.
     await venue.submit('order:test:1', { digest: '0x01', signature: '0x02', signedBy: OWNER });
     await venue.openOrders(OWNER);
     expect(asked).toEqual(['/api/trade/trpc/venueOrderLabels.list', '/api/trade/trpc/venueOrderLabels.list']);
@@ -313,7 +300,6 @@ describe("the desk's own-wallet reads", () => {
     const venue = venueApi(api);
     const first = await venue.orderHistory(OWNER, { limit: '20' });
     expect(sent.map((s) => s.body)).toContainEqual({ type: 'historicalOrders', user: OWNER.toLowerCase() });
-    // Each order in the type the person placed it as, from the door's record; one placed elsewhere keeps the venue's word.
     expect(
       first.ok && first.data.orders.map((r) => [r.order.venueClientOrderId, r.order.status, r.order.type, r.order.label, r.placedAt]),
     ).toEqual([
@@ -322,10 +308,8 @@ describe("the desk's own-wallet reads", () => {
       ['0x000000000000000000000000000000ab', 'canceled', 'limit', 'my-dip-buy', new Date(1795435100000).toISOString()],
     ]);
     expect(first.ok && first.data.next).toBeNull();
-    // A filter, and a page marker naming the order the page before ended on.
     const buys = await venue.orderHistory(OWNER, { side: 'buy', before: '0x00000000000000000000000000000013', limit: '20' });
     expect(buys.ok && buys.data.orders.map((r) => r.order.venueClientOrderId)).toEqual(['0x000000000000000000000000000000ab']);
-    // Only the labels went through the door: the venue's history was read from this browser.
     expect(asked).toEqual(['/api/trade/trpc/venueOrderLabels.list']);
   });
 
@@ -372,7 +356,6 @@ describe("the desk's own-wallet reads", () => {
       vi.fn(async () => new Response('busy', { status: 429 })),
     );
     const { api } = door({ ...STATUS, walletReads: NAMED });
-    // The refused read is tried once more when the venue's rate-limit hold ends (at most a minute).
     vi.useFakeTimers({ toFake: ['setTimeout'] });
     try {
       const reading = venueApi(api).positions(OWNER);

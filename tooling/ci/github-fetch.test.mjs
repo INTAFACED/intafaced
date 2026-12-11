@@ -8,7 +8,6 @@ import { SERVER_ERROR_WAITS_MS, githubFetch, parseIncluded } from './github-fetc
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-/** Runs `fn` with no token in the env and a stand-in `gh` on PATH that records its arguments and stdin. */
 async function withFakeGh(reply, fn) {
   const dir = mkdtempSync(join(tmpdir(), 'fake-gh-'));
   const log = join(dir, 'log.json');
@@ -61,10 +60,6 @@ test('#3160: with no token a call goes through gh, which signs in itself; no tok
   });
 });
 
-// The past mistake (project-state#3160): a tooling/ci script that called GitHub with fetch and its own GH_TOKEN, so a
-// person ran it by hand as `GH_TOKEN=$(gh auth token) node ...`, which the machine's deny rule refuses. Moved to
-// githubFetch: journey-seal, journeys-revive, ci-jobs-seal, journey-touch, main-first, review-marker. Not yet moved
-// (this list only shrinks; a script leaves it when it calls githubFetch):
 const NOT_YET = new Set([
   'app-token.mjs',
   'bisect-main.mjs',
@@ -78,7 +73,6 @@ const NOT_YET = new Set([
   'test-judge.mjs',
 ]);
 
-/** A script that names the GitHub API and calls the global fetch itself. */
 export const callsGithubWithFetch = (text) => text.includes('https://api.github.com') && /(^|[^.\w])fetch\(/m.test(text);
 
 test('#3160: a tooling/ci script calls GitHub through githubFetch (github-fetch.mjs), never fetch with its own token', () => {
@@ -98,7 +92,6 @@ test("#3160 replayed: main's journey-seal.mjs, before the move, fails the check"
   assert.equal(callsGithubWithFetch(before.replace('await fetch(', 'await githubFetch(')), false);
 });
 
-/** Runs `fn` with a token in the env and fetch answering `statuses` in turn; returns what was asked and slept. */
 async function withAnswers(statuses, fn) {
   const real = globalThis.fetch;
   const env = { ...process.env };
@@ -118,9 +111,6 @@ async function withAnswers(statuses, fn) {
   }
 }
 
-// The past mistake (project-state#2548, 30 Nov 2026): the merge seal's one read of a run's jobs got GitHub's 502 and the
-// seal went red on #11847 (run 46448791755) and #11848 (run 46454204163), so neither could merge. Before this, only
-// test-diff-guard asked a 5xx again (#10474), in a loop of its own; now every tooling/ci reader does, here.
 const JOBS = 'https://api.github.com/repos/INTAFACED/intafaced/actions/runs/46449685146/jobs?filter=latest&per_page=30&page=1';
 
 test('#2548: a read that GitHub answers 502 is asked again after a wait, replayed on the seal of run 46454204163', async () => {
@@ -130,7 +120,6 @@ test('#2548: a read that GitHub answers 502 is asked again after a wait, replaye
     assert.equal(asked.length, 2);
     assert.deepEqual(slept, [SERVER_ERROR_WAITS_MS[0]]);
   });
-  // An outage that outlasts every wait: the last answer stands, so the caller still fails closed with its status.
   await withAnswers([502, 503, 504, 200], async ({ asked, slept, sleep }) => {
     const res = await githubFetch(JOBS, { method: 'GET' }, { sleep });
     assert.equal(res.status, 504);
@@ -140,7 +129,6 @@ test('#2548: a read that GitHub answers 502 is asked again after a wait, replaye
 });
 
 test('#2548: a write, a refusal and a not-found are never asked twice', async () => {
-  // A POST's 5xx may have landed (a job re-run started): asking again could start it twice.
   await withAnswers([502, 200], async ({ asked, slept, sleep }) => {
     const res = await githubFetch('https://api.github.com/repos/o/r/actions/jobs/1/rerun', { method: 'POST' }, { sleep });
     assert.equal(res.status, 502);

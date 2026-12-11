@@ -164,7 +164,6 @@ describe('status subscriptions', () => {
     expect(outbox.mail.filter((m) => m.subject.startsWith('Status update') && m.to === 'trading@example.com')).toHaveLength(1);
     await h.subs.fanOut({ ...notice, id: 'n3', kind: 'changelog' });
     expect(outbox.mail.filter((m) => m.subject.includes('n3'))).toHaveLength(0);
-    // A fee change is on the notice board, not a status update: no mail, whatever the subscriber chose.
     const sent = outbox.mail.length;
     await h.subs.fanOut({ ...notice, id: 'n4', kind: 'fee_change' });
     expect(outbox.mail).toHaveLength(sent);
@@ -360,7 +359,7 @@ describe('webhook targets', () => {
       'fd00::1',
       'fe80::1',
       '::ffff:10.0.0.1',
-      '2002:5db8:d822::1', // 6to4 is refused whole, whatever IPv4 it carries: its relay can reach any address
+      '2002:5db8:d822::1',
     ])
       expect(privateAddress(ip), ip).toBe(true);
     for (const ip of ['93.184.216.34', '2606:4700::1111', '::ffff:5db8:d822']) expect(privateAddress(ip), ip).toBe(false);
@@ -439,7 +438,6 @@ describe('subscriber desk (SP-status-04 delivery rows and safeguards)', () => {
     expect(confirmations()).toBe(1);
     await h.subs.importSubscribers({ source: 'test-list', emails: ['new@example.com'] });
     expect(confirmations()).toBe(1);
-    // Imported is not active: nothing but the confirmation reaches it.
     await h.subs.fanOut(notice);
     expect(confirmations()).toBe(1);
   });
@@ -479,7 +477,6 @@ describe('subscriber desk (SP-status-04 delivery rows and safeguards)', () => {
     await h.subscribe('second@example.com');
     for (const mail of [...mailer.mail]) await h.subs.confirm(linkIn(mail, '/status/confirm'));
     await h.subs.fanOut(notice);
-    // A transport that throws fails its own row and the fan-out goes on to the next subscriber.
     const statuses = async () => Object.fromEntries((await h.subs.eventDeliveries(notice.id)).rows.map((r) => [r.email, r.status]));
     expect(await statuses()).toEqual({ 'first@example.com': 'failed', 'second@example.com': 'accepted' });
     await h.subscribe('late@example.com');
@@ -499,7 +496,6 @@ describe('subscriber desk (SP-status-04 delivery rows and safeguards)', () => {
     await h.subscribe('waiting@example.com');
     for (let i = 0; i < 5; i += 1) await h.subs.importSubscribers({ source: 'test-list', emails: ['waiting@example.com'] });
     expect(outbox.mail.filter((m) => m.to === 'waiting@example.com')).toHaveLength(1);
-    // Its own hourly budget was not spent by the imports.
     expect(await h.subscribe('waiting@example.com')).toMatchObject({ state: 'confirmation_sent' });
   });
 

@@ -8,11 +8,6 @@ import { CampaignService } from './campaigns.js';
 import { CampaignsError } from './codes.js';
 import { ReferralService, quoteOf, tierMeets } from './referrals.js';
 
-/**
- * Referral programmes and invitee progress against real Postgres (CM-referral-02, J-campaigns-06 #1 #2). No money moves
- * here: the invariant is that each invitee qualifies at most once, from their own counted events only.
- */
-
 const adminUrl = process.env.TEST_DATABASE_URL?.trim();
 if (!adminUrl && (process.env.REQUIRE_POSTGRES === '1' || process.env.CI === 'true' || process.env.CI === '1')) {
   throw new Error('TEST_DATABASE_URL is required');
@@ -91,7 +86,6 @@ const fill = (userId: string, quoteAmount: string, fillId = `fill-${(events += 1
   referrals.onFill({ userId, fillId, marketId: MARKET, quoteAmount, at: new Date().toISOString() });
 const listed = async () => (await referrals.myInvitees({ referrerId: REFERRER })).invitees;
 
-// Without Postgres (a laptop with none) the store's tests do not run; CI requires it above, so they always run there.
 if (db)
   describe('referral programmes and invitee progress (CM-referral-02)', () => {
     beforeEach(async () => {
@@ -145,24 +139,22 @@ if (db)
         [2, 'in_progress', programme.id],
       ]);
       expect(list.invitees[1]!.steps).toEqual({ verified: false, deposited: false, traded: false });
-      // The bounded summary: no id, handle or amount of the invitee appears anywhere in it.
       const text = JSON.stringify(list);
       for (const id of [FRIEND, EARLY]) expect(text.includes(id)).toBe(false);
       expect(Object.keys(list.invitees[1]!).sort()).toEqual(
         ['attachedAt', 'place', 'programme', 'qualifiedAt', 'state', 'steps', 'windowClosesAt'].sort(),
       );
-      // Another referrer sees none of them.
       expect((await referrals.myInvitees({ referrerId: OTHER })).invitees).toEqual([]);
     });
 
     it('qualifies exactly once when the last step is done, and a redelivered event changes nothing', async () => {
       await live();
       await attach(FRIEND);
-      await verify(FRIEND, 'basic'); // below the programme's tier: not counted
+      await verify(FRIEND, 'basic');
       expect((await listed())[0]!.steps.verified).toBe(false);
       await verify(FRIEND, 'full', 'kyc-full');
       await deposit(FRIEND, '15', 'dep-1');
-      await deposit(FRIEND, '15', 'dep-1'); // the same deposit again
+      await deposit(FRIEND, '15', 'dep-1');
       expect((await listed())[0]!.steps).toEqual({ verified: true, deposited: false, traded: false });
       await deposit(FRIEND, '5', 'dep-2');
       await fill(FRIEND, '30', 'fill-1');
@@ -171,7 +163,6 @@ if (db)
       const [done] = await listed();
       expect(done!.state).toBe('qualified');
       expect(done!.steps).toEqual({ verified: true, deposited: true, traded: true });
-      // Every event delivered again, and a later one: qualified stays at the same moment, written once.
       await verify(FRIEND, 'full', 'kyc-full');
       await deposit(FRIEND, '15', 'dep-1');
       await fill(FRIEND, '20', 'fill-2');
@@ -186,13 +177,11 @@ if (db)
       await live();
       await attach(FRIEND);
       await deposit(FRIEND, '100', 'dep-btc', 'BTC');
-      await deposit(OTHER, '100', 'dep-other'); // not an invitee
+      await deposit(OTHER, '100', 'dep-other');
       expect((await listed())[0]!.steps.deposited).toBe(false);
-      // A fill on a market quoted in another asset does not count.
       referrals = new ReferralService({ sql: db!.sql, markets: { symbolOf: async () => 'ETH/BTC' } });
       await fill(FRIEND, '1000');
       expect((await listed())[0]!.steps.traded).toBe(false);
-      // An event from before the attach does not count.
       await referrals.onDeposit({ userId: FRIEND, depositId: 'dep-before', asset: 'USDT', amount: '100', at: ago(HOUR) });
       expect((await listed())[0]!.steps.deposited).toBe(false);
     });

@@ -1,15 +1,3 @@
-/**
- * Copied positions (CB-copy-09/10): each copied buy of one follow, with how much of it is still open.
- *
- * A position is one copied buy (`copy_placed_mirrors`, side buy) and holds the coin its fills left the follower, net of
- * a fee taken in the coin. Sells come off it in this order: first the follower's own closes of that position
- * (`copy_close_orders`, keyed on the copied buy's leader fill), then every sell that names no position, oldest
- * position first: the leader's copied sells and a flatten of the whole follow. A sell still on the book counts as
- * closing; a close whose order is not on the book yet counts as closing too (its outcome is not known). What is left
- * is floored to the market's lot, since less than one lot cannot be sold.
- *
- * Read only from this service's own spot tables. Never a book price, never a balance.
- */
 import { div, formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import type { Sql } from 'postgres';
 import { copyFlattenClientOrderId } from './follower-flatten-port.js';
@@ -17,25 +5,20 @@ import { copyFlattenClientOrderId } from './follower-flatten-port.js';
 export type CopiedPositionStatus = 'buying' | 'open' | 'closing' | 'closed';
 
 export type CopiedBuy = {
-  /** The follower's buy order id: the position's handle on the wire. */
   readonly orderId: string;
   readonly leaderFillId: string;
   readonly symbol: string;
   readonly marketId: string;
   readonly baseAsset: string;
   readonly lotSize: Amount;
-  /** Coin the buy's fills left the follower. */
   readonly received: Amount;
-  /** The buy order can still fill. */
   readonly live: boolean;
   readonly placedAt: Date;
-  /** Gross base filled and quote paid across the buy's fills, and how many fills: the entry. Omitted → none. */
   readonly entryQty?: Amount;
   readonly entryCost?: Amount;
   readonly fills?: number;
 };
 
-/** One sell's effect: what it sold, and what it still holds on the book (or may yet sell). */
 export type CopiedSell = { readonly sold: Amount; readonly pending: Amount };
 
 export type CopiedPosition = {
@@ -46,28 +29,22 @@ export type CopiedPosition = {
   readonly baseAsset: string;
   readonly lotSize: Amount;
   readonly bought: Amount;
-  /** Sellable now: lot-floored, never below zero. */
   readonly open: Amount;
   readonly closing: Amount;
   readonly status: CopiedPositionStatus;
   readonly placedAt: Date;
-  /** The buy's fills: base filled, quote paid and how many. Absent when the reader does not know them. */
   readonly entryQty?: Amount;
   readonly entryCost?: Amount;
   readonly fills?: number;
-  /** Set on a follow that copies on the venue (venue-copy.ts): every figure here is the venue's own, read at `asOf`. */
   readonly reportedBy?: { readonly venue: string; readonly test: boolean; readonly asOf: Date };
 };
 
 export type CopiedPositionInputs = {
   readonly buys: readonly CopiedBuy[];
-  /** Closes of one position, by that position's leader fill id. */
   readonly targeted: ReadonlyMap<string, readonly CopiedSell[]>;
-  /** Sells that name no position, by market symbol. */
   readonly untargeted: ReadonlyMap<string, readonly CopiedSell[]>;
 };
 
-/** Pure: the allocation the module comment describes. Newest position first. */
 export function allocateCopiedPositions(input: CopiedPositionInputs): CopiedPosition[] {
   type Work = { buy: CopiedBuy; held: Amount; closing: Amount };
   const work: Work[] = input.buys.map((buy) => {
@@ -124,7 +101,6 @@ export function allocateCopiedPositions(input: CopiedPositionInputs): CopiedPosi
   return out.sort((a, b) => b.placedAt.getTime() - a.placedAt.getTime() || cmp(b.orderId, a.orderId));
 }
 
-/** Sellable copied coin in one market across a follow's open positions: the most a leader close may copy. */
 export function sellableInMarket(positions: readonly CopiedPosition[], symbol: string): Amount {
   let total = 0n;
   for (const position of positions) if (position.symbol === symbol) total += position.open;
@@ -152,7 +128,6 @@ type BuyRow = {
 
 type SellRow = { key: string; qty: string; filled_qty: string; status: string | null };
 
-/** The SQL reader over this service's spot tables. */
 export function sqlCopiedPositions(sql: Sql): ReadCopiedPositions {
   return async ({ followId, followerId }) => {
     const buys = await sql<BuyRow[]>`
@@ -208,7 +183,6 @@ export function sqlCopiedPositions(sql: Sql): ReadCopiedPositions {
   };
 }
 
-/** A sell row's effect. No order yet (`status` null): its whole quantity may still sell. */
 function sellEffect(row: { qty: string; filled_qty: string; status: string | null }): CopiedSell {
   const qty = parseAmount(row.qty);
   const filled = parseAmount(row.filled_qty);
@@ -244,7 +218,6 @@ function cmp(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-/** Wire form of one position row. */
 export function copiedPositionWire(position: CopiedPosition) {
   return {
     positionId: position.orderId,
@@ -260,12 +233,6 @@ export function copiedPositionWire(position: CopiedPosition) {
   };
 }
 
-/**
- * One market's copied position, by average entry (J-copy-bots-otc-06 #2; CB-copy-pro-share-01): every copied buy's fills
- * in that market, the average entry price (quote paid over base filled, so sells never move it) and what is open.
- * Funding is null: a spot position has no funding data, and the screen says "Not set". No fills, or any position in the
- * market whose fills are not known → average entry and fills null, never a guess from part of them.
- */
 export function copiedMarketPositions(positions: readonly CopiedPosition[]) {
   const by = new Map<string, { fills: number; qty: Amount; cost: Amount; open: Amount; known: boolean }>();
   for (const p of positions) {

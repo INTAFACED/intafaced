@@ -3,7 +3,6 @@ import { rankPerksSchema, rankStateSchema } from '@intafaced/contracts/identity'
 import { numberFormatter } from '@intafaced/i18n/display';
 
 const xpCount = z.string().regex(/^(0|[1-9]\d*)$/);
-// The mounted producer emits Date.toISOString(), not an arbitrary display date.
 const rankDate = rankStateSchema.shape.updatedAt.refine((value) => {
   const time = Date.parse(value);
   return Number.isFinite(time) && new Date(time).toISOString() === value;

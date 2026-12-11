@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { beginEnrollAnotherPasskey, enrollAnotherPasskey } from './enroll-another-passkey.js';
 import { beginEnrollPasskey, toRegistrationResponseJSON, type PasskeyCeremony } from './enroll-passkey.js';
 
-// The WebAuthn library, watched: enrolling another passkey runs the ceremony it is given, never a copy of its own.
 vi.mock('@simplewebauthn/server', async (importOriginal) => {
   const real = await importOriginal<typeof import('@simplewebauthn/server')>();
   return {

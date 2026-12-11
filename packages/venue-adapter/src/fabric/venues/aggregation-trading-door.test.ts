@@ -1,11 +1,3 @@
-/**
- * D27-P4 venue.aggregation trading half — factory door through the package
- * surface (`@intafaced/venue-adapter` index), not deep fabric imports alone.
- *
- * Promise: market-data, trade, and account factories share
- * PUBLIC_MARKET_DATA_VENUE_IDS; unknown ids return null; signed ops refuse
- * without credentials or wired HTTP port.
- */
 import { describe, expect, it } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client';
 import { VenueCredentialsMissingError } from '@intafaced/venue-contracts';

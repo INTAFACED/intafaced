@@ -4,7 +4,6 @@ import { createSupportRouter } from '../router.js';
 import { SupportService } from '../support-service.js';
 import { createTicketKbLoopObserver } from '../ticket-kb-loop-observation.js';
 
-/** Test-only: the Fastify app `index.ts` listens on (`createSupportHttpApp`), over an in-memory desk. */
 export async function mountedSupportApp(identitySecret: string | undefined) {
   const loop = createTicketKbLoopObserver();
   const app = await createSupportHttpApp({

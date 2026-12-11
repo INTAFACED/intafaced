@@ -8,12 +8,6 @@ import { FailureNote, ScrollTable, Section, Waiting } from './volt-parts';
 import { campaignDrawCopy } from './campaign-draw-copy';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 
-/**
- * A lucky draw (CM-promotions-events-02, J-campaigns-12): its prize table, how chances are earned and the cap for each user
- * type, the odds as they stand, the caller's own chances, the seed's commitment and the entry list's hash, and why the
- * draw does not run. Everything shown is read from svc-campaigns. `version` changes after a join, so the board is read
- * again.
- */
 export function CampaignDraw({ campaign, version }: { campaign: CampaignView; version: string }) {
   const api = useApi();
   const { t, renderedLocale } = campaignDrawCopy.useCopy();

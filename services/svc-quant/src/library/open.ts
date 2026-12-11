@@ -30,7 +30,6 @@ function refuse(code: typeof QUANT_DATABASE_URL_UNSET | typeof QUANT_DATABASE_PO
   };
 }
 
-/** The strategy library store. No URL means every call refuses by name. Pool size is never invented. */
 export function openLibraryRepository(env: { DATABASE_URL?: string | undefined; DATABASE_POOL_MAX?: string | undefined }): {
   repository: LibraryRepository;
   close: () => Promise<void>;

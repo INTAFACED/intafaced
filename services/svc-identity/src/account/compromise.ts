@@ -1,12 +1,3 @@
-/**
- * "My account is compromised" (I-signin-sessions-28, J-identity-13 #3 to #5). The shapes and the refusals are in
- * `@intafaced/contracts/identity-compromise`. Identity keeps the case: it moves no money and reads no other service.
- *
- * `openCompromiseCase` runs inside the caller's transaction, after the password check: it ends every session and API
- * key, sets the owner's own freeze (`applySelfFreeze`, reason `compromise`) and opens the case, all or nothing, so a
- * crash never leaves keys revoked with no freeze, or a freeze with no case. It is idempotent on the open case: while one
- * is open it returns that case and ends nothing more.
- */
 import type { Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
 import {
@@ -30,14 +21,8 @@ type CaseRow = { id: string; opened_at: Date; sessions_ended: number; keys_ended
 
 export type OpenedCase = { caseId: string; openedAt: Date; changed: boolean; sessionsEnded: number };
 
-/**
- * Opens the case, or returns the open one. Call inside a transaction that already checked the password. Every press
- * ends every session and API key and makes sure the owner's freeze is on, so a second press after an attacker signed
- * in again, or after the person lifted the freeze, secures the account again; it still returns the same case.
- */
 export async function openCompromiseCase(tx: Queryable, userId: string): Promise<OpenedCase> {
   await tx`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
-  // Counted here, before the freeze, so the case says what this press ended even when a freeze was already open.
   const sessions = await tx<Array<{ id: string }>>`
     UPDATE sessions SET revoked = true WHERE user_id = ${userId} AND revoked = false RETURNING id`;
   const keys = await tx<Array<{ id: string }>>`
@@ -63,18 +48,14 @@ async function openCase(sql: Sql, userId: string): Promise<CaseRow | null> {
   return rows[0] ?? null;
 }
 
-/** The person's open case with its checklist and notes, or null. */
 export async function readCompromiseCase(sql: Sql, userId: string): Promise<CompromiseCase | null> {
   const row = await openCase(sql, userId);
   if (!row) return null;
-  // What identity saw after the case opened: the first password change, and the first second step set up or replaced
-  // (a removal alone never ticks it: taking the authenticator off weakens the account, it does not review it).
   const [seen] = await sql<Array<{ password: Date | null; second_factor: Date | null }>>`
     SELECT
       min(changed_at) FILTER (WHERE change = 'password_changed') AS password,
       min(changed_at) FILTER (WHERE change IN ('totp_added', 'totp_replaced', 'passkey_added')) AS second_factor
     FROM security_factor_events WHERE user_id = ${userId} AND changed_at >= ${row.opened_at}`;
-  // Every key ended when the case opened; a key made since (live now) puts the item back to be done.
   const [liveKeys] = await sql<Array<{ n: number }>>`
     SELECT count(*)::int AS n FROM api_keys WHERE user_id = ${userId} AND revoked = false`;
   const reviews = await sql<Array<{ item: CompromiseReviewItem; reviewed_at: Date }>>`
@@ -99,7 +80,6 @@ export async function readCompromiseCase(sql: Sql, userId: string): Promise<Comp
   };
 }
 
-/** A stolen-funds report as a note on the open case. The same request id answers the first note. Moves no money. */
 export async function reportStolenFunds(
   sql: Sql,
   input: { userId: string; body: string; clientRequestId: string },
@@ -117,7 +97,6 @@ export async function reportStolenFunds(
   return { noteId: first[0]!.id, changed: false };
 }
 
-/** The person reviewed their devices or addresses while the case is open. The first review's time stands. */
 export async function markCompromiseReviewed(
   sql: Sql,
   input: { userId: string; item: CompromiseReviewItem },

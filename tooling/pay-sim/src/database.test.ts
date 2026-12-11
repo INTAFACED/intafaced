@@ -1,11 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
-/**
- * A stand-in for postgres.js that keeps PostgreSQL's statement_timeout rule, without a clock: a statement that would
- * take longer than its connection's `statement_timeout` is cancelled with the server's own message. CREATE DATABASE
- * takes 6 s here, past the work clients' 5 s wait, as it does on a busy shared test server. Every other statement is
- * instant.
- */
 const CREATE_DATABASE_TAKES_MS = 6_000;
 const statements: Array<{ text: string; statementTimeout: number }> = [];
 
@@ -45,7 +39,6 @@ it('creates its own database when CREATE DATABASE outlasts the work clients’ 5
   const create = statements.find((s) => s.text.startsWith('CREATE DATABASE'));
   expect(create?.text).toBe(`CREATE DATABASE "${database.database}"`);
   expect(create?.statementTimeout).toBe(CREATE_DATABASE_MS);
-  // The work inside the owned database keeps the 5 s statement wait.
   const work = statements.find((s) => s.text.startsWith('CREATE EXTENSION'));
   expect(work?.statementTimeout).toBe(5_000);
 

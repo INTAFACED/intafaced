@@ -11,7 +11,6 @@ import {
   type RegistrationResponseJSON,
 } from './webauthn.js';
 
-/** A software passkey: its stored credential and assertions over any challenge. */
 export function softPasskey() {
   const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
   const { x, y } = publicKey.export({ format: 'jwk' });
@@ -42,16 +41,10 @@ export function softPasskey() {
   };
 }
 
-/** The COSE_Key of an ML-DSA-65 public key: kty AKP (7), alg -49, pub (-1) (RFC 9964). */
 export function coseKeyFromMlDsa65(pub: Uint8Array, extra: ReadonlyArray<[CborValue, CborValue]> = []): Buffer {
   return Buffer.from(encodeCbor(new Map<CborValue, CborValue>([[1, 7], [3, ML_DSA_65], [-1, new Uint8Array(pub)], ...extra])));
 }
 
-/**
- * A software ML-DSA-65 authenticator, built on `@noble/post-quantum` the way 1Password's and Yubico's are specified:
- * registration with attestation `none`, and assertions signed with pure ML-DSA-65 (empty context) over
- * authenticatorData || SHA-256(clientDataJSON).
- */
 export function softMlDsaPasskey(opts: { rpID?: string; origin?: string } = {}) {
   const rpID = opts.rpID ?? 'localhost';
   const origin = opts.origin ?? 'http://localhost:3000';

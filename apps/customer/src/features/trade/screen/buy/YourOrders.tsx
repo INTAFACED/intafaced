@@ -15,12 +15,10 @@ import { usePendingNote } from './order-flow';
 import { clearPending, runGuarded, type Pending } from './write-lock';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 
-/** The orders read is polled every 10 s; older than this it reads Stale. */
 const ORDERS_STALE_AFTER_MS = 30_000;
 
 type Notice = { text: string; tone: 'ok' | 'warn'; recheck?: { order: Order; pendingId: string } };
 
-/** "Your orders" below the card (spec R2 item 3): the same /orders reads the desk uses. Signed out: nothing. */
 export function YourOrders() {
   const { session } = useSession();
   return session ? <OrdersPanel /> : null;
@@ -81,7 +79,6 @@ function OrdersPanel() {
     const pending: Pending = { kind: 'cancel', symbol: order.symbol, id: `cancel:${order.id}`, orderId: order.id, startedAt: Date.now() };
     const unknown: Notice = { text: t('Cancel not confirmed'), tone: 'warn', recheck: { order, pendingId: pending.id } };
     try {
-      // Sent once, never retried: an unknown outcome keeps the device note and waits for a customer-pressed check.
       const guarded = await runGuarded(
         userId,
         pending,
@@ -110,7 +107,6 @@ function OrdersPanel() {
     setBusy(true);
     try {
       refreshReads();
-      // A read, never a second cancel.
       const result = await tradeApi.order({ id: target.order.id, symbol: target.order.symbol });
       if (!result.ok) {
         setNotice({ text: t('Cancel not confirmed'), tone: 'warn', recheck: target });
@@ -137,7 +133,6 @@ function OrdersPanel() {
     setBusy(true);
     setLostText(null);
     try {
-      // A read, never a second cancel.
       const result = await recheckCancel(tradeApi, userId, pending);
       if (result.kind === 'unknown') setLostText(t('Cancel not confirmed'));
       else if (result.kind === 'checking') setLostText(t('Still being checked'));

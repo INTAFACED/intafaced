@@ -11,13 +11,6 @@ import { CAMPAIGNS_CATALOGUE_LIST, CAMPAIGNS_CATALOGUE_GET } from '@intafaced/co
 import { CAMPAIGNS_PARTICIPATION_MINE } from '@intafaced/contracts/campaigns-participation-procedures';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 
-/**
- * The campaign rooms read from svc-campaigns (CM-campaign-types-01, J-campaigns-01): the catalogue at /campaigns, one
- * campaign at /campaigns/:campaignId, and the campaigns I joined at /campaigns/mine. Only published campaigns are listed;
- * an empty catalogue says so. Parked types show their blocker. Times show in the reader's own time zone.
- */
-
-/** A time in the reader's own zone, with the zone named. */
 export function useWhen() {
   const { renderedLocale } = campaignCatalogueCopy.useCopy();
   return useMemo(() => {
@@ -40,14 +33,12 @@ export function useWeekdays() {
   const { renderedLocale } = campaignCatalogueCopy.useCopy();
   return useMemo(() => {
     const format = dateTimeFormatter({ weekday: 'long', timeZone: 'UTC' }, renderedLocale);
-    // 2026-10-19 is a Monday.
     return (days: readonly number[]) => days.map((d) => format.format(new Date(Date.UTC(2026, 9, 18 + d)))).join(', ');
   }, [renderedLocale]);
 }
 
 const campaignHref = (id: string) => `/campaigns/${encodeURIComponent(id)}`;
 
-/** Who can join, from the published rules: every signed-in account, less the excluded kinds and restricted regions. */
 export function useWho() {
   const { t, renderedLocale } = campaignCatalogueCopy.useCopy();
   return useMemo(() => {
@@ -176,7 +167,6 @@ function CampaignTable({ campaigns, when }: { campaigns: readonly CampaignView[]
   );
 }
 
-/** /campaigns/mine: the campaigns I joined, newest first. */
 export function MyCampaigns() {
   const api = useApi();
   const { Copy, t } = campaignCatalogueCopy.useCopy();
@@ -224,7 +214,6 @@ export function MyCampaigns() {
   );
 }
 
-/** One campaign as svc-campaigns publishes it, for its own page (`campaign-detail/CampaignDetailRoom.tsx`). */
 export function useCampaignView(campaignId: string) {
   const api = useApi();
   return useResource((signal) => api.call(CAMPAIGNS_CATALOGUE_GET, { id: campaignId }, { signal }), `campaign-${campaignId}`);

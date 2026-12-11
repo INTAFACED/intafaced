@@ -1,18 +1,6 @@
-/**
- * What the customer app's `features/more/AgentAllowance.tsx` reads from the services, held once here so the app parses each
- * answer with contracts' schema (moved by tooling/codemod/hand-schemas/run.mjs). Browser-safe: zod and contracts only.
- */
 import { z } from 'zod';
 import { preparedAnswerSchema, venueOrderSchema } from './trade-venue-door.js';
 import { unsignedAmountSchema as decimalSchema } from './wire-amount.js';
-
-/**
- * An own agent's Allowance page (AG-spend-03, RC-agents-06; J-agents-08 #3 to #7). The person gives the agent an
- * allowance on the one sub-account they gave it access to, and their wallet signs the venue's agent permission for it;
- * they ask the agent for an order in their own words, see the venue's preview, and approve it; they revoke it, and the
- * wallet signs the venue's revoke. Every decision shown is a service's own (svc-trade's allowance and the venue's record,
- * svc-agents' draft and rules); the page never works one out, and nothing is sent until the person approves.
- */
 
 export const iso = z.string().datetime({ offset: true });
 export const nextSchema = z.object({

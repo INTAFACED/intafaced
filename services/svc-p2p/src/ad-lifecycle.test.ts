@@ -10,13 +10,6 @@ import { ANY_COUNTRY } from './instruments.js';
 import { P2pError, P2pService, relistedOfferId } from './p2p-service.js';
 import { p2pLedgerOver } from './ledger-client.js';
 
-/**
- * P-ads-merchant-06 (J-p2p-05 #1, #2): My Ads lists closed ads with why; closing an ad with an open order refuses with
- * how many and leaves the order alone; a closed ad is relisted as a new ad through the checks a new ad passes; ad edits
- * are capped per person per UTC day with the reset time; an ad left under one order's minimum with nothing open closes
- * as sold out, once.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const files = readdirSync(join(here, '..', 'drizzle'))
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
@@ -125,7 +118,6 @@ describe('svc-p2p ad lifecycle (P-ads-merchant-06)', () => {
     expect((await p2p.getOffer(offer.id, MAKER)).status).toBe('active');
     expect((await p2p.getTrade(first.id)).status).toBe('escrowed');
 
-    // Once the orders finish, it closes, by the maker, and says so.
     await p2p.cancelTrade(first.id, TAKER);
     await p2p.cancelTrade(second.id, TAKER);
     const closed = await p2p.closeOffer(offer.id, MAKER);
@@ -159,7 +151,6 @@ describe('svc-p2p ad lifecycle (P-ads-merchant-06)', () => {
     });
     expect(relisted.id).not.toBe(offer.id);
     expect(relisted.createdAt.getTime()).toBeGreaterThan(offer.createdAt.getTime());
-    // The closed ad stays closed with its reason; asking again, even after the new ad is closed, is the same new ad.
     expect(await p2p.getOffer(offer.id, MAKER)).toMatchObject({ status: 'closed', closeReason: 'by_you' });
     await p2p.closeOffer(relisted.id, MAKER);
     expect((await p2p.relistOffer({ offerId: offer.id, makerId: MAKER })).id).toBe(relisted.id);
@@ -207,7 +198,6 @@ describe('svc-p2p ad lifecycle (P-ads-merchant-06)', () => {
   it('relisting runs the checks a new ad does: the free balance must still cover it', async () => {
     const offer = await sellOffer('400', '10', '50');
     await p2p.closeOffer(offer.id, MAKER);
-    // The maker moves most of the balance out meanwhile; the new sell ad would offer more than is free.
     const strict = new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
       instruments,
       feeBps: 0,
@@ -238,8 +228,7 @@ describe('svc-p2p ad lifecycle (P-ads-merchant-06)', () => {
     expect(before.resetsAt.toISOString()).toBe(midnight.toISOString());
 
     await edit(offer.id, 'edit-key-1');
-    await edit(offer.id, 'edit-key-1'); // the same edit again
-    // An edit the service refuses (min above max) is rolled back with its count.
+    await edit(offer.id, 'edit-key-1');
     await expect(
       p2p.updateOffer({ offerId: offer.id, makerId: MAKER, idempotencyKey: 'edit-key-x', minAmt: parseAmount('60') }),
     ).rejects.toThrow();
@@ -270,7 +259,6 @@ describe('svc-p2p ad lifecycle (P-ads-merchant-06)', () => {
     const offer = await sellOffer('45', '10', '20');
     const a = await take(offer.id, '20');
     const b = await take(offer.id, '20');
-    // 5 left, under the 10 minimum: the first release leaves one order open, so the ad stays.
     await p2p.markFiatSent(a.id, TAKER);
     await p2p.confirmFiatReceived(a.id, MAKER);
     expect((await p2p.getOffer(offer.id, MAKER)).status).toBe('active');
@@ -278,21 +266,17 @@ describe('svc-p2p ad lifecycle (P-ads-merchant-06)', () => {
     await p2p.confirmFiatReceived(b.id, MAKER);
     const sold = await p2p.getOffer(offer.id, MAKER);
     expect(sold).toMatchObject({ status: 'closed', closeReason: 'sold_out' });
-    // Closing it by hand afterwards keeps the reason it closed for.
     expect(await p2p.closeOffer(offer.id, MAKER)).toMatchObject({ status: 'closed', closeReason: 'sold_out' });
   });
 
   it('a refund that leaves the ad under a minimum raised meanwhile closes it as sold out', async () => {
     const offer = await sellOffer('25', '10', '20');
-    // 10 sold for real: 15 left.
     const sold = await take(offer.id, '10');
     await p2p.markFiatSent(sold.id, TAKER);
     await p2p.confirmFiatReceived(sold.id, MAKER);
-    // Another 10 taken (5 left), and the maker raises the minimum to 20 while it is open: the edit cannot close it.
     const open = await take(offer.id, '10');
     await p2p.updateOffer({ offerId: offer.id, makerId: MAKER, idempotencyKey: 'edit-key-min', minAmt: parseAmount('20') });
     expect((await p2p.getOffer(offer.id, MAKER)).status).toBe('active');
-    // The refund brings 15 back, under the new minimum, with nothing open: it closes as sold out.
     await p2p.cancelTrade(open.id, TAKER);
     expect(await p2p.getOffer(offer.id, MAKER)).toMatchObject({ status: 'closed', closeReason: 'sold_out' });
   });
@@ -346,7 +330,6 @@ describe('svc-p2p ad lifecycle (P-ads-merchant-06)', () => {
         ['paused', null, '2026-10-01T00:00:00.000Z', null],
         ['closed', null, '2026-10-01T00:00:00.000Z', null],
       ]);
-      // A reason on an ad that is not closed is refused by the table itself.
       await expect(old.sql`UPDATE p2p.offers SET close_reason = 'by_you' WHERE status = 'active'`).rejects.toThrow(
         /offers_close_reason_ck/,
       );

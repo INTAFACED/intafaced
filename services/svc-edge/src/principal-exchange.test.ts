@@ -41,9 +41,6 @@ describe('the exchange — a bearer token becomes a signed principal', () => {
     expect(result.principal?.userId).toBe(USER);
     expect(result.rejected).toBeNull();
 
-    // The real assertion: verify with the SAME function every mounted service
-    // uses. A header this test invents but `createEdgeContext` rejects would be
-    // worse than no edge at all.
     const verified = verifyForwardedPrincipal(
       result.headers[EDGE_PRINCIPAL_HEADER],
       result.headers[EDGE_SIGNATURE_HEADER],
@@ -54,7 +51,6 @@ describe('the exchange — a bearer token becomes a signed principal', () => {
     expect(verified.rejected).toBeNull();
     expect(verified.principal?.userId).toBe(USER);
     expect(verified.principal?.scopes).toEqual(['trade:read', 'trade:write']);
-    // Current identity ownership reports tier `none`; a stale JWT `basic` claim is lowered.
     expect(verified.principal?.tier).toBe('none');
   });
 
@@ -86,11 +82,6 @@ describe('the exchange — a bearer token becomes a signed principal', () => {
 });
 
 describe('reserved headers are stripped, not overwritten', () => {
-  /**
-   * The attack this exists to stop. A client sends its own principal header
-   * with `admin:treasury` and `mfa: true`. If the edge merely overwrote on
-   * success, an ANONYMOUS request would sail through with the client's own.
-   */
   it('drops a client-supplied principal on an anonymous request', async () => {
     const forged = JSON.stringify({
       sub: USER,
@@ -124,18 +115,12 @@ describe('reserved headers are stripped, not overwritten', () => {
     expect(verified.principal?.scopes).not.toContain('admin:treasury');
   });
 
-  /**
-   * Region drives the jurisdiction matrix — which modules a caller may reach.
-   * A client that sets its own region selects its own regulator.
-   */
   it('refuses a client-supplied region and substitutes the resolved one', async () => {
     const result = await exchangePrincipal({ ...(await bearer()), 'x-intafaced-region': 'XX' }, options);
     expect(result.headers['x-intafaced-region']).toBe('GB');
   });
 
   it('drops a client-supplied SERVICE credential', async () => {
-    // Service identity is for service-to-service calls (#50). A browser must
-    // never be able to claim it and reach `ledger.post`.
     const result = await exchangePrincipal(
       { ...(await bearer()), 'x-intafaced-service': 'svc-trade', 'x-intafaced-service-sig': 'a'.repeat(64) },
       options,
@@ -157,7 +142,6 @@ describe('reserved headers are stripped, not overwritten', () => {
   });
 
   it('never forwards the bearer token upstream', async () => {
-    // A service that can read a token is a service that can replay it.
     const result = await exchangePrincipal(await bearer(), options);
     expect(result.headers.authorization).toBeUndefined();
   });
@@ -177,11 +161,6 @@ describe('reserved headers are stripped, not overwritten', () => {
     expect(out.origin).toBe('https://evil.example');
   });
 
-  /**
-   * Audit 2026-08-08 #7: the filter claimed the hop-by-hop class and only
-   * stripped `connection`. The full RFC 7230 set (plus host/content-length)
-   * must die here so undici is not the last line of defence.
-   */
   it('strips the full hop-by-hop class, not only connection', () => {
     const out = stripReserved({
       accept: 'application/json',
@@ -221,13 +200,8 @@ describe('bad credentials land as anonymous, never as an error', () => {
   it('treats a garbage token as anonymous rather than throwing', async () => {
     const result = await exchangePrincipal({ authorization: 'Bearer not-a-jwt' }, options);
 
-    // `invalid`, not `malformed`: in packages/auth, `token.malformed` means the
-    // signature verified but the payload shape did not. A string that fails
-    // verification outright is `token.invalid`. The distinction is worth
-    // keeping — one means "not from us", the other means "from us and wrong".
     expect(result.rejected).toBe('invalid');
 
-    // These two are what actually matter, whichever code came back.
     expect(result.principal).toBeNull();
     expect(result.headers[EDGE_PRINCIPAL_HEADER]).toBeUndefined();
   });
@@ -257,8 +231,6 @@ describe('bad credentials land as anonymous, never as an error', () => {
   });
 
   it('passes an anonymous request through so public procedures still work', async () => {
-    // register and login are publicProcedure. If the edge rejected anonymous
-    // requests, nobody could ever obtain a token in the first place.
     const result = await exchangePrincipal({ 'content-type': 'application/json' }, options);
 
     expect(result.principal).toBeNull();

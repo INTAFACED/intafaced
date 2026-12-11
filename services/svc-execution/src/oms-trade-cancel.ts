@@ -1,9 +1,3 @@
-/**
- * Bridge TradeAdapter.cancelOrder → OMS cancel (client order id).
- *
- * Does not invent canceled when the venue still reports open/filled/partial.
- * Pending is refused — same honesty as placeOrder → VenueExecution.
- */
 import type { TradeAdapter, VenueOrder } from '@intafaced/venue-contracts';
 
 export type OmsCancelFn = (symbol: string, clientOrderId: string) => Promise<VenueOrder>;

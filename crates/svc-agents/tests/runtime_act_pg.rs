@@ -1,9 +1,3 @@
-//! The runtime's `act` (the guarded tool call the navigator slice ported) against a real Postgres
-//! (`TEST_DATABASE_URL_AGENTS` or `TEST_DATABASE_URL`, a server whose admin database name ends in `_test`), each test in its own
-//! throwaway database migrated by the crate's own runner. Without a URL it skips; with `REQUIRE_POSTGRES=1` it fails.
-//!
-//! Ported case for case from `services/svc-agents/src/runtime.test.ts`, "guardrails — refused before execution, and logged
-//! as refused": every case there that calls `runtime.act`. A tool that throws is an `execute` that returns an error.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -43,7 +37,6 @@ const CLOSE: &str = r#"{"name":"trade.close","module":"trade","mode":"write"}"#;
 const WITHDRAW: &str =
     r#"{"name":"bank.withdraw","module":"bank","mode":"write","requiresApproval":true}"#;
 
-/// `PROBE` with its agent id, version, capacity mode (none: the key left out), tools and modules.
 fn guardrail(
     agent_id: &str,
     version: i64,
@@ -71,7 +64,6 @@ fn probe() -> Json {
     )
 }
 
-/// `MemoryEventBus`: what was published, in order.
 #[derive(Default, Clone)]
 struct FakeBus(Arc<Mutex<Vec<(String, Json)>>>);
 
@@ -132,7 +124,6 @@ impl World {
         self.store.pool().unwrap()
     }
 
-    /// `runtime.registerAgent`.
     fn register(&self, raw: &Json) {
         let g = parse_guardrail(raw).unwrap();
         register_agents(
@@ -218,7 +209,6 @@ macro_rules! world_or_skip {
     };
 }
 
-/// `rejects.toMatchObject({ refusal: { code } })`.
 fn refusal(r: Result<ActResult, RunError>) -> String {
     match r {
         Err(RunError::Refused { refusal, .. }) => refusal.code,
@@ -240,7 +230,6 @@ fn never_reaches_a_tool_that_is_not_in_the_declared_toolset() {
         ok("moved the money")
     });
     assert!(matches!(r, Err(RunError::Refused { .. })), "{r:?}");
-    // THE point of a guardrail: the tool did not run.
     assert!(!ran);
     let last = w.last(&session.id);
     assert_eq!(
@@ -257,7 +246,6 @@ fn never_reaches_a_tool_that_is_not_in_the_declared_toolset() {
             Some("agents.tool_not_declared")
         )
     );
-    // And it is explained.
     assert_eq!(last.user_message_key, "agents.refused.tool_not_declared");
     assert_eq!(
         last.user_message_params.get("tool"),
@@ -304,7 +292,6 @@ fn holds_a_tool_that_needs_approval_then_runs_it_once_the_user_confirms() {
         })
         .unwrap();
     assert_eq!(approved.result, Json::str("placed"));
-    // A conversational repeat with the same intent key must not place again.
     let mut second = 0;
     let replay = w
         .act(&session.id, "trade.order", true, Some("place-1"), || {
@@ -315,7 +302,6 @@ fn holds_a_tool_that_needs_approval_then_runs_it_once_the_user_confirms() {
     assert!(replay.replayed);
     assert_eq!(replay.result, Json::str("placed"));
     assert_eq!(second, 0);
-    // A new intent still hits the per-session budget of one.
     assert_eq!(
         refusal(
             w.act(&session.id, "trade.order", true, Some("place-2"), || ok(
@@ -440,9 +426,6 @@ fn a_different_place_tool_the_guardrail_would_allow_still_does_not_place() {
     assert!(!ran);
 }
 
-/// #4549: only an established pre-execution refusal (`RunError::DefiniteRefusal`) releases a place claim so one later
-/// retry can place; an unestablished failure (such as a lost ACK or arbitrary throw) keeps the durable `unknown` claim
-/// so a retry refuses `agents.place_key_conflict` instead of executing twice.
 #[test]
 fn a_definite_refusal_releases_the_place_claim_while_an_unknown_error_preserves_it() {
     let w = world_or_skip!();
@@ -496,7 +479,6 @@ fn a_definite_refusal_releases_the_place_claim_while_an_unknown_error_preserves_
     assert_eq!(replay.result, Json::str("placed-after-definite-refusal"));
     assert_eq!(again, 0);
 
-    // Lost ACK / arbitrary throw: refusal is NOT established, so the durable unknown claim stays and blocks replay.
     let session_unknown = w.open();
     let mut unknown_calls = 0;
     let lost = w.act(
@@ -545,7 +527,6 @@ fn reusing_a_place_key_with_a_different_request_payload_refuses_place_key_confli
         "trade.order",
         &Json::obj([("qty", Json::str("1")), ("side", Json::str("buy"))]),
     );
-    // Same payload with different key order produces the same canonical digest and replays.
     let d1_reordered = runtime::place_request_digest(
         "trade.order",
         &Json::obj([("side", Json::str("buy")), ("qty", Json::str("1"))]),
@@ -672,7 +653,6 @@ fn refuses_bank_withdraw_without_a_separate_withdraw_scope_even_when_granted() {
 fn binds_the_guardrail_at_session_open_widening_it_later_does_not_reach_a_running_session() {
     let w = world_or_skip!();
     let session = w.open();
-    // The agent gains a tool while the session is in flight.
     w.register(&guardrail(
         "probe",
         2,
@@ -684,7 +664,6 @@ fn binds_the_guardrail_at_session_open_widening_it_later_does_not_reach_a_runnin
         refusal(w.act(&session.id, "trade.close", false, None, || ok("closed"))),
         "agents.tool_not_declared"
     );
-    // A NEW session picks the widened guardrail up.
     let next = w.open();
     assert_eq!(next.guardrail_version, 2);
     assert!(
@@ -715,8 +694,6 @@ fn logs_a_tool_that_threw_as_failed_not_as_refused() {
     );
 }
 
-// ── agent_actions — the Agentic Law (§8.2), and the events: the cases that run `act` ─────────────────────────────
-
 fn kinds(w: &World, session: &str) -> Vec<String> {
     audit::for_session(w.pool(), session, 500)
         .unwrap()
@@ -725,9 +702,6 @@ fn kinds(w: &World, session: &str) -> Vec<String> {
         .collect()
 }
 
-/// runtime.test.ts, "agent_actions": "records every action, including the ones that were refused". This world has no
-/// engine, so the TypeScript's opening completion is left out (`runtime_think_pg.rs` proves it); every other row is
-/// the TypeScript's.
 #[test]
 fn records_every_action_including_the_ones_that_were_refused() {
     let w = world_or_skip!();
@@ -747,7 +721,6 @@ fn records_every_action_including_the_ones_that_were_refused() {
             "session_close:executed"
         ]
     );
-    // Dense sequence: a gap would mean an action went unrecorded.
     let log = audit::for_session(w.pool(), &session.id, 500).unwrap();
     assert_eq!(
         log.iter().map(|a| a.sequence).collect::<Vec<_>>(),
@@ -763,7 +736,6 @@ fn append_only(w: &World, sql: &str, session: &str) {
     assert!(text.contains("append-only"), "{text}");
 }
 
-/// runtime.test.ts, "agent_actions": "is append-only — an UPDATE is rejected by the database".
 #[test]
 fn is_append_only_an_update_of_a_tool_call_is_rejected_by_the_database() {
     let w = world_or_skip!();
@@ -777,7 +749,6 @@ fn is_append_only_an_update_of_a_tool_call_is_rejected_by_the_database() {
     );
 }
 
-/// runtime.test.ts, "agent_actions": "is append-only — a DELETE is rejected by the database".
 #[test]
 fn is_append_only_a_delete_of_a_refused_tool_call_is_rejected_by_the_database() {
     let w = world_or_skip!();
@@ -785,7 +756,6 @@ fn is_append_only_a_delete_of_a_refused_tool_call_is_rejected_by_the_database() 
     let _ = w
         .act(&session.id, "bank.withdraw", false, None, || ok("ok"))
         .unwrap_err();
-    // The row a bad actor would most want gone.
     append_only(
         &w,
         "DELETE FROM agents.agent_actions WHERE session_id = $1::text::uuid AND status = 'refused'",
@@ -799,9 +769,6 @@ fn is_append_only_a_delete_of_a_refused_tool_call_is_rejected_by_the_database() 
     );
 }
 
-/// runtime.test.ts, "events (§10)": "publishes a completed action, a rejected action, and a settled window": its
-/// completed and rejected actions, with the rejected one an `act` on an undeclared tool as there. The settled window
-/// needs an engine: `runtime_think_pg.rs` proves it.
 #[test]
 fn publishes_a_completed_tool_call_and_a_rejected_one_naming_the_tool() {
     let w = world_or_skip!();

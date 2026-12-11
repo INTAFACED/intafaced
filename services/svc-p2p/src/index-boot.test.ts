@@ -8,13 +8,6 @@ import { InstrumentService } from './instrument-service.js';
 import { P2P_MODERATION_UNPROBED } from './moderation-honesty.js';
 import { P2pService } from './p2p-service.js';
 
-/**
- * svc-p2p's entrypoint, booted in this process: `index.ts` is imported for real, so its own composition runs (its
- * env parse, its sweep at boot, its routes, its HTTP listener). Only the two things a unit run has no server for are
- * stood in: the Postgres client answers every query with no rows, and the JetStream bus is the in-memory one. The
- * sweeps and the affiliate clients are watched, not replaced in what they are handed.
- */
-
 const IDENTITY_URL = 'http://identity.test:4002';
 const INTERNAL_SECRET = 'p2p-boot-test-internal-secret-at-least-32';
 const MODERATOR = '11111111-1111-4111-8111-111111111111';
@@ -114,7 +107,6 @@ describe('svc-p2p entrypoint', () => {
     expect(accrue.mock.calls[0]!.slice(0, 2)).toEqual([IDENTITY_URL, INTERNAL_SECRET]);
     expect(payout).toHaveBeenCalledTimes(1);
     expect(payout.mock.calls[0]!.slice(0, 2)).toEqual([IDENTITY_URL, INTERNAL_SECRET]);
-    // The service the entrypoint built is the one its boot sweep ran on; it holds the clients made for IDENTITY_URL.
     const booted: unknown = sweepSettlements.mock.contexts[0];
     expect(booted).toBeInstanceOf(P2pService);
     expect(Reflect.get(booted as object, 'affiliateAccrue')).toBe(accrue.mock.results[0]!.value);

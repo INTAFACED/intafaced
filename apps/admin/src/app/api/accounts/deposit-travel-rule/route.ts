@@ -7,11 +7,6 @@ import { refusalResponse, stepResponse } from '@/lib/desk/step-route';
 import { AdminSessionError, adminSessionErrorResponse } from '@/lib/founder-session';
 import { moduleDisabledResponse } from '@/lib/modules';
 
-/**
- * One founder's step on a deposit held for the inbound travel rule (J-wallet-03 #2-#3): wait on the sending platform, or release
- * a declared deposit so svc-pay credits it once. Each takes a reason, kept on the deposit's travel-rule history.
- */
-
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {

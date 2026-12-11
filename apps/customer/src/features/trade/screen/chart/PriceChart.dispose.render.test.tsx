@@ -1,9 +1,4 @@
 // @vitest-environment happy-dom
-// Changing the perp desk's market or interval takes the chart away while the parts drawn on it (the orders on the chart,
-// the studies, the drawings) take theirs off in the same commit (intafaced issue 12198). The library throws "Object is
-// disposed" from its next frame when a line, an option or a primitive reaches a chart already removed, and that throw
-// escapes every caller. Here the chart is a recording stand-in: no part's call may reach it after `remove()`, and it is
-// still removed.
 import { act, useEffect, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -33,7 +28,6 @@ const TOKENS = [
 const win: { LightweightCharts?: unknown } = window;
 let removed = false;
 const lateCalls: string[] = [];
-/** A stand-in for any library object: every call after the chart's `remove()` is recorded as late. */
 function stand(path: string): unknown {
   const fn = () => undefined;
   return new Proxy(fn, {
@@ -58,7 +52,6 @@ const chartApi = new Proxy(
   },
 );
 
-/** A part drawn on the chart from outside, as the desk's orders on the chart are: its cleanup takes its line off. */
 function OrderLine({ host }: { host: ChartHost | null }) {
   useEffect(() => {
     if (!host) return;
@@ -73,7 +66,6 @@ function OrderLine({ host }: { host: ChartHost | null }) {
 }
 
 let setShown: (shown: boolean) => void = () => undefined;
-/** The perp desk's shape (PerpsChart): the chart while it has candles, and the parts given its host only then. */
 function Desk() {
   const [shown, show] = useState(true);
   const [host, setHost] = useState<ChartHost | null>(null);
@@ -139,7 +131,6 @@ afterEach(() => {
 describe('the trade chart goes only after the parts drawn on it (intafaced issue 12198)', () => {
   it('a market or interval change removes the chart, and no part reaches it once removed', async () => {
     mountPoint = document.createElement('div');
-    // The chart draws only once its colour tokens read; any value will do for the stand-in.
     for (const token of TOKENS) mountPoint.style.setProperty(token, 'test');
     document.body.append(mountPoint);
     root = createRoot(mountPoint);

@@ -22,20 +22,10 @@ import {
 import { venueDepositCopy } from './venue-deposit-copy';
 import { localeDateTime } from '@intafaced/i18n/display';
 
-/** How often the wallet and, after a send, the chain and the venue are read again. */
 const READ_EVERY_MS = 3_000;
 
 const time = (iso: string) => localeDateTime(new Date(iso));
 
-/**
- * J-wallet-24 in the wallet room: Deposit to the venue from the person's own embedded wallet. Before anything is signed
- * it shows the chain and asset the venue's bridge takes, the venue's minimum and warning, and the wallet's balance of that
- * asset and of the chain's gas token, read from the chain with the block's time. A deposit with no gas, below the
- * minimum, or of an asset the bridge does not take is stopped before signing. A deposit that passes is one transfer,
- * signed at the wallet's provider after the passkey and sent once; then the chain's receipt (its network fee) and the
- * venue's own record of the deposit and its balance, with the venue's time. INTAFACED moves nothing; the ledger posts
- * nothing; no gas is paid for the person (the owner's gas-sponsor setting is blank, `wallet.gas_sponsor_unset`).
- */
 export function VenueDeposit(props: {
   api: ApiClient;
   wallet: ProtocolEmbeddedWalletRecord;
@@ -52,7 +42,6 @@ export function VenueDeposit(props: {
   const door = status.resource.status === 'ready' ? status.resource.data : null;
   const open = door && door.enabled && door.available ? door : null;
   const route: VenueDepositRoute | null = open?.deposit ?? null;
-  // The bridge's own chain, read through that chain's node; with no route nothing is read.
   const read: ChainRead = (method, params) => (client && route ? client.read(method, params, route.chainId) : Promise.resolve(null));
 
   const funds = usePolled(
@@ -113,7 +102,6 @@ export function VenueDeposit(props: {
     setSaid(null);
     setBusy('checking');
     try {
-      // Read again now, so the checks use what the wallet holds at the press, not the last poll.
       const now = await readWalletFunds(read, route, owner);
       const units = toTokenUnits(amount, route.tokenDecimals);
       const fee: Read = units && units > 0n ? await estimateNetworkFee(read, route, owner, units) : { known: false };

@@ -4,13 +4,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApiClient } from '../shared/api';
 
-/**
- * Money > Withdraw on the partner account, drawn from the app's own screen registry and driven over HTTP: the sheet
- * offers a network, an address and an amount, shows the partner's fee before anything is sent, and a confirmed send
- * hands the partner the address, amount, network and the fee the person read, under a fresh second factor. Only the
- * services' answers are written here (TEST figures); everything between the screen and the wire is the app's own code.
- */
-
 const ADDRESS = '0x00000000000000000000000000000000000000b0';
 const STEP_UP_TOKEN = 'TEST-step-up-token';
 

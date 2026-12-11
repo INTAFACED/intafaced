@@ -1,22 +1,10 @@
-//! THE CASH-OUT PAYOUT STAND-IN, AND IT IS A TEST FIXTURE (`cash-out/payout-sim.ts`).
-//!
-//! Paying out to a bank account is `rail.bank`: a banking partner verifies the account, prices the payout, pays it and
-//! later says whether it arrived, failed or came back. None is wired, so `BANK_PAYOUT_PARTNER=none` (the default) keeps
-//! every cash-out refused by name. `payout-sim` stands in on the local test stack: it prices the assets its TEST
-//! catalogue lists (`BANK_PAYOUT_SIM_JSON`) and takes a payout with a TEST reference; the partner's verify, paid, failed,
-//! cancelled and returned answers are its signed job doors. Chosen outside an explicit dev or test process, or over a
-//! blank or unreadable catalogue, the service refuses to start. `BANK_PAYOUT_SIM_RECORDS_DIR` keeps its own TEST record
-//! of each payout (`rail_records`).
-
 use service_kit::json::{self, Json};
 use service_kit::money::{Amount, Rounding, format_amount, mul_rounded, parse_amount};
 
 use crate::partner_account::rail_records::RailRecorder;
 
-/// `PAYOUT_SIM_RAIL`: the ledger rail boundary the stand-in pays out to and returns from.
 pub const RAIL: &str = "payout-sim";
 
-/// `PAYOUT_FAILURES`, `PAYOUT_RETURNS`, `PAYOUT_CANCELS`.
 pub const FAILURES: [&str; 3] = [
     "bank.payout_account_closed",
     "bank.payout_name_mismatch",
@@ -31,7 +19,6 @@ pub const CANCELS: [&str; 2] = [
     "bank.payout_cancelled_compliance",
 ];
 
-/// One asset the stand-in pays out: the currency, its TEST rate and fee as the catalogue wrote them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Line {
     pub asset: String,
@@ -40,7 +27,6 @@ pub struct Line {
     pub fee: String,
 }
 
-/// The partner's price for one payout (`PayoutPrice`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Price {
     pub fee: String,
@@ -48,7 +34,6 @@ pub struct Price {
     pub receive_currency: String,
 }
 
-/// Who pays out to bank accounts (`CashOutPartner`); the stand-in is the only one in this build.
 #[derive(Debug, Clone)]
 pub struct Partner {
     pub label: String,
@@ -58,8 +43,6 @@ pub struct Partner {
 }
 
 impl Partner {
-    /// `price`: what arrives is the amount at the TEST rate, rounded down, less the TEST fee; one the fee eats, or one
-    /// too large for the ledger's numeric(38,18), is not priced.
     pub fn price(&self, asset_id: &str, amount: Amount) -> Option<Price> {
         let line = self.payouts.iter().find(|p| p.asset == asset_id)?;
         let rate = parse_amount(&line.rate).ok()?;
@@ -77,7 +60,6 @@ impl Partner {
         })
     }
 
-    /// `pay`: the cash-out id is the payout's idempotency key.
     pub fn pay(&self, cash_out_id: &str) -> String {
         format!("TEST-PAYOUT-{cash_out_id}")
     }
@@ -97,7 +79,6 @@ fn all(s: &str, min: usize, max: usize, ok: fn(&u8) -> bool) -> bool {
     (min..=max).contains(&s.len()) && s.as_bytes().iter().all(ok)
 }
 
-/// `/^TEST\b/`.
 fn test_label(s: &str) -> bool {
     s.strip_prefix("TEST").is_some_and(|rest| {
         !rest
@@ -163,7 +144,6 @@ pub fn parse_catalogue(text: Option<&str>) -> Option<(String, Vec<Line>)> {
     if assets.len() != lines.len() {
         return None;
     }
-    // Both must fit the ledger's numeric(38,18), so a catalogue that cannot price refuses at boot.
     for l in &lines {
         match (parse_amount(&l.rate), parse_amount(&l.fee)) {
             (Ok(r), Ok(f)) if r.is_positive() && !f.is_negative() => {}
@@ -173,14 +153,10 @@ pub fn parse_catalogue(text: Option<&str>) -> Option<(String, Vec<Line>)> {
     Some((label.clone(), lines))
 }
 
-/// `PayoutSimRefusedError`'s three refusals, in its words.
 pub const RECORDS_OUTSIDE_DEV_TEST: &str = "BANK_PAYOUT_SIM_RECORDS_DIR is the local-test stack's records folder; it is an absolute path and is set only with APP_ENV exactly dev or test.";
 pub const OUTSIDE_DEV_TEST: &str = "BANK_PAYOUT_PARTNER=payout-sim is a local-test stand-in that pays nobody; it runs only with APP_ENV exactly dev or test.";
 pub const CATALOGUE_UNREADABLE: &str = "BANK_PAYOUT_PARTNER=payout-sim needs BANK_PAYOUT_SIM_JSON: a catalogue labelled TEST, in shape (see cash-out/payout-sim.ts).";
 
-/// `cashOutPartnerFor(setting, catalogue, rawEnv, recordsDir)`: `none` is no partner; `payout-sim` is the stand-in only
-/// in an explicit dev or test process with a readable TEST catalogue. A records folder outside such a process, or not
-/// absolute, refuses whatever the setting.
 pub fn partner_for(
     setting: &str,
     catalogue: Option<&str>,

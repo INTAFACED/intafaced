@@ -9,20 +9,10 @@ import { fetchTeam, postTeamChange } from '@/lib/academy/team-browser';
 import type { TeamDeskReply, TeamView } from '@/lib/academy/team-model';
 import { AcademyNav, Failed, Outcome } from '@/components/academy-courses-desk';
 
-/** A time the desk read: an ISO string on the wire (the contract types it as a Date once parsed). */
 const when = (d: Date | string) => formatWhen(typeof d === 'string' ? d : d.toISOString());
 
 const newRequestId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now()));
 
-/**
- * COURSE TEAM DESK (AC-roles-01, J-academy-18).
- *
- * Who holds which role on a course (or across the Academy), every role change with who proposed and who confirmed it, and
- * the roles: the built-in ones and the custom ones, each with its permissions. A role change waits until a founder other
- * than the one who proposed it confirms it. Nobody may give a role that permits more than they hold on the course. A
- * custom role is built from the permission list inside the owner's limit, and can be switched off without removing its
- * holders. The service checks all of it on every call; the desk hiding a button is never the control.
- */
 export function AcademyTeamDesk({ initial }: { initial: TeamView | null }) {
   const router = useRouter();
   const [view, setView] = useState(initial);
@@ -32,7 +22,6 @@ export function AcademyTeamDesk({ initial }: { initial: TeamView | null }) {
   const [role, setRole] = useState('moderator');
   const [kind, setKind] = useState<'assign' | 'revoke'>('assign');
   const [why, setWhy] = useState('');
-  // One request id per proposal draft, so a retry after a lost answer is the same change.
   const [requestId, setRequestId] = useState(newRequestId);
   const [roleName, setRoleName] = useState('');
   const [rolePerms, setRolePerms] = useState<string[]>([]);

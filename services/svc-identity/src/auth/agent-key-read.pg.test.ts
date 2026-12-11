@@ -9,8 +9,6 @@ import { AuthService } from './auth-service.js';
 import { RankService } from '../rank/rank-service.js';
 import { readAgentKey } from './agent-key-read.js';
 
-/** svc-trade's agent-key read against real rows (J-agents-21 #6): the caller's own key, its kind, scopes and liveness. TEST values only. */
-
 function testDatabaseUrl(): string {
   const raw = process.env.TEST_DATABASE_URL?.trim();
   if (!raw) return 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
@@ -95,7 +93,6 @@ if (!(await postgresAvailable(TEST_URL))) {
         revoked: true,
         expiresAt: '2020-01-01T00:00:00.000Z',
       });
-      // #19: a live key's end date is read as it is held, for svc-trade to check against the venue's longest agent permission.
       expect(await readAgentKey(db.sql, me, await key(me, 'agent', ['trade:read'], { expiresAt: '2099-06-01T00:00:00Z' }))).toMatchObject({
         revoked: false,
         expiresAt: '2099-06-01T00:00:00.000Z',

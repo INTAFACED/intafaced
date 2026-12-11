@@ -1,12 +1,3 @@
-/**
- * The ledger object lookup on the console (J-ops-console-03, OPS-rules-monitoring-12): one booked transaction by its id,
- * or the transaction a business key booked. Plain data and parsers, safe in server and browser code.
- *
- * svc-ledger answers as the founder (`admin:read` with a second factor, owner decision 2026-10-23) and records the lookup
- * under the founder before it reads. Amounts stay decimal strings end to end: nothing here turns money into a number.
- */
-
-/** Any UUID, as svc-edge and svc-ledger check it (zod `uuid()`), so no id the ledger accepts is refused here. */
 export const LOOKUP_TX_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const LOOKUP_KEY_MAX = 512;
 const DECIMAL = /^-?\d+(\.\d{1,18})?$/;
@@ -16,20 +7,12 @@ export interface LedgerPosting {
   readonly accountId: string;
   readonly assetId: string;
   readonly direction: 'debit' | 'credit';
-  /** Where the value came from (`source`, a credit in this book) or went (`destination`, a debit), as svc-ledger says. */
   readonly side: 'source' | 'destination';
-  /** Decimal string, as svc-ledger booked it. */
   readonly amount: string;
-  /** The account's balance before and after this posting, decimal strings. */
   readonly balanceBefore: string;
   readonly balanceAfter: string;
 }
 
-/**
- * Where a transaction sits in the ledger's log and what the ledger recorded when it booked it: the log sequence, the
- * database time of the booking (when its database transaction began), the reference the request carried, and the
- * `tx.posted` event record.
- */
 export interface LedgerBooking {
   readonly seq: string;
   readonly bookedAt: string | null;
@@ -52,9 +35,7 @@ export interface LedgerTransaction {
   readonly previousHash: string | null;
   readonly booking: LedgerBooking;
   readonly postings: readonly LedgerPosting[];
-  /** The operator reversal that reversed this transaction, or null (OPS-ledger-desk-02: a transaction is reversed once). */
   readonly reversedBy: string | null;
-  /** When this transaction is an operator reversal: the transaction it reverses; otherwise null. */
   readonly reverses: string | null;
 }
 
@@ -88,7 +69,6 @@ function parsePosting(raw: unknown): LedgerPosting | null {
   const p = raw as Record<string, unknown>;
   if (!str(p.entryId) || !str(p.accountId) || !str(p.assetId)) return null;
   if (p.direction !== 'debit' && p.direction !== 'credit') return null;
-  // A credit is where value came from and a debit where it went; a side that disagrees with its direction is not shown.
   if (p.side !== (p.direction === 'credit' ? 'source' : 'destination')) return null;
   for (const amount of [p.amount, p.balanceBefore, p.balanceAfter]) if (!str(amount) || !DECIMAL.test(amount)) return null;
   return {
@@ -103,7 +83,6 @@ function parsePosting(raw: unknown): LedgerPosting | null {
   };
 }
 
-/** One booked transaction as svc-ledger's lookup answers it, or null when the body is not that shape. */
 function parseLedgerTransaction(raw: unknown): LedgerTransaction | null {
   if (!raw || typeof raw !== 'object') return null;
   const t = raw as Record<string, unknown>;
@@ -112,7 +91,6 @@ function parseLedgerTransaction(raw: unknown): LedgerTransaction | null {
   if (t.previousHash !== null && !str(t.previousHash)) return null;
   const booking = parseBooking(t.booking);
   if (!booking) return null;
-  // A ledger from before the reversal links answers neither field: read as no link. Present, each is an id or null.
   const link = (value: unknown): string | null | undefined =>
     value === undefined || value === null ? null : typeof value === 'string' && LOOKUP_TX_ID.test(value) ? value.toLowerCase() : undefined;
   const reversedBy = link(t.reversedBy);
@@ -136,10 +114,6 @@ function parseLedgerTransaction(raw: unknown): LedgerTransaction | null {
   };
 }
 
-/**
- * svc-ledger's answer to a query: a transaction by id must be that id; a trace is `found: false` for a key that never
- * booked, or the transaction booked under exactly that key. Anything else is null, so nothing is shown rather than a guess.
- */
 export function parseLookupAnswer(query: LedgerLookupQuery, raw: unknown): LedgerLookupAnswer | null {
   if ('txId' in query) {
     const transaction = parseLedgerTransaction(raw);
@@ -153,7 +127,6 @@ export function parseLookupAnswer(query: LedgerLookupQuery, raw: unknown): Ledge
   return transaction && transaction.businessKey === query.businessKey ? { found: true, transaction } : null;
 }
 
-/** The query a founder typed, checked the way svc-ledger checks it, or null with nothing sent. */
 export function lookupQuery(mode: 'txId' | 'businessKey', typed: string): LedgerLookupQuery | null {
   if (mode === 'txId') {
     const id = typed.trim().toLowerCase();
@@ -163,7 +136,6 @@ export function lookupQuery(mode: 'txId' | 'businessKey', typed: string): Ledger
   return key.length > 0 && key.length <= LOOKUP_KEY_MAX ? { businessKey: key } : null;
 }
 
-/** What a refused lookup means, in words. The code is shown beside it. */
 export function lookupRefusal(code: string | null, status: number): string {
   switch (code) {
     case 'ledger.tx_not_found':

@@ -6,10 +6,6 @@ import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { SqlSpotConditionalStore, type SpotConditional } from './spot-conditional-store.js';
 
-// trade.user_venue_spot_conditionals (J-cex-spot-08): one order per client id, never deleted, its terms fixed except a
-// live stop's prices and an exit size set once, a final state final, and of two claims on one order only one wins. A
-// good-till-date order (J-cex-spot-03 #7) keeps its expiry as a term and ends expired, final.
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
 const migrations = readdirSync(drizzle)

@@ -170,7 +170,7 @@ describe('topCards', () => {
     const cards = topCards(entries);
     expect(cards.map((card) => card.id)).toEqual(['popular', 'gainers']);
     expect(symbols(cards[0]!.entries)).toEqual(['BTC-USDT', 'ETH-USDT', 'DOGE-USDT']);
-    expect(symbols(cards[1]!.entries)).toEqual(['BTC-USDT', 'ETH-USDT']); // BTC/USDC is the same coin again
+    expect(symbols(cards[1]!.entries)).toEqual(['BTC-USDT', 'ETH-USDT']);
   });
 });
 
@@ -199,7 +199,7 @@ describe('marketTarget', () => {
   it('no target while the desk is hidden too (the beta leaves it out), so the row draws its name with no link', () => {
     expect(marketTarget(btc, 'pro', (path) => path === '/trade/spot/BTC-USDT')).toBeNull();
     expect(marketTarget(btc, 'simple', () => true)).toBeNull();
-  }); // intafaced issue 13380: the venue's PURR/USDC opened /coin/PURR, which reads only our own book and sent it back to Markets.
+  });
   it("the venue's market opens its spot desk in either mode, signed in or out, never the coin page or the Buy card", () => {
     const purr = market('PURR', 'USDC', { symbol: 'PURR-USDC', venue: true });
     for (const mode of ['simple', 'pro'] as const)
@@ -295,6 +295,7 @@ describe('spot and perpetuals in one list (the pick)', () => {
     expect(leverageText(known.perp)).toBe('40x');
     expect(fundingText(known.perp)).toBe('+0.0012%');
     expect(fundingText(perp('DOGE', { funding1h: '-0.000018' }).perp)).toBe('−0.0018%');
+    expect(fundingText(perp('ETH', { funding1h: '0.0000125' }).perp)).toBe('+0.00125%');
     expect(interestText(known.market, known.perp)).toBe('$2.9B');
     const blank = perp('ETH');
     expect(leverageText(blank.perp)).toBeNull();

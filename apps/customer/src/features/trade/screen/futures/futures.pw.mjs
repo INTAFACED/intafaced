@@ -1,13 +1,8 @@
-// Real-browser proof for the Futures and Margin rooms. Bundled Chromium headless shell, throwaway profile, never Brave.
-// Run: lock.sh browser TRFUT -- node futures.pw.mjs <real|test> [scenario]
-//  real = against the :3213 preview and the real local service (it lists no futures market: typed empty/refusal states).
-//  test = same real sign-in, but the futures doors are answered by FuturesExchange (futures.fixtures.mjs): TEST DATA, labelled.
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { FuturesExchange } from './futures.fixtures.mjs';
 import { findChromiumExecutable } from '../../../../../../../tooling/uiproof/playwright-browsers.mjs';
 
-// Playwright is resolved from a worktree that has node_modules; override with PW_ROOT (default: this worktree's apps/customer).
 const root = process.env.PW_ROOT || new URL('../../../../../package.json', import.meta.url).pathname;
 const { chromium } = createRequire(root)('@playwright/test');
 const login = fs.readFileSync(process.env.HOME + '/.codex/context/work/TEST-LOGIN.md', 'utf8');

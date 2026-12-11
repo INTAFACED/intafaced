@@ -1,15 +1,7 @@
-/**
- * The listed symbol of the market a fill names. svc-trade puts the market's id on `trade.fill.settled`, while a task
- * step names the market as listed (`BTC/USDT`), so the id is read from svc-trade's public market list once and kept: a
- * market's id never changes. An id the list does not hold reads null, and the list is read again for an unknown id at
- * most once a minute (one read at a time); an unreachable list throws, so the fill is delivered again rather than
- * counted as a miss. svc-trade lists at most 500 markets in one read; a market past that never names a step's market.
- */
 export interface MarketNames {
   symbolOf(marketId: string): Promise<string | null>;
 }
 
-/** svc-trade's own cap on one market list read. */
 const MAX_MARKETS = 500;
 const REREAD_MS = 60_000;
 

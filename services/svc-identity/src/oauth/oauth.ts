@@ -1,17 +1,3 @@
-/**
- * Our own OAuth provider (DV-oauth-01): app registration, operator approval, the authorise decision and the
- * authorisation-code exchange with PKCE.
- *
- * Rules held here:
- * - PKCE with S256 is required for every client and `state` is required (the contract refuses anything else).
- * - A client secret, a code and a token are random, shown once and kept only as sha256 hashes.
- * - A code gets one attempt: it is marked used and its challenge cleared before the verifier is compared, and a
- *   second use revokes every token issued from it.
- * - Lifetimes come from the owner. Blank refuses with `oauth.lifetime_unset`; there is no default.
- * - An unapproved app reaches only its developer's own account.
- * - No money moves and no ledger recipe is used. The account freeze lives in this service, so a frozen
- *   account authorises nothing and exchanges nothing.
- */
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Sql } from 'postgres';
 import { assertDelegatableScopes, isScope } from '@intafaced/auth';
@@ -37,9 +23,7 @@ export class OAuthError extends Error {
 }
 
 export type OAuthSettings = {
-  /** Lifetime of an authorisation code. Undefined while the owner has not published one. */
   readonly codeTtlSeconds?: number | undefined;
-  /** Lifetime of an access token. Undefined while the owner has not published one. */
   readonly accessTokenTtlSeconds?: number | undefined;
 };
 
@@ -89,7 +73,6 @@ function toApp(row: AppRow): OAuthApp {
   };
 }
 
-/** A signed-in person: not a service, not an API key, not a sub-account credential. */
 function sessionUser(context: Context): string {
   const principal = context.principal;
   if (!principal || context.service !== null || !principal.userId) throw new OAuthError('oauth.operator_denied');
@@ -102,13 +85,10 @@ function operator(context: Context, options: { mfa?: boolean } = {}): string {
   if (!principal || context.service !== null || principal.kid || principal.sub_account || !principal.scopes.includes('admin:compliance')) {
     throw new OAuthError('oauth.operator_denied');
   }
-  // `admin:compliance` is not in SESSION_MFA_SCOPES, so the scope guard does not ask for two-factor. A decision that
-  // opens an app to every user does, as the other desk decisions do.
   if (options.mfa && !principal.mfa) throw new OAuthError('oauth.operator_denied');
   return principal.userId.toLowerCase();
 }
 
-/** The scopes the signed-in session itself holds: the most it can declare for an app or consent to for one. */
 function sessionScopes(context: Context): readonly string[] {
   return context.principal?.scopes ?? [];
 }
@@ -117,10 +97,6 @@ function normaliseScopes(scopes: readonly string[]): string[] {
   return [...new Set(scopes.map((scope) => scope.trim()))].sort();
 }
 
-/**
- * Every declared scope must be a known, delegable scope the grantor holds: never an interactive-only or desk scope,
- * and never one the registering session does not have itself (an app is a delegation, not a way to gain authority).
- */
 function assertDeclarable(scopes: readonly string[], grantorScopes: readonly string[]): void {
   if (scopes.length === 0) throw new OAuthError('oauth.scope_empty');
   if (scopes.some((scope) => !isScope(scope))) throw new OAuthError('oauth.invalid_scope');
@@ -131,7 +107,6 @@ function assertDeclarable(scopes: readonly string[], grantorScopes: readonly str
   }
 }
 
-/** The consenting person can only hand an app scopes they hold. */
 function assertConsentable(scopes: readonly string[], grantorScopes: readonly string[]): void {
   try {
     assertDelegatableScopes(scopes, grantorScopes);
@@ -160,7 +135,6 @@ function fingerprintOf(input: {
   );
 }
 
-/** The challenge a verifier produces: unpadded base64url of its SHA-256 (RFC 7636 S256). */
 function s256(verifier: string): string {
   return createHash('sha256').update(verifier).digest('base64url');
 }
@@ -207,7 +181,6 @@ export class OAuthService {
       RETURNING ${this.sql.unsafe(APP_COLUMNS)}
     `;
     if (inserted[0]) return { app: toApp(inserted[0]), clientSecret: secret };
-    // A replay (same request id) returns the first app with no secret; the same name from another request is a conflict.
     const [prior] = await this.sql<AppRow[]>`
       SELECT ${this.sql.unsafe(APP_COLUMNS)} FROM oauth_apps WHERE developer_user_id = ${developerId} AND request_id = ${input.requestId}
     `;
@@ -224,7 +197,6 @@ export class OAuthService {
     return rows.map(toApp);
   }
 
-  /** The new secret is returned once. A repeat of the same roll request returns the app with no secret. */
   async rollSecret(context: Context, input: { appId: string; requestId: string }): Promise<{ app: OAuthApp; clientSecret: string | null }> {
     const developerId = sessionUser(context);
     const [own] = await this.sql<AppRow[]>`
@@ -241,14 +213,12 @@ export class OAuthService {
       RETURNING ${this.sql.unsafe(APP_COLUMNS)}
     `;
     if (!updated) {
-      // A concurrent roll with the same id won: that call holds the secret, this one gets none.
       const [again] = await this.sql<AppRow[]>`SELECT ${this.sql.unsafe(APP_COLUMNS)} FROM oauth_apps WHERE id = ${input.appId}`;
       return { app: toApp(again as AppRow), clientSecret: null };
     }
     return { app: toApp(updated), clientSecret: secret };
   }
 
-  /** Operator queue: apps waiting for a decision, oldest first. */
   async reviewQueue(context: Context, status: OAuthAppStatus, limit: number): Promise<Array<OAuthApp & { developerUserId: string }>> {
     operator(context);
     const rows = await this.sql<AppRow[]>`
@@ -257,7 +227,6 @@ export class OAuthService {
     return rows.map((row) => ({ ...toApp(row), developerUserId: row.developer_user_id }));
   }
 
-  /** Approve or suspend. Repeating the same decision changes nothing. Suspending also ends every live token of the app. */
   async reviewApp(
     context: Context,
     input: { appId: string; decision: 'approve' | 'suspend'; reason?: string | undefined },
@@ -267,7 +236,6 @@ export class OAuthService {
     return transaction(this.sql, async (tx) => {
       const [current] = await tx<AppRow[]>`SELECT ${tx.unsafe(APP_COLUMNS)} FROM oauth_apps WHERE id = ${input.appId} FOR UPDATE`;
       if (!current) throw new OAuthError('oauth.app_not_found');
-      // Approving your own app is self-approval: someone else on the desk decides it. Suspending your own is harmless.
       if (status === 'approved' && current.developer_user_id === reviewerId) throw new OAuthError('oauth.operator_denied');
       if (current.status === status) return toApp(current);
       const [updated] = await tx<AppRow[]>`
@@ -282,7 +250,6 @@ export class OAuthService {
     });
   }
 
-  /** The owner's lifetimes as published; `null` for one that is not. */
   lifetimes(): OAuthLifetimes {
     return { codeTtlSeconds: this.settings.codeTtlSeconds ?? null, accessTokenTtlSeconds: this.settings.accessTokenTtlSeconds ?? null };
   }
@@ -293,7 +260,6 @@ export class OAuthService {
     return { codeTtl: codeTtlSeconds, accessTtl: accessTokenTtlSeconds };
   }
 
-  /** Checks client, redirect URL and scopes. An unapproved app is open only to its own developer. */
   private async resolveRequest(
     userId: string,
     grantorScopes: readonly string[],
@@ -312,7 +278,6 @@ export class OAuthService {
     return { app, scopes };
   }
 
-  /** What the consent page shows. Nothing is issued here. */
   async preview(
     context: Context,
     request: OAuthAuthorizeRequest,
@@ -330,7 +295,6 @@ export class OAuthService {
     };
   }
 
-  /** The person's explicit answer. `allow` issues a single-use code; `deny` issues nothing. */
   async decide(context: Context, request: OAuthAuthorizeRequest & { decision: 'allow' | 'deny' }): Promise<{ redirectTo: string }> {
     const userId = sessionUser(context);
     const { codeTtl } = this.requireLifetimes();
@@ -348,11 +312,6 @@ export class OAuthService {
     return { redirectTo: redirectWith(request.redirectUri, { code, state: request.state }) };
   }
 
-  /**
-   * The code exchange. The code is consumed before the verifier is compared, so a wrong verifier still spends it.
-   * A code that is already used revokes the tokens it produced. Every failure after the code is found is committed
-   * before it is raised.
-   */
   async exchange(input: {
     code: string;
     redirectUri: string;
@@ -389,10 +348,7 @@ export class OAuthService {
         SELECT app_id, user_id, redirect_url, scopes, code_challenge, expires_at, used_at
         FROM oauth_codes WHERE code_hash = ${codeHash} FOR UPDATE
       `;
-      // A code issued to another app is not this client's to spend or to learn about.
       if (!row || row.app_id !== app.id) return { failure: 'oauth.invalid_grant' };
-      // Read the status again under a share lock: a suspension that commits first is seen here, and one that comes
-      // after waits for this transaction and then revokes the token it issues.
       const [live] = await tx<Array<{ status: OAuthAppStatus }>>`SELECT status FROM oauth_apps WHERE id = ${app.id} FOR SHARE`;
       if (!live || live.status === 'suspended') return { failure: 'oauth.app_not_approved' };
       if (row.used_at !== null || row.code_challenge === null) {

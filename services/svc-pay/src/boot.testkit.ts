@@ -4,10 +4,6 @@ import { fileURLToPath } from 'node:url';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { testPostgres } from '@intafaced/db/test-postgres';
 
-/**
- * What svc-pay's real entry (`index.ts`) boots with in a test: a migrated throwaway database and the settings a test
- * stack gives it. The ledger, identity and the bus are dead addresses, as on a stack where they have not come up yet.
- */
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DRIZZLE = join(HERE, '..', 'drizzle');
 
@@ -25,7 +21,6 @@ export interface BootDatabase {
   stop(): Promise<void>;
 }
 
-/** A migrated pay database: `TEST_DATABASE_URL` when set (CI), else a throwaway container. */
 export async function bootDatabase(): Promise<BootDatabase> {
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
   let stopContainer = async (): Promise<void> => {};
@@ -51,7 +46,6 @@ export async function bootDatabase(): Promise<BootDatabase> {
   };
 }
 
-/** The settings a test stack boots svc-pay with; `extra` overrides one, `undefined` removes it. */
 export function bootEnv(databaseUrl: string, port: number, extra: Record<string, string | undefined> = {}): Record<string, string> {
   const env: Record<string, string> = {
     PATH: process.env.PATH ?? '',

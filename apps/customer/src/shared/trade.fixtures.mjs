@@ -1,6 +1,3 @@
-// Illustrative data for the Buy and Convert tests only. NOT real balances or prices: invented but consistent, in the
-// exact WIRE shapes the exchange REST API and the trade module send, so the real data layer and clients parse them.
-// Limits match the local test stack's published ones (lot, tick, smallest order and smallest order value).
 const SCALE = 10n ** 18n;
 const dec = (value) => {
   const [whole, fraction = ''] = String(value).split('.');
@@ -65,11 +62,9 @@ export const markets = [
   wireMarket('ETH', 'USDT', '0.01', '0.0001'),
   wireMarket('ETH', 'USDC', '0.01', '0.0001'),
   wireMarket('IFC', 'USDT', '0.0001', '0.01'),
-  // Present on the stack but not open: must never be offered.
   wireMarket('BRENT', 'USD', '0.01', '1', '10', { lifecycle: { state: 'REFUSED' } }),
 ];
 
-// symbol -> [bid, ask, last, open 24 h ago]
 export const book = {
   'BTC/USDT': ['65070.29', '65083.66', '64815.49', '65205.40'],
   'BTC/USDC': ['65060.00', '65090.00', '64820.00', '65200.00'],
@@ -115,10 +110,8 @@ export const wireBalances = (balances) => {
     balances: Object.fromEntries(Object.entries(balances).map(([asset, free]) => [asset, { free, used: '0', total: free }])),
   };
 };
-/** The test account of the stack: 10,000 USDT-ish, 0.25 BTC, 2 ETH (less a few small test transfers). */
 export const startingBalances = () => ({ USDT: '9993', BTC: '0.25', ETH: '2' });
 
-/** What the service's order preview says: fee 0.1 % in the coin for a buy and in dollars for a sell, protection 0.5 % past the touch. */
 export const previewFor = (draft, overrides = {}) => {
   const [bid, ask] = book[draft.symbol];
   const buy = draft.side === 'buy';
@@ -145,10 +138,6 @@ export const previewFor = (draft, overrides = {}) => {
   };
 };
 
-/**
- * A filled market order as the service really returns it (checked on the local stack): `cost` comes from the reserved
- * protection price, not from the fills; `average`, `fee` and `trades` are empty. The real record is the fill below.
- */
 export const orderFor = (draft, id = 'order-1') => {
   const [bid, ask] = book[draft.symbol];
   const reserved = draft.side === 'buy' ? mul(ask, '1.005') : mul(bid, '0.995');
@@ -181,7 +170,6 @@ export const orderFor = (draft, id = 'order-1') => {
   };
 };
 
-/** The ledger's record of that order: the price really paid, its cost and its fee (0.1 %, in the coin on a buy, in dollars on a sell). */
 export const fillOf = (draft, orderId) => {
   const [bid, ask] = book[draft.symbol];
   const price = draft.side === 'buy' ? ask : bid;
@@ -208,9 +196,7 @@ export const fillOf = (draft, orderId) => {
 };
 
 let quoteCounter = 0;
-/** A firm convert quote: the book price plus a 20 bps spread, held 15 s. */
 const LOT = { 'BTC/USDT': '0.00001', 'BTC/USDC': '0.00001', 'ETH/USDT': '0.0001', 'ETH/USDC': '0.0001', 'IFC/USDT': '0.01' };
-/** What a spend of `quoteQty` buys, the way the service sizes it: the biggest whole number of lots whose cost, spread included, fits. */
 const lotsForSpend = (symbol, quoteQty, spreadBps) => {
   const lot = dec(LOT[symbol]);
   const unit = dec(mul(book[symbol][1], add('1', str((BigInt(spreadBps) * SCALE) / 10_000n))));
@@ -222,7 +208,6 @@ const lotsForSpend = (symbol, quoteQty, spreadBps) => {
 };
 export const quoteFor = (input, { ttlMs = 15_000, spreadBps = 20 } = {}) => {
   const { symbol, side } = input;
-  // Exactly one of qty or quoteQty, as on the service. A spend is a buy only.
   if ((input.qty === undefined) === (input.quoteQty === undefined) || (input.quoteQty !== undefined && side !== 'buy')) return null;
   const qty = input.qty ?? lotsForSpend(symbol, input.quoteQty, spreadBps);
   const [bid, ask] = book[symbol];

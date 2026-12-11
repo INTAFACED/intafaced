@@ -2,9 +2,6 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { ambassadorStatus, operatorApprovalIds } from './academy-call-schemas.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-academy `.*`, one record per call: svc-academy mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-academy', module: 'academy', transport: 'trpc' } as const;
 
 export const ambassadorOut = z.object({
@@ -17,7 +14,6 @@ export const ambassadorOut = z.object({
   freezeReason: z.string().nullable(),
 });
 
-/** Reactivate a frozen ambassador without re-appoint (clear freeze reason). */
 export const ACADEMY_UNFREEZE_AMBASSADOR = defineProcedure({
   ...base,
   name: 'academy.unfreezeAmbassador',

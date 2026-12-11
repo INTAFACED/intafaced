@@ -41,28 +41,20 @@ import { CustodyService } from './service.js';
 import { createCustodyUtxoRouters } from './utxo/router.js';
 import { CustodyUtxoService, type UtxoNode } from './utxo/service.js';
 
-/** What a mount supplies besides the founder authority. */
 export type CustodyMountDeps = Omit<CustodyRouterDeps, 'founderAuthority'>;
 
 export interface CustodyRouterDeps {
   readonly founderAuthority: FounderAuthority;
   readonly sql: Sql;
-  /** The chain fee estimator (W-custody-ops-10). Omitted: `fees.estimate` and `fees.check` refuse. */
   readonly feeEstimator?: FeeEstimator;
-  /** The UTXO node (W-custody-ops-13). Omitted: `utxo.list`, `utxo.due` and `utxo.consolidate` refuse `rail.crypto`. */
   readonly utxoNode?: UtxoNode;
-  /** The sweep broadcaster (W-custody-ops-05). Omitted: `sweeps.execute` refuses `rail.crypto` and the intent row stays. */
   readonly sweepBroadcaster?: SweepBroadcaster;
-  /** Owner-set stale time for a stalled sweep send (PAY_CUSTODY_SWEEP_STALE_SECONDS). null/absent = not set. */
   readonly sweepStaleAfterSeconds?: number | null;
-  /** The chain reader for block height and hash (W-custody-ops-11). Omitted: `tx.get` shows `unwired`. */
   readonly chainReader?: TxChainReader;
-  /** W-custody-ops-12 ports. Omitted: boost/replace/drop refuse `rail.crypto`, and cancel and reverse say they are not connected. */
   readonly txReplacer?: TxReplacer;
   readonly nonceChain?: NonceChain;
   readonly withdrawalCanceller?: WithdrawalCanceller;
   readonly droppedReverser?: DroppedReverser;
-  /** W-custody-ops-06: runs an approved custody transaction (W-custody-ops-09) and applies approved config changes, per scope. Omitted: those tasks are refused at submit. */
   readonly transactionExecutor?: TaskExecutor;
   readonly configAppliers?: ConstructorParameters<typeof CustodyApprovalService>[0]['configAppliers'];
 }
@@ -81,10 +73,6 @@ async function wrap<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-/**
- * `founderAdmin.custody.*`: the custody account model (W-custody-ops-01). Founder-only: every procedure is built from
- * `founderProcedure`. Mounted INSIDE the founderAdmin router (see namespaces/founder-admin.ts). It holds no balance.
- */
 export function createCustodyRouter(deps: CustodyRouterDeps) {
   const founder = founderProcedure(deps.founderAuthority);
   const policyService = new CustodyPolicyService({ sql: deps.sql });
@@ -121,9 +109,6 @@ export function createCustodyRouter(deps: CustodyRouterDeps) {
       transactionExecutor: deps.transactionExecutor,
       configAppliers: {
         ...deps.configAppliers,
-        // Last, so a mount cannot replace it. A `policy` task with no `payload.kind` is a transaction policy publish
-        // (W-custody-ops-07, payload `{ version, rulesHash }`, checked by its own applier); any named kind routes by
-        // `payload.kind`, and an unknown kind fails the task.
         policy: async (task) => {
           if (task.payload.kind === undefined) return policyService.publishApplier(task);
           return policyScopeApplier({ [SWEEP_POLICY_KIND]: sweepService.policyApplier })(task);

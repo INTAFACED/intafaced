@@ -19,7 +19,6 @@ use super::router::{fund_own, set_switches};
 use crate::door::inputs;
 use crate::errors::Refusal;
 
-/// The tool door's routes below [`BASE`], each with the call whose input and answer it shares.
 const ROUTES: [(&str, &str); 2] = [("/fund", "testPartner.fund"), ("/set", "testPartner.set")];
 
 fn refusal(status: u16, code: &str, message: &str) -> Response {
@@ -38,7 +37,6 @@ fn is_uuid(id: &str) -> bool {
         })
 }
 
-/// The door's answer, or `None` for a request that is not one of its routes (or a stack with no TEST partner).
 pub fn answer(
     partner: Option<&TestPartner>,
     req: &Request<'_>,

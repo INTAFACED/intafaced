@@ -8,11 +8,6 @@ import {
 
 const UNAVAILABLE: BankApproverEligibilityResult = { state: 'unavailable', code: 'bank.approver_eligibility_unavailable' };
 
-/**
- * svc-pay's client for svc-bank's `business.approverEligibility`. One bounded request, signed over its body with the shared
- * service secret. A missing or malformed URL, a secret under 32 characters, a non-2xx reply, a reply that does not parse, a
- * timeout and a thrown fetch all answer `unavailable`: the approver is never assumed eligible.
- */
 export function createBankApproverEligibilityClient(options: {
   bankUrl?: string;
   secret?: string;
@@ -25,7 +20,6 @@ export function createBankApproverEligibilityClient(options: {
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error();
     endpoint = `${url.href.replace(/\/$/, '')}/trpc/business.approverEligibility`;
   } catch {
-    /* Missing or invalid transport cannot approve anything. */
   }
   return {
     async check(raw) {

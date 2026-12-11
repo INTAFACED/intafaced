@@ -1,39 +1,4 @@
 #!/usr/bin/env node
-/**
- * ONE COMMAND: run a journey on this checkout's own local test stack, start to stop.
- *
- *   pnpm local:stack journey <J-id> [<J-id> ...] [--only a,b] [--keep]
- *
- * A word of the stack's own start (local-test-stack.mjs `start journey`), so every check that guards a start guards it
- * too: the Mac's disk floor and any other hook that reads `pnpm local:stack` see it as the stack start it is. Run
- * directly, this file only says so.
- *
- * It takes a free slot and starts the stack (local-test-stack.mjs start, which claims the slot), readies it the way the
- * Real-app journeys workflow readies a shard (matching restarted, the TEST gates, the TEST market maker, the TEST
- * content), runs the journey files, waits for them, and prints one line per result: PASS, or FAIL with the failing
- * step's title and its first error line. Then it stops the stack it started, also when it is interrupted (Ctrl-C,
- * SIGTERM, SIGHUP). A stack this checkout already had running is reused and left running.
- *
- *   --only a,b   start only these services beside the journeys' core ones (the start's own --only); default: all, as CI
- * The founder console (apps/admin, a Next build that peaks near 1.6 GB) is built and started only when a file it runs
- * reaches it (consoleNeeded); otherwise the start gets --no-admin (project-state #3674: every builder process under 1.5 GB).
- *
- *   --keep       leave the stack running after the run and print `Open:` with its address, to look at the pages live
- *
- * Every test that opens a page leaves a picture of its end (the journeys config's `screenshot: 'on'`), so `Pictures:`
- * names the folder to look at after the stack is stopped.
- *
- * Exit: 0 every test passed; 1 a test failed or the stack could not be readied; 2 a usage error; 3 no local stack (every
- * slot held, or the start refused): the line says what to do instead; 130 interrupted.
- *
- * It writes `.jr/run.json`: the tree of the checkout it ran (tracked and untracked files, as `git add -A` would commit
- * them), the files, when it started and its exit code (null until it ends). No push waits on it: journeys run on CI
- * (owner decision A, 28 Nov 2026, project-state#4160), and the re-push check that read it is gone.
- *
- * A local pass never counts as proof: the proof is the Real-app journeys run on the pull request's exact head.
- * Why one command (project-state #2561, rows 13 and 20): the words for doing this by hand were rewritten seven times in
- * four days, and 1 of 24 builders on 15 Nov ran a local journey it could trust.
- */
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -46,7 +11,6 @@ export const JOURNEY_DIR = path.join(CHECKOUT, 'apps', 'customer', 'tests', 'rea
 const CONFIG = path.join(JOURNEY_DIR, 'real-app.playwright.config.mjs');
 const OUT = path.join(CHECKOUT, '.jr');
 
-/** argv -> { ids, only, keep } or { error }. */
 export function parseArgs(argv) {
   const ids = [];
   let only = null;
@@ -64,7 +28,6 @@ export function parseArgs(argv) {
   return { ids, only, keep };
 }
 
-/** `J-bank-04`, `J-bank-04.pw.mjs` or a path -> the journey file's name, or { error }. */
 export function journeyFiles(ids, dir = JOURNEY_DIR, exists = fs.existsSync) {
   const files = [];
   for (const id of ids) {
@@ -76,24 +39,15 @@ export function journeyFiles(ids, dir = JOURNEY_DIR, exists = fs.existsSync) {
   return { files };
 }
 
-/**
- * What reaches the founder console from a journey file: its helper (admin.mjs, which holds the console's address), the
- * `founders.console(...)` fixture (journey.mjs), or the console's or its TLS front's address read straight from stack.mjs.
- */
 const CONSOLE_REACH = [
   /\.console\(/,
   /stackUrl\(\s*['"](admin|team-tls)['"]\s*\)/,
   /STACK_PORTS(\.admin\b|\[\s*['"](admin|team-tls)['"]\s*\])/,
   /JOURNEY_ADMIN_URL/,
-  /['"]scoped-session['"]/, // the gates' TEST console session, sealed for the console's origin
+  /['"]scoped-session['"]/,
 ];
 const LOCAL_IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)['"](\.\/[A-Za-z0-9_.-]+\.mjs)['"]/g;
 
-/**
- * Whether any of `files` (journey files in `dir`) reaches the founder console, following each file's local imports in
- * `dir`. journey.mjs offers the console only through its `founders.console` fixture, so its own text and its import of
- * admin.mjs do not count: a file that calls the fixture is caught by CONSOLE_REACH. `read(file)` returns a file's text or null.
- */
 export function consoleNeeded(files, dir = JOURNEY_DIR, read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : null)) {
   const seen = new Set();
   const todo = [...files];
@@ -104,7 +58,6 @@ export function consoleNeeded(files, dir = JOURNEY_DIR, read = (f) => (fs.exists
     if (name === 'admin.mjs') return true;
     const text = read(path.join(dir, name));
     if (text === null) continue;
-    // stack.mjs and journey.mjs define the addresses and the fixture; only their callers reach the console.
     if (name !== 'stack.mjs' && name !== 'journey.mjs' && CONSOLE_REACH.some((re) => re.test(text))) return true;
     for (const m of text.matchAll(LOCAL_IMPORT)) {
       const dep = m[1].slice(2);
@@ -114,10 +67,8 @@ export function consoleNeeded(files, dir = JOURNEY_DIR, read = (f) => (fs.exists
   return false;
 }
 
-/** The GitHub run that proves a journey, for a builder who cannot run it here. */
 const githubRun = (branch, files) => `gh workflow run real-app-journeys.yml --ref ${branch} -f journeys="${files.join(' ')}"`;
 
-/** The start's output -> why it refused, in its own words, or null. */
 export function refusal(text) {
   const line = text
     .split('\n')
@@ -126,10 +77,6 @@ export function refusal(text) {
   return line ? line.replace(/^local-test-stack: /, '') : null;
 }
 
-/**
- * With --only the start reads every service left out as DOWN and exits 1; it is ready when each one asked for (and the
- * journeys' core, which the start refuses without) reads ok in its table.
- */
 export function onlyReady(text, only) {
   const rows = new Map();
   for (const l of text.split('\n')) {
@@ -141,7 +88,6 @@ export function onlyReady(text, only) {
   return { ready: rows.size > 0 && bad.length === 0, bad };
 }
 
-/** The Playwright JSON report -> one line per test that did not pass, and the counts. */
 export function readReport(report) {
   const out = { passed: 0, failed: [], skipped: 0 };
   const walk = (suite, file) => {
@@ -153,7 +99,7 @@ export function readReport(report) {
         else if (t.status === 'expected') out.passed++;
         else {
           const msg = String(last?.error?.message ?? last?.errors?.[0]?.message ?? t.status ?? 'failed')
-            .replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g'), '') // colour codes
+            .replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g'), '')
             .split('\n')
             .map((l) => l.trim())
             .find(Boolean);
@@ -166,12 +112,6 @@ export function readReport(report) {
   return out;
 }
 
-/**
- * Readies a started stack as a Real-app journeys shard is readied (.github/workflows/real-app-journeys.yml, "Open the TEST
- * markets ..."): matching restarted, the TEST gates, the TEST market maker, the chart history when `files` read the past,
- * the TEST content. Throws on the first step that fails. Shared by `journey` and `verify launch` (verify-app.mjs).
- * `files` null writes no chart history (a launch for no journey in particular); returns whether it wrote it.
- */
 export async function readyStack(io, files) {
   let history = false;
   const step = async (argv, what) => {
@@ -201,24 +141,12 @@ export async function readyStack(io, files) {
   return { history };
 }
 
-/**
- * What a local run ran and how it ended, `.jr/run.json`. Written at the start with `code` null, so an interrupted or
- * crashed run never reads as a pass;
- * `pid` tells a run still going from one that died without its end record.
- * Returns `end(code)`, which writes the exit code. Private to `journey`: no other command writes the record, so a
- * `verify drive` never stands for the journey (project-state #3021).
- */
 function recordRun(io, files) {
   const ran = { tree: io.tree?.() ?? null, files, startedAt: io.now?.() ?? Date.now(), pid: process.pid, code: null };
   io.record?.(ran);
   return (code) => io.record?.({ ...ran, code });
 }
 
-/**
- * The whole run, with every outside effect passed in so the test can drive it: `run(argv, { env, capture })` starts a
- * child and resolves { code, text }, `say` prints a line, `ourStack()` says whether this checkout already has a live
- * stack, `slot()` reads this checkout's slot after the start, `readJson`, `branch`, `onSignal(fn)`.
- */
 export async function journeyLocal(opts, io) {
   const { ids, only, keep } = opts;
   const found = journeyFiles(ids, io.dir, io.exists);
@@ -231,8 +159,6 @@ export async function journeyLocal(opts, io) {
   const hadStack = io.ourStack();
   let started = false;
   let stopping = null;
-  // Set by a signal: the interrupted child's own failure then says nothing and the run ends 130, never 1 (proof run
-  // 43782013433, case 3: the killed step's exit raced the signal's).
   let interrupted = null;
   const stop = async () => {
     if (!started || keep || hadStack) return;
@@ -254,8 +180,7 @@ export async function journeyLocal(opts, io) {
   return interrupted ? interrupted : code;
 
   async function body() {
-    const say = (line) => interrupted || io.say(line); // an interrupted run says only that it was
-    // 1. The stack: a free slot, started (or this checkout's own, already running).
+    const say = (line) => interrupted || io.say(line);
     started = true;
     const needsConsole = io.consoleNeeded(files);
     if (!needsConsole) say('local:stack journey: no file here reaches the founder console, so it is neither built nor started');
@@ -266,7 +191,7 @@ export async function journeyLocal(opts, io) {
     const ready = start.code === 0 || (only && start.code === 1 && !why && onlyReady(start.text, only).ready);
     if (!ready) {
       if (why && /every slot is held/.test(why)) {
-        started = false; // the start claimed nothing
+        started = false;
         say(`local:stack journey: no free slot: every local stack slot is held. ${instead}`);
         return 3;
       }
@@ -283,7 +208,6 @@ export async function journeyLocal(opts, io) {
     const customer = `http://127.0.0.1:${slotPorts(slot).stack.customer}`;
     say(`local:stack journey: stack up on slot ${slot} (${customer})`);
 
-    // 2. Readied as a Real-app journeys shard is (readyStack).
     try {
       await readyStack(io, files);
     } catch (e) {
@@ -292,7 +216,6 @@ export async function journeyLocal(opts, io) {
       return 1;
     }
 
-    // 3. The journeys, waited for to the end.
     const report = path.join(io.out, 'report.json');
     const results = path.join(io.out, 'results');
     io.rm(report);
@@ -320,9 +243,6 @@ export async function journeyLocal(opts, io) {
   }
 }
 
-// ── The real outside world ──────────────────────────────────────────────────
-
-/** The outside world journeyLocal and verify-app.mjs act on: this checkout, its slot's stack, child processes. */
 export function realIo() {
   let child = null;
   return {
@@ -351,8 +271,6 @@ export function realIo() {
         fs.writeFileSync(path.join(OUT, 'run.json'), `${JSON.stringify(ran)}\n`);
       } catch {}
     },
-    // Its own process group, so a signal reaches the start's own re-run of itself on its slot, and Ctrl-C reaches it
-    // only through this script (which then stops the stack).
     run: (argv, { capture, env = {} }) =>
       new Promise((resolve) => {
         let text = '';
@@ -422,10 +340,9 @@ export async function main(argv) {
       process.exit((await onSignal?.()) ?? 130);
     });
   const code = await journeyLocal(opts, io);
-  if (!signalled) process.exit(code); // else the signal's handler exits 130 once its stop ends
+  if (!signalled) process.exit(code);
 }
 
-/** The tree `git add -A` would commit now, built in a copy of the index so the real one is untouched; null outside git. */
 export function workTree(cwd = CHECKOUT, out = OUT) {
   const tmp = path.join(out, `index.${process.pid}`);
   try {
@@ -453,7 +370,6 @@ function gitBranch() {
     return '<your branch>';
   }
 }
-/** The state folder of a slot (the start's own rule, local-test-facts.mjs localStackState). */
 const localStackStateFor = (slot) => localStackState(undefined, { ...process.env, LOCAL_STACK_SLOT: String(slot) });
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

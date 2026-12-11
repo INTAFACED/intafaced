@@ -60,13 +60,11 @@ function f(id, title, opts) {
     dependsOn: opts.dependsOn ?? [],
     owner: opts.owner ?? null,
     note: opts.note ?? null,
-    /** Services or packages that must exist on disk for `done` to be credible. */
     requires: opts.requires ?? [],
   };
 }
 
 export const FEATURES = [
-  // ── PHASE 0 · FOUNDATIONS ────────────────────────────────────────────────
   f('infra.monorepo', 'Monorepo, Turborepo, CI pipeline', {
     module: 'core-ops',
     phase: '0',
@@ -161,7 +159,6 @@ export const FEATURES = [
     note: 'Vendor shell keyed: 100+ locale codes in @intafaced/i18n (empty catalogs fall back to en so $t never shows raw keys). The apps/customer Settings switcher offers en/es/fr with distinct /bank titles; persist via localStorage; missing/broken catalogue stays en (no footer.gsmc). apps/web and the Vue shell (vendor/upstream-exchange/05_Web_Front) are gone — the surface is apps/customer.',
   }),
 
-  // ── PHASE 1 · THE CORE ───────────────────────────────────────────────────
   f('ledger.double-entry', 'Double-entry ledger, hash chain, reconciliation', {
     module: 'ledger',
     phase: '1',
@@ -296,7 +293,6 @@ export const FEATURES = [
       'Waitlist/referral Vue callers show flag_off when the switch is off (Index + Register waitlist.enroll); no_surface is only waitlist.unbuilt. A flag refuse still creates the account, and the register success notice repeats that the list was not written. Class X residual: founding-badge mint stays launch.nft chain.',
   }),
 
-  // ── PHASE 2 · TRADE ──────────────────────────────────────────────────────
   f('matching.engine', 'Orderbook + matching engine, journal, replay', {
     module: 'matching',
     phase: '2',
@@ -664,7 +660,6 @@ export const FEATURES = [
       'Class X residual: App Store / Play listing (jurisdiction review, owner).',
   }),
 
-  // ── PHASE 3 · PAY + P2P ──────────────────────────────────────────────────
   f('pay.gateway', 'Branded gateway, hosted checkout, payment links', {
     module: 'pay',
     phase: '3',
@@ -719,8 +714,6 @@ export const FEATURES = [
     module: 'pay',
     phase: '3',
     status: 'done',
-    // Rails do not wait on hosted checkout — the adapter layer shipped first and
-    // the live EvmLiveChain path is independent of payment links.
     dependsOn: ['ledger.double-entry'],
     requires: ['services/svc-pay/src/rails'],
     note: 'Updated 2026-08-23: production boot wires PostgresBroadcastStore on pay.crypto_broadcasts (claim→putSigned→send→put). Two connections cannot double-send. MemoryBroadcastStore stays test/dev. Residuals: in-process watcher; owner RPC/custody; card acquiring stays socket.psp-partners.',
@@ -783,10 +776,6 @@ export const FEATURES = [
   f('pay.subscriptions', 'Recurring — card and crypto', {
     module: 'pay',
     phase: '3',
-    // Ghost clear 2026-08-09 W4: schema/schedule/lifecycle/invoice-runner on tip (#1214).
-    // W10 L01: mandate.cancel + listExecutions + path allowlist.
-    // W11 L02: merchant fleet list (mandate.list / subscription.list); claim released.
-    // D26-P1-P6 Done bar: Mandates product-complete; notify gaps honest.
     status: 'done',
     owner: 'Phantom-X-007',
     dependsOn: ['pay.gateway'],
@@ -831,7 +820,6 @@ export const FEATURES = [
     module: 'pay',
     phase: '3',
     plane: 'B',
-    // D26-P1-P7 Done bar: Surface + webhooks + sandbox.
     status: 'done',
     owner: 'Phantom-X-007',
     dependsOn: ['pay.gateway', 'identity.apikeys'],
@@ -929,7 +917,6 @@ export const FEATURES = [
     note: '**DONE 2026-08-23:** One key/scope/quota/sandbox plane at svc-edge (`gateway-plane.ts`). Keys stay identity.apikeys — no second table. API-key callers on /api/v1 and /api/trade need trade:*; /api/pay needs pay:*. Quota is per-key using the existing edge.rate_limited code. Sandbox is principal.key_env, visible on /platform. Residual: dialects stay two (ADR 2026-08-07-pay-public-api-law) — trade CCXT, pay tRPC; no third error taxonomy. No data door. Pin: gateway-plane.test.ts. Click: /platform mint key → probe both doors.',
   }),
 
-  // ── PHASE 3P · PROTOCOL PLANE P0 ─────────────────────────────────────────
   f('protocol.smart-accounts', 'Passkey smart accounts, session keys (§17.4)', {
     module: 'protocol',
     phase: '3P',
@@ -1027,7 +1014,6 @@ export const FEATURES = [
       'Class X residual: socket.clob-contracts; INDEXER_VENUE_ADDRESS unset default.',
   }),
 
-  // ── PHASE 4 · BLUEPRINT ──────────────────────────────────────────────────
   f('blueprint.onboarding', 'Blueprint session → profile JSON', {
     module: 'blueprint',
     phase: '4',
@@ -1076,7 +1062,6 @@ export const FEATURES = [
       'helper (P0-12 unsealed) is a different service — Denon D26-P1-I4 / svc-blueprint — not this PR.',
   }),
 
-  // ── PHASE 4P · INTACHAIN ─────────────────────────────────────────────────
   f('chain.mainnet', 'INTACHAIN — CometBFT + native CLOB module', {
     owner: 'shehzad002',
     status: 'socket',
@@ -1103,7 +1088,6 @@ export const FEATURES = [
     dependsOn: ['chain.mainnet', 'token.emissions'],
   }),
 
-  // ── PHASE 5 · SURFACES ───────────────────────────────────────────────────
   f('bank.accounts', 'Multi-currency account UX over the ledger', {
     module: 'bank',
     phase: '5',
@@ -1226,7 +1210,6 @@ export const FEATURES = [
     status: 'done',
     owner: 'Phantom-X-007',
     dependsOn: ['agents.gateway'],
-    // Path-narrowed 2026-08-15: was whole svc-agents; fence matches navigator dir like bank.auto-invest.
     requires: [
       'crates/svc-agents/src/navigator/mod.rs',
       'crates/svc-agents/src/navigator/run.rs',
@@ -1733,22 +1716,6 @@ export const FEATURES = [
     note: '§13 — SmsChannel shipped and proved against a real HTTP server (one text field composed title/body/href and capped at NOTIFY_SMS_MAX_CHARS because SMS is billed per segment; E.164 addresses confirmed by code, non-E.164 refuses channel.target_unroutable without calling out). NOTIFY_SMS_GATEWAY_URL/TOKEN now exist in .env.example and docker-compose.apps.yml. Blocked on an outbound SMS rail the owner must supply; unconfigured it refuses by name, and listing sms in NOTIFY_REQUIRED_CHANNELS makes that absence fatal at boot. Owner list: docs/OWNER-ACTIONS-NOTIFY-GATEWAYS.md.',
   }),
 
-  // ── CAPABILITIES THE LAW NAMES AND THE BOARD NEVER DID (§25 · §29 · §31 · §37)
-  //
-  // Added 2026-08-08. Every row below was a COUNTED GAP in tooling/coverage.yaml:
-  // the law names the capability, no tracker row carried it, and the ratchet held
-  // the set BY NAME so it could not quietly grow. Counted is not tracked — a gap
-  // says "we know something is missing"; a row says what phase it belongs to,
-  // what it waits on, and which parts nobody has decided yet.
-  //
-  // ALMOST ALL OF THESE COMPUTE `blocked`, and that is the correct outcome rather
-  // than a disappointing one. The job here was to express the real edge and let
-  // the status fall out of it — not to find an edge that makes the board look
-  // claimable. Phases come from the law (§25's matrix, §30:793, §31, §37); where
-  // the law is silent, or where it gives a range or a "5+" the registry has no
-  // bucket for, the note says so instead of inventing a phase key that the
-  // by-phase render would silently drop the row out of.
-
   f('bank.auto-invest', 'Auto-invest — DCA schedules, card round-ups, threshold sweeps (§31)', {
     module: 'bank',
     phase: '5',
@@ -1771,7 +1738,6 @@ export const FEATURES = [
     phase: '5',
     plane: 'F',
     status: 'done',
-    // Path-narrowed 2026-08-12 (D26-P1-B4): was `services/svc-bank` (same over-fence as auto-invest).
     requires: [
       'crates/svc-bank/src/business/service.rs',
       'crates/svc-bank/tests/business_dual_control_db.rs',
@@ -2026,18 +1992,6 @@ export const FEATURES = [
       'Residual: who-is-liable / who holds the licence / rev-share are counsel; white-label tenant isolation audit (§38) stays owner/counsel.',
   }),
 
-  // ── PHASE 5 · DEX — THE PROTOCOL PLANE'S FRONT DOOR (§8.6, §17.5) ────────
-  //
-  // Added 2026-08-03. `dex` was the 21st module and the tracker listed 20: the
-  // service had ~2,100 lines of source, 87 tests, an edge route and a running
-  // process, and NO ROW OF ANY KIND. That is the exact mechanism a previous
-  // audit named for five other capabilities — untracked work gets rebuilt by
-  // accident, because nothing tells the next person it exists.
-  //
-  // It is deliberately not one row saying "done". The custody posture is
-  // finished and provable; the routing arithmetic is finished and mounted; the
-  // live quote path is finished and CANNOT SERVE A QUOTE, because no venue it
-  // is configured to read is reachable. Those are three different truths.
   f('dex.permissionless-access', 'Provably non-custodial, permissionless front door (§503, §585)', {
     module: 'dex',
     phase: '5',
@@ -2084,7 +2038,6 @@ export const FEATURES = [
     status: 'done',
     owner: 'shehzad002',
     dependsOn: ['dex.quote-router'],
-    // `clob_costs` (env.rs) refuses a one-sided fee pair; tests/boot.rs pins the compose pass-through.
     requires: ['crates/svc-dex/src/env.rs', 'crates/svc-dex/tests/boot.rs'],
     note:
       '**Done 2026-08-22:** S-I3 paired DEX_CLOB_FEE_BPS + DEX_CLOB_SETTLEMENT_COST compose pass-through; refuse when one-sided. ' +
@@ -2100,7 +2053,6 @@ export const FEATURES = [
     note: "Owner set 2026-08-07 (board S-I4) — and note the SIZE of this row, which the one-line title hides: closing it means a Venue Vault (§27) and a whole service that does not exist (services/svc-execution, §28). It is not a residual on svc-dex. §13 — svc-dex QUOTES AND ROUTES; it cannot execute, and that is deliberate rather than unfinished. Every adapter declares `capabilities: ['quote','orderbook']` and `MarketDataSource.submit()` throws `VenueExecutionRefused` rather than returning a plausible rejection. Quoting needs no credentials (public depth is unauthenticated); execution needs trade-scoped Venue Vault credentials (§27) and an OMS (§28, svc-execution), and neither exists — there is no services/svc-execution in this repo. Keeping the refusal loud matters more here than anywhere else in the service: a silent or plausible-looking rejection on an execution path is how a caller concludes an order was placed. Also absent and named rather than implied: no per-venue rate-limit governor (this adapter fetches on every quote, so a busy market will be throttled — a venue answering 429 degrades to `unreachable` and drops out of routing, which is correct but is a degradation, not a governor), no WS streaming or sequenced/gap-detected books (§27 asks for WS-first; this is REST polling, and packages/market-data already holds the sequence machinery), and no cross-venue latency weighting (health() records round-trip per venue, so the input exists and nothing consumes it).",
   }),
 
-  // ── PHASE 5P · PROTOCOL P2–P3 ────────────────────────────────────────────
   f('chain.rust-core', 'Rust CLOB execution engine', {
     owner: 'shehzad002',
     note: 'HUMAN INTACHAIN P2 @shehzad002. Agents babysit only.',
@@ -2136,17 +2088,6 @@ export const FEATURES = [
     note: 'Law §32:815, gap-closed 2026-08-08 — AN ENTIRE NAMED MODULE OF THE PRODUCT, the twelfth room, with no board presence (audit §A1.c #35). §38:853 records the module count moving 11 to 12 and products 24 to 28; the tracker did not know the twelfth room existed. §32:821 phases it 5P; the plane is P — sovereign, zero KYC by architecture, geo-gated on the hosted front end per JURISDICTION_MATRIX. OWNER IS THE CHAIN OWNER BECAUSE AN ACCEPTED ADR SAYS SO, not by inference: `docs/adr/2026-08-04-predict-quant-connect-law.md` (D-S-18) states "§32 Predict — Phase 5P. Not agent work, and not mine", "It is out of my lane and out of the agent lane", and lists "Every §32 decision" under what still needs the owner. AGENTS BABYSIT ONLY. Blocked on chain.mainnet: prediction markets are an INTACORE market type and INTACORE does not exist — no `services/svc-chain`, no Go files, no genesis. D-S-18 also fixes two properties now, so they are not decided by whoever writes the first line of code. RESOLUTION IS THE PRODUCT, not the order book: the resolution stack (oracle adapters, designated reporter, staked dispute escalation with bond slashing) "is specced before the market type is built, not after", because a prediction market that cannot resolve honestly is a casino with extra steps, and resolution is where every real prediction platform has failed. And every bond and slashing magnitude is owner-only under D-S-14 — "IFC-staked dispute escalation" names a mechanism and no number. §38:854 adds a resolution-dispute game-theory test suite to the DoD with nothing to attach it to, the same pattern as the payroll test under bank.business. D-S-18 done bar, verbatim: "§32 stays unstarted until INTACORE exists and its resolution stack is specced."',
   }),
 
-  // ── PROTOCOL PLANE CAPABILITIES THE LAW NAMES AND THE BOARD NEVER DID ─────
-  //
-  // Added 2026-08-07. Each of these was a COUNTED GAP in tooling/coverage.yaml
-  // — the law names the capability, no tracker row carried it, and the ratchet
-  // held the count so it could not quietly grow. Counted is not the same as
-  // assigned: a chain engineer reading the board could not see them, so a
-  // handover that claimed to be his complete scope was not.
-  //
-  // The gap entries are closed in the same PR. Non-chain gaps (trading
-  // engines, quant, mobile, CRM, tax, B2B) are deliberately NOT closed here —
-  // that is a separate product-scope question and not a blockchain one.
   f('protocol.stealth-handles', 'Stealth handles — one human, two unlinkable presentations (§26)', {
     module: 'protocol',
     phase: '5P',
@@ -2204,7 +2145,6 @@ export const FEATURES = [
       'close a ready row with a lie. Forex share is sibling socket.forex-settlement. Closing this socket requires a later owner stamp, not this freeze.',
   }),
 
-  // ── §13 · DELIBERATELY NOT IN v1 ─────────────────────────────────────────
   f('socket.rust-matching', 'Rust port of svc-matching', {
     module: 'matching',
     phase: '5',
@@ -2296,7 +2236,6 @@ export const FEATURES = [
       'Default OFF. Empty TRADE_OTC_VENUE_SYMBOLS never invents pairs. Boot TRADE_OTC_MIDS is not mixed in while venue is on. ' +
       'deskStatus.midFeed.liveObservationFeed tracks install. Unmapped/dark/missing observedAt → null. Pins: venue-mid-source.ts · mid-feed.ts · index.ts.',
   }),
-  // D26-P1-P5: pay.fraud Done bar ships dispute cases; ledger chargeback posts stay refuse-closed here.
   f('socket.pay-chargeback-ledger-wire', 'Wire svc-pay dispute open to ledger chargeback recipes', {
     module: 'pay',
     phase: '3',
@@ -2335,9 +2274,6 @@ export const FEATURES = [
     requires: ['docker-compose.apps.yml', 'crates/svc-academy/src/lobbies/stream.rs', 'crates/svc-academy/tests/boot.rs'],
     note: 'Done 2026-08-23: docker-compose.apps.yml provides livekit/livekit-server:v1.9.0 on the internal compose network, while StreamProvider remains refuse-closed when LIVEKIT_URL or provider configuration is blank. The compose pin and NullStreamProvider tests preserve the unavailable state honestly until operator credentials are supplied.',
   }),
-  // Found 2026-08-03 while separating the screening authority from the
-  // jurisdiction matrix. Declared rather than fixed: an undeclared gap is a
-  // claim, and this one is a claim about a compliance control.
   f('socket.geo-region-resolution', 'Resolve the caller’s region per request instead of stamping one constant', {
     module: 'edge',
     phase: '3',
@@ -2363,9 +2299,6 @@ export const FEATURES = [
     dependsOn: ['ledger.double-entry'],
   }),
 
-  // §13 sockets opened by protocol.smart-accounts. The contracts exist and are
-  // reviewed; nothing compiles or runs them yet, and nothing in contracts/ may
-  // reach a chain holding real value until the first two of these are closed.
   f('socket.contract-toolchain', 'Foundry + contract test suite in CI', {
     module: 'protocol',
     phase: '3P',
@@ -2428,9 +2361,6 @@ export const FEATURES = [
     note: 'CLOSED 2026-08-18 (S-A1 permitted shape). UserElectedRecovery.sol is an ERC-1271 owner a SmartAccount may set: the USER elects guardians and threshold (M-of-N), can revoke either, and can cancelRecovery during the delay; after delay + M guardian calls/signatures the owner rotates. Platform is never a guardian — no hardcoded platform address, no admin, no upgrade, no platform quorum. 2026-08-19: createAccount(recovery) proven in test/forge/RecoveryOwner.t.sol — SmartAccount.owner is the recovery contract, ERC-1271 forwards to the sitting recovery-owner EOA, factory still takes the key it is given (not defaulted). Unaudited; no audited:true.',
   }),
 
-  // §13 socket CLOSED 2026-07-30 by indexer.readmodels. Kept as a `done` entry
-  // rather than deleted: several other notes point at it, and a socket that
-  // vanishes reads as a socket nobody ever opened.
   f('socket.evm-rpc', 'A real EVM ChainSource — RPC + log decoding', {
     module: 'indexer',
     phase: '3P',
@@ -2440,7 +2370,6 @@ export const FEATURES = [
     requires: ['services/svc-indexer/src/chain/evm'],
     note: "CLOSED. services/svc-indexer/src/chain/evm/ implements the ChainSource port over a real JSON-RPC: viem PublicClient (no wallet client anywhere under src/), blocks and parent hashes read from the node, logs fetched BY BLOCK HASH so a reorg between the header read and the log read cannot staple one branch's logs onto another's header, and typed refusals (indexer.chain_unreachable / chain_id_mismatch / venue_not_deployed / malformed_block) instead of a null that would be indistinguishable from \"no chain configured\". Proven against the anvil dev chain #210 stood up, including a real evm_snapshot/evm_revert fork on a dedicated second node (`evm-reorg`, port 8546 — evm_revert rewinds the whole node, so sharing 8545 would rewind svc-protocol's factory out from under its own live tests). What remains is socket.clob-contracts: the event signatures the adapter decodes are declared by this repo and no audited venue emits them.",
   }),
-  // The half of the old socket.evm-rpc that was never an indexer problem.
   f('socket.clob-contracts', 'An audited venue contract emitting the indexed event surface', {
     module: 'indexer',
     phase: '3P',
@@ -2465,14 +2394,6 @@ export const FEATURES = [
     note: 'The read path is pull-only today. packages/market-data already computes the deltas; what is missing is a subject in packages/events and the transport. DELIBERATELY LEFT UNOWNED 2026-08-07: the TRANSPORT is ordinary agent work, while the EVENT SURFACE it carries is defined by the venue contract (socket.clob-contracts, @shehzad002). Giving one owner both would either block agents on a chain decision or let an agent freeze a chain event shape.',
   }),
 
-  // ── §13 · PROTOCOL PLANE HOLES NAMED 2026-08-07 ──────────────────────────
-  //
-  // Four capabilities the whole registry never mentioned. They were found by
-  // auditing the blockchain task board against this file: each is either
-  // required by a row that already exists, or is a decision nobody has been
-  // asked to take. An unnamed hole is the same failure mode this file was
-  // built to prevent — work gets rebuilt, or a dependency is discovered
-  // halfway through the thing that needed it.
   f('socket.paymaster-policy', 'Who pays gas — ERC-4337 paymaster + sponsorship policy', {
     module: 'protocol',
     phase: '3P',

@@ -1,8 +1,3 @@
-/**
- * Care-desk discretion caps are OWNER-SET. Unset refuses rather than
- * inventing a desk limit. Manual fill stays mill (ledger qty/price strings,
- * permissioned confirmer) — never a sidecar balance. router.ts is not recut.
- */
 import { parseAmount, formatAmount, ZERO } from '@intafaced/ledger-client';
 
 type OmsDiscretionRefuseReason = 'discretion_unset';
@@ -17,7 +12,6 @@ function refuseUnset(detail: string): OmsDiscretionRefusal {
   return { ok: false, reason: 'discretion_unset', detail };
 }
 
-/** Missing/blank/invalid discretion cap refuses — never invent a desk limit. */
 export function refuseUnsetDiscretionCap(
   raw: string | null | undefined,
 ): OmsDiscretionRefusal | { readonly ok: true; readonly discretionCap: string } {

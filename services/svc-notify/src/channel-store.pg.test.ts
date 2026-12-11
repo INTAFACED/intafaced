@@ -24,7 +24,6 @@ import { PostgresDeliveryStore, PostgresTargetStore } from './channel-store.js';
 const URL = process.env.TEST_DATABASE_URL_NOTIFY ?? 'postgres://svc_notify:svc_notify@localhost:5433/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
 
-/** Every migration, in order — the lease column arrives in 0004. */
 const MIGRATIONS = [
   '0000_notify_init.sql',
   '0001_notify_channels.sql',
@@ -41,8 +40,6 @@ const USER = '33333333-3333-4333-8333-333333333333';
 const sql = available ? postgres(URL, { max: 2, onnotice: () => undefined }) : null;
 
 if (available && sql) {
-  // Asks the server for `current_database()` rather than trusting the URL, so a
-  // suite that applies migrations cannot be aimed at the shared database.
   await assertTestDatabase(sql, 'svc-notify channel-store.pg.test');
   for (const migration of MIGRATIONS) {
     await sql.unsafe(migration).catch(() => undefined);
@@ -59,9 +56,6 @@ describe.skipIf(!available)('PostgresDeliveryStore — the claim guard, executed
   beforeEach(async () => {
     await sql!`DELETE FROM notify.deliveries WHERE notification_id IN (${NOTIFICATION}, ${OTHER_NOTIFICATION})`;
     await sql!`DELETE FROM notify.notifications WHERE id IN (${NOTIFICATION}, ${OTHER_NOTIFICATION})`;
-    // `deliveries.notification_id` is a foreign key: a delivery cannot exist
-    // without the inbox row it belongs to. That is the design — there is no
-    // orphan delivery — so the fixture has to build the parent.
     for (const [index, id] of [NOTIFICATION, OTHER_NOTIFICATION].entries()) {
       await sql!`
         INSERT INTO notify.notifications (id, user_id, kind, title_key, body_key, severity, source_subject, source_idempotency_key)
@@ -83,14 +77,10 @@ describe.skipIf(!available)('PostgresDeliveryStore — the claim guard, executed
     expect(second.claimed).toBe(false);
     if (second.claimed) return;
     expect(second.reason).toBe('in_flight');
-    // The blocked pass must not spend an attempt, or racing replicas would
-    // abandon a margin call between them.
     expect(second.record.attempts).toBe(1);
   });
 
   it('reclaims once the lease has expired — the crash path', async () => {
-    // A one-second lease, then wait it out. This is the branch the interval
-    // expression in the upsert decides, so it is the one worth executing.
     const s = new PostgresDeliveryStore(sql!, { leaseMs: 1_000 });
     const first = await s.claim(NOTIFICATION, 'email', 3);
     expect(first.claimed).toBe(true);
@@ -173,8 +163,6 @@ describe.skipIf(!available)('PostgresDeliveryStore — the claim guard, executed
   });
 
   it('the database itself refuses to let a non-accepted row carry an accepted time', async () => {
-    // The CHECK from 0002 is what stops a future bug making an undelivered
-    // margin call read as delivered. Assert the database, not our discipline.
     const s = store();
     const claim = await s.claim(NOTIFICATION, 'email', 3);
     expect(claim.claimed).toBe(true);
@@ -191,14 +179,6 @@ describe.skipIf(!available)('PostgresDeliveryStore — the claim guard, executed
 
   describe('reapExhausted — the row nothing was ever going to come back for', () => {
     it('retires a pending row whose attempts are spent and whose lease is dead', async () => {
-      // The parked state: attempts at the ceiling, no owner, and — because the
-      // bus has spent `max_deliver` — no further redelivery to run the retire
-      // branch in `claim`.
-      //
-      // The lease is waited out rather than faked, because the statement builds
-      // its interval in SQL and rounds UP to whole seconds (`leaseSeconds`), so
-      // a sub-second lease is still a one-second lease in the database. Asking
-      // for less and waiting milliseconds tests nothing but the local clock.
       const s = new PostgresDeliveryStore(sql!, { leaseMs: 1_000 });
       for (let i = 0; i < 2; i += 1) {
         expect((await s.claim(NOTIFICATION, 'email', 2)).claimed).toBe(true);
@@ -213,8 +193,6 @@ describe.skipIf(!available)('PostgresDeliveryStore — the claim guard, executed
       const [after] = await s.listForNotification(NOTIFICATION);
       expect(after).toMatchObject({ status: 'abandoned', refusalCode: 'channel.attempts_exhausted' });
       expect(after?.leaseUntil).toBeNull();
-      // The sweep records a failure. The CHECK from 0002 would refuse the row if
-      // it ever wrote an accepted time, and it must never try.
       expect(after?.acceptedAt).toBeNull();
     });
 
@@ -223,22 +201,15 @@ describe.skipIf(!available)('PostgresDeliveryStore — the claim guard, executed
       const first = await s.claim(NOTIFICATION, 'push', 1);
       expect(first.claimed).toBe(true);
 
-      // At the attempt ceiling, but someone is mid-send and may yet accept it.
-      // Asserted on the row rather than the returned count: the sweep is
-      // table-wide by design, so a count is not this test's to own.
       await s.reapExhausted(1);
       expect((await s.listForNotification(NOTIFICATION))[0]?.status).toBe('pending');
     });
 
     it('leaves a row that still has an attempt left', async () => {
-      // Same one-second floor as above: the lease has to be genuinely dead, or
-      // this passes for the wrong reason — a live lease would also skip the row.
       const s = new PostgresDeliveryStore(sql!, { leaseMs: 1_000 });
       expect((await s.claim(NOTIFICATION, 'sms', 3)).claimed).toBe(true);
       await new Promise((r) => setTimeout(r, 1_200));
 
-      // Dead lease, but the bus may still redeliver and that send may work.
-      // Abandoning here throws away a retry the user is owed.
       await s.reapExhausted(3);
       expect((await s.listForNotification(NOTIFICATION))[0]?.status).toBe('pending');
     });
@@ -262,8 +233,6 @@ describe.skipIf(!available)('PostgresDeliveryStore — the claim guard, executed
       await s.settle({ id: claim.id, attempt: claim.attempt, status: 'failed', attempted: true, detail: '503' });
 
       expect(await s.reapExhausted(1)).toBeGreaterThanOrEqual(1);
-      // Second pass: this row is already terminal, so it is not retired twice.
-      // Counted on the row, because the table is shared with the other cases.
       await s.reapExhausted(1);
       expect((await s.listForNotification(NOTIFICATION))[0]).toMatchObject({
         status: 'abandoned',
@@ -346,13 +315,6 @@ describe.skipIf(!available)('PostgresDeliveryStore — the claim guard, executed
     });
 
     it('arm 2 on Postgres names delivery_stuck when attempts are still below max', async () => {
-      // THE in_flight hole, executed against real SQL: one claim (attempts=1),
-      // lease dies, stuckGrace short so we do not wait 150s. Must not stamp
-      // attempts_exhausted for a budget that was never spent.
-      //
-      // Postgres rounds grace up to whole seconds (`graceSeconds = ceil(ms/1000)`).
-      // Wait lease (1s) + grace (1s) + slack so the row is actually past the
-      // dead-lease window — waiting only ~lease leaves arm 2 with zero rows.
       const s = new PostgresDeliveryStore(sql!, { leaseMs: 1_000 });
       expect((await s.claim(NOTIFICATION, 'email', 3)).claimed).toBe(true);
       await new Promise((r) => setTimeout(r, 2_500));

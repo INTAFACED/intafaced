@@ -1,11 +1,3 @@
-/**
- * OMS venue borrow-rate observation door.
- *
- * A BorrowRate is a rumour with a timestamp — never a ledger input
- * (Doctrine §0.6). Missing injection / throw is observe_failed, not an
- * invented 0 rate. Null available stays null. Internal venues refused.
- * Asset is required — MarketDataAdapter.borrowRate is per-asset.
- */
 import type { VenueKind } from '@intafaced/venue-adapter';
 import type { BorrowRate } from '@intafaced/venue-contracts';
 

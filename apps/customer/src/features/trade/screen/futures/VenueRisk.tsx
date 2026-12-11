@@ -5,7 +5,6 @@ import { TestMark } from '../../venue/VenueKit';
 import { venueRiskCopy } from './venue-risk-copy';
 import { buyingPower, percentOf } from './venue-risk-logic';
 
-/** The venue's published margin tiers for the contract, or its "not published" (J-derivatives-02 #2). Never a tier of ours. */
 export function VenueTiers({ market, venueName, test }: { market: VenueMarket; venueName: string; test: boolean }) {
   const { t } = venueRiskCopy.useCopy();
   const tiers = market.marginTiers?.known ? market.marginTiers.value : null;
@@ -53,10 +52,6 @@ export function VenueTiers({ market, venueName, test }: { market: VenueMarket; v
   );
 }
 
-/**
- * What the venue takes as margin on the contract, each with its haircut where it publishes one, the person's free balance
- * of it as the venue reports it, and the buying power that leaves; every other balance listed as not taken (J-derivatives-02 #3).
- */
 export function VenueCollateral({
   market,
   venueName,

@@ -11,13 +11,13 @@ const assetId = z.string().regex(/^[A-Za-z0-9._-]{1,32}$/);
 const quoteRef = z.string().regex(/^[A-Za-z0-9:_.-]{1,64}$/);
 const clientRef = z.string().min(1).max(64);
 
-export const FEE_MODES = ['on_top', 'deducted'] as const;
+const FEE_MODES = ['on_top', 'deducted'] as const;
 export type FeeMode = (typeof FEE_MODES)[number];
 
 /** What a customer quotes with: the input of `withdrawal.quote`'s record. */
 export type QuoteInput = ProcedureInput<typeof PAY_WITHDRAWAL_QUOTE>;
 
-export const acceptInputSchema = z.object({ quoteRef, clientRef }).strict();
+const acceptInputSchema = z.object({ quoteRef, clientRef }).strict();
 export type AcceptInput = z.infer<typeof acceptInputSchema>;
 
 /** The owner's fee mode and quote lifetime. A lifetime in whole seconds is a positive integer or no policy at all. */
@@ -29,7 +29,7 @@ export const listInputSchema = z
   .strict();
 export type ListInput = z.infer<typeof listInputSchema>;
 
-export const FEE_KINDS = ['network'] as const;
+const FEE_KINDS = ['network'] as const;
 
 const quoteViewSchema = z.object({
   quoteRef: z.string(),

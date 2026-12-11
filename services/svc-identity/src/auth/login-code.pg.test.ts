@@ -16,12 +16,6 @@ import { totp } from './totp.js';
 import { createIdentityRouter } from '../router.js';
 import { RankService } from '../rank/rank-service.js';
 
-/**
- * Sign-in by a mailed code (I-signin-sessions-19, -20; J-identity-02 #3). The same answer for every name, a code only
- * to an active account, a wrong-code lockout, single use, resend voids the old code, and the second factor still asked.
- * Every number in this file is a TEST fixture, not an owner setting.
- */
-
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@127.0.0.1:15491/intafaced_test';
 const PASSWORD = 'a long enough sign-in passphrase';
 const POLICY = {
@@ -137,7 +131,6 @@ if (!available) {
       expect(session).toMatchObject({ accessToken: expect.any(String), userId: who.userId });
       expect(await sessionsOf(who.userId)).toBe(before + 1);
 
-      // A used code is refused and opens nothing more.
       expect(await refusal(anon().auth.loginWithCode({ flowId: answer.flowId, code: code! }))).toMatchObject({
         trpc: 'UNAUTHORIZED',
         code: 'auth.code_invalid',
@@ -158,10 +151,7 @@ if (!available) {
       for (const a of answers) expect(Object.keys(a).sort()).toEqual(['accepted', 'flowId', 'resendAfterSeconds']);
       expect(await count('auth_flows')).toBe(4);
       expect(await count('mail_outbox')).toBe(4);
-      // A new address is mailed a code too: it proves the address before any account is made (J-identity-01 #5).
       expect(sent.map((m) => m.email)).toEqual([real.email, `nobody${counter}@example.com`]);
-      // No guess finishes the unknown name's flow or the frozen account's, and a wrong guess counts the same. The new
-      // address holds a real code, so its guess is one that code is not.
       const mailedNew = sent.find((m) => m.email === `nobody${counter}@example.com`)?.code;
       for (const a of answers.slice(1)) {
         const guess = a === answers[3] && mailedNew === '000000' ? '111111' : '000000';
@@ -245,7 +235,6 @@ if (!available) {
       const { flowId } = await anon().auth.loginCodeRequest({ identifier: who.email });
       const [code] = codesTo(who.email);
       expect(await refusal(anon().auth.loginWithCode({ flowId, code: code! }))).toMatchObject({ code: 'auth.mfa_required' });
-      // The next step's code: the current one was spent confirming the enrolment.
       const session = await anon().auth.loginWithCode({
         flowId,
         code: code!,
@@ -279,7 +268,6 @@ if (!available) {
       const who = await account();
       const { flowId } = await anon().auth.loginCodeRequest({ identifier: who.email });
       const [code] = codesTo(who.email);
-      // Turning it off also ends the code already sent.
       await unlinkSigninMethod(db.sql, who.userId, 'email_code');
       expect(await anon().auth.loginCodeRequest({ identifier: who.email })).toEqual({
         accepted: true,
@@ -294,7 +282,6 @@ if (!available) {
       const who = await account();
       const { flowId } = await anon().auth.loginCodeRequest({ identifier: who.email });
       const [code] = codesTo(who.email);
-      // The request read the setting before the owner's change committed, so its flow was not among those ended.
       await db.sql`UPDATE users SET email_code_signin = false WHERE id = ${who.userId}`;
       expect(await refusal(anon().auth.loginWithCode({ flowId, code: code! }))).toMatchObject({ trpc: 'UNAUTHORIZED' });
     });

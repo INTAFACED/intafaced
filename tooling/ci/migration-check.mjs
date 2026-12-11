@@ -1,18 +1,4 @@
 #!/usr/bin/env node
-/**
- * MIGRATION CHECK — §14 DoD: "All schema migrations reversible and applied in CI."
- *
- * For every service with a drizzle output directory (`services/<svc>/drizzle`), and every Rust service's
- * `crates/<svc>/migrations` (svc-tax applies those itself, `svc-tax migrate`):
- *   1. Every `NNNN_name.sql` has a matching `NNNN_name.down.sql`.
- *   2. The journal is consistent with the files on disk.
- *   3. No migration silently drops a column or table without a marker comment —
- *      destructive changes are allowed, but they must be declared, because on a
- *      ledger a dropped column is a lost audit trail.
- *   4. A migration this change ADDS is named for the UTC time it was written,
- *      `YYYYMMDDHHMMSS_name.sql`, so two PRs never claim the same name and
- *      neither has to renumber when the other merges first.
- */
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, existsSync, statSync, realpathSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -22,11 +8,6 @@ const ROOT = process.cwd();
 const SERVICES = join(ROOT, 'services');
 const CRATES = join(ROOT, 'crates');
 
-/**
- * Each migration folder: a Node service's drizzle folder, or a Rust crate's migrations folder. `onMain` lists where main
- * may hold the same files: a crate's migrations moved there from its TypeScript service's drizzle folder keep their names,
- * so they are not new.
- */
 function migrationDirs() {
   const dirs = [];
   const list = (root) => (existsSync(root) ? readdirSync(root) : []);
@@ -63,27 +44,6 @@ const DESTRUCTIVE = [
   /\bDROP\s+(?:VIEW|TYPE|SEQUENCE)\b/i,
 ];
 
-/**
- * Constraints and indexes that are dropped and NEVER PUT BACK.
- *
- * `DROP CONSTRAINT` cannot be a flat pattern here. Every migration in this repo
- * opens with the idempotent re-create idiom —
- *
- *     ALTER TABLE … DROP CONSTRAINT IF EXISTS "orders_hold_positive_ck";
- *     ALTER TABLE … ADD  CONSTRAINT        "orders_hold_positive_ck" CHECK (…);
- *
- * — so a flat rule flagged 28 of 48 migrations, none of which lose anything.
- * That is worse than no rule: a gate that fires on the house style trains
- * everyone to paste the acknowledgement without reading it, and then it is
- * decoration on the one migration that really does drop an invariant.
- *
- * So the check is the DIFFERENCE: dropped names minus restored names. A
- * constraint re-added under the SAME name in the SAME file is a re-create. One
- * that is not is a real loss and needs the acknowledgement — which is exactly
- * how `0006_paper_markets.sql` is caught, because it drops
- * `orders_hold_positive_ck` and adds `orders_hold_non_negative_ck`: a different
- * name, a genuinely relaxed rule, and previously invisible to this gate.
- */
 function unrestoredDrops(sql) {
   const names = (re) => new Set([...sql.matchAll(re)].map((m) => m[1]));
   const droppedConstraints = names(/\bDROP\s+CONSTRAINT\s+(?:IF\s+EXISTS\s+)?"?([\w.]+)"?/gi);
@@ -96,28 +56,13 @@ function unrestoredDrops(sql) {
   return [...droppedConstraints, ...droppedIndexes].map(bare).filter((n) => !restored.has(n));
 }
 
-/**
- * A `.down.sql` that reverses nothing.
- *
- * Reversibility was decided by `up.replace(/\.sql$/, '.down.sql')` existing in a
- * filename set — the gate printed "all 48 migrations reversible" having never
- * OPENED a single down file. An empty file satisfied it. So did one holding
- * only a comment. "Reversible" meant "a file with the right name is present."
- *
- * This does not try to prove a down migration is CORRECT; nothing short of
- * running it against a real database can, and that is the integration suite's
- * job. It proves the weaker thing the filename check was silently claiming:
- * that the file contains at least one statement.
- */
 const SQL_STATEMENT = /^\s*[A-Za-z]/m;
 
-/** SQL comments, so a down file holding only an explanation does not read as a statement. */
 function stripSqlComments(sql) {
   return sql.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/--[^\n]*/g, ' ');
 }
 const ACKNOWLEDGEMENT = /--\s*intafaced:destructive\b/i;
 
-/** Migration file names under a service's migration folders on origin/main, or null when main is not fetched. */
 function mainMigrations(paths) {
   try {
     const out = execFileSync('git', ['ls-tree', '-r', '--name-only', 'origin/main', '--', ...paths], {
@@ -170,7 +115,6 @@ const LEGACY = /^\d{4}_/;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const RULE_BEGAN = Date.UTC(2026, 9, 23);
 
-/** Problems with the names of `ups` that are not on main. `onMain` is main's file names (null when main is not fetched). */
 export function namingProblems(ups, onMain, now = Date.now()) {
   if (!onMain) return [];
   const legacyOnMain = [...onMain].filter((f) => LEGACY.test(f)).map(migrationNumber);
@@ -207,11 +151,9 @@ function main() {
   const problems = [];
   let migrationsChecked = 0;
   let servicesChecked = 0;
-  /** Reversal files actually OPENED — the number the old success line implied and never had. */
   let downsRead = 0;
 
   const dirs = migrationDirs();
-  // Nothing to read is not clean: a services/ or crates/ that stopped resolving would look the same (empty-denominator law).
   if (dirs.length === 0) {
     console.error('MIGRATION CHECK FAILED: found no migration folder under services/<svc>/drizzle or crates/<svc>/migrations');
     process.exit(1);
@@ -234,8 +176,6 @@ function main() {
           problem: `missing reversal — write ${expectedDown}`,
         });
       } else {
-        // OPEN IT. The filename proved a file exists, never that it reverses
-        // anything — see SQL_STATEMENT above.
         const downSql = stripSqlComments(readFileSync(join(drizzleDir, expectedDown), 'utf8'));
         downsRead++;
         if (!SQL_STATEMENT.test(downSql)) {
@@ -261,12 +201,10 @@ function main() {
       }
     }
 
-    // Naming: a migration absent from origin/main is stamped with the UTC time it was written.
     for (const { file, problem } of namingProblems(ups, mainMigrations(onMain))) {
       problems.push({ service, file: relative(ROOT, join(drizzleDir, file)), problem });
     }
 
-    // Journal consistency.
     const journalPath = join(drizzleDir, 'meta', '_journal.json');
     if (existsSync(journalPath)) {
       const journal = JSON.parse(readFileSync(journalPath, 'utf8'));

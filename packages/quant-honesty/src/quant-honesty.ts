@@ -1,11 +1,3 @@
-/**
- * §29 Quant honesty boundary (D26-P1-X6).
- *
- * This package builds no backtest engine and computes no return. It is the
- * contract/refusal door that must exist before any result surface: incomplete
- * evidence is refused instead of being rendered with a caveat.
- */
-
 export const OUT_OF_SAMPLE_STATUSES = ['passed', 'failed', 'inconclusive'] as const;
 export type OutOfSampleStatus = (typeof OUT_OF_SAMPLE_STATUSES)[number];
 
@@ -27,7 +19,6 @@ export type LatencyModelKind = (typeof LATENCY_MODEL_KINDS)[number];
 
 export interface CostModelEvidence<TKind extends string> {
   readonly kind: TKind;
-  /** Immutable source/version reference supplied by §27 Connect or its data lake. */
   readonly source: string;
 }
 
@@ -37,13 +28,6 @@ export interface BacktestCostModel {
   readonly latency?: CostModelEvidence<LatencyModelKind> | null;
 }
 
-/**
- * Candidate evidence supplied by a future backtest engine.
- *
- * Optional members are deliberate: external/runtime data can be incomplete.
- * `assessBacktestSurface` is the fail-closed boundary that turns incomplete
- * candidates into typed refusals.
- */
 export interface BacktestSurfaceCandidate {
   readonly runId: string;
   readonly strategyId: string;
@@ -120,13 +104,6 @@ function validCostEvidence<TKind extends string>(evidence: CostModelEvidence<TKi
   return allowedKinds.includes(evidence.kind) && evidence.source.trim().length > 0;
 }
 
-/**
- * Refuse-first gate for every future Quant result surface.
- *
- * A caller receives a renderable contract only when every §29 honesty fact is
- * present. No return field is accepted or calculated here, so this boundary
- * cannot invent a performance claim while the engine/data lake is absent.
- */
 export function assessBacktestSurface(candidate: BacktestSurfaceCandidate): BacktestSurfaceAssessment {
   if (!validIdentity(candidate.runId) || !validIdentity(candidate.strategyId)) {
     return refuse('invalid_run_identity', 'runId and strategyId must be non-blank source identities');
@@ -202,10 +179,6 @@ export type StrategyComparisonOrderAssessment =
       };
     };
 
-/**
- * Runtime guard for untyped HTTP/UI input. Historical performance is never an
- * ordering option, even when the return itself was calculated truthfully.
- */
 export function assessStrategyComparisonOrder(order: string): StrategyComparisonOrderAssessment {
   if (order === 'historical_return') {
     return {
@@ -233,7 +206,6 @@ export interface PerformanceContextLabel {
   readonly visualWeight: 'primary';
 }
 
-/** Equal-weight labels required when live and simulated performance coexist. */
 export function buildPerformanceContextLabels(): {
   readonly live: PerformanceContextLabel;
   readonly backtest: PerformanceContextLabel;
@@ -288,10 +260,6 @@ function presentedAsLive(presentedAs: string): boolean {
   return normalized === 'live' || normalized === 'live performance' || normalized.startsWith('live ');
 }
 
-/**
- * Paper / backtest / shadow results cannot be labelled or returned as live.
- * Missing environment refuses closed — never default to live.
- */
 export function assessSimulatedNotLive(input: {
   readonly environment?: string | null;
   readonly presentedAs?: string | null;

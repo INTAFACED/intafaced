@@ -27,8 +27,6 @@ import { betaHidden, blockedFeatureFor } from '../../app/feature-registry';
 import { waitsForCopy } from '../../app/waits-for-copy';
 import { CounterpartyLink, offerReturn, p2pReturn, closeReturnedOffer, consumeMarketArrival, type P2PReturn } from './p2p-return';
 
-/** Only the owner-key/reference names are enumerated. Opaque originals are
- * left intact and the shared journal separately validates every admission. */
 function deviceOriginals(userId: string | null): { ids: string[]; failed: boolean } {
   if (!userId) return { ids: [], failed: false };
   try {
@@ -55,10 +53,8 @@ const offerMethods = (offer: Offer) =>
         ? [method.id]
         : [],
   );
-/** P-disputes-security-09: a details row for an ad's non-instant methods, or none when they are all instant. */
 const settlementRow = (offer: Offer): [string, ReactNode][] =>
   offer.nonInstantMethods?.length ? [[settlementCopy.t('label'), <OfferSettlement offer={offer} label={(methodId) => methodId} />]] : [];
-/** The assets a first-time trader looks for, offered in the Asset filter; one arriving in the address is kept. */
 const BOARD_ASSETS = ['USDT', 'USDC'] as const;
 function boardAssetOptions(chosen: string, all: string): { value: string; label: string }[] {
   const assets: string[] = [...BOARD_ASSETS];
@@ -68,10 +64,6 @@ function boardAssetOptions(chosen: string, all: string): { value: string; label:
 
 const CREATE_OFFER = '/uc/ad/create';
 
-/**
- * An empty offer board says what to do next: post an offer, or fund another way. Where the beta keeps
- * posting off, its link draws nothing (beta-links.ts), so the board names what posting waits for instead.
- */
 function EmptyBoard() {
   const reasons = waitsForCopy.useCopy();
   const postingWaits = betaHidden(CREATE_OFFER) ? blockedFeatureFor(CREATE_OFFER)?.waitsFor : undefined;
@@ -148,17 +140,14 @@ function OfferPrice({ offer }: { offer: Offer }) {
     </div>
   );
 }
-/** The side from the reader's own seat: what they would do on a stranger's offer, or what they are doing on their own. */
 function OfferSide({ offer, own }: { offer: Offer; own: boolean }) {
   const { t } = p2pDepth.useCopy();
   const key = own ? (offer.side === 'sell' ? 'ownSell' : 'ownBuy') : offer.side === 'sell' ? 'sideBuyFrom' : 'sideSellTo';
   return <>{t(key, { asset: offer.asset })}</>;
 }
-/** Board page size. Every further page continues the service's own keyset, so no row is missed or shown twice. */
 const PAGE = 50;
 const FIAT_AMOUNT = /^\d{1,18}(\.\d{1,18})?$/;
 
-/** The board's pages under one query: the first page from the read, then "Show more" continues with the cursor. */
 function BoardPages({
   pay,
   first,
@@ -169,7 +158,6 @@ function BoardPages({
   pay: PersonalPayApi;
   first: OfferPage;
   query: BoardQuery & { makerId?: string };
-  /** Whose trading record each row shows, over every loaded page. */
   traderIds?: (rows: Offer[]) => string[];
   children: (rows: Offer[], traders: TraderRecords) => ReactNode;
 }) {
@@ -178,7 +166,6 @@ function BoardPages({
   const [cursor, setCursor] = useState(first.nextCursor);
   const [loading, setLoading] = useState(false);
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
-  // A reload or new filters unmount these pages: a page still in flight is cancelled and never lands.
   const inflight = useRef<AbortController | null>(null);
   useLifetime(() => inflight.current?.abort());
   const more = async () => {
@@ -216,7 +203,6 @@ function BoardPages({
 export function P2POffers({ pay, userId, mine }: { pay: PersonalPayApi; userId: string | null; mine: boolean }) {
   const { Copy, t, languageFor, directionFor } = offerCopy.useCopy();
   const arrival = new URL(p2pReturn(location.pathname + location.search + location.hash).href, location.origin);
-  // P-ads-merchant-07: an ad opened from a share link carries its token; the ad's reads, quote and take send it.
   const sharedOfferId = new URLSearchParams(location.search).get('offerId');
   const sharedToken = new URLSearchParams(location.search).get('share');
   if (!mine && sharedOfferId && sharedToken) pay.rememberShare(sharedOfferId, sharedToken);
@@ -225,11 +211,9 @@ export function P2POffers({ pay, userId, mine }: { pay: PersonalPayApi; userId: 
     ...(arrival.searchParams.get('fiatCurrency') ? { fiatCurrency: arrival.searchParams.get('fiatCurrency')! } : {}),
     ...(arrival.searchParams.get('side') ? { side: arrival.searchParams.get('side') as 'buy' | 'sell' } : {}),
     ...(arrival.searchParams.get('methodId') ? { methodId: arrival.searchParams.get('methodId')! } : {}),
-    // An amount means something only in one currency, as on Apply.
     ...(arrival.searchParams.get('fiatCurrency') && FIAT_AMOUNT.test(arrival.searchParams.get('fiatAmount') ?? '')
       ? { fiatAmount: arrival.searchParams.get('fiatAmount')! }
       : {}),
-    // The default order is no parameter, as on Apply, so one query has one cache key.
     ...(arrival.searchParams.get('sort') === 'price_desc' ? { sort: 'price_desc' as const } : {}),
   };
   const [asset, setAsset] = useState(initialFilter.asset ?? ''),
@@ -240,7 +224,6 @@ export function P2POffers({ pay, userId, mine }: { pay: PersonalPayApi; userId: 
     [sort, setSort] = useState<BoardSort>(initialFilter.sort ?? 'price_asc');
   const [filter, setFilter] = useState<BoardQuery>(initialFilter);
   const [reference, setReference] = useState('');
-  // Offers from one person, from a counterparty page; your own offers on "Your offers". Both filtered by the service.
   const makerParam = arrival.searchParams.get('makerId');
   const maker = makerParam && id.safeParse(makerParam).success ? makerParam.toLowerCase() : '';
   const makerId = mine ? (userId ?? undefined) : maker || undefined;
@@ -362,7 +345,6 @@ export function P2POffers({ pay, userId, mine }: { pay: PersonalPayApi; userId: 
                   setError('fiatAmountInvalid');
                   return;
                 }
-                // An amount means something only in one currency.
                 if (amount && !fiat) {
                   setError('fiatAmountNeedsCurrency');
                   return;
@@ -797,7 +779,6 @@ function CurrentOffer({
     </div>
   );
   async function perform(action: 'pause' | 'resume' | 'close', reviewCurrent: () => boolean) {
-    // P-ads-merchant-06: a close refused for open orders says how many, in plain words.
     const result = closeRefusal(
       await pay.manageOffer(offer.id, action, {
         expected: offer,
@@ -882,10 +863,6 @@ function CurrentOffer({
   );
 }
 
-/**
- * P-ads-merchant-18: the board lists active ads only, so the person's paused ads are listed here, each with why it is
- * paused and the way back (open it to resume; add a method first when the last one was removed).
- */
 function PausedOffers({
   pay,
   userId,

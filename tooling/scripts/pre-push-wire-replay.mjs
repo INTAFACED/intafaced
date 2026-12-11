@@ -1,25 +1,4 @@
 #!/usr/bin/env node
-/**
- * The wire replays .githooks/pre-push runs: for each service this push changes that keeps a wire replay
- * (`services/<service>/src/wire-replay.test.ts`), the replay itself, after a build of the packages it reads, under one
- * time limit. A push that changes a shared package (`packages/`) runs no replay: its packages would build here, the CPU
- * the hook stopped spending on 22 Nov (#9599), and CI's Tests job judges it. Otherwise the packages are main's, already
- * in turbo's shared cache, and the build step takes about a second.
- *
- *   exit 0  the push changes no service with a replay (decided from the file names alone), or every replay passed;
- *   exit 1  a replay answered other than its recording: vitest prints the calls that differ above, and this names the
- *           command that rewrites the recording when the change to the wire is meant;
- *   exit 0  TIMEOUT: the replays ran past the limit, the run is stopped and the push goes on; CI's Tests job judges them.
- *
- * Failure it prevents: a new route whose answers the replay had not recorded, first seen as a red Tests job minutes after
- * the push, then a second push with the recording rewritten: svc-trade's GET /api/v1/venue/deposit-routes (#9297,
- * e4b1c05a79, 21 Nov) and GET /api/v1/venue/margin-rules (#9519, 43ca732ccc, 21 Nov) (project-state#3682). svc-trade's
- * replay takes about 7 s here; svc-edge's, the slowest, 21 s.
- *
- * WIRE_REPLAY_WRITE is never passed on: the hook judges the recording and never rewrites it.
- *
- *   node tooling/scripts/pre-push-wire-replay.mjs [--limit <seconds>]
- */
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -29,16 +8,13 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const LIMIT_SECONDS = 60;
 const REPLAY = 'src/wire-replay.test.ts';
 
-/** The services (folder names under services/) whose files `files` changes and that keep a wire replay, sorted. */
 export function replaysFor(files, hasReplay = (service) => existsSync(join(ROOT, 'services', service, REPLAY))) {
   const services = new Set(files.map((f) => /^services\/([^/]+)\//.exec(f)?.[1]).filter(Boolean));
   return [...services].filter((s) => hasReplay(s)).sort();
 }
 
-/** The command that rewrites a service's recording, for a change that is meant to change its wire. */
 export const rewriteCommand = (pkg) => `WIRE_REPLAY_WRITE=1 pnpm --filter ${pkg} exec vitest run ${REPLAY}`;
 
-/** Runs one command in its own process group; resolves to 'pass', 'fail' or 'timeout' at the deadline. */
 function run(args, { deadline, cwd = ROOT, env }) {
   return new Promise((resolve) => {
     const left = deadline - Date.now();

@@ -1,12 +1,3 @@
-//! The community slice: the calls the door table gives `Slice::Community`, answered as `router.ts`,
-//! `team/team-router.ts`, `learners/learner-desk-router.ts`, `learners/staff-enrolment-router.ts` and
-//! `analytics/analytics-router.ts` answer them: course discussion and its moderation, course messages, the course team
-//! and roles, the learner desk, staff enrolment and course email, the reports centre and the console's metrics.
-//!
-//! Each handler evaluates its arguments as the router does (the caller, `changer`), then calls the service: a refusing
-//! service refuses there ([`Db::reach`]); the module then runs the checks the TypeScript makes before its first query
-//! and asks for the database only at that query ([`Db::get`]), so a store that is down answers each check as it did.
-
 use service_kit::json::Json;
 use service_kit::schema::Value;
 
@@ -48,13 +39,11 @@ fn strings(input: &Value, key: &str) -> Vec<String> {
         .collect()
 }
 
-/// `ctx.principal?.scopes.includes('admin:write')`.
 fn may_write(ctx: &Ctx<'_>) -> bool {
     ctx.principal
         .is_some_and(|p| p.scopes.iter().any(|s| s == "admin:write"))
 }
 
-/// `changer(ctx)` (`learner-desk-router.ts`): the actor of a learner change, refused when the session may only read.
 fn changer<'a>(ctx: &'a Ctx<'_>) -> Result<&'a str, Refusal> {
     if !may_write(ctx) {
         return Err(academy(
@@ -65,9 +54,7 @@ fn changer<'a>(ctx: &'a Ctx<'_>) -> Result<&'a str, Refusal> {
     Ok(ctx.user_id())
 }
 
-/// `LEARNERS_REPORT_DEFAULT`.
 const LEARNERS_REPORT_DEFAULT: i64 = 200;
-/// `HISTORY` (`staff-enrolment-router.ts`): how many rows a history list shows.
 const HISTORY: i64 = 100;
 
 fn discussion_limits(ctx: &Ctx<'_>) -> discussion::Limits {
@@ -86,7 +73,6 @@ fn staff_limits(ctx: &Ctx<'_>) -> Limits {
     }
 }
 
-/// The reports centre's owner values (`academy-service.ts`: the row limit is the learner export's).
 pub fn report_settings(settings: &crate::settings::Settings) -> ReportSettings {
     ReportSettings {
         page_size: setting(settings, "ACADEMY_REPORT_TASKS_PAGE_SIZE"),
@@ -96,12 +82,10 @@ pub fn report_settings(settings: &crate::settings::Settings) -> ReportSettings {
     }
 }
 
-/// `SERVICE_NAME`, the producer the moderation notices carry.
 pub fn producer(settings: &crate::settings::Settings) -> &str {
     setting_str(settings, "SERVICE_NAME").unwrap_or("svc-academy")
 }
 
-/// `onModerationNoticeError`: the failure is logged and the notice waits for the next send.
 pub fn log_notice_error(err: &str, event_id: &str) {
     eprintln!(
         "{}",
@@ -118,7 +102,6 @@ pub fn log_notice_error(err: &str, event_id: &str) {
     );
 }
 
-/// Production's `schedule`: the export runs on its own thread with its own connection, after the request answered.
 fn schedule_export(ctx: &Ctx<'_>) -> impl Fn(String) + use<> {
     let url = ctx.store.pool().ok().map(|p| p.url().to_owned());
     move |id: String| {
@@ -161,7 +144,6 @@ pub fn handle(ctx: &Ctx<'_>) -> Answer {
         may_write: caller.may_write,
     };
     let out = match ctx.call.path {
-        // ── Discussion ────────────────────────────────────────────────────────
         "discussionCourses" => {
             db.reach()?;
             discussion::courses(&db, me, num(input, "limit"))?
@@ -262,7 +244,6 @@ pub fn handle(ctx: &Ctx<'_>) -> Answer {
             discussion::staff_thread(&db, text(input, "postId"), num(input, "limit"))?
         }
 
-        // ── Moderation ────────────────────────────────────────────────────────
         "admin.moderationQueue" => {
             db.reach()?;
             moderation::queue(
@@ -301,7 +282,6 @@ pub fn handle(ctx: &Ctx<'_>) -> Answer {
             }
         }
 
-        // ── Course messages ───────────────────────────────────────────────────
         "sendCourseMessage" => {
             db.reach()?;
             messages::send(
@@ -349,7 +329,6 @@ pub fn handle(ctx: &Ctx<'_>) -> Answer {
             )?
         }
 
-        // ── Team and roles ────────────────────────────────────────────────────
         "admin.academyRoles" => {
             db.reach()?;
             team::roles(&db, setting(ctx.settings, "ACADEMY_CUSTOM_ROLE_LIMIT"))?
@@ -405,7 +384,6 @@ pub fn handle(ctx: &Ctx<'_>) -> Answer {
             )?
         }
 
-        // ── Learner desk ──────────────────────────────────────────────────────
         "admin.learner" => {
             db.reach()?;
             learner_desk::page(&db, text(input, "userId"), may_write(ctx), now)?
@@ -471,7 +449,6 @@ pub fn handle(ctx: &Ctx<'_>) -> Answer {
             ])
         }
 
-        // ── Staff enrolment, invitations, course email and learner exports ───
         "admin.staffEnrol" => {
             db.reach()?;
             staff_enrolment::enrol(
@@ -587,7 +564,6 @@ pub fn handle(ctx: &Ctx<'_>) -> Answer {
             staff_enrolment::report_file(&db, text(input, "id"), now)?
         }
 
-        // ── Learner summaries and the reports centre ──────────────────────────
         "admin.learnerSummaries" => {
             db.reach()?;
             analytics::summaries_page(
@@ -626,7 +602,6 @@ pub fn handle(ctx: &Ctx<'_>) -> Answer {
             analytics::file(&db, text(input, "taskId"), now)?
         }
 
-        // ── The console's metrics ─────────────────────────────────────────────
         "admin.opsMetrics" => {
             db.reach()?;
             metrics::ops_metrics(&db, text(input, "from"), text(input, "to"))?

@@ -5,8 +5,6 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { IDENTITY_AUTH_OWNER_PROOF_OPTIONS } from '@intafaced/contracts/identity-auth-procedures';
 import { IDENTITY_WEBAUTHN_AUTH_OPTIONS } from '@intafaced/contracts/identity-webauthn-procedures';
 
-// A form that takes the account's password also takes a passkey: signed in on the person's own challenge, signed
-// out on the sign-in page's challenge for the name they typed.
 const call = vi.hoisted(() => vi.fn());
 vi.mock('./session', () => ({ useApi: () => ({ call }) }));
 import { OwnerPasskey } from './OwnerPasskey';

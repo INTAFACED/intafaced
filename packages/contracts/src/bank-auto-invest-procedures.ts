@@ -3,9 +3,6 @@ import { defineProcedure, NO_INPUT } from './procedure.js';
 import { amountString } from './bank-earn-procedures.js';
 import { assetIdSchema } from './asset-id.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-bank `autoInvest.*`, one record per call, written from its router while its Rust port is in flight: every app caller calls it by its record, and the router keeps its own schemas until the port's switch. */
-
 const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
 
 export const autoInvestRuleOutput = z.object({
@@ -23,10 +20,6 @@ export const autoInvestRuleOutput = z.object({
   createdAt: z.string(),
 });
 
-/**
- * List this user's auto-invest rules. Rules hold no balance — they are
- * instructions; the ledger answers "how much".
- */
 export const BANK_AUTO_INVEST_LIST = defineProcedure({
   ...base,
   name: 'bank.autoInvest.list',
@@ -36,12 +29,7 @@ export const BANK_AUTO_INVEST_LIST = defineProcedure({
   refusals: {},
   input: z
     .object({
-      /**
-       * Page size. Optional so omit reaches `bank.auto_invest_list_limit_unset`
-       * instead of a Zod "Required". Blank is not 50; pass 50 explicitly.
-       */
       limit: z.number().int().min(1).max(200).optional(),
-      /** Only the round-ups into this one of the caller's own spaces (BK-pots-02). */
       targetSpaceId: z.string().guid().optional(),
     })
     .optional(),
@@ -52,9 +40,6 @@ export const BANK_AUTO_INVEST_LIST = defineProcedure({
   ],
 });
 
-/**
- * Hold a rule without cancelling. Runner only considers `active` rules.
- */
 export const BANK_AUTO_INVEST_PAUSE = defineProcedure({
   ...base,
   name: 'bank.autoInvest.pause',
@@ -70,10 +55,6 @@ export const BANK_AUTO_INVEST_PAUSE = defineProcedure({
   ],
 });
 
-/**
- * Resume a paused rule. Next runDue pass applies normal due rules — no
- * multi-fire invent of missed windows.
- */
 export const BANK_AUTO_INVEST_RESUME = defineProcedure({
   ...base,
   name: 'bank.autoInvest.resume',

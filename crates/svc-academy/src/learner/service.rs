@@ -1,11 +1,3 @@
-//! The learner's parts of `academy-service.ts`, method for method: the course enrolment and its terms, My learning, the
-//! access records, the progress page, the video position and its completions, and Complete and Undo.
-//!
-//! Settling certificates and programmes after a completion (`settleCertificatesNeeding`, `settleProgrammesHolding`) is
-//! the certificate and programme slices' work: it is called here through [`Settle`], which the learner slice fills with
-//! theirs (`slices/learner.rs`). Each logs its own failure, so a completion's answer never depends on them, as in the
-//! TypeScript.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::sql::Pool;
@@ -24,14 +16,10 @@ use crate::curriculum::{gates, links, spine};
 use crate::errors::{AcademyError, Refusal};
 use crate::ports::Ports;
 
-/// `academy.curriculum_not_found`, as the service words it.
 pub fn curriculum_not_found() -> Refusal {
     AcademyError::new("Unknown curriculum item", "academy.curriculum_not_found").into()
 }
 
-/// The certificate and programme settling a completion or an Undo starts (`settleCertificatesNeeding`,
-/// `settleProgrammesHolding`), each called as `(userId, itemSlug, now)`. Each failure is the settler's to log, never the
-/// completion's.
 pub struct Settle<'a> {
     pub certificates_needing: &'a dyn Fn(&str, &str, i64),
     pub programmes_holding: &'a dyn Fn(&str, &str, i64),
@@ -40,23 +28,19 @@ pub struct Settle<'a> {
 fn settle_nothing(_: &str, _: &str, _: i64) {}
 
 impl Settle<'_> {
-    /// Settles nothing: for a test of the learner's own rows alone.
     pub const NONE: Settle<'static> = Settle {
         certificates_needing: &settle_nothing,
         programmes_holding: &settle_nothing,
     };
 }
 
-/// What the service is built with that the learner calls read (`AcademyServiceOptions`).
 pub struct Options<'a> {
     pub watch_threshold_seconds: Option<i64>,
-    /// The video store and gate the library is built with (`videoStorageFromEnv`, `videoGateFromEnv`).
     pub video_storage: Option<&'a crate::authoring::storage::Storage>,
     pub video_gate: &'a crate::authoring::video::Gate,
     pub settle: &'a Settle<'a>,
 }
 
-/// A completion: `{ userId, itemSlug, completedAt }`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Completion {
     pub user_id: String,
@@ -65,7 +49,6 @@ pub struct Completion {
 }
 
 impl Completion {
-    /// `itemCompletionOut`.
     pub fn json(&self) -> Json {
         Json::obj([
             ("userId", Json::str(self.user_id.clone())),
@@ -75,7 +58,6 @@ impl Completion {
     }
 }
 
-/// `currentCompletion(sql, userId, slug)`.
 pub fn current_completion(
     c: &mut impl GenericClient,
     user_id: &str,
@@ -100,7 +82,6 @@ pub fn current_completion(
     .transpose()
 }
 
-/// The free and paid tracks of a curriculum course (`TRACKS`): the certificate has no published price.
 fn tracks() -> Json {
     Json::Array(vec![
         Json::obj([
@@ -116,7 +97,6 @@ fn tracks() -> Json {
     ])
 }
 
-/// `assertTrackOpen(track)`.
 pub fn assert_track_open(track: &str) -> Result<(), Refusal> {
     match track {
         "audit" => Ok(()),
@@ -133,7 +113,6 @@ pub fn assert_track_open(track: &str) -> Result<(), Refusal> {
     }
 }
 
-/// `courseEnrolmentView(path, active, startsAt, terms, seatsTaken, now)`.
 pub fn course_enrolment_view(
     path: &str,
     active: Option<&Enrollment>,
@@ -173,7 +152,6 @@ pub fn course_enrolment_view(
     ])
 }
 
-/// `myCourseView(path, enrolment, completed, lastItemSlug, open, startsAt, now)`.
 pub fn my_course_view(
     path: &str,
     enrolment: &Enrollment,
@@ -226,7 +204,6 @@ pub fn my_course_view(
     ])
 }
 
-/// `accessGrantView(enrolment)`.
 pub fn access_grant_view(e: &Enrollment) -> Json {
     Json::obj([
         ("slug", Json::str(e.path_slug.clone())),
@@ -236,7 +213,6 @@ pub fn access_grant_view(e: &Enrollment) -> Json {
     ])
 }
 
-/// What runs in a completion's own transaction, only when that call recorded it.
 pub type Alongside<'f> = dyn Fn(&mut postgres::Transaction<'_>) -> Result<(), Refusal> + 'f;
 
 pub struct Learning<'a> {
@@ -250,7 +226,6 @@ impl Learning<'_> {
         Store { pool: self.pool }
     }
 
-    /// `courseEnrolment({ userId, slug, now })`.
     pub fn course_enrolment(&self, user_id: &str, slug: &str, now: i64) -> Result<Json, Refusal> {
         let path = links::published_course(slug)?;
         let enrolments = self.store().my_enrollments(user_id)?;
@@ -263,7 +238,6 @@ impl Learning<'_> {
         ))
     }
 
-    /// `enrolCourse({ userId, slug, track, now })`.
     pub fn enrol_course(
         &self,
         user_id: &str,
@@ -277,7 +251,6 @@ impl Learning<'_> {
         self.course_enrolment(user_id, path, now)
     }
 
-    /// `enrolWithinTerms(userId, path, now)`: the cap's fullness is decided under its lock in the store.
     fn enrol_within_terms(
         &self,
         user_id: &str,
@@ -299,7 +272,6 @@ impl Learning<'_> {
         self.store().enroll_cert_path(user_id, path, terms.seat_cap)
     }
 
-    /// `publicCourses()`: the catalogue's cards, without a course staff hid or unpublished.
     pub fn public_courses(&self) -> Result<Json, Refusal> {
         let unlisted = sql::on_pool(self.pool, course_terms::unlisted)?;
         Ok(Json::Array(
@@ -317,7 +289,6 @@ impl Learning<'_> {
         ))
     }
 
-    /// `publicCourse(slug, now)`: the published quizzes first, then the page.
     pub fn public_course(&self, slug: &str, now: i64) -> Result<Json, Refusal> {
         let quizzes = sql::on_pool(self.pool, quiz::published_slugs)?;
         links::public_course(
@@ -331,7 +302,6 @@ impl Learning<'_> {
         )
     }
 
-    /// `publishedEnrolments(userId)`: active enrolments in courses still published.
     fn published_enrolments(&self, user_id: &str) -> Result<Vec<Enrollment>, Refusal> {
         Ok(self
             .store()
@@ -341,7 +311,6 @@ impl Learning<'_> {
             .collect())
     }
 
-    /// `myAccessGrants(userId)`.
     pub fn my_access_grants(&self, user_id: &str) -> Result<Json, Refusal> {
         Ok(Json::Array(
             self.published_enrolments(user_id)?
@@ -351,7 +320,6 @@ impl Learning<'_> {
         ))
     }
 
-    /// `completedSlugs(userId)`.
     fn completed_slugs(&self, user_id: &str) -> Result<BTreeSet<String>, Refusal> {
         let rows = sql::on_pool(self.pool, |c| {
             q(
@@ -363,7 +331,6 @@ impl Learning<'_> {
         Ok(sql::column::<String>(&rows)?.into_iter().collect())
     }
 
-    /// `myLearning(userId, now)`.
     pub fn my_learning(&self, user_id: &str, now: i64) -> Result<Json, Refusal> {
         let enrolments = self.published_enrolments(user_id)?;
         if enrolments.is_empty() {
@@ -397,7 +364,6 @@ impl Learning<'_> {
         Ok(Json::Array(out))
     }
 
-    /// `completionTimes(userId, slugs)`.
     fn completion_times(
         &self,
         user_id: &str,
@@ -422,7 +388,6 @@ impl Learning<'_> {
             .collect()
     }
 
-    /// `progressPage(userId, now)`.
     pub fn progress_page(&self, user_id: &str, now: i64) -> Result<Json, Refusal> {
         let enrolments = self.published_enrolments(user_id)?;
         let all_grades = sql::on_pool(self.pool, |c| quiz::grades(c, user_id, now))?;
@@ -554,7 +519,6 @@ impl Learning<'_> {
         ]))
     }
 
-    /// The playback gate (`assertAcademyVideoEntitled`) for the caller.
     fn assert_may_watch(&self, user_id: &str, tier: &str) -> Result<(), Refusal> {
         video::assert_entitled(
             self.ports,
@@ -565,7 +529,6 @@ impl Learning<'_> {
         )
     }
 
-    /// `mayWatch(check)`: a typed refusal means no; anything else is a failure.
     fn may_watch(&self, user_id: &str, tier: &str) -> Result<bool, Refusal> {
         match self.assert_may_watch(user_id, tier) {
             Ok(()) => Ok(true),
@@ -574,7 +537,6 @@ impl Learning<'_> {
         }
     }
 
-    /// `watchedItems(userId, videos)`: the items whose video's stored position reached the owner's threshold.
     fn watched_items(
         &self,
         user_id: &str,
@@ -608,8 +570,6 @@ impl Learning<'_> {
             .collect())
     }
 
-    /// `setVideoProgress`: the position stored first; a save that crosses the threshold completes the attached watch
-    /// items the caller may open and watch.
     pub fn set_video_progress(
         &self,
         user_id: &str,
@@ -663,7 +623,6 @@ impl Learning<'_> {
                 }
                 match gates::assert_may_read(self.pool.pool()?, user_id, slug, now) {
                     Ok(()) => {}
-                    // Still locked: the stored position meets the rule, so Complete finishes it once it opens.
                     Err(Refusal::Academy(_)) => continue,
                     Err(e) => return Err(e),
                 }
@@ -680,7 +639,6 @@ impl Learning<'_> {
         Ok(stored(completed))
     }
 
-    /// `markCurriculumComplete`: an existing completion answers; else the lock, the item's rule, then one record.
     pub fn mark_complete(
         &self,
         user_id: &str,
@@ -749,8 +707,6 @@ impl Learning<'_> {
         Ok(record.json())
     }
 
-    /// `recordCompletion(userId, slug, now, alongside)`: the completion and its history row, under the item's lock; a
-    /// concurrent completion answers that one. `alongside` runs in the same transaction only when this call recorded.
     pub fn record_completion(
         &self,
         user_id: &str,
@@ -801,7 +757,6 @@ impl Learning<'_> {
         })
     }
 
-    /// `undoCurriculumComplete`: named by its `completedAt`; a replay of the request answers as the first did.
     pub fn undo_complete(
         &self,
         user_id: &str,
@@ -815,7 +770,6 @@ impl Learning<'_> {
             return Err(curriculum_not_found());
         }
         let request = js_trim(client_request_id).to_owned();
-        // `new Date(input.completedAt)` as a parameter.
         let completed = service_kit::time::js_date(completed_at)
             .map_or_else(|| completed_at.to_owned(), |t| t.iso());
         let at = iso(now);
@@ -877,7 +831,6 @@ impl Learning<'_> {
             )?;
             Ok(Some(at.clone()))
         })?;
-        // A delayed certificate waiting on this item stops waiting (a replay settles again, as the TypeScript does).
         if undone.is_some() {
             (self.options.settle.certificates_needing)(user_id, &slug, now);
         }
@@ -885,16 +838,13 @@ impl Learning<'_> {
     }
 }
 
-/// `requireReason(reason)` (`learners/learner-desk.ts`): the learner desk's one rule.
 pub use crate::community::learner_desk::require_reason;
 
-/// The learner desk's stored key of an item staff marked complete (`LearnerDesk.markKey`).
 pub fn mark_key(user_id: &str, item_slug: &str, key: &str) -> String {
     format!("mark:{user_id}:{item_slug}:{key}")
 }
 
 impl Learning<'_> {
-    /// `staffMarkComplete`: staff record an item complete for a learner, keyed by the console's request.
     pub fn staff_mark_complete(
         &self,
         user_id: &str,

@@ -1,7 +1,6 @@
 import type { AmountString } from './money.js';
 import { InsufficientFundsError, LedgerError } from './types.js';
 
-/** Wire decimal as sent. Missing/empty is not a balance — never pad `'0'`. */
 function wireAmount(value: unknown): AmountString | null {
   if (typeof value !== 'string') return null;
   if (value.trim() === '') return null;
@@ -66,10 +65,6 @@ export function rehydrateLedgerHttpError(path: string, status: number, detail: s
   const message = typeof parsed?.message === 'string' ? parsed.message : detail;
   const blob = `${code ?? ''} ${message} ${detail}`;
 
-  // `blob` includes the structured code. The funds regex applies only when
-  // that code is absent; otherwise a 400 that merely reads
-  // "Insufficient <asset>: requested …, available …" would be rebuilt as
-  // InsufficientFundsError and the code svc-ledger sent would be dropped.
   const fundsText = /insufficient_funds|Insufficient \w+:/;
   const unnamedFunds = code === null && fundsText.test(blob);
   if (status === 400 && (code === 'ledger.insufficient_funds' || unnamedFunds)) {
@@ -83,14 +78,7 @@ export function rehydrateLedgerHttpError(path: string, status: number, detail: s
     }
   }
 
-  // Any other code svc-ledger names, kept as a code. The message is the
-  // service's own; the path and status go in only when there is nothing better,
-  // because a caller that logs `err.message` should see what the ledger said,
-  // not our envelope around it.
   if (code) return new LedgerError(message, code);
 
-  // No structured body at all — a proxy error page, a truncated response, a
-  // handler that threw before `httpError` ran. There is no code to carry, and
-  // inventing one would be worse than saying so.
   return new Error(`svc-ledger ${path} failed (${status}): ${detail}`);
 }

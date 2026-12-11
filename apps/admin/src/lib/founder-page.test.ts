@@ -2,11 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { founderCookie, sealFounderSession, type FounderSession } from '@/lib/founder-session';
 import { requireFounderPage } from '@/lib/founder-page';
 
-/**
- * The guard in front of every console page, with `next/headers` the only seam mocked and Edge answering through `fetch`.
- * On main a founder who had just signed in was sent to sign-in when one read of their standing got no answer
- * (J-support-public-10 #2, run 42930244817).
- */
 let incoming = new Headers();
 vi.mock('next/headers', () => ({ headers: async () => incoming }));
 
@@ -35,7 +30,6 @@ const founder = () =>
   Response.json({ result: { data: { json: { status: 'enabled', userId: USER, version: '1', changedAt: NOW.toISOString() } } } });
 const refused = (status: number) => Response.json({ error: { message: 'edge.authority_unavailable' } }, { status });
 
-/** Edge answers these in turn; the number of reads is the mock's call count. */
 function edgeAnswers(...answers: Array<() => Response | Promise<Response>>) {
   let at = 0;
   const fetchMock = vi.fn(async () => answers[Math.min(at++, answers.length - 1)]!());
@@ -43,7 +37,6 @@ function edgeAnswers(...answers: Array<() => Response | Promise<Response>>) {
   return fetchMock;
 }
 
-/** What the guard did: who it admitted, where it redirected, or what it threw. */
 async function outcome() {
   try {
     const { session } = await requireFounderPage();

@@ -3,7 +3,7 @@ import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
-import { api, journeyState, restartService, signOutBrowser, stackUrl, startService, stopService, testPerson } from './stack.mjs';
+import { api, journeyState, restartService, stackUrl, startService, stopService, testPerson } from './stack.mjs';
 import { PASSKEY_ORIGIN } from './identity-factors.mjs';
 import {
   otherTraderKey,
@@ -814,7 +814,9 @@ test(`${J} #8 starts a trading session and places two orders: one approval after
   expect((await testVenue('/test/expire-agent', { account: await venueAccount(address), agentAddress: first })).expired).toBe(true);
   await panel.getByRole('button', { name: 'Place order' }).click();
   await expect(
-    panel.getByText('Your session key can no longer trade. Start a new session to keep trading. (trade.venue.signer_not_authorised)'),
+    panel.getByText(
+      'Your session key can no longer trade. Start a new session to keep trading. Reference · trade.venue.signer_not_authorised',
+    ),
   ).toBeVisible({
     timeout: 20_000,
   });
@@ -924,7 +926,10 @@ test(`${J} #8 starts a trading session and places two orders: one approval after
     const fourth = await startSession(b);
     expect(bPrompts).toHaveLength(3);
     const signedOutBearer = bBearer.auth;
-    await signOutBrowser(other);
+    // Signed out the way the person does it: the account menu's Sign out, on the page holding the session.
+    await b.getByRole('button', { name: 'Account menu', exact: true }).click();
+    await b.getByRole('button', { name: 'Sign out', exact: true }).click();
+    await expect(b.getByRole('button', { name: 'Account menu', exact: true })).toHaveCount(0, { timeout: 20_000 });
     await openRoom(b, who);
     await expect(sessionPanel(b).getByRole('button', { name: 'Start trading session' })).toBeVisible({ timeout: 20_000 });
     await expect(sessionPanel(b).locator('[data-session-key]')).toHaveCount(0);

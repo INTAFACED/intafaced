@@ -484,7 +484,6 @@ test('actual same-task Sign out invalidates retained Confirm before rerender', a
   await page.getByRole('dialog', { name: 'Your account', exact: true }).getByRole('button', { name: 'Close dialog', exact: true }).click();
   await stage(page, 'purchase');
   await retain(page.getByRole('dialog').getByRole('button', { name: text('en', 'confirm.purchase'), exact: true }), '__moreAConfirm');
-  // Mounted real SessionProvider logout clears its immediate identity lease.
   await page.evaluate(() => {
     window.__moreSignout();
     window.__moreAConfirm();

@@ -216,7 +216,7 @@ async function readMarket(chain: TokenLogsChain, factory: Address, block: bigint
  * The block a read is at: the head block, or a stated one no later than the head and no further back than
  * `TOKENS_PAST_BLOCKS_KEPT`. Either side refuses by its code; nothing is read at a block the chain cannot answer for.
  */
-export async function readBlock(chain: Pick<TokenLogsChain, 'headBlock'>, at?: bigint): Promise<bigint> {
+async function readBlock(chain: Pick<TokenLogsChain, 'headBlock'>, at?: bigint): Promise<bigint> {
   const head = await chain.headBlock();
   if (at === undefined) return head;
   if (at > head) throw new TokensReadError(TOKENS_BLOCK_AHEAD, `block ${at} is above the head block ${head}.`);

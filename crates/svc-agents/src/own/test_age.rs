@@ -1,13 +1,3 @@
-//! `POST /internal/test/age` (the service kit's TEST age door, `packages/service-kit/src/test-age.ts`, as svc-bank's
-//! `test_age` answers it): a TEST stack's door that makes one of svc-agents' own records older, as if it had been made
-//! `ms` earlier, so a journey sees what a person sees once time has passed. It moves no clock: only that record's own
-//! times move back, all by the same amount. Closed unless `TEST_AGE_DOOR=on`, which refuses to start outside dev or test.
-//!
-//! A signed service call only (svc-edge's signature is not one), its body bound; then the door's switch (403), the body
-//! (400), the subject (400) and the record (404 when none). Subject: `schedule`, an own agent's schedule (id: its id):
-//! its stored next due time (when it has one), its made and changed times, and every occurrence's due, made and changed
-//! times. J-agents-07 #4 ages a cancelled schedule past when its next occurrence would have been due.
-
 use postgres::IsolationLevel;
 use service_kit::json::{self, Json};
 use service_kit::server::{Request, Response};
@@ -17,11 +7,9 @@ use crate::door::AgentsDoor;
 
 pub const PATH: &str = "/internal/test/age";
 pub const ENV: &str = "TEST_AGE_DOOR";
-/// The longest a record is aged at once (`TEST_AGE_MAX_MS`): a day.
 pub const MAX_MS: i64 = 86_400_000;
 pub const SUBJECTS: [&str; 1] = ["schedule"];
 
-/// `testAgeDoorOpen`: unset or `off` is closed; `on` only in an explicit dev or test process.
 pub fn open(
     raw: Option<&str>,
     app_env: Option<&str>,
@@ -72,7 +60,6 @@ fn is_uuid(id: &str) -> bool {
         })
 }
 
-/// The body: `{ subject: string, id: string (trimmed, 1 to 200), ms: integer 1..=MAX_MS }`, nothing else.
 fn parse(body: &str) -> Result<(String, String, i64), String> {
     let doc = json::parse(body).map_err(|_| "body: Expected object".to_owned())?;
     let Json::Object(fields) = &doc else {
@@ -112,7 +99,6 @@ fn parse(body: &str) -> Result<(String, String, i64), String> {
     Ok((subject.clone(), id, *ms as i64))
 }
 
-/// Ages one schedule and its occurrences by `ms`; `None` when there is no such schedule.
 fn age_schedule(
     door: &AgentsDoor,
     id: &str,
@@ -158,7 +144,6 @@ fn age_schedule(
     })
 }
 
-/// The door, when the request is for it; `caller` is the service the request is signed as.
 pub fn answer(
     door: &AgentsDoor,
     req: &Request<'_>,

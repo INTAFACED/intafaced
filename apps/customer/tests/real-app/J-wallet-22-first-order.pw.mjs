@@ -54,7 +54,7 @@ async function readyToTrade(page, who) {
     intent: { kind: 'update_leverage', symbol: SYMBOL, leverageBps: 50_000, marginMode: 'isolated' },
     actionKey: `leverage:${owner}:${SYMBOL.toLowerCase()}:5x`,
   });
-  return { owner };
+  return { owner, session };
 }
 
 test.describe.configure({ mode: 'default' });
@@ -77,7 +77,7 @@ test(`${J} #8 the first Buy asks "Let the desk place your orders", then shows th
   test.setTimeout(300_000);
   const { who, phone } = await newWithWallet(page, 'jw22fo');
 
-  const { owner } = await readyToTrade(page, who);
+  const { owner, session } = await readyToTrade(page, who);
 
   const reminder = page.getByTestId('home-backup');
   await page.goto('/home');
@@ -86,10 +86,24 @@ test(`${J} #8 the first Buy asks "Let the desk place your orders", then shows th
   await expect(reminder, 'no reminder before the first trade').toHaveCount(0);
 
   const prompts = [];
+  const signedTyped = [];
+  const prepares = [];
+  const submits = [];
   page.on('request', (r) => {
     const at = new URL(r.url()).pathname;
     if (at.startsWith('/__test-wallet-provider/client/sign')) prompts.push(at);
+    if (at === '/__test-wallet-provider/client/signtyped') signedTyped.push(r.postDataJSON());
+    if (at === '/api/v1/venue/prepare') prepares.push(r.postDataJSON());
+    if (at === '/api/v1/venue/submit') submits.push(r.postDataJSON());
   });
+  const sessionReads = [];
+  page.on('response', async (r) => {
+    if (new URL(r.url()).pathname === '/api/v1/venue/session') sessionReads.push(await r.json().catch(() => null));
+  });
+  const [credential] = await phone.held();
+  // The device reports its credential id in base64, the page sends it in base64url.
+  const bound = Buffer.from(credential.credentialId, 'base64').toString('base64url');
+  const signCount = async () => (await phone.held()).find((c) => c.credentialId === credential.credentialId).signCount;
   await page.goto('/trade/futures');
   await page
     .getByRole('button', { name: /^BTC-PERP · / })
@@ -110,16 +124,40 @@ test(`${J} #8 the first Buy asks "Let the desk place your orders", then shows th
   await buy();
   await expect(ask).toBeVisible({ timeout: 20_000 });
   await expect(review).toHaveCount(0);
-  await stepPicture(page);
+  const passkeysBefore = await signCount();
+  const startedAt = Date.now();
   await ask.getByTestId('venue-session-start').click();
   await continueInWallet(page);
   await expect(review).toBeVisible({ timeout: 30_000 });
   await expect(ask).toHaveCount(0);
-  expect(prompts, 'one approval for the session key').toHaveLength(1);
-  // The full cost before anything is sent: what the venue locks, the venue's fee and ours, each a figure.
-  await expect(review.locator('[data-line="lock"]')).toHaveText(/^\d[\d,]*(\.\d+)? USDC$/);
-  await expect(review.locator('[data-line="venue-fee"]')).toContainText(/\d/);
-  await expect(review.locator('[data-line="builder-fee"]')).toContainText(/\d/);
+  expect(prompts, 'one approval for the session key').toEqual(['/__test-wallet-provider/client/signtyped']);
+  // After the passkey: the device's passkey answered, and the one approval carried its assertion over typed data
+  // naming a fresh session key, never the wallet's own address.
+  // The desk's own read of this sign-in's session, as the page received it.
+  await expect
+    .poll(() => sessionReads.findLast((b) => b?.current?.state === 'live')?.current.agentAddress ?? null, { timeout: 30_000 })
+    .toMatch(/^0x[0-9a-fA-F]{40}$/);
+  const sessionNow = sessionReads.findLast((b) => b?.current?.state === 'live');
+  const key = sessionNow.current.agentAddress.toLowerCase();
+  expect(key).toMatch(/^0x[0-9a-f]{40}$/);
+  expect(key).not.toBe(owner);
+  expect(await signCount(), 'the passkey approved the session key').toBeGreaterThan(passkeysBefore);
+  expect(signedTyped).toHaveLength(1);
+  expect(signedTyped[0]).toMatchObject({ assertion: { credentialId: bound } });
+  expect(JSON.stringify(signedTyped[0].payload).toLowerCase()).toContain(key.slice(2));
+  // Its expiry, and the venue's own record of the key on the person's account with that expiry.
+  const expiresAt = Date.parse(sessionNow.current.validUntil);
+  expect(expiresAt).toBeGreaterThan(startedAt);
+  expect(expiresAt).toBeLessThanOrEqual(Date.now() + 8 * 60 * 60 * 1000);
+  const listed = (await venueRecord(owner, '/agents')).value.find((a) => a.address.toLowerCase() === key);
+  expect(listed).toMatchObject({ validUntil: new Date(expiresAt).toISOString() });
+  // The full cost before anything is sent: what the venue locks, the venue's fee and ours, each a figure in USDC.
+  const figure = /^\d[\d,]*(\.\d+)? USDC$/;
+  await expect(review.locator('[data-line="lock"]')).toHaveText(figure);
+  await expect(review.locator('[data-line="venue-fee"]')).toHaveText(figure);
+  await expect(review.locator('[data-line="builder-fee"]')).toHaveText(figure);
+  const builderFee = Number((await review.locator('[data-line="builder-fee"]').textContent()).replace(/[^\d.]/g, ''));
+  expect(builderFee, 'the order carries our fee').toBeGreaterThan(0);
   const confirm = review.getByRole('button', { name: /^(Open|Place) long/ });
   await confirm.click();
   await expect(page.getByRole('heading', { name: 'Approve our fee', exact: true })).toBeVisible({ timeout: 20_000 });
@@ -136,6 +174,31 @@ test(`${J} #8 the first Buy asks "Let the desk place your orders", then shows th
   await expect(review.getByText('Order placed.', { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect.poll(async () => Number(await held()), { timeout: 20_000 }).toBe(0.002);
   expect(prompts, 'the second order asks nothing').toHaveLength(2);
+  await stepPicture(page);
+
+  // Both Buys were signed by the session key, and the venue took them.
+  const orderKeys = prepares.filter((b) => b.intent?.kind === 'place_order').map((b) => b.intent.clientOrderKey);
+  expect(new Set(orderKeys).size, 'two orders').toBe(2);
+  for (const b of prepares.filter((p) => p.intent?.kind === 'place_order')) expect(b.signer).toEqual({ role: 'agent', address: key });
+  for (const k of orderKeys) expect(submits.find((b) => b.actionKey === k)?.signature.signedBy?.toLowerCase()).toBe(key);
+
+  // The session key can never withdraw: refused by its code, and the venue's USDC is unchanged.
+  const usdc = async () => (await venueRecord(owner, '/balances')).value.find((b) => b.asset === 'USDC');
+  const usdcBefore = await usdc();
+  const withdraw = await session.post('/api/v1/venue/prepare', {
+    owner,
+    signer: { role: 'agent', address: key },
+    intent: {
+      kind: 'withdraw',
+      asset: 'USDC',
+      amount: '10',
+      destination: owner,
+      withdrawalKey: `withdraw:${owner}:j-wallet-22-8-first-order`,
+    },
+  });
+  expect(withdraw.status).toBe(422);
+  expect(withdraw.body.intafacedCode).toBe('trade.venue.agent_not_permitted');
+  expect(await usdc()).toEqual(usdcBefore);
   run.reset({ who, credential: (await phone.held())[0] });
 });
 

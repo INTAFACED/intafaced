@@ -11,7 +11,6 @@ function mapError(err: unknown): never {
     throw new TRPCError({
       code: 'PRECONDITION_FAILED',
       message: userCopy(err.code),
-      // The seconds left (database clock) ride the shared retry-after field, so the customer app can say how long the wait runs.
       cause: err.availableAt
         ? {
             code: err.code,
@@ -24,11 +23,6 @@ function mapError(err: unknown): never {
   return toSecurityStepUpTrpc(err);
 }
 
-/**
- * Top-level `selfFreezeManage` (W-security-accounts-03). Order: the owner wait must be published,
- * the open freeze must be due (read-only), then the step-up approval is spent, then the lift runs under the row lock. Self-freeze itself
- * stays at `auth.selfFreeze` and applies at once.
- */
 export function createSelfFreezeLiftRouter(lift: SelfFreezeLift, stepUp: SecurityStepUp) {
   return router({
     selfFreezeManage: router({

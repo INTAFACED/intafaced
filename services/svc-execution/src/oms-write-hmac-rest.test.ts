@@ -107,7 +107,6 @@ async function leftoverApp() {
   return f;
 }
 
-/** A field of an object or a function (a tRPC caller and its procedures are both), or undefined. */
 function field(node: unknown, key: string): unknown {
   return node !== null && (typeof node === 'object' || typeof node === 'function') ? Reflect.get(node, key) : undefined;
 }
@@ -129,7 +128,6 @@ describe('leftover OMS writes require HMAC as svc-execution', () => {
       }
     };
 
-    // Every write outside execution.ops is an OMS write: a session holding admin:write, with no service, is refused.
     const outsideOps = mutations.filter((path) => !path.startsWith('execution.ops.'));
     for (const prefix of ['execution.oms.', 'execution.tenant.', 'execution.arb.', 'execution.mm.']) {
       expect(
@@ -139,8 +137,6 @@ describe('leftover OMS writes require HMAC as svc-execution', () => {
     }
     for (const path of outsideOps) expect(await outcome(path), path).toBe('UNAUTHORIZED');
 
-    // Nor does admin:write open any other door outside execution.ops, read or write: a principal holding only
-    // admin:write meets each such door exactly as a principal holding no scope does.
     const scoped = (scopes: string[]): object => router.createCaller(signedAs({ ...principal(), scopes }));
     const writeOnly = scoped(['admin:write']);
     const noScope = scoped([]);
@@ -148,7 +144,6 @@ describe('leftover OMS writes require HMAC as svc-execution', () => {
       expect(await outcome(path, writeOnly), path).toBe(await outcome(path, noScope));
     }
 
-    // Founder halt is execution.ops, not an OMS write: session admin:write still reaches it.
     const ops = mutations.filter((path) => path.startsWith('execution.ops.'));
     expect(ops.length).toBeGreaterThan(0);
     for (const path of ops) expect(['UNAUTHORIZED', 'FORBIDDEN'], path).not.toContain(await outcome(path));

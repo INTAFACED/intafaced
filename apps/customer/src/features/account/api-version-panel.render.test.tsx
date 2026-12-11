@@ -4,9 +4,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LATEST_API_VERSION } from '@intafaced/contracts/api-versions';
 
-// TEST data only. The API version panel on /uc/safe/api-keys (J-developer-16 #5): the account default ("not set" while
-// blank), the published versions, the deprecations with "removal date not set", and the set control's success, no-op,
-// named refusal and failure.
 const world = vi.hoisted(() => ({ answers: [] as unknown[], calls: [] as Array<{ name: string; input: unknown }> }));
 const api = {
   call: (record: { name: string }, input: unknown) => {

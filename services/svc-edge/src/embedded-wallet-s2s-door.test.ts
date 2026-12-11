@@ -6,10 +6,6 @@ import { isS2sPath, resolve } from './routes.js';
 
 vi.stubEnv('APP_ENV', 'test');
 
-/**
- * `embeddedWallet.spend` and `embeddedWallet.outcome` are service-only and refused at the edge
- * (`404 edge.s2s_not_proxied`), never forwarded to svc-protocol — single calls, tRPC batches and encoded spellings.
- */
 interface Harness {
   edge: FastifyInstance;
   protocol: FastifyInstance;

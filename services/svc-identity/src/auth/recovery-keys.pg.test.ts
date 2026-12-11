@@ -14,11 +14,6 @@ import { AuthService } from './auth-service.js';
 import { RecoveryKeys } from './recovery-keys.js';
 import { SecurityStepUpError, type SecurityStepUp } from './security-step-up.js';
 
-/**
- * Recovery keys (RC-identity-07, J-identity-05 #7): the owner adds and revokes keys and names a heir and threshold,
- * each with the step-up; staff, API keys and sub-accounts are refused. Every key here is a TEST fixture.
- */
-
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const PASSWORD = 'correct horse battery staple';
 const tokenConfig = {
@@ -68,7 +63,6 @@ if (!available) {
     25,
   );
 
-  /** The stand-in step-up: no approval asks for one; each approval is recorded with what it bound. */
   const stepUps: Array<{ scope: string; fields: Record<string, string> }> = [];
   const stepUp = {
     async require(
@@ -176,7 +170,6 @@ if (!available) {
     it('another spelling of the same point is the same key: one row, and a revoked key stays revoked', async () => {
       const owner = await person();
       const { key, view } = await addKey(owner);
-      // The last base64url character of a 32-byte coordinate carries 2 spare bits: flip them.
       const respell = (c: string) => {
         const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
         const last = alphabet.indexOf(c.at(-1)!);

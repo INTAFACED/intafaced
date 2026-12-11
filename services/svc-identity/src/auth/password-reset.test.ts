@@ -14,20 +14,6 @@ import { createIdentityRouter } from '../router.js';
 import { RankService } from '../rank/rank-service.js';
 import { SecurityLock } from './security-lock.js';
 
-/**
- * Signed-out password reset (S13, D-38). ACC-0017, ACC-0064, ACC-0172.
- *
- * A person who is signed out and controls the registered email can ask for a
- * one-time proof. The password hash stays as it is until that proof succeeds.
- * A wrong, expired, spent, or unknown-email proof changes nothing and the old
- * password still signs in. A correct proof changes the hash, ends the old
- * sessions, and does not mint a new session. Submitting the same proof again
- * does not rotate the hash a second time.
- *
- * The proof code is handed only to the mail port. 900 seconds is a fixture in
- * this file, not an owner-published lifetime.
- */
-
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@127.0.0.1:15491/intafaced_test';
 const OLD = 'correct horse battery staple';
 const NEW = 'a brand new passphrase 2026';
@@ -131,7 +117,6 @@ if (!available) {
     nowMs = T0;
     auth.usePasswordResetMail(mail);
     auth.usePasswordResetTtl(RESET_TTL_SECONDS);
-    // TEST fixtures, not owner settings.
     auth.usePasswordResetPolicy(POLICY);
     auth.useMailRelayTrigger(async () => void (await auth.drainMailOutbox()));
     auth.usePasswordResetClock(() => new Date(nowMs));
@@ -161,7 +146,6 @@ if (!available) {
       expect(stored).toHaveLength(1);
       expect(stored[0]!.code_hash).not.toBe(sent[0]!.code);
       expect(JSON.stringify(stored)).not.toContain(sent[0]!.code);
-      // The relay claimed the job, so the code is no longer anywhere in the database.
       const outbox = await db.sql`SELECT * FROM mail_outbox`;
       expect(JSON.stringify(outbox)).not.toContain(sent[0]!.code);
       await expect(anon().auth.refresh({ refreshToken: user.refreshToken })).resolves.toMatchObject({ userId: user.userId });
@@ -312,8 +296,6 @@ if (!available) {
       await expect(anon().auth.refresh({ refreshToken: user.refreshToken })).resolves.toMatchObject({ userId: user.userId });
     });
 
-    // J-identity-03 #1: "with mail switched off the page names the notice". With no transport nothing could be mailed,
-    // so the request refuses `vendor.email` for every address alike, and writes nothing to promise a code.
     it('refuses a known and an unknown email the same way with no mail transport, and writes nothing', async () => {
       const user = await register();
       const before = await hashOf(user.userId);

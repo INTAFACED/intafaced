@@ -52,7 +52,6 @@ const PAY_FX: &str = include_str!("fixtures/post-recipe-pay-fx.golden.jsonl");
 const PAY_2: &str = include_str!("fixtures/post-recipe-pay-2.golden.jsonl");
 const PAY_3: &str = include_str!("fixtures/post-recipe-pay-3.golden.jsonl");
 
-/// A recorded caller (`{ kind, service }`, `{ kind, claimed }`, or `null` for a direct call).
 fn caller_of(c: &Json) -> Option<Caller> {
     match c.get("kind") {
         Some(Json::String(k)) if k == "bound" => match c.get("service") {
@@ -67,7 +66,6 @@ fn caller_of(c: &Json) -> Option<Caller> {
     }
 }
 
-/// Keys sorted at every level: the recorded post is the TypeScript ledger's object, whose key order is its own.
 fn sorted(j: &Json) -> Json {
     match j {
         Json::Object(fields) => {
@@ -85,14 +83,11 @@ fn refused(f: &Failure) -> Json {
     Json::obj([("status", Json::int(i64::from(status))), ("body", body)])
 }
 
-/// What the Rust door does with one body for one caller, written as the recording writes it.
 fn rust_answer(caller: Option<&Caller>, body: Option<&Json>) -> Json {
     let prepared = match recipe_door::prepare(caller, body) {
         Ok(p) => p,
         Err(f) => return refused(&f),
     };
-    // `postChecked` before the ledger: the caller binding (the recording passes no binding options, so no keys are
-    // configured), then the recipe gate.
     let r = rules::read_post(&prepared.post).unwrap();
     if let Some(caller) = caller
         && let (_, Err(f)) = gate::apply_binding(caller, &r, false, false)
@@ -117,7 +112,6 @@ fn rust_answer(caller: Option<&Caller>, body: Option<&Json>) -> Json {
     Json::obj([("post", prepared.post)])
 }
 
-/// One recording held: the recipes it was made for, and its answers that differ from the Rust door's.
 struct Held {
     recipes: Vec<String>,
     cases: usize,
@@ -125,7 +119,6 @@ struct Held {
     differ: Vec<String>,
 }
 
-/// `superseded`: recipes a later recording holds; a body naming one is judged there, not here.
 fn hold(golden: &str, superseded: &[String]) -> Held {
     let mut lines = golden.lines();
     let head = json::parse(lines.next().unwrap()).unwrap();
@@ -228,8 +221,6 @@ fn the_door_refuses_and_builds_what_the_typescript_door_does() {
     let pay_fx = hold(PAY_FX, &[]);
     let pay_2 = hold(PAY_2, &[]);
     let pay_3 = hold(PAY_3, &[]);
-    // The deleted service did not post `deposit`: its frozen answers for that name are the door before it took it, and
-    // the svc-bank recordings hold those bodies now.
     let superseded: Vec<String> = bank
         .recipes
         .iter()
@@ -267,7 +258,6 @@ fn the_door_refuses_and_builds_what_the_typescript_door_does() {
             .chain(&trade_2.recipes)
             .chain(&trade_3.recipes)
             .chain(&trade_4.recipes)
-            // `trade_5` holds `feeCharge`, which the frozen file already names in its place.
             .chain(&pay.recipes)
             .chain(&pay_chargebacks.recipes)
             .chain(&pay_fx.recipes)

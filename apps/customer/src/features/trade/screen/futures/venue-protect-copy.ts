@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-// A position's protections and its one-tap reverse on the venue futures desk (J-derivatives-03). English source only.
 export const venueProtectCopy = defineCopy('trade.futures.venue.protect', {
   'Protect button': 'Exit orders {symbol}',
   'Reverse button': 'Reverse {symbol}',
@@ -92,7 +91,6 @@ export const venueProtectCopy = defineCopy('trade.futures.venue.protect', {
     'The new {kind} at {to} rests, and the old one at {from} was not cancelled: {detail}. Both rest on the venue until you cancel the one at {from}.',
   side_long: 'long',
   side_short: 'short',
-  // The ticket's protections attached to its entry order.
   'Take profit optional': 'Take profit (optional)',
   'Stop loss optional': 'Stop loss (optional)',
   'Reduce-only': 'Reduce-only',
@@ -112,7 +110,6 @@ export const venueProtectCopy = defineCopy('trade.futures.venue.protect', {
   'Entry exit unprotected': '{symbol}: {unprotected} filled with no {kind}.',
   'Entry exit failed': '{symbol}: the {kind} at {price} was not set: {detail}. Set it with the position’s exit orders.',
   'Entry exits unapproved': 'Our engine can’t set these until you approve the agent permission in your wallet.',
-  // One-tap reverse.
   'Reverse plan': 'Close {size} {base} {side}, then open {size} {base} {opposite}',
   'Reverse note': 'This venue takes one order per signature: you sign the close, then the open.',
   'Reverse note together': 'This venue takes the close and the open together: you sign once.',

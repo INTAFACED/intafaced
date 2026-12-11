@@ -7,12 +7,6 @@ import { DEFAULT_EMISSION_PARAMS } from './economics/emission.js';
 import { TokenService } from './token-service.js';
 import { tokenLedgerOver } from './ledger-client.js';
 
-/**
- * Ledger-backed closeProposal eligible without PG: MemoryLedger is the book,
- * sql is only the claim index + proposal rows. Fail-first: inflating an
- * active row used to change the quorum bar off a number the book does not hold.
- */
-
 const USER_A = '11111111-1111-4111-8111-111111111111';
 const USER_B = '22222222-2222-4222-8222-222222222222';
 const STAKE_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -35,7 +29,6 @@ const PROPOSAL = {
 function sqlClose(opts: {
   active: Array<{ id: string; user_id: string; amount: string }>;
   votes?: Array<{ choice: string; weight: string; n: string }>;
-  /** Electorate snapshotted on the ballot. Distinct from the live active rows. */
   eligible?: string;
   onUpdate?: (status: string) => void;
 }): Sql {

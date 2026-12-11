@@ -1,11 +1,3 @@
-/**
- * Real Logic SBE 1.39.0 adapter — PTX-M05-R04.
- *
- * When the official generated stubs are linked, encode/decode uses them.
- * When they are not, every call refuses with sbe_unavailable and does not
- * invent protobuf. Qty/price stay decimal strings. NATS and the book stay out.
- */
-
 import { MONEY_FIELDS, readDecimalString } from './decimal.js';
 import { loadJavaSbeCodec } from './java-bridge.js';
 import type {
@@ -236,7 +228,6 @@ function productionCodec(): SbeCodec {
   return (singleton ??= createSbeCodec());
 }
 
-/** Lazy so unit tests that inject `java` do not compile the toolchain at import. */
 export const sbeCodec: SbeCodec = {
   get linked() {
     return productionCodec().linked;

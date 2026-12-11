@@ -26,10 +26,6 @@ import { trialPassRoutes } from './routes/trial-passes.js';
 import { voucherRoutes } from './routes/vouchers.js';
 import { watchRoutes } from './routes/watch.js';
 
-/**
- * The services the router serves, by name. A new service is one more named field here and one in `wiring.ts`, never a
- * position in an argument list.
- */
 export interface CampaignServices {
   drops: DropService;
   campaigns: CampaignService;
@@ -45,12 +41,6 @@ export interface CampaignServices {
   risk?: RiskService;
 }
 
-/**
- * svc-campaigns' tRPC router, composed only. Each feature's procedures (its customer doors, its `ops.*` and its
- * `ops.campaigns.*` doors) live in its own `routes/<feature>.ts`; a change to a feature edits that file, and only a new
- * feature adds its line here.
- * `router.test.ts` refuses a procedure written here.
- */
 export function createCampaignsRouter(services: CampaignServices) {
   const campaigns = campaignRoutes(services);
   const referrals = referralRoutes(services);

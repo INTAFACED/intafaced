@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The venue account room (J-wallet-09). English source; other languages fall back to English. No service sentence is
-// shown, except the region's own reason, which is the owner's words on the per-country switch.
 const en = {
   title: 'Venue account',
   description: 'Connect your own wallet to your account, so the venue account it owns can be funded and traded from it.',

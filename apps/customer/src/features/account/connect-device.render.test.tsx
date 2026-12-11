@@ -3,9 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// TEST data only. The desk menu's "Connect mobile device" (J-identity-02 #5 from the trusted side): a phone that signed
-// in waits on "Authorise this device"; this dialog lists it, approves it with a step-up, and lists it as connected once
-// it is a trusted device.
 const USER = '12345678-1234-4234-8234-123456789abc';
 const DESK = '11111111-1111-4111-8111-111111111111';
 const PHONE = '22222222-2222-4222-8222-222222222222';
@@ -90,7 +87,6 @@ describe('Connect mobile device', () => {
     expect(approve.getAttribute('aria-label')).toBe('Approve Safari on iOS');
     act(() => approve.click());
 
-    // A code that is not six digits is refused before anything is sent.
     typeCode('12');
     await act(async () => dialog().querySelector('form')!.requestSubmit());
     expect(dialog().querySelector('[role="alert"]')!.textContent).toContain('6-digit code');

@@ -1,4 +1,3 @@
-/** Postgres store for incident postmortems, on the tables of 0031_notify_status_postmortems.sql. */
 import type { Sql } from 'postgres';
 import type { ApprovalUse, Postmortem, PostmortemStore } from './postmortems.js';
 
@@ -100,7 +99,6 @@ export class SqlPostmortemStore implements PostmortemStore {
            WHERE incident_id = ${incidentId} AND version = ${version} AND status = 'draft'
           RETURNING incident_id
         `;
-        // Neither the use nor the publish lands when the draft moved on.
         if (rows.length !== 1) throw stale;
         return 'published' as const;
       });

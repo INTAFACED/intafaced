@@ -2,18 +2,6 @@ import { SPOT_TICKET_ORDER_TYPES } from '@intafaced/contracts/spot-order-types';
 import type { DeskMarket } from './market';
 import type { OrderType } from './order-math';
 
-/**
- * Why the ticket does not offer an order type here (J-cex-spot-04 #1): one reason per type, from the same rules the
- * service refuses it by, so a type the ticket offers is one this market, region, state and account mode take.
- *
- * - blocked region (`denied.region_blocked`): no order type is offered in a region not served for trading;
- * - opening window (svc-trade `assertOutsideOpeningWindow`, `trade.opening_window`): a new listing takes limit orders
- *   only until its window ends, so market and both stops are refused;
- * - higher-risk zone (`assertZoneOrder`, `trade.higher_risk_zone`): limit orders only, the same three refused;
- * - limit-only mode (`trade.mode_limit_only`): a market order is refused;
- * - a listed lead's Lead trade (`trade.copy_lead_price_required`): a lead trade needs a price, so market and stop-market
- *   are refused while the switch is on.
- */
 export type TypeReasonKey =
   | 'Type reason region'
   | 'Type reason opening window'

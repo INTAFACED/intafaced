@@ -38,7 +38,6 @@ export function canonicalIdentityOperationIntent(value: unknown): string {
   return JSON.stringify(value);
 }
 
-/** One bounded request. Unknown acceptance remains the owner's durable pending intent. */
 export function createIdentityOperationDecisionClient(options: {
   owner: 'svc-trade' | 'svc-pay';
   identityUrl?: string;
@@ -52,7 +51,6 @@ export function createIdentityOperationDecisionClient(options: {
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error();
     endpoint = `${url.href.replace(/\/$/, '')}/trpc/operationAdmission.decide`;
   } catch {
-    /* Missing or invalid transport cannot admit an operation. */
   }
   return {
     async decide(raw) {

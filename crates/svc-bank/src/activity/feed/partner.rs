@@ -1,11 +1,3 @@
-//! History when the partner bank holds the money (`partner-activity.ts`, OWNER 226): the ledger holds no line for a
-//! partner-held person's bank money, so their history is the partner's own record of its moves, each labelled with
-//! whose record it is. One move is a line on each of the person's accounts it touched.
-//!
-//! Only the filters the partner's record can answer are taken (asset, kind, direction, dates, a UTC calendar year,
-//! account, text); the tax year refuses `portfolio.tax_year_start_unset` as the ledger's history does, and any other filter or oldest first
-//! refuses `bank.partner_history_filter_unsupported`.
-
 use std::collections::BTreeMap;
 
 use service_kit::time::js_date;
@@ -26,8 +18,6 @@ fn unsupported(name: &str) -> FeedError {
 }
 
 fn assert_supported(q: &Query) -> Result<(), FeedError> {
-    // The tax year is refused by name whoever holds the money, as the ledger's history refuses it (`read_filter`), while
-    // its start date is unset (J-portfolio-03 #2).
     if q.tax_year.is_some() {
         return Err(FeedError::TaxYearUnset);
     }
@@ -46,7 +36,6 @@ fn assert_supported(q: &Query) -> Result<(), FeedError> {
     }
 }
 
-/// `partnerLines`: the person's lines for one move, theirs only.
 pub fn lines(user_id: &str, m: &Move, names: &BTreeMap<String, String>) -> Vec<Item> {
     let own = m.from.user_id == m.to.user_id;
     let payout = m.from.user_id == PAYOUTS_OWNER || m.to.user_id == PAYOUTS_OWNER;
@@ -98,8 +87,6 @@ pub fn lines(user_id: &str, m: &Move, names: &BTreeMap<String, String>) -> Vec<I
     out
 }
 
-/// `new Date(text).toISOString()` as milliseconds; an unreadable date is NaN (every comparison false). The schema
-/// held these to ISO date-times, so it does not arise from the door.
 fn at(text: &str) -> Option<i64> {
     js_date(text).map(|i| i.0)
 }
@@ -168,7 +155,6 @@ fn cursor_ok(c: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
-/// `partnerActivityPage`.
 pub fn page(
     user_id: &str,
     book: &dyn PartnerBook,
@@ -177,7 +163,6 @@ pub fn page(
     limit: usize,
 ) -> Result<Page, FeedError> {
     assert_supported(q)?;
-    // A UTC calendar year narrows the dates exactly as the ledger's history does (`year_range`, J-portfolio-03 #2).
     let (from, to) = year_range(q);
     let q = &Query {
         from,
@@ -185,7 +170,6 @@ pub fn page(
         year: None,
         ..q.clone()
     };
-    // A partner that is down can't give its record now: the page fails rather than ending short.
     if book.down(user_id) {
         return Err(FeedError::Unavailable);
     }
@@ -217,7 +201,6 @@ pub fn page(
             },
         )?;
         for m in &window {
-            // Newest first: once a move is older than the range's start, nothing after it can match.
             if let Some(Some(f)) = from
                 && m.moved_at.0 < f
             {
@@ -230,7 +213,6 @@ pub fn page(
                 .into_iter()
                 .filter(|l| keeps(l, if l.direction == "out" { &m.from } else { &m.to }, q))
                 .collect();
-            // A page ends on a whole move, so a cursor never splits one move's two lines.
             if !items.is_empty() && items.len() + mine.len() > limit {
                 return Ok(Page {
                     items,
@@ -261,7 +243,6 @@ pub fn page(
     })
 }
 
-/// `partnerActivityItem`: one line of a partner move, and the person's other line of the same move.
 pub fn item(
     user_id: &str,
     book: &dyn PartnerBook,
@@ -297,6 +278,5 @@ pub fn item(
         before = window.last().map(|m| m.id.clone());
         scanned += SCAN_WINDOW;
     }
-    // The scan stopped before the partner's record ended, so "not found" would be a guess.
     Err(FeedError::LookupBounded)
 }

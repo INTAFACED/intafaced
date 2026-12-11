@@ -85,9 +85,6 @@ fn sorted(mut v: Vec<String>) -> Vec<String> {
     v
 }
 
-// ── engines ─────────────────────────────────────────────────────────────
-
-/// A bus the test reads after handing it to the engine (`MemoryEventBus`).
 #[derive(Clone, Default)]
 struct Bus(Arc<Mutex<Vec<Published>>>);
 
@@ -130,7 +127,6 @@ fn engine_on(
     })
 }
 
-/// `build()`: a memory journal, a memory bus, no snapshots.
 fn build() -> (MatchingEngine, Bus) {
     let bus = Bus::default();
     (
@@ -139,7 +135,6 @@ fn build() -> (MatchingEngine, Bus) {
     )
 }
 
-/// The engine's journal, copied record for record.
 fn copy_journal(engine: &MatchingEngine) -> MemoryJournal {
     let mut journal = MemoryJournal::new();
     for r in engine.journal().read().unwrap() {
@@ -148,7 +143,6 @@ fn copy_journal(engine: &MatchingEngine) -> MemoryJournal {
     journal
 }
 
-/// `new MatchingEngine({ journal, bus: new MemoryEventBus(...) }).recover()` on the same journal.
 fn recovered_from(journal: MemoryJournal) -> MatchingEngine {
     let mut next = engine_on(Box::new(journal), Box::new(MemoryEventBus::default()));
     next.recover().unwrap();
@@ -175,8 +169,6 @@ fn temp_dir(prefix: &str) -> std::path::PathBuf {
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
-
-// ── orders ──────────────────────────────────────────────────────────────
 
 fn limit(id: &str, account: &str, side: Side, qty: &str, price: &str) -> EngineOrder {
     EngineOrder::new(
@@ -209,8 +201,6 @@ fn submit(
     engine.submit(market, o, None).unwrap()
 }
 
-// ── JSON reads ──────────────────────────────────────────────────────────
-
 fn arr<'a>(j: &'a Json, k: &str) -> &'a [Json] {
     match j.get(k) {
         Some(Json::Array(v)) => v,
@@ -225,7 +215,6 @@ fn text(j: &Json, k: &str) -> String {
     }
 }
 
-/// `liveIds(book)`: every rest's and stop's id, sorted.
 fn live_ids_of(book: &OrderBook) -> Vec<String> {
     let s = book.to_state();
     let mut ids = Vec::new();
@@ -243,15 +232,12 @@ fn live_ids_of(book: &OrderBook) -> Vec<String> {
     ids
 }
 
-/// `liveIds(engine, marketId)`: none when the engine holds no book for the market.
 fn live_ids(engine: &MatchingEngine, market: &str) -> Vec<String> {
     engine
         .existing_book(market)
         .map(live_ids_of)
         .unwrap_or_default()
 }
-
-// ── replay over plain books (`replay`, `replayFrom`, `serializeBooks`) ──
 
 #[derive(Default)]
 struct Books(HashMap<String, OrderBook>);
@@ -273,12 +259,10 @@ impl Books {
         ids
     }
 
-    /// `serializeBooks`.
     fn serialize(&self) -> String {
         Json::Array(self.keys().iter().map(|id| self.0[id].to_state()).collect()).compact()
     }
 
-    /// `restingIds(books, marketId)`.
     fn resting_ids(&self, market: &str) -> Vec<String> {
         self.0.get(market).map(live_ids_of).unwrap_or_default()
     }
@@ -334,16 +318,12 @@ impl ReplayBooks for Books {
     }
 }
 
-/// `replay(records)`.
 fn replay(records: &[JournalRecord]) -> Books {
     let mut books = Books::default();
     replay_journal(records, &mut books).unwrap();
     books
 }
 
-// ── the venue doors ─────────────────────────────────────────────────────
-
-/// What a `/surveillance/*` door answers, past the caller check.
 fn surveillance_door(engine: &mut MatchingEngine, method: &str, path: &str) -> Json {
     let cfg = DoorConfig {
         internal_secret: String::new(),
@@ -382,7 +362,6 @@ fn surveillance_door(engine: &mut MatchingEngine, method: &str, path: &str) -> J
     }
 }
 
-/// The record `persistToJournal` appends for a case `recordOpenSurveillanceCase` opens.
 fn open_surveillance_record(account: &str, market: &str, reason: &str) -> JournalCommand {
     JournalCommand(Json::obj([
         ("kind", Json::str("open_surveillance")),
@@ -408,8 +387,6 @@ fn spoofing_case() -> SurveillanceCase {
 fn layering_case() -> SurveillanceCase {
     case("desk", MARKET, "layering")
 }
-
-// ═══ session.test.ts ════════════════════════════════════════════════════
 
 mod session {
     use super::*;
@@ -636,7 +613,6 @@ mod session {
         let mut recovered = recovered_from(copy_journal(&engine));
 
         assert!(recovered.is_session_dead("sess-1"));
-        // `replayDeadSessions(journal.read().unwrap())`: the sessions a cold start read back as dead.
         assert!(
             recovered
                 .snapshot()
@@ -803,8 +779,6 @@ mod session {
     }
 }
 
-// ═══ cod-fence.test.ts ══════════════════════════════════════════════════
-
 mod cod_fence {
     use super::*;
 
@@ -892,15 +866,12 @@ mod cod_fence {
     }
 }
 
-// ═══ surveillance-persist.test.ts ═══════════════════════════════════════
-
 mod surveillance_persist {
     use super::*;
 
     const OWN: &str = "11111111-1111-4111-8111-111111111111";
     const TAKE: &str = "22222222-2222-4222-8222-222222222222";
 
-    /// Match appends succeed. The surveillance append after accept fails.
     struct FaultAfterAcceptJournal(MemoryJournal);
 
     impl EngineJournal for FaultAfterAcceptJournal {
@@ -1170,8 +1141,6 @@ mod surveillance_persist {
     }
 }
 
-// ═══ surveillance-case.test.ts ══════════════════════════════════════════
-
 mod surveillance_case {
     use super::*;
 
@@ -1271,13 +1240,11 @@ mod surveillance_case {
     #[test]
     fn unknown_pattern_refuses_rather_than_auto_adjudicate() {
         let refused = open_surveillance_case(Some("desk"), Some(MARKET), Some("quote_stuffing"));
-        // An `Err` holds no case.
         assert_eq!(code(refused), "unknown_pattern");
     }
 
     #[test]
     fn auto_close_fine_and_punish_refuse_a_case_is_not_a_money_movement() {
-        // `fineSurveillanceCase` is answered by `POST /surveillance/fine`; auto-close and punish have no Rust call.
         let (mut engine, _) = build();
         let fine = surveillance_door(&mut engine, "POST", "/surveillance/fine");
         assert_eq!(fine.get("ok"), Some(&Json::Bool(false)));

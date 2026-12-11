@@ -1,11 +1,3 @@
-/**
- * Live HTTP doors hitch kill / drain / cancel-on-disconnect mill helpers.
- * Unset COD refuses (`cod_unset`). Session drop cancels in-scope opens via
- * `killInFlightExecution` when COD is set — never invents a flatten.
- * Matching halt is consumed (GET /markets venueHalted) — never POST /halt-all,
- * never recut matching (D-halt). oms-kill-live.ts is EXTRA. Mill files and
- * router.ts are not recut. Never withdrawHold.
- */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { refuseUnsetCancelOnDisconnect, type OmsCodRefusal } from './oms-cod-refuse.js';
 import { killInFlightExecution, type OmsKillResult } from './oms-kill.js';
@@ -44,7 +36,6 @@ type OmsVenueHaltDoorOk = {
   readonly venueHalted: false;
 };
 
-/** Pure door — tests call this. Account XOR session. Never flatten inventively. */
 function handleOmsKillDoor(body: OmsKillDoorBody): Promise<OmsKillResult> {
   return killInFlightExecution({
     account: body.account,
@@ -53,8 +44,7 @@ function handleOmsKillDoor(body: OmsKillDoorBody): Promise<OmsKillResult> {
   });
 }
 
-/** Pure door — parent XOR group. Never invent a canceled child. */
-export function handleOmsDrainDoor(body: OmsKillDoorBody): Promise<OmsDrainResult> {
+function handleOmsDrainDoor(body: OmsKillDoorBody): Promise<OmsDrainResult> {
   return drainInFlightAlgo({
     parentClientOrderId: body.parentClientOrderId,
     executionGroupId: body.executionGroupId,
@@ -62,10 +52,6 @@ export function handleOmsDrainDoor(body: OmsKillDoorBody): Promise<OmsDrainResul
   });
 }
 
-/**
- * Dead-man / COD. Unset refuses. Set + session hitches live kill mill.
- * Never invents an account flatten.
- */
 async function handleOmsCodDoor(body: OmsKillDoorBody): Promise<OmsCodRefusal | OmsKillResult> {
   const policy = refuseUnsetCancelOnDisconnect(body.cancelOnDisconnect ?? body.cod);
   if (!policy.ok) return policy;
@@ -83,7 +69,6 @@ async function handleOmsCodDoor(body: OmsKillDoorBody): Promise<OmsCodRefusal | 
   });
 }
 
-/** Consume matching halt-all. Missing source refuses — never invent live or a halt. */
 async function handleOmsVenueHaltDoor(port: MatchingVenueHaltPort): Promise<MatchingVenueHaltRefuse | OmsVenueHaltDoorOk> {
   const source = await resolveMatchingVenueHalt(port);
   const refused = matchingVenueHaltRefuse(source);

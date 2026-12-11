@@ -7,7 +7,6 @@ import { CLOSE_TRY_LATER, type DepthSink } from './hub.js';
 
 const MARKET = 'BTC-USDT';
 
-/** Lets every queued promise callback run: the hub's open and refetch are promise chains, never timers. */
 const drainQueued = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
 const native: NativeL3Queue = {

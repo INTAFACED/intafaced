@@ -11,7 +11,6 @@ use service_kit::time::zod_datetime;
 use super::super::refuse;
 use crate::errors::Refusal;
 
-/// `SecurityLockState`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct LockState {
     pub locked: bool,
@@ -19,13 +18,11 @@ pub struct LockState {
     pub self_frozen: bool,
 }
 
-/// `SecurityLockPort`.
 pub trait SecurityLock: Send + Sync {
     /// The lock as identity holds it now, or `bank.security_lock_unavailable` / `bank.security_lock_unset`.
     fn read(&self, user_id: &str) -> Result<LockState, Refusal>;
 }
 
-/// `assertHoldsOpen`: `bank.account_frozen_self` first, then `bank.security_locked`.
 pub fn assert_holds_open(state: &LockState, action: &str) -> Result<(), Refusal> {
     if state.self_frozen {
         return Err(refuse(
@@ -52,7 +49,6 @@ pub fn assert_holds_open(state: &LockState, action: &str) -> Result<(), Refusal>
     Ok(())
 }
 
-/// `unconfiguredSecurityLock()`: every ask refuses. Never "no lock".
 pub struct Unconfigured;
 
 impl SecurityLock for Unconfigured {
@@ -75,7 +71,6 @@ fn unavailable(message: &str) -> Refusal {
     refuse("bank.security_lock_unavailable", message)
 }
 
-/// `encodeURIComponent`.
 fn encode(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {

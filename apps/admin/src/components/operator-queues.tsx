@@ -57,7 +57,6 @@ export function OperatorQueues({ catalog, pending, refreshToken, onOpenTool }: O
     });
   }
 
-  // A catalog wire change, a completed row action, or a limit change is a new source read.
   useResource(async () => refresh(limit), `kyc-queue:${kycTool?.wire ?? ''}:${limit}:${String(refreshToken)}`);
   useInterval(() => setNow(new Date()), 15_000);
 

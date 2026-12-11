@@ -1,8 +1,3 @@
-/**
- * The drawing model: what a person has drawn on one workbench's chart for one symbol. A drawing is stored by bar time (epoch
- * seconds of the bar's open) and decimal price, never by pixel, so it survives a zoom or a pan. Every operation here is
- * pure: it returns a new document or a typed refusal, and the hook decides what to show.
- */
 import { dec, roundToTick, add, type Decimal } from './decimal';
 import { collinear, EXTENSION_LEVELS, FIB_LEVELS, type Pt, type Refusal } from './geometry';
 
@@ -29,7 +24,6 @@ export type DrawingKind =
   | 'brush';
 
 export type PatternVariant = 'abcd' | 'xabcd';
-/** Colour as a token name; the canvas reads the token (`--lit-*`, `--market-*`), never a literal. */
 export type Tone = 'accent' | 'up' | 'down' | 'text';
 export const TONES: readonly Tone[] = ['accent', 'up', 'down', 'text'];
 
@@ -37,19 +31,11 @@ export interface Drawing {
   id: string;
   kind: DrawingKind;
   points: Pt[];
-  /** Pattern variant (`abcd` four points, `xabcd` five). */
   variant?: PatternVariant;
-  /** Text annotation content. */
   text?: string;
-  /** Text size in pixels (a UI default of 14 when unset), one of `TEXT_SIZES`. */
   size?: number;
   tone: Tone;
-  /**
-   * The indicator pane the drawing is on, numbered as the chart numbers its panes (1 is the first under the price). Absent
-   * on the price pane (0). Only the kinds in `PANE_KINDS` go on an indicator pane; its values are that pane's scale.
-   */
   pane?: number;
-  /** Fibonacci levels, editable by the person. */
   levels?: Decimal[];
   locked: boolean;
   hidden: boolean;
@@ -66,13 +52,11 @@ export interface DrawingDoc {
   version: 1;
   drawings: Drawing[];
   groups: Group[];
-  /** Hide all drawings: the objects are kept and shown again when this is off. */
   hiddenAll: boolean;
 }
 
 export const EMPTY_DOC: DrawingDoc = { version: 1, drawings: [], groups: [], hiddenAll: false };
 
-/** How many points a drawing needs before it is complete. `brush` is free-hand and completed by lifting the pointer. */
 export function pointsNeeded(kind: DrawingKind, variant?: PatternVariant): number {
   switch (kind) {
     case 'horizontal':
@@ -96,17 +80,11 @@ export function pointsNeeded(kind: DrawingKind, variant?: PatternVariant): numbe
 }
 
 export const SIZE_DEFAULT = 14;
-/** The text sizes a person can pick, in pixels: UI choices, not owner values. */
 export const TEXT_SIZES: readonly number[] = [12, 14, 18, 24];
 
-/**
- * The kinds that may be drawn on an indicator pane: lines and text read the same on any scale. The rest (Fibonacci levels,
- * positions, patterns, shapes, measure, brush) read a price, so they stay on the price pane and refuse anywhere else.
- */
 const PANE_KINDS: readonly DrawingKind[] = ['horizontal', 'ray', 'vertical', 'cross', 'trend', 'info', 'text'];
 export const allowedOnPane = (kind: DrawingKind, pane: number): boolean => pane === 0 || PANE_KINDS.includes(kind);
 
-/** The tone a new drawing takes: positions show their profit side and loss side; text the neutral one; the rest the accent. */
 function toneFor(kind: DrawingKind): Tone {
   if (kind === 'long') return 'up';
   if (kind === 'short') return 'down';
@@ -114,7 +92,6 @@ function toneFor(kind: DrawingKind): Tone {
   return 'accent';
 }
 
-/** The stored drawing a finished placement becomes: the default levels of a Fibonacci tool are copied in, to be edited. */
 export function makeDrawing(
   id: string,
   kind: DrawingKind,
@@ -138,7 +115,6 @@ export function makeDrawing(
   };
 }
 
-/** A stored drawing's kind, shown in the tree and the toolbar. */
 const KIND_KEYS: readonly DrawingKind[] = [
   'horizontal',
   'ray',
@@ -162,18 +138,12 @@ const KIND_KEYS: readonly DrawingKind[] = [
   'brush',
 ];
 
-/** Why a limit is blank: the owner has not set it, its read is still loading, or the read failed. */
 export type CapWhy = 'unset' | 'loading' | 'unavailable';
 
-/** Limits from the owner's settings. A blank limit (null) refuses: no number is assumed, and the reason says why. */
 export interface DrawingLimits {
-  /** Drawings per workbench and symbol. */
   drawingCap: number | null;
-  /** Points per brush stroke. */
   brushPointCap: number | null;
-  /** Why drawingCap is blank (used only when it is null). */
   drawingWhy?: CapWhy;
-  /** Why brushPointCap is blank (used only when it is null). */
   brushWhy?: CapWhy;
 }
 
@@ -203,14 +173,12 @@ const BRUSH_CAP_REFUSAL: Record<CapWhy, ModelRefusal> = {
   unavailable: 'brush-cap-unavailable',
 };
 
-/** The refusal for a blank drawing limit, or for a blank brush limit. */
 export const blankCapRefusal = (why: CapWhy | undefined, brush: boolean): ModelRefusal =>
   (brush ? BRUSH_CAP_REFUSAL : DRAWING_CAP_REFUSAL)[why ?? 'unset'];
 export type Result = { doc: DrawingDoc } | { refused: ModelRefusal };
 
 export const isRefused = (r: Result): r is { refused: ModelRefusal } => 'refused' in r;
 
-/** Two consecutive identical points, or three collinear pitchfork points, refuse. */
 function degenerate(kind: DrawingKind, points: readonly Pt[]): boolean {
   for (let i = 1; i < points.length; i += 1) {
     if (points[i]!.time === points[i - 1]!.time && points[i]!.price === points[i - 1]!.price) return true;
@@ -230,7 +198,6 @@ export function findDrawing(doc: DrawingDoc, id: string): Drawing | undefined {
   return doc.drawings.find((d) => d.id === id);
 }
 
-/** Replace one drawing. A locked drawing refuses every change except its own lock. */
 export function patchDrawing(doc: DrawingDoc, id: string, patch: Partial<Drawing>): Result {
   const current = findDrawing(doc, id);
   if (!current) return { refused: 'not-found' };
@@ -240,7 +207,6 @@ export function patchDrawing(doc: DrawingDoc, id: string, patch: Partial<Drawing
   return { doc: { ...doc, drawings: doc.drawings.map((d) => (d.id === id ? next : d)) } };
 }
 
-/** Delete one drawing. A locked drawing refuses: unlock it first. */
 export function removeDrawing(doc: DrawingDoc, id: string): Result {
   const current = findDrawing(doc, id);
   if (!current) return { refused: 'not-found' };
@@ -248,7 +214,6 @@ export function removeDrawing(doc: DrawingDoc, id: string): Result {
   return { doc: { ...doc, drawings: doc.drawings.filter((d) => d.id !== id) } };
 }
 
-/** Clear every drawing and group. Locked drawings are cleared too; the caller asks for confirmation first. */
 export function clearAll(doc: DrawingDoc): DrawingDoc {
   return { ...doc, drawings: [], groups: [] };
 }
@@ -257,7 +222,6 @@ export function setHiddenAll(doc: DrawingDoc, hidden: boolean): DrawingDoc {
   return { ...doc, hiddenAll: hidden };
 }
 
-/** Put drawings in a new group. Their existing group, if any, is replaced. */
 export function groupDrawings(doc: DrawingDoc, ids: readonly string[], group: Group): Result {
   const members = doc.drawings.filter((d) => ids.includes(d.id));
   if (members.length === 0) return { refused: 'not-found' };
@@ -275,19 +239,12 @@ export function setGroupHidden(doc: DrawingDoc, groupId: string, hidden: boolean
   return { ...doc, groups: doc.groups.map((g) => (g.id === groupId ? { ...g, hidden } : g)) };
 }
 
-/** Whether a drawing is drawn: not hidden itself, not in a hidden group, and the whole chart's hide is off. */
 export function isVisible(doc: DrawingDoc, drawing: Drawing): boolean {
   if (doc.hiddenAll || drawing.hidden) return false;
   const group = drawing.groupId ? doc.groups.find((g) => g.id === drawing.groupId) : undefined;
   return !group?.hidden;
 }
 
-/**
- * Move every point of a drawing by the same bar and price delta. Bars are moved by index in the loaded bars, so a point
- * is never moved to a time that has no bar. A point that is outside the loaded bars, or a move that would take any point
- * past the first or last loaded bar, refuses as outside the bars: nothing is clamped, so no point collapses onto an edge.
- * Prices move by the decimal delta and are rounded to the tick.
- */
 export function shiftPoints(
   points: readonly Pt[],
   barTimes: readonly number[],
@@ -312,17 +269,12 @@ export function shiftPoints(
   return out;
 }
 
-/**
- * The index of the loaded bar a stored time maps to on the current interval: the nearest bar, when the time lies within the
- * loaded range. A time before the first or after the last loaded bar has no bar here, so it is null (never clamped).
- */
 export function barIndexAt(barTimes: readonly number[], time: number): number | null {
   if (barTimes.length === 0) return null;
   if (time < barTimes[0]! || time > barTimes[barTimes.length - 1]!) return null;
   return nearestIndex(barTimes, time);
 }
 
-/** The index of the bar at or nearest a time. The loaded bars are sorted by time. */
 function nearestIndex(barTimes: readonly number[], time: number): number {
   let lo = 0;
   let hi = barTimes.length - 1;
@@ -336,7 +288,6 @@ function nearestIndex(barTimes: readonly number[], time: number): number {
   return lo;
 }
 
-/** Parse a stored document from the device. Anything that is not a valid document is dropped whole (the default stands). */
 export function parseDoc(value: unknown): DrawingDoc | null {
   if (typeof value !== 'object' || value === null) return null;
   const v = value as Partial<DrawingDoc>;

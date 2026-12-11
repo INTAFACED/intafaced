@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// Registered OAuth apps (/developers/apps) and the authorise page (/oauth/authorize). Names, addresses and scopes enter through
-// parameters; nothing here is a sample or a default.
 const en = {
   eyebrow: 'Developers',
   title: 'Registered apps',
@@ -118,13 +116,11 @@ export type AppsKey = keyof typeof en;
 type ScopeKey = Extract<AppsKey, `scope_${string}`>;
 type RefusalKey = Extract<AppsKey, `oauth.${string}`>;
 
-/** The plain-words line of a scope, or null when none is written (the page then shows the scope name alone). */
 export function scopeCopyKey(scope: string): ScopeKey | null {
   const key = `scope_${scope.replace(/[^a-z0-9]+/g, '_')}` as ScopeKey;
   return key in en ? key : null;
 }
 
-/** The line for a service `oauth.*` code, or null when none is written (the page then says it was refused and shows the code). */
 export function refusalCopyKey(code: string | undefined): RefusalKey | null {
   return code !== undefined && code.startsWith('oauth.') && code in en ? (code as RefusalKey) : null;
 }

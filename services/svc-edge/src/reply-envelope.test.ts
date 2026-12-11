@@ -12,12 +12,6 @@ import {
   stampProxiedErrorBody,
 } from './reply-envelope.js';
 
-/**
- * RC-developer-03 and DV-errors-01, against Fastify's own pipeline: every reply carries the request id and the
- * two server times; every `/api/*` error body carries the same request id; an edge refusal also carries a docs
- * link and an `edge.` code; a service's error body is otherwise left exactly as the service sent it.
- */
-
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const APP = 'https://app.example.com';
 const allowlist: OriginAllowlist = { origins: [APP], configured: true, source: 'configured', summary: 'test' };
@@ -27,7 +21,6 @@ afterEach(async () => {
   while (apps.length) await apps.pop()!.close();
 });
 
-/** The edge's hooks in `index.ts` order, with stand-in routes for an edge refusal and a proxied answer. */
 async function edge(options: { clock?: () => number; bodyLimit?: number; rateMax?: number; log?: (line: string) => void } = {}) {
   const logger = options.log ? { level: 'warn', stream: { write: options.log } } : false;
   const app = Fastify({ logger, bodyLimit: options.bodyLimit ?? 1024, ...REQUEST_ID_OPTIONS });
@@ -38,12 +31,10 @@ async function edge(options: { clock?: () => number; bodyLimit?: number; rateMax
   await app.register(async (api) => {
     api.addContentTypeParser('application/json', { parseAs: 'buffer' }, (_req, body, done) => done(null, body));
     api.get('/api/edge-refusal', async (_req, reply) => reply.code(503).send({ error: 'Switched off', code: 'edge.module_killed' }));
-    // An uncatalogued code whose `error` is the dotted key itself, as `userCopy` renders it.
     api.get('/api/uncatalogued', async (_req, reply) => reply.code(503).send({ error: 'edge.module_killed', code: 'edge.module_killed' }));
     // Codes the edge sends on purpose that are not `edge.*`: never renamed.
     api.get('/api/frozen', async (_req, reply) => reply.code(403).send({ error: 'x', code: 'account_frozen' }));
     api.get('/api/csrf', async (_req, reply) => reply.code(403).send({ error: 'x', code: 'auth.csrf_origin_required' }));
-    // Thrown errors: Fastify's error handler serialises them with `statusCode` in the body.
     api.get('/api/throws-url', async () => {
       throw Object.assign(new Error('Invalid URL: http://internal-host:4001/secret'), { code: 'ERR_INVALID_URL' });
     });
@@ -115,7 +106,6 @@ describe('the three headers, on every reply', () => {
     expect(timed.headers['x-server-received']).toBe('1000');
     expect(timed.headers['x-server-sent']).toBe('1250');
 
-    // The second read is behind the first (an NTP step): sent is held at received, never before it.
     const backward = [1_000, 900];
     const stepped = await edge({ clock: () => backward.shift() ?? 0 });
     const res = await stepped.inject({ method: 'GET', url: '/health' });
@@ -276,7 +266,6 @@ describe('a proxied service error: requestId, and every other byte as the servic
     expect(res.body).toBe(
       `{ "code":"InvalidOrder", "amount": 12345678901234567890123, "errors":[{"field":"side"}] ,"requestId":"${res.headers['x-request-id']}"}`,
     );
-    // A service error is not completed with edge fields: no docs, no edge code.
     expect(res.json().docs).toBeUndefined();
     expect(res.json().code).toBe('InvalidOrder');
   });

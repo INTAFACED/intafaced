@@ -1,9 +1,3 @@
-/**
- * Convert, the firm RFQ: quotes, standing instructions and executing a quote. The book is the source, not the trade.
- *
- * Moved out of `trade-service.ts` as it was (owner decision 2026-10-23): `TradeService` keeps one method per
- * function here, which passes itself as `svc`.
- */
 import { TradingControlError } from '../../controls/trading-controls.js';
 import { businessPayload } from '../../controls/business-payload.js';
 import { requireScope, type Principal } from '@intafaced/auth';
@@ -37,10 +31,6 @@ export async function convertQuoteFor(svc: TradeServiceInternal, userId: string,
   return presentConvertQuote(quote);
 }
 
-/**
- * Settle a stored quote for a user on behalf of a svc-bank schedule. Same quote,
- * ledger recipes and idempotency as the interactive door; only admission differs.
- */
 export async function standingConvertExecute(
   svc: TradeServiceInternal,
   userId: string,
@@ -103,8 +93,6 @@ export async function convertExecuteFor(
         span.setAttribute('intafaced.fill_id', ids.fillId);
         return presentBoundConvertFill(stored.bound, { ...ids, settledAt: stored.settledAt });
       }
-      // A convert holds and swaps customer funds: same email-proof gate as an order (RC-identity-01),
-      // for the customer's accept and for a standing schedule alike. A settled replay returned above.
       await assertEmailProved(svc.emailProof, userId);
 
       if (input.symbol != null && input.symbol !== stored.quote.symbol) {
@@ -137,22 +125,13 @@ export async function convertExecuteFor(
           assertedPrice: input.maxAvgPrice ?? null,
         });
       }
-      // A recorded price (a `bound` quote, or one put back to `open` after a
-      // refused settle, #4676) is replayed on retry. With no customer hold
-      // booked nothing is committed yet, so the TTL applies: refuse before
-      // anything is posted or re-bound, else a top-up hours later (or a retry
-      // after a timed-out hold post) settles at a stale rate. With the hold
-      // booked, the original recovery semantics stand.
       if (stored.lifecycle === 'bound' || (stored.lifecycle === 'open' && recordedBound)) {
         const expiresAt = Date.parse(stored.quote.expiresAt);
         if (svc.now().getTime() > expiresAt && !(await svc.ledger.getTxByKey(convertCustomerHoldKey(ids.takerOrderId)))) {
-          // A legacy attempt may have booked the house hold first: give it back.
           await releaseStrandedHouseHold(svc.ledger, planConvertSettle({ bound, ...ids, now: new Date(bound.acceptedAt) }));
           throw new TradeError('convert quote expired — refuse rather than requote', 'trade.convert_quote_expired');
         }
       }
-      // Owner pre-trade max-order limit (#4725) on a FRESH accept only: a
-      // bound or admitted original is a recovery and never creates new risk.
       if (stored.lifecycle === 'open' && !original) {
         const resolved = resolveAdmissionLimits();
         if ('refusal' in resolved) throw new TradeError(resolved.refusal.message, resolved.refusal.code as TradeErrorCode);
@@ -164,8 +143,6 @@ export async function convertExecuteFor(
         });
         if (refusal) throw new TradeError(refusal.message, refusal.code as TradeErrorCode);
       }
-      // The quote's immutable original bound is the business payload. A retry
-      // recovers this decision rather than sampling a new price or quantity.
       if (stored.lifecycle === 'open' || original) {
         await admit(`convert:${stored.quote.quoteId}`, original?.payload ?? businessPayload({ quote: stored.quote, bound, ids }));
       }
@@ -173,16 +150,10 @@ export async function convertExecuteFor(
         await svc.convertStore.saveBound(stored.quote, bound);
       }
 
-      // Expiry governs the original accept, not recovery of already bound effects.
       const plan = planConvertSettle({ bound, ...ids, now: new Date(bound.acceptedAt) });
       try {
         await postConvertSettle(svc.ledger, plan);
       } catch (err) {
-        // A definite refusal posted nothing that is still held (customer
-        // shortfall posts nothing; house shortfall already released the
-        // customer hold), so the quote must not stay `bound`. Unknown
-        // outcomes stay bound: effects may exist and recovery needs them, and a
-        // shortfall of a retried hold is one: its earlier attempt may still book.
         if (
           refusedWith(err, ['ledger.insufficient_funds']) ||
           (err instanceof TradeError && err.code === 'trade.convert_liquidity_unavailable')
@@ -222,20 +193,13 @@ export async function buildConvertQuote(svc: TradeServiceInternal, userId: strin
   }
 
   const market = await svc.requireMarket(input);
-  // Convert is a spot-shaped RFQ and says so itself, rather than inheriting the
-  // order path's kind refusal — which is about to become a flag. See
-  // `assertSpotSurface`.
   assertSpotSurface(market, 'convert');
   assertTradable(market);
   assertSettlementRails(market);
-  // Same schedule gate as placeOrder / TWAP create — before qty or book walk.
-  // A quote for a shut / unrecognised venue is a lie (invented mid / weekend
-  // EUR/USD fundable quote while place refuses market_closed).
   assertMarketOpen(market, svc.now());
   if ((input.qty == null) === (input.quoteQty == null)) {
     throw new TradeError('convert takes exactly one of qty (base amount) or quoteQty (spend)', 'trade.convert_invalid_qty');
   }
-  // Same gate order as before: a bad base quantity refuses before the book is read.
   if (input.qty != null) assertQty(market, input.qty);
 
   const depth = await svc.matching.depth(market.id, 50);
@@ -243,7 +207,6 @@ export async function buildConvertQuote(svc: TradeServiceInternal, userId: strin
   let requestedQty: Amount;
   let estimate: ConvertQuoteResult;
   if (input.quoteQty != null) {
-    // Spend: round DOWN to the lot grid so the charge can never exceed what the user typed.
     const spend = estimateConvertForSpend({
       side: input.side,
       quoteQty: input.quoteQty,
@@ -254,7 +217,6 @@ export async function buildConvertQuote(svc: TradeServiceInternal, userId: strin
     });
     requestedQty = spend.qty;
     estimate = spend;
-    // Same floors an order meets: min qty and min notional (floored like a fill), then max qty.
     if (requestedQty < market.minQty || spend.bookNotional < market.minNotional) {
       throw new TradeError(
         `spend ${formatAmount(input.quoteQty)} ${market.quoteAsset} buys ${formatAmount(requestedQty)} ${market.baseAsset}, below the ${formatAmount(market.minQty)} ${market.baseAsset} / ${formatAmount(market.minNotional)} ${market.quoteAsset} minimum`,

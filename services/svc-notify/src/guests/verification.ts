@@ -20,20 +20,6 @@ import {
 import { ChannelDeliveryError, ChannelRefusal, type NotificationChannel } from '../channels/channel.js';
 import type { StatusMailer } from '../status-page/mailer.js';
 
-/**
- * The guest verification door (ADR 2026-10-22 §3.5, SP-tickets-01): one email per link, asked for by svc-support.
- *
- * The link carries the token the guest proves the address with, so it is rendered into the email and never stored: a row
- * keeps the token's id, its expiry and the address. The link's origin must equal the configured customer app origin; a
- * blank origin refuses before anything is written. Rows are tagged with the producer, which comes from the verified
- * caller, never from the body: a producer reads and erases its own rows only.
- *
- * Write first, then send. The row is claimed (`attempting`, with a lease) before the mailer is asked, so a crash between
- * the two leaves an attempt that expires to `unresolved` and is never sent again under that key: a resend is a new key
- * with a fresh link from svc-support. With no sender, nothing is attempted and the row is refused
- * `guest.notification_unconfigured` (svc-support shows `vendor.email`); a later call under the same key tries again once
- * a sender exists.
- */
 export class GuestVerificationError extends Error {
   constructor(readonly code: GuestVerificationCode) {
     super(code);
@@ -43,7 +29,6 @@ export class GuestVerificationError extends Error {
 
 export type Producer = 'svc-support';
 
-/** One verification email, rendered. `transportKey` is opaque: the request id never reaches an outside sender. */
 export type GuestVerificationMail = {
   readonly to: string;
   readonly subject: string;
@@ -53,11 +38,8 @@ export type GuestVerificationMail = {
 
 export type GuestMailOutcome = { readonly status: 'accepted' | 'refused' | 'unknown'; readonly reference?: string | null };
 
-/** How a verification email leaves: the owner's email gateway, the LOCAL TEST outbox, or nothing. */
 export interface GuestMailSender {
-  /** `vendor.email` when nothing can send: the row is refused as unconfigured and nothing is attempted. */
   readonly notConnected: 'vendor.email' | null;
-  /** `unknown` when the sender may or may not have taken it: never sent again under that key. */
   send(mail: GuestVerificationMail): Promise<GuestMailOutcome>;
 }
 
@@ -66,7 +48,6 @@ const NO_GUEST_MAIL_SENDER: GuestMailSender = {
   send: async () => ({ status: 'refused' }),
 };
 
-/** The owner's email gateway channel. A permanent refusal (4xx other than 408, 425, 429) is refused; anything else unknown. */
 export function channelGuestMailSender(channel: NotificationChannel | undefined | null): GuestMailSender {
   if (!channel || channel.channel !== 'email' || channel.unavailableReason !== null) return NO_GUEST_MAIL_SENDER;
   return {
@@ -105,7 +86,6 @@ export function channelGuestMailSender(channel: NotificationChannel | undefined 
   };
 }
 
-/** The LOCAL TEST outbox the status mailer writes (dev and test only, refused elsewhere at boot). */
 export function outboxGuestMailSender(mailer: StatusMailer): GuestMailSender {
   if (mailer.kind !== 'local-outbox') return NO_GUEST_MAIL_SENDER;
   return {
@@ -136,7 +116,6 @@ type Row = {
   lease_until: Date | null;
 };
 
-/** What a send is about, without the link: a replay under the same key must ask for the same thing. */
 const fingerprint = (input: GuestVerificationSendInput) =>
   createHash('sha256')
     .update(
@@ -162,23 +141,19 @@ function receipt(row: Row): GuestVerificationReceipt {
   });
 }
 
-/** A row that never reached a sender may be tried again under its key: nothing was sent. */
 const RETRYABLE: readonly (GuestVerificationCode | null)[] = [
   'guest.notification_unconfigured',
   'guest.configuration_unverified',
   'guest.address_rate_limited',
 ];
 
-/** A gateway's handle for the mail, kept only when it is a plain id: never an error body or a URL that could hold a token. */
 const safeReference = (reference: string | null | undefined) =>
   reference && /^[A-Za-z0-9._:-]{1,256}$/.test(reference) && !reference.includes('://') ? reference : null;
 
 const addressHash = (email: string) => createHash('sha256').update(`guest-verify:${email.toLowerCase()}`).digest('hex');
 
 export interface GuestVerificationOptions {
-  /** The customer app origin the link must open. Blank refuses every send. */
   readonly origin: string | null | undefined;
-  /** False while out-of-app sending is switched off: refused `guest.configuration_unverified`, retried once it is on. */
   readonly enabled?: boolean;
   readonly timeoutMs?: number;
   readonly addressMaxPerWindow?: number;
@@ -231,16 +206,12 @@ export class GuestVerificationService {
             !(prior.status === 'queued' || (prior.status === 'refused' && prior.attempted_at === null && RETRYABLE.includes(prior.code)))
           )
             return { row: prior, attempt: false };
-          // No sender, or sending switched off, is a stored refusal svc-support shows by name and retries later. It comes
-          // before the link checks, which run again on that retry.
           const blocked: GuestVerificationCode | null =
             this.sender.notConnected !== null
               ? 'guest.notification_unconfigured'
               : this.options.enabled === false
                 ? 'guest.configuration_unverified'
                 : null;
-          // Before anything is tried: the link opens the customer app, and is still good. A send already made answered
-          // above, whatever the link's origin or expiry is now.
           if (!blocked) {
             if (origin === '') throw new GuestVerificationError('guest.link_origin_unset');
             if (!guestVerificationLinkMatches(input.link, origin)) throw new GuestVerificationError('guest.link_origin_mismatch');
@@ -293,8 +264,6 @@ export class GuestVerificationService {
     let reference: string | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      // The lease outlives two deadlines; a claim that cannot finish inside it is left unresolved, never sent late. The
-      // monotonic clock since the claim caps it, so neither a delayed COMMIT nor a skewed wall clock can stretch it.
       const leaseUntil = prepared.row.lease_until?.getTime() ?? NaN;
       const attemptedAt = prepared.row.attempted_at?.getTime() ?? NaN;
       const elapsed = performance.now() - claimStartedAt;
@@ -345,7 +314,6 @@ export class GuestVerificationService {
     }
   }
 
-  /** Erase the address of every row for one guest request and keep a tombstone. Erasing again answers the first erasure. */
   async erase(producer: Producer, raw: { guestRequestId: string }): Promise<GuestVerificationEraseReceipt> {
     const requestId = guestVerificationEraseInputSchema.parse(raw).guestRequestId.toLowerCase();
     try {
@@ -361,13 +329,11 @@ export class GuestVerificationService {
               erasedCount: previous.erased_count,
               erasedAt: previous.erased_at.toISOString(),
             });
-          // A send still in flight would mail an address the guest asked to forget: wait for it.
           const busy = await tx`SELECT 1 FROM notify.guest_verifications WHERE producer = ${producer}
             AND guest_request_id = ${requestId} AND status = 'attempting' AND lease_until > clock_timestamp()`;
           if (busy.length) throw new GuestVerificationError('guest.delivery_in_progress');
           await tx`UPDATE notify.guest_verifications SET status = 'unresolved', code = 'guest.acceptance_unknown', lease_until = NULL,
             updated_at = now() WHERE producer = ${producer} AND guest_request_id = ${requestId} AND status = 'attempting'`;
-          // The address's rate windows go too: its hash is a dictionary away from the address.
           const addresses = await tx<{ recipient_email: string }[]>`SELECT DISTINCT recipient_email FROM notify.guest_verifications
             WHERE producer = ${producer} AND guest_request_id = ${requestId} AND recipient_email IS NOT NULL`;
           if (addresses.length)

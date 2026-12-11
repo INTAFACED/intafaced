@@ -3,11 +3,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ProtocolEmbeddedWalletProvider, ProtocolEmbeddedWalletRecord } from '@intafaced/contracts/protocol-embedded-wallet';
 import type { EmbeddedWalletClient } from './provider-client';
 
-/**
- * The INTAFACED wallet stays on the network a room switched it to, through a reload or a new page in the same tab,
- * as an extension wallet does. The beta walk's tester was switched to the venue's network, then found the wallet back on
- * the app's and was asked to switch again mid-path.
- */
 const ADDRESS = '0xAbCdEf0123456789abcdef0123456789ABCDEF01';
 const PROVIDER: ProtocolEmbeddedWalletProvider = {
   id: 'test',
@@ -35,7 +30,6 @@ const client = (): EmbeddedWalletClient => ({
   read: vi.fn(async () => '0x66eee'),
 });
 
-/** A fresh page: the announcer's module, and its one provider per wallet, made again. */
 async function page() {
   vi.resetModules();
   const { announcedWallet } = await import('./announced-wallet');

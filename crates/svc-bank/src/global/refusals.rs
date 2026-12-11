@@ -1,27 +1,17 @@
-//! The personal-pay refusals (`personal-pay/errors.ts`): one sentence per code naming its blocker, the tRPC code it is
-//! sent with, and the outside rail it waits on, if any. The router's `guard` sends one as `<sentence> (<code>)` with the
-//! code as `cause.code`, so a refusal here is already the wire's [`TrpcError`]. The table is the whole of
-//! `personalPayError`, bill pay's codes included, so slice `bills` reads the same one.
-
 use service_kit::trpc::TrpcError;
 
 use crate::errors::Refusal;
 
-/// `PSP_BLOCKER`: the outside rail global sends and bill pay wait on.
 pub const PSP_BLOCKER: &str = "socket.psp-partners";
 
-/// One code of `personalPayError`.
 pub struct Row {
     pub code: &'static str,
-    /// `PersonalPayHttp`.
     pub http: &'static str,
     pub message: &'static str,
     pub blocker: Option<&'static str>,
-    /// The caller's `detail` replaces the sentence when given.
     pub detail: bool,
 }
 
-/// `personalPayError`'s cases, in its order.
 pub const ROWS: &[Row] = &[
     Row {
         code: "bank.bills_directory_unset",
@@ -578,19 +568,16 @@ pub const ROWS: &[Row] = &[
     },
 ];
 
-/// `personalPayError`'s `default`: a code it does not name.
 const FALLBACK: (&str, &str) = ("Personal pay could not complete.", "SERVICE_UNAVAILABLE");
 
 fn row(code: &str) -> Option<&'static Row> {
     ROWS.iter().find(|r| r.code == code)
 }
 
-/// The blocker `personalPayError(code).blocker` names, if any.
 pub fn blocker(code: &str) -> Option<&'static str> {
     row(code).and_then(|r| r.blocker)
 }
 
-/// `guard(personalPayError(code, detail))`: the refusal as the router sends it.
 pub fn pay(code: &str, detail: Option<&str>) -> Refusal {
     let (message, http) = match row(code) {
         Some(r) => (
@@ -605,12 +592,10 @@ pub fn pay(code: &str, detail: Option<&str>) -> Refusal {
     Refusal::Trpc(TrpcError::caused(http, format!("{message} ({code})"), code))
 }
 
-/// [`pay`] with no detail.
 pub fn refuse(code: &str) -> Refusal {
     pay(code, None)
 }
 
-/// The code a refusal carries: a personal-pay one's, or a `BankError`'s.
 pub fn code_of(r: &Refusal) -> Option<&str> {
     match r {
         Refusal::Trpc(e) => e.cause.as_deref(),
@@ -619,9 +604,6 @@ pub fn code_of(r: &Refusal) -> Option<&str> {
     }
 }
 
-/// The router's `guard` over everything else a handler throws: a personal-pay refusal passes as it is; a `BankError`
-/// for an archived or locked space or the step-up is `PRECONDITION_FAILED` with its own sentence and code; any other
-/// is `Bank operation failed` (500), its code still the cause, and an error with no code is that with no cause.
 pub fn guard(r: Refusal) -> TrpcError {
     match r {
         Refusal::Trpc(e) => e,

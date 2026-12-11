@@ -2,15 +2,8 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { optionalFactorProof } from './identity-call-schemas.js';
 
-/** svc-identity `setApiKeyRequestSigning`: svc-identity mounts it (`mountRecord`) and the developer pages call it by its record. */
-
 const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
-/**
- * Turn an API key's request signing, or its non-empty IP allowlist requirement, on or off. Top level (not under
- * `apiKeys`) so no router merge can replace `apiKeys.exchange`. identity:write, and the caller must own the key. The
- * signing secret is returned only on the call that first turns signing on; turning signing on needs a fresh factor.
- */
 export const IDENTITY_SET_API_KEY_REQUEST_SIGNING = defineProcedure({
   ...base,
   name: 'identity.setApiKeyRequestSigning',

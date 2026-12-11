@@ -1,5 +1,3 @@
-//! `accept_envelope` is `decodeEnvelope` (packages/events/src/envelope.ts) then `acceptEnvelope`'s checks: an envelope
-//! the TypeScript schema refuses is refused here too, before any work sees it (#10067).
 #![allow(
     clippy::unwrap_used,
     clippy::panic,

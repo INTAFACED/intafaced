@@ -11,16 +11,11 @@ export type TriggersState = { status: 'loading' } | { status: 'off' } | { status
 
 const LIMIT = 50;
 type Failure = Extract<ApiResult<unknown>, { ok: false }>;
-/** The platform keeps no trigger log, which is not a failed read of one. */
 export const isOff = (failure: Failure) => {
   const settled = settleFailure(failure);
   return settled.kind === 'refused' && (settled.refusal === 'logOff' || settled.refusal === 'notOn');
 };
 
-/**
- * The signed-in person's trigger history. A platform that has not set how long it is kept answers `off`, which is not an empty list.
- * Read again (`reload`), it keeps what is on screen while the new answer comes.
- */
 export function useTriggers() {
   const { api, userId } = useSession();
   const { resource, reload } = useResource<AlertTriggerPage>(

@@ -7,11 +7,6 @@ import { readDecideForm } from '@/lib/accounts/details-forms';
 import { detailsAnswer } from '@/lib/accounts/details-server';
 import { IDENTITY_ACCOUNT_CONTROLS_DETAILS_DECIDE } from '@intafaced/contracts/identity-account-controls-procedures';
 
-/**
- * The other founder's decision on a compliance review of a customer's protected details (J-ops-console-04 #9). A pass
- * applies the proposed values; a reject leaves the record as it was. Identity refuses the founder who asked for the change.
- */
-
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {

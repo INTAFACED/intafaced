@@ -1,8 +1,6 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// Person-to-person depth: the escrow path, chat, placing an order, the offer form, order and offer filters.
 const en = {
-  // Escrow path
   escrowTitle: 'Where this order is',
   stepCreated: 'Order opened',
   stepEscrowed: 'Asset held in escrow',
@@ -57,7 +55,6 @@ const en = {
   chatLabel: 'Message',
   chatPlaceholder: 'Write a message',
   chatSend: 'Send message',
-  // Placing an order
   takeTitle: 'Place an order',
   takeAmount: 'Quantity in {asset}',
   takeMethod: 'Payment method',
@@ -211,7 +208,6 @@ const en = {
   failGeneric: 'We couldn’t place this order. Nothing was reserved or taken. Try again in a moment.',
   failQuote: 'We couldn’t get a quote right now. Nothing has been reserved. Change the quantity or try again in a moment.',
   takeNoMethods: 'This offer lists no usable payment method.',
-  // Offer form
   formCreateTitle: 'Create an offer',
   formEditTitle: 'Edit offer',
   sideLabel: 'Offer type',
@@ -253,7 +249,6 @@ const en = {
   noChanges: 'No changes from the live offer.',
   backToOffers: 'Go to Your offers',
   editOffer: 'Edit offer',
-  // Offer and order filters
   tabAllOffers: 'All',
   tabBuy: 'I want to buy',
   tabSell: 'I want to sell',
@@ -276,7 +271,6 @@ const en = {
   offersNonePostWaits: 'Posting your own offer waits for {reason}.',
   offersNoneDeposit: 'Deposit from your wallet',
   offersNoneConvert: 'Convert what you hold',
-  // Counterparty
   cpTheirOffers: 'See their offers',
   cpFollow: 'Follow',
   cpBlock: 'Block',
@@ -285,7 +279,6 @@ const en = {
     'A counterparty is the other person in a trade. Open someone from an offer or an order to see their completion rate, release speed, disputes and badges.',
   cpPickOffers: 'Browse offers',
   cpPickOrders: 'Go to Your orders',
-  // Offer board and detail: who is on the other side
   yourOffer: 'Your offer',
   sideBuyFrom: 'Buy {asset} from this seller',
   sideSellTo: 'Sell {asset} to this buyer',

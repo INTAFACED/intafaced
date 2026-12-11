@@ -23,20 +23,11 @@ import {
 } from '@intafaced/contracts/agents-own-procedures';
 import { localeDateTime } from '@intafaced/i18n/display';
 
-/**
- * An own agent's Schedules and Triggers pages (AG-sessions-02). Every answer is svc-agents': a schedule's status, next
- * occurrence and recent occurrences (each at most one run, with how many workers woke for it), and a trigger's deliveries
- * and the runs they made. The pages re-read every few seconds, since occurrences and events arrive on their own. A
- * refusal is the service's, shown by name; a create whose answer was lost is sent again with its own key, so it can never
- * make two schedules.
- */
-
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 const REFUSAL_REASONS: ReadonlySet<Failed['reason']> = new Set(['error', 'forbidden', 'not_mounted']);
 const refusalCode = (failed: Failed): string | null =>
   REFUSAL_REASONS.has(failed.reason) && /^agents\.[a-z_.]+$/.test(failed.message) ? failed.message : null;
 
-/** How often the pages re-read what svc-agents holds. */
 const POLL_MS = 3_000;
 
 function Answer({ failed }: { failed: Failed }) {
@@ -51,7 +42,6 @@ function Answer({ failed }: { failed: Failed }) {
   );
 }
 
-/** One create's key: a new one per press, kept while the answer is unknown so pressing again is the same request. */
 function useCreateKey(prefix: string) {
   const keys = useRef({ visit: Date.now().toString(36), presses: 0, pending: null as string | null });
   return {
@@ -68,7 +58,6 @@ function useCreateKey(prefix: string) {
   };
 }
 
-/** What happened to one occurrence or event, in words: ran, skipped with its reason, refused with its code, or running. */
 function Outcome({ run }: { run: OwnAgentAutoRun }) {
   const { t } = agentAutomationCopy.useCopy();
   if (run.state === 'skipped') {
@@ -318,7 +307,6 @@ function Triggers({ agent, held, onChanged }: { agent: OwnAgent; held: OwnAgentT
     onChanged();
   }
 
-  // Each delivery of an event, newest first: the first of an event id shows what its run did, a later one is ignored.
   const deliveries = held.flatMap((trigger) =>
     trigger.deliveries.map((delivery) => ({
       trigger,

@@ -1,21 +1,11 @@
 import type { PasswordResetMail } from './password-reset.js';
 import { mailFields } from './local-mail.js';
 
-/**
- * The mail transport for a hosted stack: each mail is one HTTPS `POST` of JSON to a mail gateway the operator names
- * (`{ from, to, subject, text }`, `Authorization: Bearer <key>`). Which provider sits behind the gateway is the
- * operator's setting, never this repo's; its key is a secret held in the host's environment.
- *
- * The mail says what the LOCAL-TEST line says (`mailFields`), with each link made whole from the app's address. A
- * failed handoff throws, naming only the status: the code, the link and the key never reach a log or an error.
- */
-
 export const GATEWAY_MAIL_TRANSPORT = 'http-gateway';
 
 export class MailTransportRefused extends Error {
   readonly code = 'auth.mail_transport_refused';
   constructor(
-    /** The setting to fix, by its environment name. */
     readonly setting: string,
     detail: string,
   ) {
@@ -28,13 +18,10 @@ export interface GatewayMailSettings {
   readonly url: string | undefined;
   readonly key: string | undefined;
   readonly from: string | undefined;
-  /** The customer app's address; a mail's link is a path under it. */
   readonly linkBase: string | undefined;
-  /** The founder console's address, for the staff invite's link only. Unset: a staff invite refuses to send. */
   readonly consoleLinkBase: string | undefined;
 }
 
-/** Only dev and test may name a plain-http or loopback address (a fake gateway in a test). */
 function addressOf(setting: string, value: string | undefined, local: boolean): URL {
   const raw = value?.trim() ?? '';
   if (raw === '') throw new MailTransportRefused(setting, 'must be set when IDENTITY_MAIL_TRANSPORT is http-gateway');
@@ -82,12 +69,10 @@ const LABELS: Readonly<Record<string, string>> = {
   anti_phishing: 'Your anti-phishing code',
 };
 
-/** Fields whose `_` stands for a space (`localMailLine` joins their words with it). */
 const WORDS_FIELDS: ReadonlySet<string> = new Set(['change', 'detail', 'part', 'outcome', 'notice']);
 
 type Message = Parameters<PasswordResetMail['send']>[0];
 
-/** The subject and plain text of one mail. Exported for its test; the transport is the only caller. */
 export function gatewayMailContent(
   message: Message,
   links: { readonly app: URL; readonly console: URL | undefined },
@@ -100,7 +85,6 @@ export function gatewayMailContent(
       if (!base) throw new MailTransportRefused('IDENTITY_MAIL_CONSOLE_LINK_BASE', 'must be set to send a staff invite');
       return `${LABELS[name]}: ${new URL(value, base.href.endsWith('/') ? base : `${base.href}/`).href}`;
     }
-    // Only these fields use `_` between words; a username, code or address keeps its underscores as written.
     const shown = WORDS_FIELDS.has(name) ? value.replace(/_/g, ' ') : value;
     return `${LABELS[name] ?? name.replace(/_/g, ' ')}: ${shown}`;
   });

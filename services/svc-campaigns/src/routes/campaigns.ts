@@ -22,12 +22,10 @@ import {
   CAMPAIGNS_OPS_RULES_LIBRARY_LIST,
 } from '@intafaced/contracts/campaigns-ops-procedures';
 
-/** Campaigns themselves: the catalogue and joining for the customer; the operator's campaign desk and rule library. */
 export function campaignRoutes({ campaigns }: CampaignServices) {
   return {
     customer: {
       catalogue: router({
-        /** The type list, parked types with their blocker, and every published campaign with the caller's own participation. */
         list: mountRecord(
           CAMPAIGNS_CATALOGUE_LIST,
           async ({ ctx }) => {
@@ -87,7 +85,6 @@ export function campaignRoutes({ campaigns }: CampaignServices) {
         },
         { refusalOf: refusalOf, checks: { requireOpsMfa } },
       ),
-      /** One campaign by id, at any age (the list is the newest 200). */
       get: mountRecord(
         CAMPAIGNS_OPS_CAMPAIGNS_GET,
         async ({ input }) => {
@@ -137,7 +134,6 @@ export function campaignRoutes({ campaigns }: CampaignServices) {
         },
         refusalOf,
       ),
-      /** submit, approve (a second person), activate, pause, resume, end, close, archive. */
       transition: mountRecord(
         CAMPAIGNS_OPS_CAMPAIGNS_TRANSITION,
         async ({ ctx, input }) => {
@@ -162,7 +158,6 @@ export function campaignRoutes({ campaigns }: CampaignServices) {
     },
     ops: {
       rules: router({
-        /** Tries a tree on a TEST fixture account: every failing condition by its place. Reads no account, stores nothing. */
         test: mountRecord(
           CAMPAIGNS_OPS_RULES_TEST,
           ({ input }) => {
@@ -186,7 +181,6 @@ export function campaignRoutes({ campaigns }: CampaignServices) {
             },
             { refusalOf: refusalOf, checks: { requireOpsMfa } },
           ),
-          /** The name's next revision; the same tree again returns the revision it made. */
           save: mountRecord(
             CAMPAIGNS_OPS_RULES_LIBRARY_SAVE,
             async ({ ctx, input }) => {

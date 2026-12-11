@@ -11,14 +11,6 @@ import {
 } from '@intafaced/contracts/protocol-wallet-tx';
 import { WalletTxRefusal } from './claim-link.js';
 
-/**
- * Speed up and cancel a pending transaction (RC-dex-protocol-01). An account's transactions run in nonce order, so the
- * only way to change a pending one is another transaction at the same nonce that the network prefers: a higher fee.
- * Speed up repeats the same call; cancel is a zero-value send to oneself. Both fee fields are raised by the owner's
- * published bump (`PROTOCOL_TX_FEE_BUMP_BPS`), never above the published ceiling (`PROTOCOL_TX_FEE_CEILING_WEI`), so a
- * stale page cannot build an extreme fee. A mined transaction is final: nothing replaces it, and this refuses
- * `protocol.tx_final`. The service builds an unsigned transaction and stores nothing; the person's wallet signs it.
- */
 export interface ReplacementSetting {
   bumpBps: number | null;
   ceilingWei: bigint | null;
@@ -26,7 +18,6 @@ export interface ReplacementSetting {
 
 export type ReplacementChain = Pick<PublicClient, 'getTransaction' | 'getChainId'>;
 
-/** `ceil(fee × (10000 + bump) / 10000)`: at least the published bump above the old fee, never rounded down. */
 function bumpFee(fee: bigint, bumpBps: number): bigint {
   const scaled = fee * BigInt(10_000 + bumpBps);
   return (scaled + 9_999n) / 10_000n;
@@ -58,7 +49,6 @@ export async function buildReplacement(
       TX_SPEEDUP_CREATE,
       'this transaction creates a contract, so there is no call to repeat; only a cancel can replace it.',
     );
-  // A legacy transaction has one gas price; both fields of the replacement start from it.
   const oldMax = tx.maxFeePerGas ?? tx.gasPrice ?? 0n;
   const oldTip = tx.maxPriorityFeePerGas ?? tx.gasPrice ?? 0n;
   const newMax = bumpFee(oldMax, setting.bumpBps);

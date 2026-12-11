@@ -2,8 +2,8 @@ import { parseAmount } from '@intafaced/ledger-client';
 import { PayGuardRefusal, type PartialPayGuards } from '../../seams/guards.js';
 import { approvalLockKey, policyAppliesTo } from './service.js';
 
-export const GUARD_WITHDRAWAL_APPROVAL_REQUIRED = 'pay.guard_withdrawal_approval_required' as const;
-export const GUARD_WITHDRAWAL_APPROVAL_TERMS = 'pay.guard_withdrawal_approval_terms' as const;
+const GUARD_WITHDRAWAL_APPROVAL_REQUIRED = 'pay.guard_withdrawal_approval_required' as const;
+const GUARD_WITHDRAWAL_APPROVAL_TERMS = 'pay.guard_withdrawal_approval_terms' as const;
 
 /**
  * The approval gate inside the withdrawal claim (W-withdraw-11). It runs in `claimWithdrawal`'s own transaction, on the

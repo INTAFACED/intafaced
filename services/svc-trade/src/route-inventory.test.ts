@@ -1,8 +1,3 @@
-/**
- * The /api/v1 route inventory (J-developer-01 #5): every route declares who may call it where it is registered, the
- * boot stops on a route without a declaration, and the declared scope is held for API keys on the real mounts.
- */
-
 import { describe, expect, it } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Principal } from '@intafaced/auth';
@@ -61,7 +56,6 @@ function bare(): { app: FastifyInstance; routes: () => readonly InventoryRoute[]
   return { app, routes };
 }
 
-/** Registration may throw at once or when the app boots; either way the boot is refused with this message. */
 async function bootRefusal(register: (app: FastifyInstance) => void): Promise<string> {
   const { app } = bare();
   try {
@@ -183,7 +177,6 @@ const concrete = (path: string) => path.replace(/:[A-Za-z]+/g, 'x');
 describe('route inventory: the public and private REST mounts', () => {
   async function restApp() {
     const { app, routes } = bare();
-    // Fastify's own record of what is mounted, kept apart from the inventory's.
     const mounted: string[] = [];
     app.addHook('onRoute', (options) => {
       const methods = Array.isArray(options.method) ? options.method : [options.method];

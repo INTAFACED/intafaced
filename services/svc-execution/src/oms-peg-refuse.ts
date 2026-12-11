@@ -1,9 +1,3 @@
-/**
- * Live OMS peg/midpoint that is not matching peg refuses by field.
- * Matching `engine/peg.ts` already installs peg — do not dual-implement.
- * PX-S03 invariant 12: never map to a plain limit without preview+consent.
- * Paper pegged stays paper.
- */
 type OmsPegRefuseReason = 'peg_unsupported' | 'midpoint_unsupported' | 'relative_unsupported';
 
 type OmsPegRefuseField = 'peg' | 'midpoint' | 'relative' | 'pegOffset' | 'pegType' | 'kind';
@@ -27,10 +21,6 @@ function present(raw: string | null | undefined): boolean {
   return raw !== undefined && raw !== null && raw.trim().length > 0;
 }
 
-/**
- * Live OMS peg/midpoint/relative is not matching peg.
- * Refuse by field rather than silently mapping to a plain limit.
- */
 export function refuseLiveOmsPeg(input: {
   readonly peg?: boolean;
   readonly midpoint?: boolean;

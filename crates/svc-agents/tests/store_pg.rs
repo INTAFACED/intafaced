@@ -1,10 +1,3 @@
-//! The `store` slice against a real Postgres (`TEST_DATABASE_URL_AGENTS` or `TEST_DATABASE_URL`, a server whose admin
-//! database name ends in `_test`), each test in its own throwaway database. Without a URL it skips; with
-//! `REQUIRE_POSTGRES=1` it fails.
-//!
-//! The binary's `migrate` up, re-run and `--down` (`scripts/migrate.ts`'s three behaviours), every table `README.md`
-//! names, the schema check, the boot upsert of the agents' guardrails (and an operator's switch surviving a reboot),
-//! each pooled connection's session settings, and `/health` and `/ready` through the kit's server routing.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -32,7 +25,6 @@ use svc_agents::migrate::MIGRATIONS;
 use crate::support;
 use support::TestDb;
 
-/// Every table `README.md` names, slice by slice.
 const TABLES: &[&str] = &[
     "route_overrides",
     "route_change_requests",
@@ -198,7 +190,6 @@ fn definitions(db: &TestDb) -> Vec<(String, i32, Json, bool)> {
         .collect()
 }
 
-/// A JSON value with every object's keys sorted, as `jsonb` keeps them.
 fn sorted(v: &Json) -> Json {
     match v {
         Json::Object(fields) => {
@@ -239,8 +230,6 @@ fn the_boot_upserts_every_agent_and_a_reboot_keeps_an_operators_switch() {
         .collect();
     assert_eq!(stored, expected);
 
-    // An operator switches the navigator off, and an older guardrail sits on the support row: the reboot replaces the
-    // guardrail and its version and keeps the switch.
     db.client()
         .batch_execute(
             "UPDATE agents.agent_definitions SET enabled = false WHERE agent_id = 'navigator';
@@ -296,7 +285,6 @@ fn every_pooled_connection_reads_the_agents_schema_first_under_the_services_name
     assert_eq!(name, "svc-agents");
     assert_eq!(table.as_deref(), Some("agent_definitions"));
 
-    // The transaction helper commits on success and rolls back on failure.
     db::transaction(pool, postgres::IsolationLevel::ReadCommitted, |tx| {
         tx.execute(
             "INSERT INTO agent_definitions (agent_id, guardrail) VALUES ('committed', '{\"limits\":{},\"tools\":[]}')",

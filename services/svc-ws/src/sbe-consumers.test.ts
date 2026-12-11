@@ -1,7 +1,3 @@
-/**
- * J-cex-spot-20 #3: the SBE tape's consumers from the adapter's own record, one row per open `format=sbe` socket with
- * the last tape sequence sent, read only by svc-edge with the dedicated read key.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { WebSocket } from 'ws';
@@ -173,7 +169,6 @@ describe('SBE consumer status', () => {
     const client = new Client(`ws://${base}/stream?market=${MARKET}&format=sbe`);
     clients.push(client);
     await client.frameCount(1);
-    // A JSON depth socket is not an SBE consumer.
     const json = new Client(`ws://${base}/stream?market=${MARKET}`);
     clients.push(json);
     await json.frameCount(1);
@@ -182,7 +177,6 @@ describe('SBE consumer status', () => {
     expect(one.consumers).toHaveLength(1);
     expect(one.consumers[0]).toMatchObject({ id: 'sbe-1', marketId: MARKET, lastSequence: '10' });
     expect(one.consumers[0]!.framesSent).toBeGreaterThanOrEqual(1);
-    // Market data only: nothing about an account, a balance or Greeks.
     expect(JSON.stringify(one)).not.toMatch(/balance|margin|greeks|delta|account|user/i);
 
     client.socket.close();
@@ -234,7 +228,6 @@ describe('SBE consumer status', () => {
       const ok = await keyed.inject({ method: 'GET', url: SBE_STATUS_PATH, headers: signed(edge, SBE_STATUS_PATH) });
       expect(ok.statusCode).toBe(200);
       expect(ok.json()).toMatchObject({ consumers: [] });
-      // Another path's signature, another service's key, and the shared form are each refused.
       expect((await keyed.inject({ method: 'GET', url: SBE_STATUS_PATH, headers: signed(edge, '/health') })).statusCode).toBe(401);
       expect((await keyed.inject({ method: 'GET', url: SBE_STATUS_PATH, headers: signed(trade, SBE_STATUS_PATH) })).statusCode).toBe(403);
       const shared = await keyed.inject({

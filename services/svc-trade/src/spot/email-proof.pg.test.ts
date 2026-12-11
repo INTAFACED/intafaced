@@ -1,7 +1,3 @@
-/**
- * RC-identity-01 (J-identity-01 step 8): a new custodial order needs a proved
- * email. Refused before any hold; cancel stays open; identity down fails closed.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -68,7 +64,6 @@ describe('email proof gate on new custodial orders (PG-hard)', () => {
       convertSpreadBps: 25,
       convertQuoteTtlMs: 60_000,
       marketSlippageCapBps: 200,
-      // The TWAP email-proof refusal is the one under test: the bot verification level is let through.
       botVerification: { mode: 'off' },
       emailProof,
     });
@@ -107,7 +102,6 @@ describe('email proof gate on new custodial orders (PG-hard)', () => {
     expect(await db.sql`SELECT id FROM trade.orders`).toHaveLength(0);
     expect(emailProof.lookedUp).toEqual([ALICE]);
 
-    // No cache: the next request reads identity again.
     emailProof.missing.delete(ALICE);
     const placed = await trade.placeOrder(alice, order('ep-1'));
     expect(placed.status).toBe('open');

@@ -8,10 +8,6 @@ import { Pager } from './section-panels';
 import { AddNoteForm, RetractNoteForm } from './note-forms';
 import './screens.css';
 
-/**
- * Operator notes for one merchant (`founderAdmin.ops.notes.*`). Listing is a read; adding and retracting go through the
- * console's own founder-gated route. The merchant never sees any of it.
- */
 export function NotesPanel({
   merchantId,
   result,

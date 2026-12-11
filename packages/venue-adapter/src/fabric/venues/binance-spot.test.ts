@@ -14,14 +14,6 @@ import { AsyncFrameQueue, type HttpPort, type HttpResponse, type StreamHandle, t
 import { MaintainedBook } from '../book-feed.js';
 import { RateLimitGovernor } from '../rate-limit.js';
 
-// ════════════════════════════════════════════════════════════════════════════
-// FAKE TRANSPORT
-//
-// The cases worth testing are the ones a healthy venue never produces on
-// demand: a dropped depth update, a 429 with a Retry-After, a REST snapshot
-// lagging its own websocket. You cannot ask the real venue for any of them.
-// ════════════════════════════════════════════════════════════════════════════
-
 class FakeHttp implements HttpPort {
   readonly requests: string[] = [];
   #responses: HttpResponse[] = [];
@@ -75,7 +67,6 @@ class FakeStream implements StreamPort {
     };
   }
 
-  /** The socket for the Nth `open` call. */
   socket(index = 0): AsyncFrameQueue<unknown> {
     return this.queues[index]!;
   }
@@ -112,8 +103,6 @@ function adapter(http: FakeHttp, stream: FakeStream, clock: () => number = () =>
     wsBase: 'wss://ws.test',
   });
 }
-
-// ════════════════════════════════════════════════════════════════════════════
 
 describe('symbol mapping', () => {
   it('speaks the venue spelling only when talking to the venue', () => {
@@ -160,11 +149,8 @@ describe('BinanceSpotMarketData — public data, no credentials', () => {
     expect(btc.active).toBe(true);
     expect(formatAmount(btc.precision.price)).toBe('0.01');
     expect(formatAmount(btc.limits.minCost)).toBe('5');
-    // Published defaults, not this account's rates — the flag travels with them.
     expect(btc.fees).toEqual({ makerBps: 10, takerBps: 10, indicative: true });
 
-    // A halted market is marked inactive rather than dropped, so a caller can
-    // say WHY there is no liquidity instead of showing an empty list.
     expect(markets[1]!.active).toBe(false);
   });
 
@@ -293,7 +279,6 @@ describe('BinanceSpotMarketData — public data, no credentials', () => {
     const subscription = await adapter(new FakeHttp(), stream).streamTrades('BTC/USDT');
     expect(stream.opened[0]).toBe('wss://ws.test/btcusdt@trade');
 
-    // `m: true` means the BUYER was the maker, so the taker was the seller.
     stream.socket().push({ e: 'trade', t: 77, p: '30001.50', q: '0.25', T: 1_700_000_000_000, m: true });
     stream.socket().push({ e: 'trade', t: 78, p: '30002.00', q: '0.10', T: 1_700_000_000_001, m: false });
     stream.socket().close();
@@ -335,7 +320,6 @@ describe('rate governing on the REST path', () => {
     const http = new FakeHttp().queue(depthSnapshot(1)).queue(depthSnapshot(2));
     const md = new BinanceSpotMarketData({ http, stream: new FakeStream(), governor, clock: () => 0, restBase: 'https://rest.test' });
 
-    // limit 1000 costs 50 weight. One fits in a 60-weight bucket; two do not.
     await md.snapshotBook('BTC/USDT', 1_000);
     await expect(md.snapshotBook('BTC/USDT', 1_000)).rejects.toThrow(VenueUnavailableError);
     await expect(md.snapshotBook('BTC/USDT', 1_000)).rejects.toThrow(/retry in/);
@@ -350,8 +334,6 @@ describe('rate governing on the REST path', () => {
       expect.unreachable('should have refused');
     } catch (error) {
       expect(error).toBeInstanceOf(VenueUnavailableError);
-      // The vocabulary matters: `rate_limited` is OUR constraint, not the
-      // venue being down, and they need different responses on call.
       expect((error as VenueUnavailableError).reason).toBe('rate_limited');
     }
   });
@@ -363,12 +345,10 @@ describe('rate governing on the REST path', () => {
 
     await expect(md.snapshotBook('BTC/USDT', 1)).rejects.toThrow(/answered 429/);
 
-    // Plenty of weight left by our count. The venue said stop, so we stop.
     now = 1_000;
     await expect(md.snapshotBook('BTC/USDT', 1)).rejects.toThrow(/told us to back off/);
     expect(md.governor.backoffUntil(now)).toBe(30_000);
 
-    // Only one request actually reached the transport.
     expect(http.requests).toHaveLength(1);
   });
 
@@ -376,8 +356,6 @@ describe('rate governing on the REST path', () => {
     const http = new FakeHttp().queue(null, 418, {});
     const md = new BinanceSpotMarketData({ http, stream: new FakeStream(), clock: () => 0 });
     await expect(md.snapshotBook('BTC/USDT', 1)).rejects.toThrow(/answered 418/);
-    // No parseable header — we still hold off, on the fallback, rather than
-    // expiring the backoff instantly and walking back into the ban.
     expect(md.governor.backoffUntil(0)).toBe(60_000);
   });
 
@@ -414,7 +392,6 @@ describe('latency grading on the live path', () => {
     const grade = md.grader.grade(new Date(now));
     expect(grade.samples).toBe(1);
     expect(grade.p95Ms).toBe(42);
-    // One sample is not a grade. It says so.
     expect(grade.provisional).toBe(true);
   });
 
@@ -440,10 +417,6 @@ describe('latency grading on the live path', () => {
   });
 });
 
-// ════════════════════════════════════════════════════════════════════════════
-// THE TRADING HALF — loud, not plausible
-// ════════════════════════════════════════════════════════════════════════════
-
 describe('BinanceSpotTrade / BinanceSpotAccount without credentials', () => {
   const order = {
     symbol: 'BTC/USDT',
@@ -455,8 +428,6 @@ describe('BinanceSpotTrade / BinanceSpotAccount without credentials', () => {
   };
 
   it('THROWS on placeOrder rather than returning a plausible rejection', async () => {
-    // A `{ status: 'rejected' }` here would let a router "try" the venue, route
-    // the rest elsewhere, and call the result a fill.
     await expect(new BinanceSpotTrade().placeOrder(order)).rejects.toThrow(VenueCredentialsMissingError);
   });
 
@@ -466,7 +437,6 @@ describe('BinanceSpotTrade / BinanceSpotAccount without credentials', () => {
 
     await expect(trade.cancelOrder('BTC/USDT', 'abc')).rejects.toThrow(VenueCredentialsMissingError);
     await expect(trade.fetchOrder('BTC/USDT', 'abc')).rejects.toThrow(VenueCredentialsMissingError);
-    // NOT an empty array — that is indistinguishable from "we are flat".
     await expect(trade.openOrders()).rejects.toThrow(VenueCredentialsMissingError);
     await expect(account.balances()).rejects.toThrow(VenueCredentialsMissingError);
     await expect(account.positions()).rejects.toThrow(VenueCredentialsMissingError);
@@ -780,12 +750,7 @@ describe('BinanceSpotTrade / BinanceSpotAccount without credentials', () => {
   });
 });
 
-// ════════════════════════════════════════════════════════════════════════════
-// END TO END — the whole fabric on a fake venue
-// ════════════════════════════════════════════════════════════════════════════
-
 describe('MaintainedBook — subscribe, buffer, snapshot, join, resnapshot', () => {
-  /** Let the pending microtasks (the seeding fetch, the delta pump) settle. */
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
   it('subscribes BEFORE snapshotting, and joins across the buffered window', async () => {
@@ -796,8 +761,6 @@ describe('MaintainedBook — subscribe, buffer, snapshot, join, resnapshot', () 
     const running = book.run();
     await settle();
 
-    // The socket was opened first. That ordering is the whole point: updates in
-    // this window would otherwise be lost with no discontinuity to prove it.
     expect(stream.opened).toHaveLength(1);
 
     stream.socket().push(depthEvent(101, 101, { b: [['30001.00', '3.00']] }));
@@ -823,14 +786,11 @@ describe('MaintainedBook — subscribe, buffer, snapshot, join, resnapshot', () 
     await settle();
     expect(book.servable).toBe(true);
 
-    // 102 never arrives.
     stream.socket().push(depthEvent(103, 103, { b: [['31000.00', '9.00']] }));
     await settle();
 
     expect(book.tracker.lastDesync?.reason).toBe('gap');
-    // Two snapshots fetched: the seed and the rebuild.
     expect(http.requests).toHaveLength(2);
-    // Rebuilt at 200, and the gapped 31000 bid did NOT survive.
     expect(book.servable).toBe(true);
     expect(formatAmount(book.top()!.bestBid!)).toBe('30000');
 
@@ -840,7 +800,6 @@ describe('MaintainedBook — subscribe, buffer, snapshot, join, resnapshot', () 
   });
 
   it('retries when the REST snapshot lags its own websocket, rather than joining across the hole', async () => {
-    // First snapshot is older than what the stream has already delivered.
     const http = new FakeHttp().queue(depthSnapshot(50)).queue(depthSnapshot(104));
     const stream = new FakeStream();
     const book = new MaintainedBook(adapter(http, stream), 'BTC/USDT');
@@ -860,9 +819,6 @@ describe('MaintainedBook — subscribe, buffer, snapshot, join, resnapshot', () 
   });
 
   it('STOPS rather than resnapshot-storming a venue that keeps gapping', async () => {
-    // Each rebuild succeeds; the stream just keeps losing updates. Left
-    // unbounded this is a request storm that gets us rate-limited on top of
-    // whatever the venue's own problem is.
     const http = new FakeHttp();
     for (const sequence of [100, 110, 120, 130]) http.queue(depthSnapshot(sequence));
 
@@ -881,15 +837,12 @@ describe('MaintainedBook — subscribe, buffer, snapshot, join, resnapshot', () 
     const status = await running;
     expect(status.kind).toBe('stopped');
     expect(status.kind === 'stopped' && status.reason).toContain('resnapshot-storming');
-    // Excluded and reported — and the book is gone, not stale-but-served.
     expect(book.servable).toBe(false);
     expect(book.top()).toBeNull();
     expect(book.levels('bids')).toEqual([]);
   });
 
   it('gives up honestly when the REST endpoint never catches its own websocket up', async () => {
-    // Every snapshot comes back older than the buffered stream. Retrying
-    // forever against that is the same storm by a different route.
     const http = new FakeHttp();
     for (let i = 0; i < 5; i += 1) http.queue(depthSnapshot(50));
 
@@ -905,7 +858,6 @@ describe('MaintainedBook — subscribe, buffer, snapshot, join, resnapshot', () 
     const status = await running;
     expect(status.kind).toBe('stopped');
     expect(status.kind === 'stopped' && status.reason).toContain('lagging its own websocket');
-    // The seed, then three bounded rebuild attempts. Not a loop.
     expect(http.requests).toHaveLength(4);
     expect(book.servable).toBe(false);
   });
@@ -925,7 +877,6 @@ describe('MaintainedBook — subscribe, buffer, snapshot, join, resnapshot', () 
 
     expect(book.tracker.sequence).toBe(200);
     expect(book.tracker.resyncCount).toBe(0);
-    // One snapshot for the whole run: no self-inflicted resnapshot loop.
     expect(http.requests).toHaveLength(1);
     expect(formatAmount(book.levels('bids')[0]![1])).toBe('200');
 

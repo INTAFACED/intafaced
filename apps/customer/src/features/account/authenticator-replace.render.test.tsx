@@ -3,8 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// TEST data only. Replacing the authenticator app in Security (J-identity-05 #4): after the swap the card shows the new
-// recovery codes once, says how many other devices were signed out, and drops the codes on "I saved them".
 const USER = '12345678-1234-4234-8234-123456789abc';
 const CODES = ['AAAAA-11111', 'BBBBB-22222', 'CCCCC-33333'];
 const world = vi.hoisted(() => ({ replaced: {} as unknown, sent: [] as string[], completed: [] as unknown[], left: 2 }));
@@ -27,7 +25,6 @@ const api = {
     input?: unknown,
     opts?: unknown,
   ) {
-    // tooling/codemod/call-records: a call by its record reaches this double's own query or mutate, as the client sends it.
     return Reflect.apply(record.kind === 'query' ? this.query : this.mutate, this, [
       record.module,
       record.path,
@@ -61,7 +58,6 @@ async function replaceWith(answer: unknown, confirmCode = '123456') {
   fill('confirm-code', confirmCode);
   await act(async () => button('Confirm')!.click());
   await settle();
-  // Refused at the confirm step: there is no replace form to fill.
   if (!host.querySelector('input[name="new-code"]')) return;
   fill('new-code', '654321');
   fill('next-code', '112233');
@@ -94,7 +90,6 @@ describe('replacing the authenticator app', () => {
     expect(host.querySelector('[role=status]')!.textContent).toBe(
       'Authenticator app replaced. Your name is kept. Every other device was signed out (2).',
     );
-    // "I saved them" waits for the tick, then drops the codes from the page.
     expect(button('I saved them')!.disabled).toBe(true);
     const tick = host.querySelector<HTMLInputElement>('[data-testid="security__recovery"] input[type=checkbox]')!;
     await act(async () => tick.click());

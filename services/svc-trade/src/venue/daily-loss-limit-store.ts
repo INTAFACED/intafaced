@@ -2,12 +2,6 @@ import type { Sql } from 'postgres';
 import { z } from 'zod';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client/money';
 
-/**
- * The person's daily loss limit on their own venue account (daily-loss-limit.ts), held in
- * `trade.user_venue_daily_loss_limits` (drizzle/20261127100000_user_venue_daily_loss_limits.sql). A setting: no balance,
- * no post, nothing sent to the venue.
- */
-
 export type DailyLossMode = 'advisory' | 'blocking';
 
 export interface DailyLossTerms {
@@ -23,19 +17,12 @@ export interface DailyLossKey {
 
 export interface DailyLossRecord extends DailyLossKey {
   readonly asset: string;
-  /** In force now; null while off. */
   readonly active: DailyLossTerms | null;
-  /** A loosening waiting until `effectiveAt`; `terms` null turns the limit off. */
   readonly pending: { readonly terms: DailyLossTerms | null; readonly effectiveAt: Date } | null;
   readonly createdAt: Date;
   readonly updatedAt: Date;
 }
 
-/**
- * An opening order the person prepared while their advisory limit stood reached: the warning they were given on it
- * (`trade.user_venue_daily_loss_warnings`). The journal's "keeping my rules" line leaves out a trade it opened
- * (J-portfolio-19 #4). A warned order that was never sent has no fill and so changes nothing.
- */
 export interface DailyLossWarnedOrder {
   readonly venueClientOrderId: string;
   readonly asset: string;
@@ -46,11 +33,8 @@ export interface DailyLossWarnedOrder {
 
 export interface DailyLossLimitStore {
   get(key: DailyLossKey): Promise<DailyLossRecord | null>;
-  /** Keeps each warned order once: a second note of the same order keeps the first. */
   noteWarned(key: DailyLossKey, orders: readonly DailyLossWarnedOrder[]): Promise<void>;
-  /** Every warned order on the account. */
   warned(key: DailyLossKey): Promise<readonly DailyLossWarnedOrder[]>;
-  /** One change, under the row's lock: `fn` sees the record as stored (null: none yet) and returns what is stored. */
   update(key: DailyLossKey, fn: (current: DailyLossRecord | null) => DailyLossRecord): Promise<DailyLossRecord>;
 }
 
@@ -191,11 +175,6 @@ export class SqlDailyLossLimitStore implements DailyLossLimitStore {
   }
 }
 
-/**
- * The TEST age door's subject (`daily-loss-limit`, svc-trade src/test-age-door.ts): the waiting loosening of the venue
- * account `owner` is moved `ms` earlier, as if that much time had gone by, so a journey sees its 24 hours pass on a TEST
- * clock. A limit with nothing waiting is not touched (answers null). Test stacks only: the door is shut elsewhere.
- */
 export function ageDailyLossLimit(sql: Sql) {
   return async (owner: string, ms: number) => {
     const rows = z

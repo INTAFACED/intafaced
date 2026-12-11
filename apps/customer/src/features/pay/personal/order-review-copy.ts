@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The review panel of one P2P order: one good or bad review per party once the order is completed.
 const en = {
   title: 'Review this order',
   body: 'Each side of a completed order rates the other once, good or bad.',

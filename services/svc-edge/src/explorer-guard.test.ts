@@ -9,7 +9,6 @@ describe('explorerLiveWrite (J-developer-15 #7, DV-console-01)', () => {
   it("refuses the explorer's write with a live key", () => {
     expect(explorerLiveWrite('POST', tagged, live)).toBe(true);
     expect(explorerLiveWrite('delete', tagged, live)).toBe(true);
-    // A key with no environment recorded is a live key.
     expect(explorerLiveWrite('PUT', tagged, { kid: 'k3' })).toBe(true);
   });
   it("lets the explorer's reads through with a live key", () => {

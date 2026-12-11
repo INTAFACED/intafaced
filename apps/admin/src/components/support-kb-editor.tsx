@@ -7,16 +7,6 @@ import { founderMutationHeaders } from '@/lib/founder-browser';
 import { baseRevisionOf, KB_ID, labelsFrom, previewParagraphs, type KbAuthoringView } from '@/lib/support/kb-authoring';
 import { ConfirmStep } from './support-action-parts';
 
-/**
- * WRITE A HELP ARTICLE — draft, review, publish (SP-kb-01, SP-kb-02).
- *
- * An author types an article into a section, from a template or not, and saves it as a draft: a new revision that no
- * reader sees. The preview shows the words exactly as typed, so markup reads as text. A draft goes to review; a second
- * person approves it (svc-support refuses the author), and only then can it be published. Every write takes a second
- * click and names the revision it was made from, so two people cannot overwrite each other.
- */
-
-/** A refusal as the BFF explains it. */
 type RefusalView = { readonly title: string; readonly body: string; readonly next?: string; readonly code?: string | null };
 
 type Step = 'save' | 'submit' | 'approve' | 'send_back' | 'publish';
@@ -49,7 +39,6 @@ async function send(body: Record<string, unknown>): Promise<Outcome & { data?: R
   try {
     headers = await founderMutationHeaders();
   } catch (error) {
-    // Nothing was sent: the session nonce could not be had.
     const why = error instanceof Error ? error.message : 'Your founder session is unavailable.';
     return { ok: false, refusal: { title: 'Nothing was sent', body: why, next: 'Sign in again.', code: 'admin.session_unavailable' } };
   }
@@ -63,12 +52,10 @@ async function send(body: Record<string, unknown>): Promise<Outcome & { data?: R
     const json = (await res.json()) as { ok?: boolean; data?: Record<string, unknown>; refusal?: RefusalView; code?: string };
     if (json.ok && json.data) return { ok: true, summary: '', data: json.data };
     if (json.refusal) return { ok: false, refusal: json.refusal };
-    // The founder gate refused before svc-support was asked: nothing was saved.
     if (typeof json.code === 'string') {
       return { ok: false, refusal: { title: 'Nothing was sent', body: 'The founder console refused the request.', code: json.code } };
     }
   } catch {
-    // Falls through: the outcome is unknown, so the page says to read the state again.
   }
   return {
     ok: false,
@@ -103,7 +90,6 @@ export function KbEditor({ initial }: { initial: KbAuthoringView }) {
   const sections =
     view.library.kind === 'ok' ? view.library.data.categories.flatMap((c) => c.sections.map((s) => ({ ...s, category: c.name }))) : [];
   const templates: SupportKbTemplate[] = view.templates.kind === 'ok' ? view.templates.data.filter((t) => !t.retired) : [];
-  // Only what was read for the id typed now: a save never names a revision read for another article.
   const history: SupportKbHistory | null = view.history?.kind === 'ok' && view.history.data.id === id ? view.history.data : null;
   const draft: SupportKbDraft | null = view.draft?.kind === 'ok' && view.draft.data.id === id ? view.draft.data : null;
   const base = baseRevisionOf(history);

@@ -17,13 +17,11 @@ const candle = (hour: number, open: string, close: string) => ({
 });
 
 describe('/trade/perps, the chart', () => {
-  // J-charts-desk-15 #3 "The order shows as a line with its size": a resting limit order with no position held.
   it('draws a resting limit order as a line at its price with its size, with no position held (#12223)', () => {
     mockState.positions = [];
     mockState.candles = { 'BTC-PERP': [candle(1, '58000', '58500'), candle(2, '58500', '59000'), candle(3, '59000', '60030')] };
     mockState.orders = [
       mockState.orders[0]!,
-      // Another market's order, and a filled one, draw nothing here.
       { ...mockState.orders[0]!, symbol: 'ETH-PERP', venueOrderId: '8', venueClientOrderId: '0xdef', price: '3000' } as VenueOrder,
       {
         ...mockState.orders[0]!,
@@ -138,7 +136,6 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
     const price = [...orders.querySelectorAll('th')].find((th) => th.textContent?.startsWith('Price'))!;
     act(() => price.querySelector('button')!.click());
     act(() => price.querySelector('button')!.click());
-    // Ascending: 9000.5 before 55000 (as decimals; as text "55000" would come first).
     expect(ids()).toEqual(['0xdef', '0xabc']);
     const chip = orders.querySelector('tr[data-client-order-id="0xdef"] td[data-cell="status"][data-status="canceled"] > bdi');
     expect(chip?.textContent).not.toBe('');
@@ -165,7 +162,6 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
     expect(row.textContent).toContain('ETH-PERP');
     const chip = row.querySelector('td[data-cell="status"][data-status="canceled"] > bdi');
     expect(chip?.textContent).toBe('Cancelled');
-    // History is a record: a finished order there has no Cancel key.
     expect([...row.querySelectorAll('button')].map((b) => b.textContent)).not.toContain('Cancel again');
   });
 
@@ -243,7 +239,6 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
         placedAt: '2026-12-03T07:01:00Z',
       },
       {
-        // A venue whose orderHistory leaves averagePrice null: exact fills for the whole filled size give the average.
         order: {
           ...base,
           venueOrderId: '105',
@@ -260,7 +255,6 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
         placedAt: '2026-12-03T07:00:30Z',
       },
       {
-        // When fills do not cover the whole filled size, Avg fill price stays — rather than guessing or falling back to the bound.
         order: {
           ...base,
           venueOrderId: '106',
@@ -427,19 +421,16 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
     const statusButton = head('Status').querySelector<HTMLButtonElement>('button.lt-sort');
     expect(statusButton).not.toBeNull();
 
-    // Text sort starts ascending: Cancelled grouped before Filled.
     act(() => statusButton!.click());
     expect(head('Status').getAttribute('aria-sort')).toBe('ascending');
     expect(head('Status').querySelector('.lt-arrow-up')).not.toBeNull();
     expect(ids()).toEqual(['0xc0ffee', '0xf222', '0xf111']);
 
-    // Second click flips to descending: Filled grouped before Cancelled.
     act(() => head('Status').querySelector<HTMLButtonElement>('button.lt-sort')!.click());
     expect(head('Status').getAttribute('aria-sort')).toBe('descending');
     expect(head('Status').querySelector('.lt-arrow-down')).not.toBeNull();
     expect(ids()).toEqual(['0xf222', '0xf111', '0xc0ffee']);
 
-    // Avg fill price compares as a decimal, never text ("9000.5" below "60000"), with unknown (cancelled) last both ways.
     act(() => head('Avg fill price').querySelector<HTMLButtonElement>('button.lt-sort')!.click());
     expect(head('Avg fill price').getAttribute('aria-sort')).toBe('descending');
     expect(ids()).toEqual(['0xf111', '0xf222', '0xc0ffee']);
@@ -447,14 +438,12 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
     expect(head('Avg fill price').getAttribute('aria-sort')).toBe('ascending');
     expect(ids()).toEqual(['0xf222', '0xf111', '0xc0ffee']);
 
-    // Limit puts the limit order ahead of market orders (whose Limit is —).
     act(() => head('Limit').querySelector<HTMLButtonElement>('button.lt-sort')!.click());
     expect(head('Limit').getAttribute('aria-sort')).toBe('descending');
     expect(ids()[0]).toBe('0xc0ffee');
   });
 });
 
-// The parts of the redesign's order ticket (S13) that need markup, on this desk only.
 describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and Clear key', () => {
   it('the estimate block: the cost is the margin plus the opening fee, with the margin available under it, masked in privacy mode', () => {
     mockState.best = { bid: '59999.9', ask: '60000.1' };
@@ -466,7 +455,6 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     expect(available().textContent).toBe('Margin available 3,000 USDC');
     type(box('perps-ticket-size'), '0.1');
     type(box('perps-ticket-price'), '60000');
-    // 0.1 at 60,000 is 6,000; at the position's 10x that is 600 of margin; a resting buy pays the maker 1 bp, 0.6.
     expect(cost().getAttribute('data-value')).toBe('600.6');
     expect(cost().textContent).toBe('600.60 USDC');
     const marginRow = () =>
@@ -476,12 +464,10 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     expect(marginRow()?.textContent).toBe('Margin at 10x600 USDC');
     act(() => savePreferences({ hideBalances: true }));
     expect(available().textContent).toBe(`Margin available ${HIDDEN_MASK}`);
-    // Privacy mode masks the margin, and the cost made from it, are masked too; the order value is not a balance and stays.
     expect(marginRow()?.textContent).toBe(`Margin at 10x${HIDDEN_MASK}`);
     expect(cost().textContent).toBe(HIDDEN_MASK);
     expect(ticket().querySelector('[data-testid="venue-ticket-summary"]')?.textContent).toContain('6,000 USDC');
     act(() => root!.unmount());
-    // No leverage known on this market yet: the cost waits for the review, never guessed.
     mockState.positions = [];
     render(perps());
     chooseType('Limit');
@@ -493,7 +479,6 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
 
   it('an order that costs more margin than is free warns under its size and turns Review off; a reduce or an unread balance is never held (#12898)', () => {
     mockState.best = { bid: '59999.9', ask: '60000.1' };
-    // The spot USDC beside it pays no perp margin: only the market's own balance counts.
     mockState.balances = [
       { asset: 'USDC', free: '0', locked: '0', total: '0' },
       { asset: 'USDC-PERP', free: '600.6', locked: '0', total: '600.6' },
@@ -503,22 +488,18 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     const short = () => ticket().querySelector('[data-testid="venue-margin-short"]');
     const review = () => button('Review long')!;
     type(box('perps-ticket-price'), '60000');
-    // Just affordable: 0.1 at 60,000 at 10x is 600 of margin, plus the maker's 0.6, exactly the 600.6 free.
     type(box('perps-ticket-size'), '0.1');
     expect(short()).toBeNull();
     expect(review().disabled).toBe(false);
-    // Too big: 0.11 costs 660.66, 60.06 more than is free.
     type(box('perps-ticket-size'), '0.11');
     expect(short()?.getAttribute('data-short')).toBe('60.06');
     expect(short()?.textContent).toBe('Not enough margin for this order: it needs 60.06 USDC more. Add money');
     expect(short()?.querySelector('a')?.getAttribute('href')).toBe(`${location.pathname}?open=account`);
     expect(review().disabled).toBe(true);
-    // Reduce-only needs no new margin.
     act(() => (ticket().querySelector('[role="checkbox"], input[type="checkbox"]') as HTMLElement).click());
     expect(short()).toBeNull();
     expect(review().disabled).toBe(false);
     act(() => root!.unmount());
-    // A short against the held 0.5 long only reduces it: no new margin.
     render(perps());
     chooseType('Limit');
     press('Short');
@@ -527,7 +508,6 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     expect(short()).toBeNull();
     expect(button('Review short')!.disabled).toBe(false);
     act(() => root!.unmount());
-    // A balance the venue has not answered is not a zero one: nothing is held.
     mockState.balances = null;
     render(perps());
     chooseType('Limit');
@@ -536,7 +516,6 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     expect(short()).toBeNull();
     expect(review().disabled).toBe(false);
     act(() => root!.unmount());
-    // Nor is a market's balance the answer leaves out: it reads as not read, never as zero.
     mockState.balances = [{ asset: 'USDC', free: '5000', locked: '0', total: '5000' }];
     render(perps());
     chooseType('Limit');
@@ -546,7 +525,6 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     expect(ticket().querySelector('[data-testid="perps-ticket-available"]')?.getAttribute('data-value')).toBeNull();
     expect(review().disabled).toBe(false);
     act(() => root!.unmount());
-    // An account the venue answers for with nothing in it has nothing free.
     mockState.balances = [];
     render(perps());
     chooseType('Limit');
@@ -557,7 +535,6 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     expect(review().disabled).toBe(true);
   });
 
-  // The first order on a market, with no position yet, takes the leverage the person signed on the desk.
   it('with no position, the leverage set on the market gives the margin and the estimated cost before the review', () => {
     mockState.best = { bid: '59999.9', ask: '60000.1' };
     mockState.balances = [{ asset: 'USDC-PERP', free: '3000', locked: '0', total: '3000' }];
@@ -568,7 +545,6 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     type(box('perps-ticket-size'), '0.01');
     type(box('perps-ticket-price'), '59000');
     const cost = ticket().querySelector('[data-testid="perps-ticket-cost"]')!;
-    // 0.01 at 59,000 is 590; at the 5x set that is 118 of margin; a resting buy pays the maker 1 bp, 0.059.
     expect(cost.getAttribute('data-value')).toBe('118.059');
     expect(cost.textContent).toBe('118.06 USDC');
     const summary = ticket().querySelector('[data-testid="venue-ticket-summary"]')!.textContent;
@@ -576,7 +552,6 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     expect(ticket().querySelector('[data-testid="perps-ticket-available"]')?.textContent).toBe('Margin available 3,000 USDC');
   });
 
-  // A cross account (the venue's default) gets its liquidation price in the ticket, never only behind a review it may not reach.
   it('J-derivatives-01 #6: typing a size on a cross market shows a liquidation price in the ticket, before any review', () => {
     mockState.best = { bid: '59999.9', ask: '60000.1' };
     mockState.positions = [];
@@ -593,7 +568,6 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     const row = [...ticket().querySelectorAll('[data-testid="venue-ticket-summary"] [data-slot="key-value-row"]')].find((r) =>
       r.textContent?.startsWith('Liquidation, est.'),
     );
-    // 0.01 at 59,000 is 590; at 5x, 118 of margin; maintenance 2.5% is 14.75; (118 - 14.75) / 0.01 = 10,325 under the entry.
     expect(row?.querySelector('dd bdi')?.textContent).toBe('48,675 USDC');
     expect(row?.querySelector('.lt-kv-note')?.textContent).toBe(
       'If only this order’s margin backs it. Cross margin draws on your whole account, so the venue’s figure differs.',

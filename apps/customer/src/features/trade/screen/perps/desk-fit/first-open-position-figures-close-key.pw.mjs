@@ -4,8 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// The Trade layout at a 1440x900 computer, as the desk opens with a position held: the positions panel, scrolled to its
-// top, shows the first position's figures and its Close key inside its visible body, never below its edge (issue 12302).
 test('desk at 1440x900: the first open position, its figures and its Close key show in the positions panel with nothing scrolled', async ({
   page,
 }) => {
@@ -31,7 +29,6 @@ test('desk at 1440x900: the first open position, its figures and its Close key s
   const fit = await panel.evaluate((root) => {
     const body = root.querySelector('.pd-panel-body');
     const tr = root.querySelector('[data-testid="venue-positions"] tr[data-symbol="BTC-PERP"]');
-    // A figure's box is its drawn text (a range over the cell's contents), not the cell, which may be taller.
     const text = (cell) => {
       const range = document.createRange();
       range.selectNodeContents(cell);
@@ -50,7 +47,6 @@ test('desk at 1440x900: the first open position, its figures and its Close key s
       closeKey: { top: key.top, bottom: key.bottom },
     };
   });
-  // As the desk opens: nothing scrolled.
   expect(fit.scrolled).toBe(0);
   for (const [name, part] of [
     ['market', fit.market],

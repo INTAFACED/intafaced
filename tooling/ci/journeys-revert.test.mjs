@@ -55,8 +55,6 @@ import {
   checkRevertKind,
   subjectPr,
 } from './journeys-revert.mjs';
-// The second look's parts (intafaced #14658) through the module, so this file loads on the code before them and the
-// 7 Dec replay fails there by its own assert: main's code starts nothing again.
 import * as revert from './journeys-revert.mjs';
 
 test('journeys-revert: steps, culprits, reverts, issues and records', () => {
@@ -75,8 +73,6 @@ test('journeys-revert: steps, culprits, reverts, issues and records', () => {
   eq(revertSteps(pass, pass), [], 'known-good: green runs revert nothing');
   eq(revertSteps(red, red), [], 'a step already red started its revert a run ago, so it never starts another');
   {
-    // The run before holds no J-algo-dev-04 at all, main's first run with it fails #3 outright, and
-    // the merge between the runs added its file. The revert starts; the merge that brought it is its culprit.
     const at = (j, specs) => ({ suites: [{ title: `${j}.pw.mjs`, file: `${j}.pw.mjs`, specs }] });
     const s = (title, status) => ({ title, file: title.split(' ')[0] + '.pw.mjs', tests: [{ status }] });
     const before = at('J-algo-dev-03', [s('J-algo-dev-03 #1 x', 'expected')]);
@@ -97,9 +93,6 @@ test('journeys-revert: steps, culprits, reverts, issues and records', () => {
       'a step that never passed, in a file no commit between touched, is not',
     );
     eq(revertSteps(before, after, null), [], 'no compare read: only a step that passed before counts');
-    // A run left out J-agents-18 #5, unbuilt and red by name; a merge changed
-    // its file, and the next run failed it outright as always. Left out is red before, not new: nothing starts. The
-    // same step absent with no leave-out list still starts (the J-algo-dev-04 case above), so the planted fault holds.
     const list = leftOutSteps(
       'J-agents-18.pw.mjs › J-agents-18 #5 opens the Launch, Risk and Compliance, and Growth agent pages: run history\n' +
         'J-x-01.pw.mjs › a describe › J-x-01 #12 y\n\nnot a step line\n',
@@ -177,7 +170,6 @@ test('journeys-revert: steps, culprits, reverts, issues and records', () => {
     true,
     'body names the red run, the steps and the culprit',
   );
-  // One revert for both reds: a CI red names its run, its test files and its probed jobs, and its title says CI.
   eq(
     revertTitle({ prNumber: 7, sha: A, files: ['apps/x.ts'], redRun: 9, kind: 'ci' }),
     "Revert #7, which turned main's CI red (run 9)",
@@ -192,7 +184,6 @@ test('journeys-revert: steps, culprits, reverts, issues and records', () => {
     'a CI body names the run, the job and the culprit',
   );
   eq(failingText({ kind: 'journeys', steps: ['J-a-01#2'] }), '`J-a-01 #2`', 'a journeys red names its steps');
-  // The one break issue per journey gets the revert's link and `regression`, or `main-unknown-red`.
   eq(journeysOf(['J-a-01#2', 'J-a-01#3', 'J-b-02#1']), ['J-a-01', 'J-b-02'], 'each failing journey once, in order');
   const linked = breakIssueNotes({ steps: ['J-a-01#2', 'J-a-01#3'], revertUrl: 'https://github.com/o/r/pull/9', redRunUrl: 'u' });
   eq(
@@ -211,7 +202,6 @@ test('journeys-revert: steps, culprits, reverts, issues and records', () => {
   );
   eq(untraced[0].body.includes('no commit between them can reach J-b-02'), true, 'the note says why');
   eq(untraced[0].opens, false, 'an untraced red opens no issue: main-unknown-red stops every builder');
-  // refresh: main-bisect's red revert is rebased once per merge into main, at most REFRESH_MAX.
   const rpr = (over = {}) => ({
     number: 8138,
     draft: false,
@@ -265,9 +255,6 @@ test('journeys-revert: steps, culprits, reverts, issues and records', () => {
     false,
     'the newest run decides',
   );
-  // intafaced #11548 (issue #11559): "Update branch" added a merge of main, so the revert no longer held one commit and
-  // test-diff-guard judged it as new code. A revert holding more than its one commit is rebased back to it at the next
-  // merge into main, even when its checks ran after main's head.
   const updated = { ...at, runs: rruns({ run_started_at: '2026-11-13T01:00:00Z' }), commits: 2 };
   const merged = refreshWhy(rpr(), updated);
   eq(merged.refresh, true, '#11548: a merge of main on the branch: rebased back to its one commit');
@@ -288,7 +275,6 @@ test('journeys-revert: steps, culprits, reverts, issues and records', () => {
     'it names the culprit and the conflict',
   );
   eq(conflicted[0].body.includes('<!-- steps: J-c-03#4 -->'), true, 'the issue names its steps, so main trust can close it');
-  // fix-01, act on the job: an early start, once; the break back when its journey passes alone on main's head.
   eq(
     [shardOf('Journeys (shard 17 of 32)'), shardOf('real-app-journeys-shard-3'), shardOf('Journeys revert'), shardOf('real-app-journeys')],
     [17, 3, null, null],
@@ -352,7 +338,6 @@ test('journeys-revert: steps, culprits, reverts, issues and records', () => {
     true,
     'a run that broke says nothing',
   );
-  // Settle: a red no merge explains, run alone on main's head.
   const settle = (back) =>
     settleNotes({
       steps: ['J-a-01#2', 'J-a-01#3', 'J-b-01#1'],
@@ -363,7 +348,6 @@ test('journeys-revert: steps, culprits, reverts, issues and records', () => {
       at: 't',
     });
   const passed = settle(true);
-  // A money step's flaky issue carries the mark the state repo's pull reads.
   const marked = settleNotes({
     steps: ['J-a-01#2', 'J-b-01#1', 'J-c-01#1'],
     back: true,
@@ -418,7 +402,6 @@ test('journeys-revert: steps, culprits, reverts, issues and records', () => {
     ],
     'a settle run that broke: a labelled main-unknown-red issue, never nothing',
   );
-  // A failed revoke never hides why the revert failed (no throw inside finally).
   eq(
     afterRevoke(new Error('could not open the revert pull request: HTTP 422'), 'the revert token may still be live').message,
     'could not open the revert pull request: HTTP 422; and the revert token may still be live',
@@ -428,7 +411,6 @@ test('journeys-revert: steps, culprits, reverts, issues and records', () => {
   const e0 = new Error('x');
   eq(afterRevoke(e0, null) === e0, true, 'the earlier error alone, unchanged');
   eq(afterRevoke(null, null), null, 'nothing went wrong');
-  // Settle beside the probe: a named merge wins over an early settle, in either order.
   const app = (over) => ({
     user: { login: 'intafaced-mac-agents[bot]' },
     head: { ref: 'revert/auto-abc' },
@@ -453,7 +435,6 @@ test('journeys-revert: steps, culprits, reverts, issues and records', () => {
   eq(settledFor([{ user: { login: 'github-actions[bot]' }, body: rec42 }], 42), true, 'the flaky issue this red settled');
   eq(settledFor([{ user: { login: 'github-actions[bot]' }, body: rec42 }], 43), false, "another red's flaky issue stays open");
   eq(settledFor([{ user: { login: 'ZenYoda3' }, body: rec42 }], 42), false, 'only the workflow writes the record');
-  // An automatic revert's body, as it merged.
   eq(
     failingSteps(
       'Automatic revert by the revert on main.\n\n- Red run: https://github.com/INTAFACED/intafaced/actions/runs/42970678172 on `main`\n- Failing: `J-home-ia-07 #4`\n- Culprit: #7929',
@@ -461,7 +442,6 @@ test('journeys-revert: steps, culprits, reverts, issues and records', () => {
     ['J-home-ia-07#4'],
     "plant 1's revert body",
   );
-  // The control and the recovery record.
   const ctlBody = revertBody({
     repo: 'o/r',
     sha: A,
@@ -530,8 +510,6 @@ test('journeys-revert: a revoked token is refused', async () => {
   eq(slept, REVOKE_PROBES.filter(Boolean), 'waits between tries');
 });
 
-/** The repair (Nino, 8 Dec 2026, project-state#4535): a change landing on a red main runs the broken steps alone on it
- *  first, and never cancels a main journeys run. */
 test('journeys-revert: a change landing on a red main runs its broken steps alone on it, and cancels nothing', async () => {
   const eq = (got, want, m) => {
     if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${m}: got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
@@ -616,7 +594,6 @@ test('journeys-revert: a change landing on a red main runs its broken steps alon
   await none({ runs: [] }, 'no finished main run read: nothing');
 });
 
-// project-state #2997: #8817 stayed armed from 01:15 UTC on 18 Nov after main went green at 02:42 with its culprit in.
 test('spent: an open automatic revert closes once main passes its failing steps outright with the culprit still in', () => {
   const body = [
     'Automatic revert by the revert on main (tooling/ci/journeys-revert.mjs, OWNER 249 (3): "a red main is reverted").',
@@ -662,8 +639,6 @@ test('spent: an open automatic revert closes once main passes its failing steps 
   left({ pr: pr({ draft: true }) }, 'a draft: never');
 });
 
-// project-state #2065, 2 Dec: #12096 and #12157, reverts of merges that turned main's CI red, stayed armed 9 to 12 hours
-// after main's CI went green with their culprits in: their Failing line names tests, never steps, so stepsBack left them.
 test("spent: a revert of main's CI red closes once main's CI passes on its first attempt with the culprit still in", () => {
   const body = [
     'Automatic revert by the revert on main (tooling/ci/journeys-revert.mjs, OWNER 249 (3): "a red main is reverted").',
@@ -698,7 +673,6 @@ test("spent: a revert of main's CI red closes once main's CI passes on its first
   left({ pr: pr({ user: { login: 'ZenYoda3', type: 'User' } }) }, "a person's pull request: never");
   assert.equal(ciBack(green, { holdsCulprit: true, pastRed: true }).close, true);
 
-  // intafaced#13596: a revert of a money check red is judged on main's money check, never on CI.
   const moneyTitle = revertTitle({ prNumber: 13581, sha: 'a'.repeat(40), files: ['apps/customer/src/a.tsx'], redRun: 47, kind: 'money' });
   assert.equal(moneyTitle, "Revert #13581, which turned main's Customer Money browser checks red (run 47)");
   const money = pr({ title: moneyTitle });
@@ -735,17 +709,14 @@ test("early: its own GitHub error stops it and hands the run to the run-end star
   console.log = (line) => out.push(String(line));
   process.stdout.write = (text) => (out.push(String(text)), true);
   try {
-    // Run 44608160601, 19 Nov 2026: "✖ journeys-revert early: fetch failed", every journey green, main read red.
     globalThis.fetch = async () => {
       throw new TypeError('fetch failed');
     };
     assert.equal(await earlyJob(env), 0, 'a network failure: the job ends 0');
-    // Run 44579190194: "GitHub 403 on GET .../jobs: stopping, not retrying".
     let calls = 0;
     globalThis.fetch = async () => (calls++, new Response('{}', { status: 403 }));
     assert.equal(await earlyJob(env), 0, 'a 403: the job ends 0');
     assert.equal(calls, 1, 'a 403 stops at once: no retry');
-    // A known-good read passes through as before.
     globalThis.fetch = async () => new Response(JSON.stringify({ head_branch: 'fix/x' }), { status: 200 });
     assert.equal(await earlyJob(env), undefined, 'a run not on main: nothing to do, as before');
   } finally {
@@ -763,17 +734,13 @@ test("early: its own GitHub error stops it and hands the run to the run-end star
   assert.match(text, /is not on main; nothing to do/);
 });
 
-// project-state#2548: run 47435779073 (J-cex-spot-04#3, 4 Dec 2026 22:11 UTC) found no culprit because its first read,
-// GET /repos/INTAFACED/intafaced/actions/runs/47431407113, answered 403 with the hourly budget at 0, and the client stopped.
-// No revert opened, and the money step held every pull request on main for hours. A step that allows a wait now waits for
-// the reset once and asks again; a refusal that is not the budget still stops at once.
 test('the revert client waits out a spent hourly budget once, and still stops at once on any other 403', async () => {
   const real = globalThis.fetch;
   const wait = process.env.API_BUDGET_WAIT_MIN;
   const log = console.log;
   console.log = () => {};
   const now = Date.UTC(2026, 11, 4, 22, 11, 30);
-  const reset = Math.floor(now / 1000) + 50 * 60; // that run's reset was about 50 minutes off
+  const reset = Math.floor(now / 1000) + 50 * 60;
   const spent = () =>
     new Response('{"message":"API rate limit exceeded for installation."}', {
       status: 403,
@@ -784,7 +751,6 @@ test('the revert client waits out a spent hourly budget once, and still stops at
     let calls = 0;
     const slept = [];
     const deps = { sleep: async (ms) => slept.push(ms), now: () => now };
-    // The step allows a wait (main-bisect.yml sets 61): one wait to the reset, then the run is read.
     process.env.API_BUDGET_WAIT_MIN = '61';
     globalThis.fetch = async () => (++calls === 1 ? spent() : new Response('{"id":47431407113}', { status: 200 }));
     const read = await client('t', deps)('GET', path);
@@ -793,7 +759,6 @@ test('the revert client waits out a spent hourly budget once, and still stops at
     assert.equal(slept.length, 1, 'one wait');
     assert.ok(slept[0] >= 50 * 60_000 && slept[0] < 51 * 60_000, `waited to the reset, not less: ${slept[0]} ms`);
 
-    // Still spent after the wait: it stops, saying it was the budget; no loop.
     calls = 0;
     slept.length = 0;
     globalThis.fetch = async () => (calls++, spent());
@@ -806,7 +771,6 @@ test('the revert client waits out a spent hourly budget once, and still stops at
     });
     assert.equal(calls, 2, 'a budget still spent: two asks, then the stop');
 
-    // A secondary limit or a missing permission (no "remaining 0"): a refusal, one call, no wait, as before.
     calls = 0;
     slept.length = 0;
     globalThis.fetch = async () => (
@@ -817,7 +781,6 @@ test('the revert client waits out a spent hourly budget once, and still stops at
     assert.equal(calls, 1, 'a refusal stops at once');
     assert.equal(slept.length, 0, 'and waits for nothing');
 
-    // A step that allows no wait (no API_BUDGET_WAIT_MIN): the budget stops it at once, as before, saying so.
     delete process.env.API_BUDGET_WAIT_MIN;
     calls = 0;
     globalThis.fetch = async () => (calls++, spent());
@@ -833,9 +796,6 @@ test('the revert client waits out a spent hourly budget once, and still stops at
 });
 
 test('7 Dec 2026 replayed: main still red after its revert closed unmerged starts the revert again, bounded (intafaced #14658)', () => {
-  // Red run 47783969698 on 65ef3c5f8d: J-wallet-13 #1 to #4 failed outright; find run 47787711602 named f5d9dee22d
-  // (#14444) and opened #14471, armed at once. #14471 closed unmerged at 12:04 UTC (it conflicted with #14518); every
-  // later main run still failed the four steps, and nothing opened another revert for 18 hours.
   const BAD = '65ef3c5f8dc4c69b25091de58c205b66c3b34f19';
   const steps = ['J-wallet-13#1', 'J-wallet-13#2', 'J-wallet-13#3', 'J-wallet-13#4'];
   const wallet13 = (status) => ({
@@ -848,24 +808,20 @@ test('7 Dec 2026 replayed: main still red after its revert closed unmerged start
     ],
   });
   const red = wallet13('unexpected');
-  // The first look stays silent on a step already red, which is why main stayed red: no new break, no revert.
   assert.deepEqual(revertSteps(red, red), []);
   const regression = new Set(['J-wallet-13']);
-  // The second look: an open regression break issue and no live revert, so the four steps go again.
   assert.deepEqual(
     revert.rearmSteps?.({ now: red, regression, live: new Set() }) ?? [],
     steps,
     'still red with no live revert: the revert starts again',
   );
   const { REVERT_TRIES_MAX, conflictCount, conflictMark, giveUpNotes, rearmPlan, rearmSteps, revertPullState, withdrawable } = revert;
-  // Known-good states start nothing again: a live revert names them, no regression issue, a give-up issue open, a green run.
   assert.deepEqual(rearmSteps({ now: red, regression, live: new Set(steps) }), []);
   assert.deepEqual(rearmSteps({ now: red, regression: new Set(), live: new Set() }), []);
   assert.deepEqual(rearmSteps({ now: red, regression, live: new Set(), stopped: regression }), []);
   assert.deepEqual(rearmSteps({ now: wallet13('expected'), regression, live: new Set() }), []);
   assert.deepEqual(rearmSteps({ now: red, fresh: steps, regression, live: new Set() }), [], "a new break is the first look's");
 
-  // It starts on the first red's find (bad 65ef3c5f8d), whose finished run no longer covers the steps.
   const find = (status) => ({ display_title: `Main bisect ${BAD} ${steps.join(',')}`, status });
   const settle = { display_title: `Main bisect eac7c4ff5167b63baf3fab25723d4a25c13b686f ${steps.join(',')} settle`, status: 'completed' };
   assert.deepEqual(rearmPlan([settle, find('completed')], steps), { groups: [{ bad: BAD, steps }], busy: [], spent: [], unknown: [] });
@@ -873,7 +829,6 @@ test('7 Dec 2026 replayed: main still red after its revert closed unmerged start
   assert.deepEqual(rearmPlan(Array(REVERT_TRIES_MAX).fill(find('completed')), steps).spent, steps, 'bounded: then it stops');
   assert.deepEqual(rearmPlan([settle], steps).unknown, steps, 'a settle run is no find');
 
-  // #14471 as GitHub lists it now: closed unmerged, ready. It no longer stands, so open rebuilds the branch.
   const pull = (o) => ({ number: 14471, head: { ref: 'revert/auto-f5d9dee22d' }, state: 'open', draft: false, merged_at: null, ...o });
   assert.deepEqual(revertPullState([pull({ state: 'closed' })]), { ready: null, draft: null, merged: null, closed: 1 });
   assert.equal(revertPullState([pull({})]).ready?.number, 14471, 'one open and ready stands');
@@ -882,7 +837,6 @@ test('7 Dec 2026 replayed: main still red after its revert closed unmerged start
   assert.equal(revertPullState([pull({ state: 'closed', draft: true })]).closed, 0, 'a withdrawn draft is no try');
   assert.equal(revertPullState([pull({ head: { ref: 'fix/14471' } })]).ready, null, 'only a revert/auto- branch');
 
-  // Its conflicts count toward the same bound, only the App's marks, only for this culprit.
   const SHA = 'f5d9dee22d0000000000000000000000000000aa';
   const app = (body) => ({ user: { login: 'intafaced-mac-agents[bot]' }, body });
   assert.equal(
@@ -891,14 +845,12 @@ test('7 Dec 2026 replayed: main still red after its revert closed unmerged start
   );
   assert.equal(conflictCount([app(conflictMark('0'.repeat(40)))], SHA), 0);
 
-  // The give-up: one issue a journey, naming the culprit and why.
   const notes = giveUpNotes({ steps, why: 'tried 3 times', culprit: '#14444, commit `f5d9dee22d`' });
   assert.equal(notes.length, 1);
   assert.equal(notes[0].title, 'Revert on main stopped: J-wallet-13');
   assert.match(notes[0].body, /#14444/);
   assert.match(notes[0].body, /tried 3 times/);
 
-  // The draft opened right after the find: only an open draft revert is withdrawn.
   assert.equal(withdrawable(pull({ draft: true })), true);
   assert.equal(withdrawable(pull({})), false, 'a ready revert is never withdrawn');
   assert.equal(withdrawable(pull({ draft: true, state: 'closed' })), false);
@@ -906,9 +858,6 @@ test('7 Dec 2026 replayed: main still red after its revert closed unmerged start
 });
 
 test('8 Dec 2026 replayed: a step main lists as unbuilt starts no find again, however red (intafaced #14704)', () => {
-  // J-derivatives-27 #9 #10 failed in every main run after #14444; project-state decision PR #4562 listed them unbuilt
-  // (docs/runbooks/journey-baseline.json, blocker named on #14474). Break issue #14474 stayed open with `regression`, so
-  // the rearm ran three finds that named no culprit and opened give-up issue #14704, whose closing starts them again.
   const steps = ['J-derivatives-27#9', 'J-derivatives-27#10'];
   const red = {
     suites: [
@@ -934,24 +883,17 @@ test('8 Dec 2026 replayed: a step main lists as unbuilt starts no find again, ho
   });
   const unbuilt = baselineUnbuilt?.(baseline) ?? new Set();
   assert.deepEqual([...unbuilt].sort(), steps.slice().sort(), 'only the unbuilt entries');
-  // Planted fault (the rule as it was): with no baseline read, both go again.
   assert.deepEqual(rearmSteps({ now: red, regression, live: new Set() }), steps);
-  // Known-good: listed unbuilt, neither goes again; a step red beside them and not listed still does.
   assert.deepEqual(rearmSteps({ now: red, regression, live: new Set(), unbuilt }), []);
   assert.deepEqual(rearmSteps({ now: red, regression, live: new Set(), unbuilt: new Set([steps[0]]) }), [steps[1]]);
-  // A baseline it cannot read lists nothing, so the rearm runs as before.
   assert.equal(baselineUnbuilt('not json').size, 0);
   assert.equal(baselineUnbuilt(undefined).size, 0);
   assert.equal(baselineUnbuilt('{"steps":{}}').size, 0);
-  // The real baseline on this checkout lists both.
   const real = baselineUnbuilt(readFileSync(new URL('../../docs/runbooks/journey-baseline.json', import.meta.url), 'utf8'));
   for (const s of steps) assert.ok(real.has(s), `${s} is unbuilt on main`);
 });
 
 test("journeys-revert: a pass ahead of the baseline's stricter test starts no find (intafaced #14703)", async () => {
-  // 8 Dec 2026: main's run on 65ef3c5f passed J-derivatives-07 #6 #7 before f5d9dee22d (#14444) made the TEST venue refuse
-  // what the real venue can't serve; the baseline lists both unbuilt, strengthenedBy that commit
-  // (project-state decision PR #4573). The next run with a report failed them, and the revert started finds that could name no merge.
   const STRICT = 'f5d9dee22d7c462f691af126f7815092f3cda2b0';
   const GOOD = '65ef3c5f8dc4c69b25091de58c205b66c3b34f19';
   const AFTER = '2d6d0243a5db8fb39eb40a120ee765bcbb8cdb8d';
@@ -966,7 +908,6 @@ test("journeys-revert: a pass ahead of the baseline's stricter test starts no fi
   const strengthened = revert.strengthenedSteps(baseline);
   assert.deepEqual([...strengthened.keys()], ['J-derivatives-07#6', 'J-derivatives-07#7'], 'only unbuilt entries with a stricter commit');
   assert.equal(revert.strengthenedSteps('not json').size, 0, 'an unreadable baseline names none');
-  // GOOD is before STRICT; AFTER contains it.
   const contains = async (sha, runSha) => (runSha === GOOD ? false : runSha === AFTER ? true : undefined);
   let compares = 0;
   const unproven = await revert.unprovenPasses(strengthened, GOOD, (sha, runSha) => (compares++, contains(sha, runSha)));

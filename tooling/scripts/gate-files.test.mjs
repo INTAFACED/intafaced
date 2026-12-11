@@ -1,7 +1,3 @@
-/**
- * Unit tests for gate-files.mjs and gate-gh.mjs. No network.
- * Run: node --test tooling/scripts/gate-files.test.mjs
- */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { GitHubRefusalError, makeGh } from './gate-gh.mjs';
@@ -9,9 +5,9 @@ import { gateFilesTouched } from './gate-files.mjs';
 
 test('gate files: the four things the brief names, plus the tools themselves', () => {
   const touched = (f) => gateFilesTouched([f]).length === 1;
-  assert.ok(touched('tooling/ci/dependency-audit.mjs')); // dependency-audit allowlist (KNOWN)
-  assert.ok(touched('tooling/ci/secret-scan.mjs')); // secret-scan inventory
-  assert.ok(touched('tooling/ci/money-skip-inventory.mjs')); // money-skip inventory
+  assert.ok(touched('tooling/ci/dependency-audit.mjs'));
+  assert.ok(touched('tooling/ci/secret-scan.mjs'));
+  assert.ok(touched('tooling/ci/money-skip-inventory.mjs'));
   assert.ok(touched('tooling/ci/sub/deep/file.json'));
   assert.ok(touched('.github/workflows/ci.yml'));
   assert.ok(touched('.github/workflows/new-one.yaml'));
@@ -19,11 +15,9 @@ test('gate files: the four things the brief names, plus the tools themselves', (
   assert.ok(touched('tooling/scripts/gate-gh.mjs'));
   assert.ok(touched('tooling/scripts/main-auto-revert.mjs'));
   assert.ok(touched('tooling/scripts/gate-files.mjs'));
-  // The journeys run's list and its steps (the factory's setup step 2): the baseline guard enforces the list's rules.
   assert.ok(touched('docs/runbooks/journey-baseline.json'));
   assert.ok(touched('docs/roadmap/journeys.json'));
   assert.ok(touched('tooling/coverage-law-index.json'));
-  // The Rust lint and toolchain settings: loosening one would let what CI's Rust job refuses through.
   for (const f of ['Cargo.toml', 'clippy.toml', 'rust-toolchain.toml', '.cargo/config.toml', 'crates/svc-tax/build.rs'])
     assert.ok(touched(f), f);
   assert.ok(!touched('crates/svc-tax/Cargo.toml'));
@@ -43,7 +37,6 @@ test('gate-gh: 403 and 429 throw a refusal; other failures throw plain errors; s
     () => makeGh({ spawn: spawn({ status: 1, stderr: 'HTTP 404: not found', stdout: '' }) })(['api', 'x']),
     (e) => !(e instanceof GitHubRefusalError),
   );
-  // allowFail never swallows a refusal
   assert.throws(
     () => makeGh({ spawn: spawn({ status: 1, stderr: 'HTTP 429', stdout: '' }) })(['api', 'x'], { allowFail: true }),
     GitHubRefusalError,

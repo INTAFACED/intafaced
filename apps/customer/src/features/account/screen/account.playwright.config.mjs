@@ -6,9 +6,6 @@ import { tmpdir } from 'node:os';
 const here = dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.ACCOUNT_HARNESS_PORT ?? 4351);
 
-// Runs the Account screen in a bare harness page with a mocked API, no real service; CI: customer-money-browser.yml.
-//   pnpm exec playwright test --config apps/customer/src/features/account/screen/account.playwright.config.mjs
-// Screenshots go to ACCOUNT_SHOTS (outside the repo; reference images are never committed).
 export default defineConfig({
   testDir: here,
   testMatch: 'account.pw.mjs',
@@ -35,7 +32,6 @@ export default defineConfig({
     trace: 'off',
     video: 'off',
     screenshot: 'off',
-    // Set ACCOUNT_CHROMIUM to a Chromium binary when the one Playwright expects is not installed.
     launchOptions: process.env.ACCOUNT_CHROMIUM ? { executablePath: process.env.ACCOUNT_CHROMIUM } : {},
   },
 });

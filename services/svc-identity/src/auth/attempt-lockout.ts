@@ -82,56 +82,28 @@ type Fragment = PendingQuery<Row[]>;
 export type AttemptKind = 'password' | 'mfa';
 
 export interface AttemptPolicy {
-  /** Failures allowed inside one window. The attempt that reaches this number locks the account. */
   readonly maxFailures: number;
-  /** A failure older than this no longer counts; the next one starts a new window. */
   readonly windowSeconds: number;
-  /** How long the account refuses this kind of attempt once the window threshold locks it. Fixed (no escalation). */
   readonly lockSeconds: number;
-  /**
-   * Consecutive failures with no success in between, across any number of windows, before the long
-   * lock. `null`: no long lock for this kind (see the PASSWORD note above).
-   */
   readonly maxConsecutiveFailures: number | null;
-  /** The long lock set at `maxConsecutiveFailures` (and again on every failed guess after it). */
   readonly longLockSeconds: number;
 }
 
 const DAY_SECONDS = 24 * 60 * 60;
 
-/** The one place the numbers live. */
 export const ATTEMPT_POLICY: Readonly<Record<AttemptKind, AttemptPolicy>> = {
   password: { maxFailures: 10, windowSeconds: 15 * 60, lockSeconds: 15 * 60, maxConsecutiveFailures: null, longLockSeconds: DAY_SECONDS },
   mfa: { maxFailures: 5, windowSeconds: 10 * 60, lockSeconds: 15 * 60, maxConsecutiveFailures: 20, longLockSeconds: DAY_SECONDS },
 };
 
-/** What a successful reservation tells the caller. */
 export interface Reservation {
-  /** Set only by the attempt that SET a lock (not by attempts a lock refuses): how long it locks for. */
   readonly lockedForSeconds: number | null;
 }
 
 function tooManyAttempts(retryAfterSeconds: number): AuthError {
-  // No counts, thresholds or kind in the message: it must not help tune a guess budget.
   return new AuthError('Too many attempts. Try again later.', 'auth.too_many_attempts', { retryAfterSeconds });
 }
 
-/**
- * Count one attempt for (user, kind) and refuse if the account is locked.
- * Single atomic statement; call it BEFORE verifying the secret.
- *
- *  - no row, or the window / previous lock has expired: start a new window at 1;
- *  - otherwise: failures + 1;
- *  - `consecutive_failures` always + 1 (only `recordSuccess` resets it);
- *  - when it reaches `maxConsecutiveFailures`: long lock; else when `failures`
- *    reaches `maxFailures`: short lock. This attempt is still verified (it is the
- *    last permitted guess); the next is refused;
- *  - row currently locked: the WHERE clause makes the UPSERT a no-op, no row
- *    comes back, and we throw without touching anything.
- *
- * `now` defaults to the DATABASE clock, so replicas with skewed clocks agree;
- * tests inject it.
- */
 export async function reserveAttempt(sql: Sql, userId: string, kind: AttemptKind, now?: Date): Promise<Reservation> {
   const { maxFailures, windowSeconds, lockSeconds, maxConsecutiveFailures, longLockSeconds } = ATTEMPT_POLICY[kind];
   const at = sql`COALESCE(${now ?? null}::timestamptz, now())`;
@@ -163,11 +135,6 @@ export async function reserveAttempt(sql: Sql, userId: string, kind: AttemptKind
   throw tooManyAttempts(rows[0]?.retry ?? lockSeconds);
 }
 
-/**
- * Read-only check: throws `auth.too_many_attempts` while locked, never changes state.
- * (`reserveAttempt` already includes this; it is for callers that must refuse
- * without counting.)
- */
 export async function assertNotLocked(sql: Sql, userId: string, kind: AttemptKind, now?: Date): Promise<void> {
   const rows = await sql<Array<{ retry: number }>>`
     SELECT GREATEST(1, ceil(extract(epoch FROM (locked_until - COALESCE(${now ?? null}::timestamptz, now())))))::int AS retry
@@ -176,13 +143,7 @@ export async function assertNotLocked(sql: Sql, userId: string, kind: AttemptKin
   if (rows[0]) throw tooManyAttempts(rows[0].retry);
 }
 
-/**
- * Clear the counters for a user after the credential was verified. Because
- * `reserveAttempt` counts before verifying, this is what turns a reservation
- * into "not a failure".
- */
 export async function recordSuccess(sql: Queryable, userId: string, ...kinds: AttemptKind[]): Promise<void> {
-  // Deleting the row resets BOTH the window counter and `consecutive_failures`.
   if (kinds.length === 0) return;
   await sql`DELETE FROM auth_attempts WHERE user_id = ${userId} AND kind IN ${sql(kinds)}`;
 }

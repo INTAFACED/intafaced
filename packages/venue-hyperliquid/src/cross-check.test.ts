@@ -43,12 +43,10 @@ describe('the runtime cross-check refuses any disagreement', () => {
   it('passes when both builds agree, and refuses an L1 hash that differs (a changed order, as a poisoned build would make)', async () => {
     const good = l1TypedData(actionHash(action as MsgpackValue, null, 1700000000000n));
     await expect(assertSigningAgrees({ action, vaultAddress: null, nonce: '1700000000000', typedData: good })).resolves.toBeUndefined();
-    // The wallet would sign this hash; the action sent would be a sell. The check refuses before either happens.
     const changed = { ...action, orders: [{ ...action.orders[0], b: false }] };
     await expect(
       assertSigningAgrees({ action: changed, vaultAddress: null, nonce: '1700000000000', typedData: good }),
     ).rejects.toBeInstanceOf(SigningCrossCheckError);
-    // A different vault, or nonce, is a different hash too.
     await expect(
       assertSigningAgrees({ action, vaultAddress: '0x1111111111111111111111111111111111111111', nonce: '1700000000000', typedData: good }),
     ).rejects.toBeInstanceOf(SigningCrossCheckError);

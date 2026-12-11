@@ -7,10 +7,8 @@ import { draftId, keys, type AsOf, type OrderIntent, type VenuePreview, type Ven
 import { AsOfLine, Known, OutcomeLine, TestMark, word, type ActionResult, type RunAction, type VenueAccount } from './VenueKit';
 import { venueCopy } from './venue-copy';
 
-/** A discount in basis points of the fee as a percent of it, without trailing zeros: 5000 is "50", 25 is "0.25". */
 export const bpsPercent = (bps: number): string => String(bps / 100);
 
-/** The builder fee rate in bps this order requires approved: the preview's versioned rate, else the door's status rate. */
 export function requiredBuilderFeeBps(
   status: Pick<VenueUp, 'builder'>,
   preview?: Pick<VenuePreview, 'builderFeeBps'> | null,
@@ -19,7 +17,6 @@ export function requiredBuilderFeeBps(
   return status.builder?.feeBps ?? null;
 }
 
-/** Whether the account's approval covers our builder fee, from the venue's own record. */
 export function builderApproved(
   account: VenueAccount,
   status: VenueUp,
@@ -31,10 +28,6 @@ export function builderApproved(
   return parseAmount(approved) >= parseAmount(requiredBps);
 }
 
-/**
- * The words of the builder-fee approval line: a blank owner value is named as that, never only "not known"; an approval
- * the venue has not reported yet is not known.
- */
 export function builderApprovalLine(
   published: boolean,
   approved: boolean | null,
@@ -71,13 +64,6 @@ export function BuilderFeeAmount({ preview: p }: { preview: BuilderFeePreview })
   );
 }
 
-/**
- * The Review sheet of one order, every line the venue's: what it locks, its fee and our builder fee as separate lines,
- * the fee role, the time in force, that a retry can't place it twice (the order's key itself is never shown), the builder-fee approval when the wallet has not
- * signed one (signed here, or on Confirm, before the order), and, on a perpetual, `figures` (margin, liquidation, leverage,
- * total) under the fees and `extra` (the order's own rows) after. Confirm signs
- * and sends; a second press while it runs is the same action.
- */
 export function ReviewDialog({
   title,
   preview,
@@ -106,20 +92,13 @@ export function ReviewDialog({
   owner: string;
   run: RunAction;
   confirmLabel: string;
-  /** Extra gate before Confirm can be pressed (e.g. accepting a higher margin tier, J-derivatives-02 #6). */
   confirmDisabled?: boolean;
-  /** Content shown directly above the Confirm button (e.g. the new margin tier acceptance block). */
   beforeConfirm?: ReactNode;
-  /** A perpetual's own money lines (margin, liquidation, leverage, total to commit), right under the fees, so the sheet
-   *  opens on every figure that commits money before the order's own rows (J-derivatives-01 #6). */
   figures?: ReactNode;
   extra?: ReactNode;
-  /** What follows the order's outcome on the sheet (the protections attached to an entry, J-derivatives-03 #4). */
   after?: ReactNode;
   result: ActionResult | null;
-  /** The order Confirm has just sent, by its side: a ring runs once round Confirm (the kit's data-lit-ring). */
   ring?: 'buy' | 'sell' | null;
-  /** The ring has run its course, so the next order's can run again. */
   onRingEnd?: () => void;
   onConfirm: () => void;
   onClose: () => void;
@@ -131,7 +110,6 @@ export function ReviewDialog({
   const requiredBps = requiredBuilderFeeBps(status, p);
   const approved = carries ? builderApproved(account, status, requiredBps) : true;
   const [approving, setApproving] = useState<ActionResult | null>(null);
-  // The draft this review's builder approval is asked under (keys.builderApproval).
   const [approvalDraft] = useState(() => draftId());
   const [busy, setBusy] = useState(false);
   const feeBps = requiredBps ?? '';
@@ -152,7 +130,6 @@ export function ReviewDialog({
     return answer.kind === 'outcome' && answer.outcome.accepted;
   }
 
-  /** Confirming an order whose fee the wallet has not approved asks for that first; declined, no order is sent. */
   async function confirm() {
     if (approved === true || (approved === false && (await approve()))) onConfirm();
   }

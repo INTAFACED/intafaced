@@ -1,7 +1,3 @@
-/**
- * Customer refusal and desk text must not carry internal spec ids.
- * Those ids live only in refusal-spec-log.ts, which this scan skips.
- */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,7 +20,6 @@ import { describeOptionsPolicy, OPTIONS_SETTLEMENT_RESIDUAL } from './spot/optio
 
 const SRC = dirname(fileURLToPath(import.meta.url));
 
-/** Patterns from the copy job: spec sections, requirement ids, and internal names. */
 const FORBIDDEN = /DIRECTION\s*§|DIRECTION:\d+|D26-|TRD-\d+|§|\bNitro\b|\bPhantom\b|P1 GO|PTX-|D-S-\d+|SPEC-|P0-\d+|\bD7\b/;
 
 function productionFiles(dir: string, out: string[] = []): string[] {

@@ -23,18 +23,8 @@ import { TradeReplay } from './TradeReplay';
 
 type View = 'trades' | 'equity';
 const DAY_MS = 86_400_000;
-/** The record reads at most 90 days back; a day short of it, so a clock a little ahead of the service's still reads. */
 const READ_DAYS = TRADE_JOURNAL_MAX_DAYS - 1;
 
-/**
- * The trade journal, drawn in the desk's Closed trades panel wherever the address is `/trade/journal` (`?view=equity`
- * opens Equity): the person's closed perpetual trades on their own venue account, read from the
- * venue by svc-trade (record `@intafaced/contracts/trade-journal-procedures`), and on Equity two lines over the same
- * trades, what they made and what they would have made keeping their own stops and daily loss limit (the rules line),
- * with the gap at the end; any point opens how it was worked out (J-portfolio-19). `?replay=<trade>` replays one closed
- * trade in bar replay (J-charts-desk-20, TradeReplay.tsx). Read only: nothing is sent to the venue and the ledger posts
- * nothing. `owner`: the wallet the desk is connected with.
- */
 export function JournalView({ owner, path }: { owner: string; path: string }) {
   const params = new URL(path, 'http://journal.invalid').searchParams;
   const first: View = params.get('view') === 'equity' ? 'equity' : 'trades';
@@ -72,7 +62,6 @@ function Journal({ owner, first, picked }: { owner: string; first: View; picked:
       onChange={choose}
     >
       {read.failure && isVerifyFirst(read.failure) ? (
-        // A rule that really needs verification says so and links to Verification, never the gate's raw sentence.
         <VerifyFirstNote code={read.failure.code ?? undefined} />
       ) : read.failure ? (
         <p className="lt-hint" role="alert" data-testid="journal-refused">

@@ -16,11 +16,6 @@ import { stubApprovalConsumer } from './action-approval-consume.js';
 import { KybService } from './kyb-service.js';
 import { PspModeService } from './psp-mode.js';
 
-/**
- * KYB documents: checklist and upload (I-kyc-compliance-22).
- * Postgres required, like the other KYB suites: TEST_DATABASE_URL, or a Testcontainers postgres:16-alpine. No skip.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', 'drizzle');
 const migrations = readdirSync(drizzle)
@@ -198,7 +193,6 @@ describe('kyb documents', () => {
     expect(after.row.document?.id).not.toBe(before.row.document?.id);
     const view = await owner.kyb.documents.checklist({ applicationId: id });
     expect(view.rows.find((r) => r.key === 'trust_deed')).toMatchObject({ state: 'provided', document: { id: after.row.document?.id } });
-    // Both uploads are kept; only the one after the restart counts.
     const kept = await sql<Array<{ n: string }>>`SELECT count(*)::text AS n FROM pay.kyb_documents WHERE application_id = ${id}`;
     expect(kept[0]?.n).toBe('2');
   });
@@ -320,7 +314,6 @@ describe('kyb documents', () => {
   it('refuses to publish a size cap that cannot fit through the 1 MiB body limits as base64', async () => {
     await expect(publishRules(700 * 1024 + 1)).rejects.toThrow(/kyb_upload_rules_max_bytes_fits_transport/);
     await publishRules(700 * 1024);
-    // The largest file the cap allows still fits, with its request envelope, under the 1 MiB limits.
     const body = JSON.stringify({
       json: { applicationId: randomUUID(), key: 'trust_deed', contentType: PDF, bytesBase64: Buffer.alloc(700 * 1024).toString('base64') },
     });
@@ -490,7 +483,6 @@ describe('kyb documents', () => {
       await expect(sql`DELETE FROM pay.kyb_document_reviews`).rejects.toThrow(/append-only/);
     });
 
-    /** The application as sent and waiting for INTAFACED's decision, set straight in the tables. */
     const submit = async (id: string, kybStatus = 'pending') => {
       await sql`UPDATE pay.kyb_applications SET state = 'submitted', kyb_ref = ${`application:${id}`}, submitted_at = now() WHERE id = ${id}`;
       await sql`UPDATE pay.merchants SET kyb_status = ${kybStatus}, kyb_ref = ${`application:${id}`} WHERE id = ${merchantId}`;

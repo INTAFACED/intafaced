@@ -54,7 +54,6 @@
  */
 import { spawnSync } from 'node:child_process';
 
-/** service directory name -> the postgres schema and role it owns. */
 const SERVICES = [
   ['svc-identity', 'identity'],
   ['svc-token', 'token'],
@@ -80,17 +79,12 @@ const database = process.env.POSTGRES_DB ?? 'intafaced';
 const failures = [];
 
 for (const [service, schema] of SERVICES) {
-  // A deployment that rotated the role's password (SVC_<SCHEMA>_DB_PASSWORD, as every service reads it in
-  // docker-compose.apps.yml) migrates with that password; a local stack keeps the published dev one.
   const password = process.env[`SVC_${schema.toUpperCase()}_DB_PASSWORD`] || `svc_${schema}`;
   const url = `postgres://svc_${schema}:${encodeURIComponent(password)}@${host}:${port}/${database}`;
   console.log(`\n── ${service} (schema "${schema}", role "svc_${schema}")`);
 
   const result = spawnSync('pnpm', ['--filter', `@intafaced/${service}`, 'db:migrate'], {
     stdio: 'inherit',
-    // The runner reads DATABASE_URL and nothing else. Passing it per-invocation
-    // rather than setting one for the container is what keeps each migration
-    // inside its own schema.
     env: { ...process.env, DATABASE_URL: url },
     shell: process.platform === 'win32',
   });
@@ -99,8 +93,6 @@ for (const [service, schema] of SERVICES) {
 }
 
 if (failures.length > 0) {
-  // Every failure, not just the first: an operator fixing a clean-clone setup
-  // should see the whole list in one run rather than one per restart.
   console.error(`\n✖ migrations failed:\n  - ${failures.join('\n  - ')}\n`);
   process.exit(1);
 }

@@ -8,12 +8,6 @@ import { transferIdOf } from '@/lib/transfer-id';
 import { formatAsOf } from '@/lib/as-of';
 import './desk.css';
 
-/**
- * One transfer's full record from svc-bank (`ops.transferDetail`). It is read when asked, never with the page, because svc-bank
- * writes a log line with the reader and the id every time it hands a record out. A refusal is shown in the service's words with
- * its code; nothing is shown in place of a record that could not be read.
- */
-
 type Load = { readonly state: 'idle' } | { readonly state: 'loading' } | { readonly state: 'done'; readonly result: OwnFetch };
 
 export function RecordView({ result }: { result: OwnFetch }) {
@@ -58,7 +52,6 @@ export function RecordView({ result }: { result: OwnFetch }) {
   );
 }
 
-/** A button that reads the record of the transfer with this id, and shows it below. */
 export function TransferRecord({ id }: { id: string }) {
   const [load, setLoad] = useState<Load>({ state: 'idle' });
   const busy = useRef(false);
@@ -85,7 +78,6 @@ export function TransferRecord({ id }: { id: string }) {
   );
 }
 
-/** Look up one transfer by id: the way to reach a one-off send, which no list holds. */
 export function TransferLookup() {
   const [typed, setTyped] = useState('');
   const [asked, setAsked] = useState<string | null>(null);

@@ -3,7 +3,7 @@ import { edgeEnvSchema, loadEnv, serviceEnvSchema } from '@intafaced/config';
 import { assertProdEngine } from './prod-engine.js';
 
 /**
- * An optional URL where the EMPTY STRING means "not set".
+ * External: An optional URL where the EMPTY STRING means "not set".
  *
  * `loadEnv` hands `process.env` to zod untouched, and compose's usual way of
  * declaring an optional knob — `FOO: ${FOO:-}` — sets the variable to `''`
@@ -18,10 +18,6 @@ import { assertProdEngine } from './prod-engine.js';
  */
 export const optionalUrl = z.preprocess((value) => (value === '' ? undefined : value), z.string().url().optional());
 
-/**
- * Owner-published integer. Compose `${VAR:-}` sets `''` rather than absent.
- * Blank / whitespace → unpublished (`undefined`). Never git-default a magnitude.
- */
 function unpublishedInt(min: number, max?: number) {
   const num = max === undefined ? z.coerce.number().int().min(min) : z.coerce.number().int().min(min).max(max);
   return z.preprocess((value) => {
@@ -31,11 +27,6 @@ function unpublishedInt(min: number, max?: number) {
   }, num.optional());
 }
 
-/**
- * Owner-published engine URL. Compose `${VAR:-}` sets `''` rather than absent.
- * Blank / whitespace → unpublished (`undefined`). Never git-default localhost
- * or `host.docker.internal`.
- */
 function unpublishedUrl() {
   return z.preprocess((value) => {
     if (value === undefined || value === null) return undefined;
@@ -44,9 +35,6 @@ function unpublishedUrl() {
   }, z.string().url().optional());
 }
 
-// This service self-mounts /trpc, so it must be able to authenticate the edge.
-// `export` and `erase` act on `ctx.principal.userId` and nothing else, which is
-// only a privacy guarantee if that userId cannot be asserted by the caller.
 const schema = serviceEnvSchema
   .merge(edgeEnvSchema)
   .merge(
@@ -66,29 +54,10 @@ const schema = serviceEnvSchema
        */
       BLUEPRINT_ENGINE_URL: unpublishedUrl(),
 
-      /**
-       * Hard ceiling on one engine call.
-       *
-       * §7.2 budgets the whole flow at under three minutes, and the engine call
-       * is the only unbounded step in it. 20s leaves room for a retry the user
-       * can sit through; anything longer and the page has already lost them.
-       */
       BLUEPRINT_ENGINE_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(120_000).default(20_000),
 
-      /** Never logged. Empty string fails; unset omits. */
       BLUEPRINT_ENGINE_API_KEY: z.string().min(1).optional(),
 
-      /**
-       * `mock` runs the deterministic in-process engine — for local development
-       * and for environments where the external deployment is not reachable. It
-       * is not a fallback: the mode is chosen explicitly, so a misconfigured
-       * production URL fails loudly instead of quietly serving stub profiles to
-       * real people. `assertProdEngine` refuses `mock` when APP_ENV=prod.
-       *
-       * Compose `${BLUEPRINT_ENGINE_MODE:-}` injects `''` when the host env is
-       * blank. That empty string is unset, not mock: the schema default `http`
-       * applies. Never compose-default mock.
-       */
       BLUEPRINT_ENGINE_MODE: z.preprocess((value) => (value === '' ? undefined : value), z.enum(['http', 'mock']).default('http')),
 
       /**
@@ -129,16 +98,6 @@ const schema = serviceEnvSchema
        */
       BLUEPRINT_OPENS_LIST_LIMIT: unpublishedInt(0),
 
-      /**
-       * The card rasterizer (§7.1 "rendered server-side … → PNG").
-       *
-       * **Optional, and unset means unset.** There is deliberately no default URL:
-       * one pointing at a host that does not exist would turn "this deployment has
-       * no renderer" — a permanent, honest state a surface can render immediately
-       * — into a timeout on every card request. When this is absent the service
-       * boots `UnconfiguredCardRenderer`, the vector card still renders in full,
-       * and the response carries a typed code saying why there is no PNG.
-       */
       BLUEPRINT_CARD_RENDERER_URL: optionalUrl,
 
       /**
@@ -149,7 +108,6 @@ const schema = serviceEnvSchema
        */
       BLUEPRINT_CARD_RENDERER_TIMEOUT_MS: z.coerce.number().int().min(500).max(60_000).default(10_000),
 
-      /** Never logged. Empty string fails; unset omits. */
       BLUEPRINT_CARD_RENDERER_API_KEY: z.string().min(1).optional(),
     }),
   )

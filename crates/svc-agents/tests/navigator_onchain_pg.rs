@@ -1,10 +1,3 @@
-//! The navigator's on-chain calls against a real Postgres (`TEST_DATABASE_URL_AGENTS` or `TEST_DATABASE_URL`, a server whose
-//! admin database name ends in `_test`), each test in its own throwaway database migrated by the crate's own runner.
-//! Without a URL it skips; with `REQUIRE_POSTGRES=1` it fails.
-//!
-//! Ported case for case from `services/svc-agents/src/navigator/onchain-routes.db.test.ts`, through the `AgentsDoor` with a
-//! signed principal. The chain, the signer, identity's linked wallets and its freeze read are fakes, as there; the
-//! session is the runtime's own row (the TypeScript stubs `deps.session` with the same four sessions).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -67,9 +60,6 @@ fn hash_b() -> String {
     format!("0x{}", "bb".repeat(32))
 }
 
-// ── The fakes ───────────────────────────────────────────────────────────────
-
-/// What the fakes answer, shared with the test so a case can change it between calls.
 struct State {
     grant: Option<LiveGrant>,
     receipt: Option<Mined>,
@@ -82,7 +72,6 @@ struct State {
 
 type Shared = Arc<Mutex<State>>;
 
-/// `liveGrant(over)`: a live grant with a 1 TEST ETH cap on the router and both pools.
 fn live_grant() -> LiveGrant {
     LiveGrant {
         live: true,
@@ -156,7 +145,6 @@ impl Sender for FakeSender {
         match s.sender_fails {
             Some("refused") => Err(SendError::Refused(400)),
             Some(_) => {
-                // Broadcast, then the answer was lost: the chain may have the call.
                 s.sent.push(call.clone());
                 Err(SendError::Unknown("TEST: the signer timed out".to_owned()))
             }
@@ -179,7 +167,6 @@ impl LinkedWallets for FakeLinked {
     }
 }
 
-/// `MemorySelfFreezeRead`.
 struct FakeFreeze(Shared);
 
 impl SelfFreeze for FakeFreeze {
@@ -197,7 +184,6 @@ impl SelfFreeze for FakeFreeze {
     }
 }
 
-/// `deps(over)`: which dependencies a case leaves out.
 #[derive(Default, Clone, Copy)]
 struct Over {
     no_signer: bool,
@@ -220,7 +206,6 @@ impl World {
         let mut sink = Vec::new();
         svc_agents::migrate::run(&db.url, false, &mut sink).unwrap();
         let mut c = db.client();
-        // Each session holds a guardrail as an opened session does; the TypeScript's stubbed `deps.session` reads none.
         for (id, user, agent) in [
             (SESSION, USER, "navigator"),
             (OTHER_SESSION, OTHER, "navigator"),
@@ -363,9 +348,6 @@ macro_rules! world_or_skip {
     };
 }
 
-// ── The door ────────────────────────────────────────────────────────────────
-
-/// `ctxOf(userId, ['agents:read', 'agents:execute'], extra)`.
 fn principal(user: &str, kid: Option<&str>) -> Vec<(String, String)> {
     let mut fields = vec![
         ("sub", Json::str(user)),
@@ -391,13 +373,11 @@ fn principal(user: &str, kid: Option<&str>) -> Vec<(String, String)> {
     ]
 }
 
-/// One caller of one door: `as(userId, over, extra)`.
 struct As<'a> {
     door: &'a AgentsDoor,
     headers: Vec<(String, String)>,
 }
 
-/// An answer: the data, or the refusal's tRPC code and message.
 type Answer = Result<Json, (String, String)>;
 
 fn answer(status: u16, body: &str) -> Answer {
@@ -516,7 +496,6 @@ fn strs(v: &[&str]) -> Json {
     Json::Array(v.iter().map(|s| Json::str(*s)).collect())
 }
 
-/// `grant`, with the fields a case changes.
 fn grant_with(
     spec_hash: &str,
     cap: Json,
@@ -545,7 +524,6 @@ fn grant() -> Json {
     )
 }
 
-/// `liveGrantBound`.
 fn bound() -> Json {
     grant_with(
         &hash_a(),
@@ -594,8 +572,6 @@ fn order_of(a: &Answer) -> Json {
     v.get("order").cloned().unwrap()
 }
 
-// ── navigator.onchain.signer ───────────────────────────────────────────────
-
 #[test]
 fn the_signer_is_named_on_the_test_network_and_mainnet_no_signer_and_other_chains_refuse_by_code() {
     let w = world_or_skip!();
@@ -622,8 +598,6 @@ fn the_signer_is_named_on_the_test_network_and_mainnet_no_signer_and_other_chain
     assert_eq!(message(&as_(&unsigned, USER).signer(84_532)), "rail.crypto");
     assert_eq!(message(&me.signer(1)), "agents.onchain_chain_unsupported");
 }
-
-// ── navigator.onchain.bind ─────────────────────────────────────────────────
 
 #[test]
 fn a_blank_cap_and_a_missing_expiry_refuse_by_name_and_store_nothing() {
@@ -712,7 +686,6 @@ fn a_new_scope_for_the_same_key_replaces_what_was_prepared_and_clears_a_revoke_r
     let me = as_(&door, USER);
     let first = me.bind(&grant()).unwrap();
     me.revoke().unwrap();
-    // The same scope again is a retry: the revoke request stands.
     assert_ne!(
         me.bind(&grant()).unwrap().get("revokeRequestedAt"),
         Some(&Json::Null)
@@ -744,8 +717,6 @@ fn only_the_person_binds_a_delegated_key_may_not() {
     };
     assert_eq!(key.bind(&grant()).unwrap_err().0, "FORBIDDEN");
 }
-
-// ── navigator.onchain.revoke and binding ───────────────────────────────────
 
 #[test]
 fn binding_reads_null_before_a_bind_the_row_after_and_a_revoke_marks_it_once() {
@@ -795,7 +766,6 @@ fn another_persons_binding_is_never_shown_or_revoked() {
         Json::obj([("binding", Json::Null)])
     );
     assert_eq!(me.revoke().unwrap_err().0, "NOT_FOUND");
-    // The same account and key bound by this person is their own row, beside the other's.
     me.bind(&grant()).unwrap();
     assert_eq!(w.count("navigator_onchain_bindings", USER), 1);
     assert_eq!(w.count("navigator_onchain_bindings", OTHER), 1);
@@ -809,8 +779,6 @@ fn another_persons_binding_is_never_shown_or_revoked() {
         Some(&Json::Null)
     );
 }
-
-// ── navigator.ask ──────────────────────────────────────────────────────────
 
 fn no_usage(w: &World) {
     let n: i64 =
@@ -843,19 +811,15 @@ fn inside_the_cap_the_order_is_sent_once_tagged_as_the_assistant_with_no_approva
     assert_eq!(s(&order, "tokenInSymbol"), "TESTWETH");
     assert_eq!(s(&order, "tokenOutSymbol"), "TESTB");
     assert_eq!(s(&order, "amountInWei"), (ETH / 10).to_string());
-    // The pool's quote less the 1% bound.
     assert_eq!(s(&order, "minOutWei"), min_out.to_string());
     assert_eq!(s(&order, "status"), "filled");
     assert_eq!(s(&order, "txHash"), format!("0x{:0>64}", 1));
     let sent = w.s.lock().unwrap().sent.clone();
     assert_eq!(sent.len(), 1);
-    // The one call a session key can make, from the Navigator's signer to the person's own account.
     assert_eq!(
         (sent[0].chain_id, sent[0].from.as_str(), sent[0].to.clone()),
         (84_532, SIGNER, ACCOUNT.to_lowercase())
     );
-    // executeWithSession(spec, router, 0, swapExactIn(pool, WETH, 0.1, minOut, account)): no native value moves, and
-    // the swap's output goes back to the person's own account. The encoder is held to viem's bytes by its own tests.
     let g = live_grant();
     let swap = abi::swap_exact_in(POOL, WETH, ETH / 10, min_out, ACCOUNT);
     let expected = abi::execute_with_session(
@@ -871,7 +835,6 @@ fn inside_the_cap_the_order_is_sent_once_tagged_as_the_assistant_with_no_approva
         &swap,
     );
     assert_eq!(sent[0].data, expected);
-    // The order is the Navigator's, not a run: nothing metered.
     no_usage(&w);
     let trading = me.trading().unwrap();
     let key = trading.get("key").unwrap();
@@ -925,7 +888,6 @@ fn the_cap_is_cumulative_and_a_reverted_or_refused_order_frees_its_part() {
     for id in ["a", "b", "c", "d"] {
         order_of(&me.ask(SESSION, id, TRADE));
     }
-    // 0.5 on the chain and 0.4 in orders: 0.1 left, so a fifth fits and a sixth does not.
     order_of(&me.ask(SESSION, "e", TRADE));
     assert_eq!(
         message(&me.ask(SESSION, "f", TRADE)),
@@ -934,7 +896,6 @@ fn the_cap_is_cumulative_and_a_reverted_or_refused_order_frees_its_part() {
     assert_eq!(w.sent(), 5);
     w.exec("UPDATE agents.navigator_orders SET status = 'reverted' WHERE order_key LIKE '%:a'");
     order_of(&me.ask(SESSION, "g", TRADE));
-    // Full again. Free 0.1 more; an order the signer refuses reaches no chain and frees its part, so the next one fits.
     w.exec("UPDATE agents.navigator_orders SET status = 'reverted' WHERE order_key LIKE '%:b'");
     w.set(|st| st.sender_fails = Some("refused"));
     let failed = order_of(&me.ask(SESSION, "h", TRADE));
@@ -987,13 +948,11 @@ fn a_signer_that_fails_after_it_may_have_broadcast_leaves_the_order_sending_hold
         ("sending".to_owned(), Some(Json::Null))
     );
     w.set(|st| st.sender_fails = None);
-    // The same ask again is that order, not a second send.
     assert_eq!(
         s(&order_of(&me.ask(SESSION, "u", TRADE)), "status"),
         "sending"
     );
     assert_eq!(w.sent(), 1);
-    // It still holds 0.1 of the 0.15 cap, so a new ask of 0.1 is above what is left.
     assert_eq!(
         message(&me.ask(SESSION, "v", TRADE)),
         "agents.navigator_trade_over_cap"
@@ -1155,7 +1114,6 @@ fn another_persons_account_is_never_traded() {
     let door = w.door(Over::default());
     let (me, other) = (as_(&door, USER), as_(&door, OTHER));
     me.bind(&bound()).unwrap();
-    // OTHER types USER's account into a binding; the chain's grant to the shared Navigator key is USER's.
     other.bind(&bound()).unwrap();
     refused(
         &other.ask(OTHER_SESSION, "steal", TRADE),
@@ -1165,7 +1123,6 @@ fn another_persons_account_is_never_traded() {
     assert_eq!(other.trading().unwrap(), Json::obj([("key", Json::Null)]));
     assert_eq!(w.sent(), 0);
     assert_eq!(w.count("navigator_orders", OTHER), 0);
-    // Linked wallets that cannot be read refuse too, never pass.
     w.set(|st| {
         st.linked.insert(USER.to_owned(), None);
     });
@@ -1286,13 +1243,11 @@ fn while_the_owner_froze_their_own_account_a_binding_and_a_trade_refuse_and_unre
         );
         refused(&me.ask(SESSION, "r-frozen", TRADE), "FORBIDDEN", code);
     }
-    // Nothing was signed, sent or stored, and the binding is the one made before.
     assert_eq!(w.sent(), 0);
     assert_eq!(w.count("navigator_orders", USER), 0);
     w.set(|st| st.freeze_down = false);
     let read = as_(&door, USER).binding(ACCOUNT).unwrap();
     assert_eq!(s(read.get("binding").unwrap(), "specHash"), hash_a());
-    // A revoke only narrows, so it still goes through while frozen.
     w.set(frozen);
     let revoked = as_(&door, USER).revoke().unwrap();
     assert!(matches!(

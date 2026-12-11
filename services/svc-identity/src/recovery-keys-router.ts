@@ -13,7 +13,6 @@ import {
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { codedRefusal } from './record-refusal.js';
 
-/** Staff and a key that is not there are 403 and 404; a frozen account 403; anything else the owner can fix is 412. */
 function mapError(err: unknown): never {
   if (err instanceof RecoveryKeyError) {
     const code =
@@ -33,11 +32,6 @@ function mapError(err: unknown): never {
   throw toTrpcError(err);
 }
 
-/**
- * Top-level `recovery` (RC-identity-07, J-identity-05 #7): the owner's recovery keys, heir and threshold. Every
- * procedure is the owner's own: a staff session, an API key and a sub-account are refused before anything is read, and
- * no staff scope reaches any of them (`recovery-keys.gate.test.ts`).
- */
 export function createRecoveryKeysRouter(keys: RecoveryKeys) {
   return router({
     recovery: router({

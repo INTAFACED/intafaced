@@ -189,8 +189,6 @@ describe('positionOf (J-portfolio-10 #4)', () => {
   });
 });
 
-// intafaced issue 13383: on the venue, Bitcoin trades as a perpetual (BTC-PERP) with no spot market of its own, and the
-// coin page said "No market". TEST markets.
 describe('coinMarkets and pickMarket: the coin page prices a spot market, else the perpetual', () => {
   const row = (symbol: string, base: string, quote: string, orderable = true): MarketRow => ({
     symbol,
@@ -223,7 +221,6 @@ describe('coinMarkets and pickMarket: the coin page prices a spot market, else t
     const coin = coinMarkets('BTC', false, [usdt], [btcPerp]);
     const noBook: Loadable<unknown> = { status: 'refused', code: 'trade.no_book' };
     expect(pickMarket(coin, { 'BTC-USDT': noBook, 'BTC-PERP': ready }, null).market).toBe(btcPerp);
-    // The venue's read lists no price for it: no price, so no market, never a zero.
     expect(pickMarket(coin, { 'BTC-USDT': noBook, 'BTC-PERP': { status: 'empty' } }, null)).toMatchObject({ market: null, quote: 'USDT' });
   });
   it('lists no market for a dollar coin, a closed market or another coin’s', () => {

@@ -1,11 +1,3 @@
-/**
- * Writing, reviewing and publishing a help article (SP-kb-01, SP-kb-02).
- *
- * An author saves drafts: each one an immutable version above the live article, which readers never see. A draft goes
- * live only after a second operator approves that exact revision; the author approving their own words is refused. An
- * edit after approval is a new draft with no approval, so it returns to draft. Every refusal is a typed code, and a move
- * repeated after a lost reply answers what is stored instead of doing it twice.
- */
 import type {
   SupportKbArticle,
   SupportKbDraft,
@@ -31,7 +23,6 @@ import type { KbDraft, SupportStore } from './store.js';
 export const SUPPORT_KB_REVISION_STALE = 'support.kb_revision_stale';
 const ALREADY_IN_REVIEW = 'support.kb_already_in_review';
 
-/** A refusal with its code; the router maps it to a status. */
 export class KbAuthoringError extends Error {
   constructor(readonly code: string) {
     super(code);
@@ -81,7 +72,6 @@ export class KbAuthoring {
     const bodyProblem = supportKbBodyProblem(input.body);
     if (bodyProblem) throw new KbAuthoringError(bodyProblem);
     const tags = (input.tags ?? []).map((tag) => tag.trim()).filter(Boolean);
-    // Readers will see this text once it is published, so it is held to the no-vendor rule from the first draft.
     if (namesVendor(`${input.title} ${input.body} ${tags.join(' ')}`)) throw new KbAuthoringError('support.kb_vendor_name');
     const templateId = input.templateId ?? null;
     if (templateId) {
@@ -121,7 +111,6 @@ export class KbAuthoring {
     };
   }
 
-  /** The draft, refused unless it is still the newest version (an edit since makes it stale). */
   private async newestDraft(id: string, revision: number): Promise<KbDraft> {
     const draft = await this.store.getKbDraft(id, revision);
     if (!draft) throw new KbAuthoringError(SUPPORT_KB_DRAFT_UNKNOWN);
@@ -152,10 +141,6 @@ export class KbAuthoring {
     return view(draft, review);
   }
 
-  /**
-   * Publish an approved draft once. A replay after the publish answers the live article and writes nothing; a publish
-   * whose write landed before its review row did (a crash between them) is settled by the replay.
-   */
   async publish(by: string, input: { id: string; revision: number }): Promise<SupportKbArticle> {
     const draft = await this.store.getKbDraft(input.id, input.revision);
     if (!draft) throw new KbAuthoringError(SUPPORT_KB_DRAFT_UNKNOWN);
@@ -169,8 +154,6 @@ export class KbAuthoring {
     } else if (written.status === 'refuse' && written.reason === 'section_unknown') {
       throw new KbAuthoringError(SUPPORT_KB_SECTION_UNKNOWN);
     } else {
-      // Newer than the draft: either this draft's own publish, which landed before a crash (settle it, whatever was
-      // saved since), or an edit since (stale).
       const versions = await this.store.listKbHistory(input.id);
       const own = versions.find((v) => !v.draft && v.sourceRevision === input.revision);
       if (!own) throw new KbAuthoringError(SUPPORT_KB_REVISION_STALE);

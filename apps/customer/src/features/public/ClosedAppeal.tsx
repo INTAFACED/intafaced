@@ -4,21 +4,12 @@ import { requestOwnerPasskey, useSession } from '../session';
 import { publicAuthCopy } from './public-auth-copy';
 import { IDENTITY_ACCOUNT_APPEAL_SUBMIT_SIGNED_OUT } from '@intafaced/contracts/identity-account-appeal-procedures';
 
-/** The sign-in that was just refused; one made with a passkey has no password, and the passkey is asked again. */
 export type ClosedSignIn = { identifier: string; password?: string };
 
-/**
- * J-identity-14 #3: after sign-in names a closed account, the person may ask to appeal the closure. Identity proves the
- * account with the sign-in name and the password or passkey exactly as sign-in did (`accountAppeal.submitSignedOut`) and refuses a
- * closed account with `identity.appeal_not_allowed`, which this says as "Appeal not allowed". `take` hands over the
- * details of the sign-in that was just refused, once, and forgets them, so the password is never kept after this send.
- * Nothing here signs in or reopens anything.
- */
 export function ClosedAppeal({ take }: { take: () => ClosedSignIn | null }) {
   const { t, languageFor } = publicAuthCopy.useCopy();
   const { api } = useSession();
   const [answer, setAnswer] = useState<'sending' | 'not_allowed' | 'sent' | 'failed' | null>(null);
-  // One key per appeal: a retry after a lost answer is the same appeal.
   const requestKey = useRef<string>(crypto.randomUUID());
 
   async function send() {

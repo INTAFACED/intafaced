@@ -1,9 +1,3 @@
-/**
- * The countdown to the next candle, under the main market's price label on the price scale, or in its place with the label off (the chart look's `countdown`,
- * off by default). It is an element of its own over the chart: its clock redraws it alone, never the chart, and asks for
- * nothing. The chart's own paint places it, so it moves with the label on a pan, a zoom and a new price. A blank label of its own in the library's stack keeps the
- * other prices on the scale clear of it.
- */
 import { useContext, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Candle } from '../../../data/types';
@@ -22,7 +16,6 @@ import './candle-countdown.css';
 
 type LabelledSeries = Pick<ChartSeries, 'dataByIndex' | 'priceToCoordinate' | 'options' | 'priceLines'>;
 
-/** The parts of the chart's host the countdown reads. */
 export interface CountdownHost {
   element: HTMLElement;
   chart: {
@@ -36,7 +29,6 @@ interface CountdownProps {
   host: CountdownHost | null;
   bars: readonly Candle[];
   interval: ChartInterval;
-  /** The clock the candles are read by, minus this device's, in ms. */
   offsetMs: number;
 }
 
@@ -48,12 +40,9 @@ export function CandleCountdown({ host, bars, interval, offsetMs }: CountdownPro
   ) : null;
 }
 
-/** The library's price label at the chart's 12px type: the type and 2.5px above and below it. */
 const LABEL_PX = 17;
-/** Just under the price label's own place, so the two are stacked one under the other. */
 const UNDER_PX = 0.01;
 
-/** The place of the last bar in view's price, which is the one the library labels; null with none. */
 function lastPlace(host: CountdownHost, series: LabelledSeries): number | null {
   const range = host.chart.timeScale().getVisibleLogicalRange();
   const bar = range ? (series.dataByIndex(Math.ceil(range.to), -1) as { close?: number; value?: number } | null) : null;
@@ -63,7 +52,6 @@ function lastPlace(host: CountdownHost, series: LabelledSeries): number | null {
 
 const DEFAULT_PRICE_SCALE = 'right';
 
-/** Where the countdown's own label is drawn among the price scale's; null when the chart draws no price label. */
 function labelPlace(host: CountdownHost): { top: number; width: number } | null {
   const width = host.main.priceScale().width();
   const pane = pricePane(host);

@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { attachWhenLocked } from './contract-escrow-lock';
 
-// The seller's lock is attached to the order only once its receipt says success.
 const lockHash = '0xlock';
 
 describe('attachWhenLocked', () => {

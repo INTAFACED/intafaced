@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// The perp desk's price alerts on its chart: the person's open alerts on this market, a level and a handle each, while
-// Show alerts is on; off, the chart draws none and the alerts stay as they are. And the trading session's band.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -11,7 +9,6 @@ import { DeskChartAlerts } from './DeskChartAlerts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-// A fake holds only the members the parts read; each field it writes is checked against the real type.
 const fake = <T,>(part: Partial<T>): T => part as T;
 type Chart = ChartHost['chart'];
 type Pane = ReturnType<Chart['panes']>[number];
@@ -87,7 +84,6 @@ it('draws this market’s open alerts while Show alerts is on; off takes the lin
   draw(true);
   expect(handles()).toEqual(['61000']);
   expect(lines.map((line) => line.price)).toEqual([61000]);
-  // One label: the handle names the alert and its whole price; the line on the chart carries no title of its own.
   expect(lines.map((line) => line.title)).toEqual(['']);
   expect(box.querySelector('[data-testid="chart-alert-line"]')!.textContent).toBe('Alert: At or above 61000 USDC');
   draw(false);

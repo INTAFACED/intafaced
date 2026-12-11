@@ -121,7 +121,6 @@ describe('market action-approval consume', () => {
   });
 
   it('user apply path is not wired through consume', async () => {
-    // The applicant's own door: a signed user with market:write applies, and no approval is consumed for it.
     const consume = vi.fn(async () => {
       throw new Error('apply must not consume an approval');
     });

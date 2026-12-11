@@ -1,10 +1,3 @@
-/**
- * Ask svc-pay whether this user may refund or pay out for one merchant.
- *
- * The pay service decides the role. This client does not. A transport failure
- * throws so the step-up mint can refuse and issue nothing.
- */
-
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 

@@ -8,16 +8,6 @@ import { fetchItemRules, postItemRulesChange } from '@/lib/academy/item-rules-br
 import type { AcademyCourseItemRules, ItemRulesDeskReply, ItemRulesView } from '@/lib/academy/item-rules-model';
 import { Failed, Outcome } from '@/components/academy-courses-desk';
 
-/**
- * PREREQUISITES AND DUE DATES (AC-release-access-02).
- *
- * Each assignment and quiz may require other assignments or quizzes of the course; a learner meets one by handing it in,
- * finishing an attempt or answering it. A lesson, video, file or link records no completion here, so it is not offered.
- * A set that would make an item require itself, directly or through others, is refused by name and nothing is saved.
- * One learner's due date on an assignment can move later, with a reason; the list shows who granted each and why. This
- * section shows every refusal and reads again, never retrying on its own.
- */
-
 type Item = AcademyCourseItemRules['items'][number];
 
 function PrerequisiteForm({
@@ -107,7 +97,6 @@ function ExtensionForm({
       data-testid="extension-form"
       onSubmit={(e) => {
         e.preventDefault();
-        // An unreadable date is sent as it is, so the form names the mistake rather than guessing an instant.
         const instant = new Date(dueAt);
         onGrant({ itemId, userId: userId.trim(), dueAt: Number.isNaN(instant.getTime()) ? dueAt : instant.toISOString(), reason });
       }}
@@ -157,7 +146,6 @@ export function AcademyCourseItemRules({ courseId, initial }: { courseId: string
     const answer = await postItemRulesChange({ courseId, ...body });
     setReply(answer);
     setBusy(false);
-    // Whatever the answer, the section shows the course as svc-academy holds it now, and a refused choice is not kept ticked.
     await reload();
   };
 

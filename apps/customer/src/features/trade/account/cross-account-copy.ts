@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The venue account's cross collateral and cross positions (J-derivatives-25 #7 #8). English source; curly apostrophes on
-// purpose. Every figure is the venue's own.
 export const crossAccountCopy = defineCopy('trade.cross-account', {
   collateralOpen: 'Collateral',
   collateralClose: 'Hide collateral',

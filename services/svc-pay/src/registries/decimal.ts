@@ -4,7 +4,7 @@
  * the wire contract) and are compared as scaled bigints.
  */
 const SCALE = 18;
-export const DECIMAL_RE = /^\d+(\.\d{1,18})?$/;
+const DECIMAL_RE = /^\d+(\.\d{1,18})?$/;
 
 function toScaled(value: string): bigint {
   if (!DECIMAL_RE.test(value)) throw new Error(`not an unsigned decimal string: ${value}`);

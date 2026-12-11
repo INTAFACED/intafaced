@@ -1,7 +1,3 @@
-//! The journal's codec against the TypeScript's own output: `fixtures/journal-codec.golden.ndjson` holds what `encode`
-//! wrote (or that it threw) for each record, and what `decodeAll` read (or that it threw) from each body
-//! (`scripts/record-journal.mjs`). A boot rewrites every record it reads through `encode`, so any difference here is a
-//! journal the switch would change on disk.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -15,7 +11,6 @@ use svc_matching::journal::{JournalRecord, decode_all, encode};
 
 const GOLDEN: &str = include_str!("fixtures/journal-codec.golden.ndjson");
 
-/// The golden's cases of one kind (`codec` or `decode`), one a line.
 fn cases(kind: &str) -> Vec<Json> {
     GOLDEN
         .lines()

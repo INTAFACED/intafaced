@@ -1,8 +1,3 @@
-/**
- * My place in the queue (RC-charts-desk-01, J-charts-desk-14 #8). The position comes from matching's native L3 queue;
- * the fill estimate exists only with the owner's window; other makers' ids and single sizes never leave; L3 down refuses
- * and never falls back to L2.
- */
 import { describe, expect, it } from 'vitest';
 import Fastify from 'fastify';
 import type { Principal } from '@intafaced/auth';
@@ -20,7 +15,6 @@ const THIRD = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const MARKET = 'BTC-USDT';
 const principal = { sub: ME, userId: ME, scopes: ['trade:read'] } as Principal;
 
-/** Three resting bids at 100 (sequences 1, 2, 3); mine is sequence 2. A bid at 99 and an ask at 100 are not my queue. */
 const QUEUE: EngineL3Queue = {
   level: 'L3',
   marketId: MARKET,

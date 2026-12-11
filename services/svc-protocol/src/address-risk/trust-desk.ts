@@ -91,7 +91,7 @@ export interface TrustDeskStore {
   blockedAmong(chainId: number, tokens: readonly string[]): Promise<string[]>;
 }
 
-export const AUDIT_LIMIT = 200;
+const AUDIT_LIMIT = 200;
 
 /** The items of a checklist still blank, in checklist order. */
 export function missingItems(c: Pick<ProtocolOnboardingChecklist, OnboardingItem>): OnboardingItem[] {
@@ -105,7 +105,7 @@ const ITEM_WORDS: Readonly<Record<OnboardingItem, string>> = {
   wrapperAddress: 'wrapper address',
   routingRegistration: 'routing registration',
 };
-export const missingWords = (missing: readonly OnboardingItem[]): string => missing.map((m) => ITEM_WORDS[m]).join(', ');
+const missingWords = (missing: readonly OnboardingItem[]): string => missing.map((m) => ITEM_WORDS[m]).join(', ');
 
 export async function readTiers(store: TrustDeskStore, chainId: number, now: Date) {
   return { asOf: now.toISOString(), chainId, ...(await store.tiers(chainId, AUDIT_LIMIT)) };

@@ -26,7 +26,6 @@ async function fundMm(ledger: MemoryLedger, asset: string, amount: string, seedI
   await ledger.post(recipes.marketMakerSeedFund({ assetId: asset, amount: amt(amount), seedId }));
 }
 
-/** Active spot — the only market users can trade by default. */
 const ACTIVE_SPOT: SeedTradableMarket = {
   symbol: 'BTC/USDT',
   assetClass: 'crypto',
@@ -54,11 +53,9 @@ const readySeedDeps = (market: SeedTradableMarket, marketId = 'btc-usdt') => ({
   now: READY_MARKET_NOW,
 });
 
-/** Minimal matching double — avoids pulling contracts via spot/testing. */
 class SeedStubMatching implements Pick<MatchingClient, 'submit' | 'cancel'> {
   readonly submitted: Array<{ marketId: string; request: EngineSubmitRequest }> = [];
   readonly cancelled: Array<{ marketId: string; orderId: string }> = [];
-  /** Live order ids after successful submit (cleared on cancel). */
   readonly live = new Set<string>();
   private seq = 0;
   private readonly scripts: Array<(req: EngineSubmitRequest) => EngineSubmitResult> = [];
@@ -131,11 +128,6 @@ describe('mm seed ids', () => {
 const ALICE_FAKE = '11111111-1111-4111-8111-111111111111';
 
 describe('seedMarket', () => {
-  /**
-   * Handoff §7 / house-desk fairness rule 2: house is an ordinary participant.
-   * assertTradable must refuse before hold or matching.submit — same codes as
-   * user placeOrder. No isHouse bypass.
-   */
   it('refuses halted market before hold and before matching.submit', async () => {
     const ledger = tradeLedgerOver(new MemoryLedger());
     await fundMm(ledger, 'USDT', '10000', 'fund-h');
@@ -164,7 +156,6 @@ describe('seedMarket', () => {
     expect(result.reason).toBe('trade.market_not_tradable');
     expect(result.placements).toHaveLength(0);
     expect(matching.submitted).toHaveLength(0);
-    // no hold drawn
     expect(formatAmount((await ledger.balance(marketMaker('USDT'))).amount)).toBe(potUsdt);
     expect(formatAmount((await ledger.balance(marketMaker('BTC'))).amount)).toBe(potBtc);
   });
@@ -335,7 +326,7 @@ describe('seedMarket', () => {
         baseAsset: 'BTC',
         quoteAsset: 'USDT',
         midPrice: '100',
-        halfSpreadBps: 100, // 1% → bid 99 / ask 101
+        halfSpreadBps: 100,
         stepBps: 0,
         levels: 1,
         qtyPerLevel: '1',
@@ -364,10 +355,8 @@ describe('seedMarket', () => {
     expect(buy.request.price).toBe('99');
     expect(sell.request.price).toBe('101');
 
-    // buy holds quote (99 * 1), sell holds base (1)
     expect(formatAmount((await ledger.balance(marketMakerOrderHoldAccount('USDT', buy.request.orderId))).amount)).toBe('99');
     expect(formatAmount((await ledger.balance(marketMakerOrderHoldAccount('BTC', sell.request.orderId))).amount)).toBe('1');
-    // pot drawn down
     expect(formatAmount((await ledger.balance(marketMaker('USDT'))).amount)).toBe('9901');
     expect(formatAmount((await ledger.balance(marketMaker('BTC'))).amount)).toBe('99');
     expect(summarizeSeedMarket(result)).toContain('resting=2/2');
@@ -408,7 +397,6 @@ describe('seedMarket', () => {
     if (result.ok) return;
     expect(result.reason).toBe('no_resting_orders');
     expect(result.placements.every((p) => p.status === 'released_after_reject')).toBe(true);
-    // inventory fully returned
     expect(formatAmount((await ledger.balance(marketMaker('USDT'))).amount)).toBe('1000');
     expect(formatAmount((await ledger.balance(marketMaker('BTC'))).amount)).toBe('10');
   });
@@ -436,8 +424,6 @@ describe('seedMarket', () => {
     const usdtAfterFirst = formatAmount((await ledger.balance(marketMaker('USDT'))).amount);
     const btcAfterFirst = formatAmount((await ledger.balance(marketMaker('BTC'))).amount);
 
-    // Second run: hold posts are idempotent; matching gets another submit (caller
-    // must not double-seed live books without cancel — residual ops concern).
     const second = await seedMarket(spec, { ledger, matching, market: ACTIVE_SPOT, ...readySeedDeps(ACTIVE_SPOT) });
     expect(second.ok).toBe(true);
     expect(formatAmount((await ledger.balance(marketMaker('USDT'))).amount)).toBe(usdtAfterFirst);
@@ -446,7 +432,6 @@ describe('seedMarket', () => {
 
   it('hold_failed when pot empty — no matching submit for that intent', async () => {
     const ledger = tradeLedgerOver(new MemoryLedger());
-    // only base funded; buy side needs quote
     await fundMm(ledger, 'BTC', '10', 'fund-only-base');
     const matching = new SeedStubMatching();
 
@@ -465,7 +450,6 @@ describe('seedMarket', () => {
       { ledger, matching, market: ACTIVE_SPOT, ...readySeedDeps(ACTIVE_SPOT) },
     );
 
-    // plan order is buy then sell per level — buy hold fails first
     const buyPlacement = result.placements.find((p) => p.intent.side === 'buy');
     const sellPlacement = result.placements.find((p) => p.intent.side === 'sell');
     expect(buyPlacement?.status).toBe('hold_failed');
@@ -526,7 +510,6 @@ describe('cancelSeedMarket', () => {
     expect(matching.live.size).toBe(0);
     expect(matching.cancelled).toHaveLength(2);
     expect(cancelled.placements.every((p) => p.status === 'cancelled_and_released')).toBe(true);
-    // inventory fully returned
     expect(formatAmount((await ledger.balance(marketMaker('USDT'))).amount)).toBe('10000');
     expect(formatAmount((await ledger.balance(marketMaker('BTC'))).amount)).toBe('100');
     expect(summarizeCancelSeed(cancelled)).toContain('released=2/2');
@@ -554,7 +537,6 @@ describe('cancelSeedMarket', () => {
     );
     expect(seeded.ok).toBe(true);
     if (!seeded.ok) return;
-    // Order is already off the book (just filled, or already gone) while the hold remains.
     matching.live.clear();
 
     const cancelled = await cancelSeedMarket(
@@ -571,7 +553,6 @@ describe('cancelSeedMarket', () => {
     expect(cancelled.ok).toBe(true);
     expect(cancelled.placements.every((p) => p.engineCancelled === false)).toBe(true);
     expect(cancelled.placements.every((p) => p.status === 'not_live_hold_kept')).toBe(true);
-    // Inventory stays on the order hold for the fill. It is not paid back to the pot.
     expect(formatAmount((await ledger.balance(marketMaker('USDT'))).amount)).toBe('901');
     expect(formatAmount((await ledger.balance(marketMaker('BTC'))).amount)).toBe('9');
     for (const placement of seeded.placements) {
@@ -680,7 +661,6 @@ describe('cancelSeedMarket', () => {
     if (cancelled.ok) return;
     expect(cancelled.reason).toBe('cancel_indeterminate');
     expect(cancelled.placements.every((p) => p.status === 'cancel_indeterminate')).toBe(true);
-    // holds still locked
     expect(formatAmount((await ledger.balance(marketMaker('USDT'))).amount)).toBe('901');
     expect(formatAmount((await ledger.balance(marketMaker('BTC'))).amount)).toBe('9');
   });
@@ -739,7 +719,6 @@ describe('cancelSeedMarket', () => {
     expect(second.placements.every((p) => p.status === 'resting')).toBe(true);
     expect(formatAmount((await ledger.balance(marketMaker('USDT'))).amount)).toBe('9901');
     expect(formatAmount((await ledger.balance(marketMaker('BTC'))).amount)).toBe('99');
-    // new order ids
     expect(second.placements[0]!.orderId).not.toBe(first.ok ? first.placements[0]!.orderId : '');
   });
 });

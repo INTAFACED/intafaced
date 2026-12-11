@@ -39,7 +39,6 @@ export type OtcMidFeedWiringStatus = {
   readonly wiring: OtcMidFeedWiring;
 };
 
-/** Honest mid-feed wiring posture for deskStatus — names flag-on-but-unwired separately. */
 export function describeOtcMidFeedWiring(input: OtcMidFeedWiringInput): OtcMidFeedWiringStatus {
   if (!input.midFromVenue) {
     return { wiring: 'flag_off', ...otcMidFeedStatus(false), residual: OTC_MID_FEED_RESIDUAL };
@@ -79,7 +78,6 @@ export function otcMidFeedStatus(liveObservationFeed = false) {
     published: false as const,
     socket: OTC_MID_FEED_SOCKET,
     residual: OTC_MID_FEED_RESIDUAL,
-    /** Honest label: config boot map exists in code but is not this socket closed. */
     bootMapAllowed: true as const,
     liveObservationFeed: false as const,
   };

@@ -3,8 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Issue 13984: connecting an outside assistant and building a new agent draw wholly on the desk's kit, yet rendered inside
-// the old wrapper (`.legacy-room`), so the look gate listed /agents/connect and /agents/new as off the kit.
 vi.mock('../features/session/session', async (original) => {
   const real = await original<typeof import('../features/session/session')>();
   const api = {
@@ -14,7 +12,6 @@ vi.mock('../features/session/session', async (original) => {
     rest: () => new Promise(() => undefined),
     canWrite: () => false,
   };
-  // One session object for every render: a fresh one each time would change what the rooms' reads key on.
   const session = {
     session: { userId: '11111111-1111-4111-8111-111111111111' },
     userId: '11111111-1111-4111-8111-111111111111',
@@ -56,7 +53,6 @@ afterEach(() => {
 async function open(path: string, drawn: string) {
   history.replaceState(null, '', path);
   await act(async () => root.render(<App />));
-  // The room's code is large: its first load in a cold test run takes a while.
   await vi.waitFor(() => expect(host.querySelector(`main ${drawn}`), host.querySelector('main')?.outerHTML.slice(0, 400)).not.toBeNull(), {
     timeout: 60_000,
   });
@@ -72,7 +68,6 @@ describe('the agent flow rooms render outside the old wrapper (#13984)', () => {
     }, 90_000);
   }
 
-  // No room renders in the old wrapper; the not-found page still does, so this check can see it.
   it('a page that is no room still renders in the old wrapper', async () => {
     const main = await open('/no-such-room', '.legacy-room');
     expect(main.querySelector('.agent-flow-room')).toBeNull();

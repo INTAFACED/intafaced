@@ -10,27 +10,10 @@ import { orderIdFor } from './ids.js';
 import { readNetPositionOnMatching } from './matching-close.js';
 import type { MatchingClient } from './matching-client.js';
 import { TradeService, type PlaceOrderInput } from './trade-service.js';
-// The close is reduce-only at the engine; that door forwards the flag, so it is installed wherever the close is.
 import { TradeError, type Market, type OrderRecord, type OrderSide } from './types.js';
 import type { EdgeTrust } from '../edge-trust.js';
 import { POSTING_FROZEN, POSTING_FROZEN_MESSAGE, publicLedgerCode, SETTLEMENT_PENDING } from '../ledger-public-code.js';
 import { privateWrite } from '../route-inventory.js';
-
-/**
- * Close a spot position: matching owns the net, trade funds the close before the engine sees it (#4591).
- *
- *   1. Read the account's signed net on this book from matching. Flat refuses with trade.position_flat: no row, no post.
- *   2. Place a reduce-only market order for exactly that net through `placeOrder`, the one funded door: the row is
- *      written, the hold is posted (a buy at its protection price x qty, a sell in base), and only then is the order
- *      sent to the engine, as an IOC limit at the owner protection price. A refused hold sends nothing.
- *   3. The order's qty is its own, never a sum of the engine's cancellations; fills settle and the leftover hold is
- *      released through the same applySubmitResult/finalize path every order takes.
- *
- * If the position moved between the read and the engine, the engine's reduce-only check refuses a close larger than
- * the position, and that refusal releases the hold like any rejected order.
- *
- * Installed onto TradeService.prototype so trade-service.ts never moves.
- */
 
 export const SPOT_CLOSE_POSITION_PATH = '/api/v1/spot/positions/close';
 
@@ -59,16 +42,10 @@ function asHost(svc: object): CloseHost {
   return svc as unknown as CloseHost;
 }
 
-/** Sum of ceil(price × qty) across buy fills. Not the first price times the total qty. */
 export function sumBuyFillNotional(fills: readonly { readonly price: string; readonly qty: string }[]): Amount {
   return fills.reduce((n, fill) => n + mul(parseAmount(fill.price), parseAmount(fill.qty), 'ceil'), 0n) as Amount;
 }
 
-/**
- * Unit tests in close-position.flatten-hold and slice-futures-amounts still call this. Only a named refusal of the
- * only attempt (`provesPostNotCommitted`, `classifyPostOutcome`) deletes. The close itself now holds before the engine
- * (`placeOrder`).
- */
 export function closeHoldFailureAction(err: unknown): 'keep_recovery' | 'delete_intent' {
   return provesPostNotCommitted(err) && classifyPostOutcome(err) === 'refused' ? 'delete_intent' : 'keep_recovery';
 }
@@ -100,7 +77,6 @@ export async function closeSpotPosition(svc: TradeService, principal: Principal,
   const userId = principal.userId;
   const orderId = orderIdFor(userId, market.id, input.clientOrderId);
   const existing = await host.findOrder(orderId);
-  // A retry is the same command again: placeOrder returns the row, or resumes a hold whose reply was lost.
   if (existing) return host.placeOrder(principal, closeOrderInput(market.id, input.clientOrderId, existing.side, existing.qty));
 
   const cap = market.paper ? null : await host.slippageCap(market.id);
@@ -120,14 +96,11 @@ export async function closeSpotPosition(svc: TradeService, principal: Principal,
   try {
     return await host.placeOrder(principal, closeOrderInput(market.id, input.clientOrderId, side, qty));
   } catch (err) {
-    // A ledger refusal that left no row is the close's own hold, refused before the engine saw it: nothing printed,
-    // nothing held. Anything else (a row kept for recovery, an unknown outcome) is passed on unchanged.
     if (err instanceof LedgerError && !(await host.findOrder(orderId))) throw new CloseNotFundedError(err);
     throw err;
   }
 }
 
-/** The close's hold was refused before the engine: the position is untouched and nothing is held. */
 export class CloseNotFundedError extends Error {
   constructor(readonly ledger: LedgerError) {
     super('the close was not funded and never reached the engine');
@@ -151,19 +124,15 @@ export interface ClosePositionRestDeps {
   closeSpotPosition: (principal: Principal, input: CloseSpotPositionInput) => Promise<OrderRecord>;
 }
 
-/** The close's hold was refused before the engine: nothing printed, nothing held. */
 export const CLOSE_NOT_FUNDED = 'trade.close_not_funded';
 export const CLOSE_NOT_FUNDED_MESSAGE =
   'The close could not be funded, so it was not sent: nothing was traded and nothing is held. Check the balance free for this close';
-/** A close one of whose settlement posts the ledger refused by name; the printed close waits for recovery. */
 export const CLOSE_SETTLEMENT_REFUSED = 'trade.close_settlement_refused';
 export const CLOSE_SETTLEMENT_PENDING_MESSAGE =
   'The close reached the engine and its settlement is not confirmed: read the order before sending it again';
 export const CLOSE_SETTLEMENT_REFUSED_MESSAGE =
   'The close reached the engine and the ledger refused a posting of its settlement; it is held for recovery: read the order before sending it again';
-/** Words only: ledger codes a close's failed settlement is answered as pending for (the posting freeze). */
 const SETTLEMENT_PENDING_ON: Readonly<Record<string, true>> = { 'ledger.frozen': true };
-/** Any other failure: nobody knows how far the close got. */
 export const CLOSE_OUTCOME_UNKNOWN_MESSAGE =
   'The close did not finish and its outcome is not known: read the order before sending it again';
 
@@ -215,28 +184,18 @@ export function attachClosePosition(app: FastifyInstance, deps: ClosePositionRes
         return sendError(reply, status, error.code, error.message);
       }
       if (error instanceof CloseNotFundedError) {
-        // Refused before the engine, in fixed words: the ledger's own message (a freeze's operator reason) is never sent.
         if (publicLedgerCode(error.ledger) === POSTING_FROZEN) {
           return sendError(reply, 503, POSTING_FROZEN, POSTING_FROZEN_MESSAGE);
         }
         return sendError(reply, 400, CLOSE_NOT_FUNDED, CLOSE_NOT_FUNDED_MESSAGE);
       }
       if (error instanceof LedgerError) {
-        // Any other ledger error on a close comes after the hold was posted: the row exists (it may have reached the
-        // engine, or is kept for recovery), so the close exists either way. The body is typed by what the ledger
-        // said, in fixed words: the ledger's own message (a freeze's operator reason, an account id) is never sent.
-        //   - the posting freeze, or an outcome nobody knows (a timeout, a dropped reply, a refusal raised before the
-        //     key lookup such as `ledger.unauthenticated`): its settlement is pending.
-        //   - a refusal the ledger names by its engine (`classifyPostOutcome` 'refused') or a post that never left: a
-        //     posting was refused; earlier posts of the same close may have booked. Held for recovery, its own code.
         const outcome = classifyPostOutcome(error);
         if (SETTLEMENT_PENDING_ON[error.code] === true || outcome === 'unknown') {
           return sendError(reply, 503, SETTLEMENT_PENDING, CLOSE_SETTLEMENT_PENDING_MESSAGE);
         }
         return sendError(reply, 500, CLOSE_SETTLEMENT_REFUSED, CLOSE_SETTLEMENT_REFUSED_MESSAGE);
       }
-      // Anything else (a ledger reply without a code, a transport deadline, a store error): the outcome is unknown, and
-      // its message, which can carry the ledger's raw reply, is never sent.
       req.log.error({ err: error }, 'close-position failed with an untyped error');
       return sendError(reply, 503, SETTLEMENT_PENDING, CLOSE_OUTCOME_UNKNOWN_MESSAGE);
     }

@@ -212,7 +212,6 @@ describe('Owned trading restrictions and identity decision handshake (real Postg
     });
     const [stored] = await db.sql`SELECT decision, admission FROM trade.operation_intents WHERE business_id = 'identity-restricted'`;
     expect(stored).toMatchObject({ decision: { status: 'cancelled', code: 'trade.account_restricted' }, admission: null });
-    // svc-trade's own record says nothing: the restriction is identity's, and svc-trade does not copy it.
     expect(await db.sql`SELECT 1 FROM trade.account_restrictions WHERE user_id = ${user} AND restricted`).toHaveLength(0);
     const restarted = new TradingControls(db.sql, operators, identity);
     await expect(restarted.admit(principalFor(user), 'order.place', 'identity-restricted', { qty: '1' })).rejects.toMatchObject({
@@ -237,7 +236,6 @@ describe('Owned trading restrictions and identity decision handshake (real Postg
     const mapped = toCcxtError(refused);
     expect(mapped).toMatchObject({ status: 403, body: { code: 'PermissionDenied', intafacedCode: 'identity.account_frozen_self' } });
     expect(mapped?.body.message).toMatch(/you froze this account/);
-    // A retry after restart re-reads the stored cancellation and refuses the same way.
     const restarted = new TradingControls(db.sql, operators, identity);
     await expect(restarted.admit(principalFor(user), 'order.place', 'self-frozen', { qty: '1' })).rejects.toMatchObject({
       code: 'identity.account_frozen_self',
@@ -318,7 +316,6 @@ describe('Owned trading restrictions and identity decision handshake (real Postg
     expect(identity.rows.get(user + ':convert:q1')).toMatchObject({
       intent: { authority: { kind: 'standing_instruction', instructionId, ownerService: 'svc-bank' } },
     });
-    // Same business id and payload replays the original; a changed payload conflicts.
     expect(await controls.admitStanding(user, instructionId, 'convert:q1', payload)).toEqual(admission);
     await expect(controls.admitStanding(user, instructionId, 'convert:q1', { qty: '2' })).rejects.toMatchObject({
       code: 'operation.conflict',

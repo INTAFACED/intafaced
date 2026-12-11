@@ -86,6 +86,7 @@
     "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.65.2",
     "@types/node": "^22.20.7",
+    "fast-check": "^4.11.0",
     "knip": "6.51.1",
     "oxc-parser": "0.161.0",
     "oxlint": "1.96.0",

@@ -10,7 +10,6 @@ import { useSession } from '../../session';
 import { venueApi, type VenueKeptOrder } from '../venue-api';
 import type { OrdersT } from './orders-copy';
 
-/** The most pages of kept orders read per wallet; past it the list says only the first ones are read. */
 export const ASSISTANT_ORDER_PAGES = 20;
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
@@ -21,7 +20,6 @@ type State =
   | { status: 'ready'; rows: VenueKeptOrder[]; partial: number | null };
 type Read = Extract<State, { status: 'off' | 'ready' }>;
 
-/** The assistant's orders among what the door kept on one wallet's accounts: those whose origin names an agent key, newest first. */
 export function assistantOrders(kept: readonly VenueKeptOrder[]): VenueKeptOrder[] {
   return kept.filter((o) => o.origin?.startsWith('agent:')).reverse();
 }
@@ -47,12 +45,10 @@ function statusWords(row: VenueKeptOrder, t: OrdersT): string {
   return key ? t(key) : (row.order?.status ?? t('keptUnknown'));
 }
 
-/** Every wallet's kept orders through the door, wallet by wallet, each wallet's newest first; `off` when the door is off. */
 async function readAssistantOrders(venue: ReturnType<typeof venueApi>, signal: AbortSignal): Promise<ApiResult<Read>> {
   const accounts = await venue.agentAccounts(signal);
   if (!accounts.ok) return accounts.code === 'trade.user_venue_off' ? { ok: true, data: { status: 'off' } } : accounts;
   const owners = [...new Set(accounts.data.accounts.map((a) => a.owner.toLowerCase()))];
-  // Wallet by wallet, each wallet's newest first: the door's record gives an order's keep order, not a time to merge by.
   const rows: VenueKeptOrder[] = [];
   let partial: number | null = null;
   for (const owner of owners) {
@@ -74,11 +70,6 @@ async function readAssistantOrders(venue: ReturnType<typeof venueApi>, signal: A
   return { ok: true, data: { status: 'ready', rows, partial } };
 }
 
-/**
- * Orders by your assistant, on `/trade/orders` (J-agents-21 #7): every order the person's own outside assistant placed
- * with its agent key on its agent account, read from the venue through the person's door and tagged "by your
- * assistant". Read only: nothing here signs, sends or cancels.
- */
 export function AssistantOrders({ t, revision }: { t: OrdersT; revision: number }) {
   const { api, userId } = useSession();
   const venue = useMemo(() => venueApi(api), [api]);

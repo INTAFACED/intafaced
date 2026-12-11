@@ -46,9 +46,6 @@ use crate::business_kit::{Bank, Hook, amt, bank, uuid};
 const MAKER: &str = "11111111-1111-4111-8111-111111111111";
 const CHECKER: &str = "22222222-2222-4222-8222-222222222222";
 
-// ---------------------------------------------------------------------------------------------------------------
-// Helpers
-
 fn code(r: &Refusal) -> String {
     match r {
         Refusal::Bank(e) => e.row.code.to_owned(),
@@ -66,7 +63,6 @@ fn refused<T: std::fmt::Debug>(r: Result<T, Refusal>, want: &str) -> Refusal {
     }
 }
 
-/// `bank.business.createAccount` named "Ops Co" in USDT, created by MAKER: the account's id.
 fn account_named(b: &Bank, name: &str, threshold: &str) -> String {
     let id = uuid();
     b.deps(|d| {
@@ -112,7 +108,6 @@ fn propose(b: &Bank, account_id: &str, from: &str, to: &str, amount: &str) -> Pr
     .unwrap()
 }
 
-/// `if (proposed.kind !== 'pending') throw`: the approval's id.
 fn pending_id(p: &Proposed) -> String {
     match p {
         Proposed::Pending(a) => a.id.clone(),
@@ -149,7 +144,6 @@ fn run_payroll(
     })
 }
 
-/// `expect(run.recipients).toHaveLength(2)` and `toEqual(arrayContaining([...]))`.
 fn has_exactly(run: &PayrollRun, want: &[(&str, &str)]) {
     assert_eq!(run.recipients.len(), want.len(), "{:?}", run.recipients);
     for (to, a) in want {
@@ -161,8 +155,6 @@ fn has_exactly(run: &PayrollRun, want: &[(&str, &str)]) {
     }
 }
 
-/// `ledger.post(recipes.businessPayroll({ payrollId, from: accountForSpace(from), recipients }))`, with the body the
-/// slice sends.
 fn book_payroll(b: &Bank, payroll_id: &str, from: &str, recipients: &[(&str, &str)]) -> LedgerTx {
     let input = Json::obj([
         ("payrollId", Json::str(payroll_id)),
@@ -196,7 +188,6 @@ fn insert_run(c: &mut Client, payroll_id: &str, account_id: &str, from: &str, tx
     .unwrap();
 }
 
-/// `seedRun`: a run row and the lines given.
 fn seed_run(
     b: &Bank,
     payroll_id: &str,
@@ -217,7 +208,6 @@ fn seed_run(
     }
 }
 
-/// The stored lines' spaces, by space id.
 fn stored_lines(b: &Bank, payroll_id: &str) -> Vec<String> {
     b.sql()
         .query(
@@ -230,7 +220,6 @@ fn stored_lines(b: &Bank, payroll_id: &str) -> Vec<String> {
         .collect()
 }
 
-/// `ledger.journal().filter((tx) => tx.idempotencyKey === key).length`.
 fn movements(b: &Bank, key: &str) -> usize {
     b.ledger.keys().iter().filter(|k| *k == key).count()
 }
@@ -290,9 +279,6 @@ fn racing_hook(
     });
     (hook, calls, raced_tx)
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// Holds
 
 #[test]
 fn held_funds_cannot_be_double_spent_while_pending() {
@@ -365,9 +351,6 @@ fn maker_cancel_releases_the_hold() {
     assert!(b.ledger.reconciles());
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Payroll
-
 #[test]
 fn pays_every_payroll_recipient_in_one_post_or_none_when_short() {
     let Some(b) = bank() else { return };
@@ -414,8 +397,6 @@ fn two_runs_of_one_payroll_at_once_record_it_once_and_both_get_the_row_that_won_
     let bob = b.pot(MAKER, "USDT", "Contractor");
     b.ledger.fund_user(MAKER, "USDT", "1000");
 
-    // Each round races 8 copies of one payroll. Before the fix the losers' insert raised 23505 on
-    // business_payroll_runs_ledger_tx_id_key instead of absorbing.
     for _round in 0..10 {
         let payroll_id = uuid();
         let recipients = [(alice.as_str(), "4"), (bob.as_str(), "1")];
@@ -447,7 +428,6 @@ fn two_runs_of_one_payroll_at_once_record_it_once_and_both_get_the_row_that_won_
             .get(0);
         assert_eq!(stored, "2");
     }
-    // Paid once per payroll: 10 rounds of 5.
     assert_eq!(b.ledger.available(MAKER, "USDT"), "950");
     assert_eq!(b.balance(&alice), "40");
     assert_eq!(b.balance(&bob), "10");
@@ -676,8 +656,6 @@ fn records_a_payroll_when_the_ledger_client_returns_no_entries() {
         &short_posted,
         &[(alice.as_str(), "40")],
     );
-    // The booked payment pays alice AND bob; this retry names only alice. The ledger refuses a reused key with a
-    // different body, so a client that hides entries can no longer paper over it.
     refused(
         run(short_id, &[(alice.as_str(), "40")]),
         "bank.business_request_conflict",

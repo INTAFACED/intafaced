@@ -79,10 +79,6 @@ const OUTSIDER: &str = "44444444-4444-4444-8444-444444444444";
 const UNKNOWN: &str = "55555555-5555-4555-8555-555555555555";
 const TEAM_URL: &str = "/internal/agents/team-membership";
 
-// ---------------------------------------------------------------------------------------------------------------
-// team-membership.pg.test.ts
-
-/// The seeded database: \`(business, other)\`.
 struct Seeded {
     b: Bank,
     business: String,
@@ -107,7 +103,6 @@ fn member(c: &mut postgres::Client, account: &str, user: &str, role: &str, ago: 
     .unwrap();
 }
 
-/// \`beforeEach\`.
 fn seeded() -> Option<Seeded> {
     let b = bank()?;
     let mut c = b.sql();
@@ -137,7 +132,6 @@ fn not_member() -> Json {
     j(r#"{"ok":false,"reason":"not_member"}"#)
 }
 
-/// \`teamMembershipFor(db.sql, user, business)\`.
 fn read(s: &Seeded, user: &str, business: &str) -> Result<Json, TeamError> {
     team::read(s.b.door.store(), user, business)
 }
@@ -215,7 +209,6 @@ fn matches_ids_in_any_case() {
     );
 }
 
-/// Members past the seeded three, so the team is \`count + 3\`.
 fn add_viewers(s: &Seeded, count: usize) {
     s.b.sql()
         .execute(
@@ -270,7 +263,6 @@ fn answers_business_closed_never_the_team_to_a_member_of_a_closed_business() {
     assert_eq!(answer(&s, OUTSIDER, &s.business), not_member());
 }
 
-/// \`post(body, service)\` through \`app.inject\`.
 fn post(s: &Seeded, body: &str, service: &str) -> (u16, Json) {
     rest(&s.b, Some(service), TEAM_URL, body)
 }
@@ -299,7 +291,6 @@ fn code(body: &Json) -> String {
 #[test]
 fn refuses_an_unsigned_caller_another_service_and_a_bad_body_without_reading() {
     let Some(s) = seeded() else { return };
-    // Any read now fails (503): each refusal below is answered before the database is read.
     s.b.sql()
         .batch_execute("ALTER TABLE bank.business_members RENAME TO business_members_away")
         .unwrap();
@@ -321,7 +312,6 @@ fn refuses_an_unsigned_caller_another_service_and_a_bad_body_without_reading() {
         assert_eq!(status, 400, "{body}: {}", bad.compact());
         assert_eq!(code(&bad), "bank.team_membership_input", "{body}");
     }
-    // The control: past those checks the broken table is read, and fails.
     let (status, read) = post(&s, &ask(ADMIN, &s.business), "svc-agents");
     assert_eq!(status, 503, "{}", read.compact());
 }
@@ -345,19 +335,16 @@ fn answers_503_with_a_typed_code_never_the_error_text_when_the_read_fails_or_bre
     let unavailable = j(
         r#"{"error":"business team could not be read","code":"bank.team_membership_unavailable"}"#,
     );
-    // The TypeScript's broken answer: the contract refuses it.
     let Some(s) = seeded() else { return };
     let broken = j(&format!(
         r#"{{"ok":true,"businessId":"{}","role":"admin","members":[]}}"#,
         s.business
     ));
     assert_eq!(team::checked(&broken), None);
-    // A read that breaks the contract: a member whose id is blank.
     member(&mut s.b.sql(), &s.business, "   ", "viewer", "1 minute");
     let (status, body) = post(&s, &ask(ADMIN, &s.business), "svc-agents");
     assert_eq!(status, 503, "{}", body.compact());
     assert_eq!(body, unavailable);
-    // A read that fails.
     let Some(s) = seeded() else { return };
     s.b.sql()
         .batch_execute("ALTER TABLE bank.business_members RENAME TO business_members_away")
@@ -367,15 +354,10 @@ fn answers_503_with_a_typed_code_never_the_error_text_when_the_read_fails_or_bre
     assert_eq!(body, unavailable);
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// business-directory.test.ts
-
 const DIR_SECRET: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
-/// What the fake identity answers each request.
 type Answerer = Arc<dyn Fn(&HttpRequest) -> Result<HttpResponse, FetchError> + Send + Sync>;
 
-/// \`vi.fn(fetch)\`: records each request, answers with \`answerer\`.
 #[derive(Clone)]
 struct Wire {
     sent: Arc<Mutex<Vec<HttpRequest>>>,
@@ -423,7 +405,6 @@ fn http_directory(
     )
 }
 
-/// A directory the door holds while the test also reads it: the same client behind an \`Arc\`.
 struct Shared(Arc<dyn Directory>);
 
 impl Directory for Shared {
@@ -438,7 +419,6 @@ impl Directory for Shared {
     }
 }
 
-/// Records each lookup; every lookup is a miss.
 #[derive(Clone, Default)]
 struct Asked(Arc<Mutex<Vec<Lookup>>>);
 
@@ -463,8 +443,6 @@ impl Freeze for Open {
     }
 }
 
-/// A door over a fresh migrated database whose business directory is \`directory\` (\`business_kit::door_over\` with
-/// another directory), with one business: \`ADMIN\` its administrator.
 fn door_with(directory: Box<dyn Directory>) -> Option<(TestDb, BankDoor, String)> {
     let db = TestDb::new_migrated()?;
     let identity = Identity::default();
@@ -529,7 +507,6 @@ fn door_with(directory: Box<dyn Directory>) -> Option<(TestDb, BankDoor, String)
     Some((db, d, business))
 }
 
-/// The refusal's code and the sentence it is sent with.
 fn refusal<T: std::fmt::Debug>(r: Result<T, Refusal>) -> (String, String) {
     match r {
         Err(Refusal::Bank(e)) => (e.row.code.to_owned(), e.message),
@@ -537,12 +514,10 @@ fn refusal<T: std::fmt::Debug>(r: Result<T, Refusal>) -> (String, String) {
     }
 }
 
-/// \`business.members\`: the team list, which reads every member's handle.
 fn team_of(d: &BankDoor, business: &str) -> Result<Json, Refusal> {
     d.transfers_deps(|deps| svc::team(deps, business, ADMIN))
 }
 
-/// \`business.resolveRecipientSpace\` as \`ADMIN\`.
 fn lookup(
     d: &BankDoor,
     business: &str,
@@ -617,7 +592,6 @@ fn refuses_when_identity_is_not_connected_and_names_that() {
     assert_eq!(code, "bank.business_directory_unset");
 }
 
-/// \`2026-10-29T06:00:00.500Z\`, in whole seconds.
 const PINNED: i64 = 1_793_253_600;
 
 fn header<'a>(req: &'a HttpRequest, name: &str) -> Option<&'a str> {
@@ -666,11 +640,9 @@ fn reads_identity_and_treats_a_missing_route_as_unset() {
 fn a_404_names_the_unpublished_directory_route() {
     let wire = Wire::new(|_| reply(404, "no"));
     let directory = http_directory(DIR_SECRET, &wire, None);
-    // Reason `unset`, as the TypeScript's `BusinessDirectoryError(UNSET_404, 'unset')`.
     let missing = directory.handles_of(&["a".to_owned()]).unwrap_err();
     assert_eq!(missing, DirError::Missing);
     assert!(missing.unset());
-    // The message the slice refuses with, from this client.
     let Some((_db, d, business)) = door_with(Box::new(Shared(Arc::new(directory)))) else {
         return;
     };
@@ -702,9 +674,6 @@ fn a_transport_failure_is_unavailable_and_does_not_invent_a_handle() {
     );
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// business-directory-keys.test.ts
-
 const KEYS_SECRET: &str = "test-internal-service-secret-32-chars";
 
 fn unhex(s: &str) -> Vec<u8> {
@@ -714,7 +683,6 @@ fn unhex(s: &str) -> Vec<u8> {
         .collect()
 }
 
-/// RFC 8032, section 7.1, test 1: the seed and its public half.
 const RFC8032_SEED: &str = "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60";
 const RFC8032_PUBLIC: &str = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
 
@@ -761,8 +729,6 @@ impl Keys {
     }
 }
 
-/// \`judged(s, verifier, mode)\`: \`verifyServiceRequest\` fed the request as it went on the wire (\`url.pathname +
-/// url.search\`); no mode is the TypeScript's default, dual.
 fn judged(
     req: &HttpRequest,
     method: &str,
@@ -794,7 +760,6 @@ fn as_sent(req: &HttpRequest, verifier: &ServiceVerifier, mode: Option<Mode>) ->
     judged(req, &req.method, path_of(req), verifier, mode)
 }
 
-/// \`handlesOf(['u-1'])\` through a recording wire that answers no handles.
 fn handles_call(s2s: Option<(Arc<ServiceSigner>, Mode)>) -> Vec<HttpRequest> {
     let wire = Wire::new(|_| reply(200, r#"{"handles":[]}"#));
     http_directory(KEYS_SECRET, &wire, s2s)

@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// The desk's Search key (the shortcuts sheet's "/"): alone it puts focus in the desk's market search, the chart's where
-// the layout has one; typed inside a field it stays a slash, and with a dialog open it does nothing.
 import { act, useRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -48,7 +46,6 @@ const named = (label: string) => host.querySelector<HTMLInputElement>(`[aria-lab
 
 describe("the desk's / key", () => {
   it("puts focus in the chart's market search, else the first panel's, ahead of the app bar's own / key", () => {
-    // The app bar's search listens for / on the same window and was there first (app/TopSearch.tsx).
     const appBar = (e: KeyboardEvent) => {
       if (e.key === '/' && !e.defaultPrevented) named('Note').focus();
     };
@@ -113,7 +110,6 @@ describe("the desk's / key", () => {
     } finally {
       savePreferences({ deskKeys: true });
     }
-    // On again, Ctrl K moves there.
     expect(press(document.body, { key: 'k', code: 'KeyK', ctrlKey: true }).defaultPrevented).toBe(true);
     expect(document.activeElement).toBe(named('Chart search'));
   });

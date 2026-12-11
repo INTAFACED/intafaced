@@ -4,15 +4,6 @@ import { adminSessionErrorResponse } from '@/lib/founder-session';
 import { moduleDisabledResponse } from '@/lib/modules';
 import { changeTeam, isTeamOp, loadTeam } from '@/lib/academy/team-server';
 
-/**
- * The course team desk (J-academy-18, AC-roles-01).
- *
- *   GET ?courseId=<uuid>   the course's team (none: the academy-wide team), every role and the custom role limit
- *   POST { op: 'propose' | 'confirm' | 'saveRole' | 'setRoleActive', ... }
- *
- * A role change waits for a second founder; svc-academy checks the roles of each founder on the course.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;

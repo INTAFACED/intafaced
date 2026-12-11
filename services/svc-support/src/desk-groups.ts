@@ -1,11 +1,3 @@
-/**
- * Desk groups and ticket visibility.
- *
- * A group is a named set of staff and a ticket may sit in one group. While no
- * group exists, every support:ops caller sees the whole queue, as before. Once
- * any group exists the rule in `deskCanSee` applies on every operator path.
- * Group state lives only here: tickets in the contract carry no group field.
- */
 import { randomUUID } from 'node:crypto';
 import type { Sql, TransactionSql } from 'postgres';
 import type { StaffRole } from './desk-staff.js';
@@ -31,19 +23,13 @@ export interface GroupLogEntry {
 export interface GroupBook {
   list(): Promise<DeskGroup[]>;
   get(groupId: string): Promise<DeskGroup | null>;
-  /** Creates (no id) or renames (id). Null when the id is unknown; throws `support.group_name_taken` on a duplicate name. */
   save(input: { id?: string; name: string; by: string; at: string }): Promise<DeskGroup | null>;
-  /** Null when the group is unknown; `duplicate` when already a member. */
   addMember(input: { groupId: string; userId: string; by: string; at: string }): Promise<'added' | 'duplicate' | 'unknown_group'>;
-  /** Removing a person who is not a member is a no-op. */
   removeMember(input: { groupId: string; userId: string; by: string; at: string }): Promise<'removed' | 'absent' | 'unknown_group'>;
   groupsOfUser(userId: string): Promise<string[]>;
   groupOfTicket(ticketId: string): Promise<string | null>;
-  /** groupId null takes the ticket out of its group. Unknown group is refused. */
   setTicketGroup(input: { ticketId: string; groupId: string | null; by: string; at: string }): Promise<'ok' | 'unknown_group'>;
-  /** Ticket ids placed in a group, for list filtering. */
   groupedTickets(): Promise<Map<string, string>>;
-  /** One group's log, oldest first: every change with who made it. */
   history(groupId: string): Promise<GroupLogEntry[]>;
 }
 
@@ -309,11 +295,6 @@ export interface DeskViewer {
   readonly groupIds: readonly string[];
 }
 
-/**
- * The visibility rule once any group exists. Assigned to you, in one of your
- * groups, or in nobody's group and you are a lead (so a new ticket can reach
- * a group), or the owner has marked your role as all-groups.
- */
 export function deskCanSee(
   viewer: DeskViewer,
   ticket: { assigneeId: string | null },

@@ -1,8 +1,3 @@
-//! The `metering` slice's seven calls, answered as the TypeScript answers them, each past the door's own checks.
-//!
-//! `usage.current`, `usage.summary`, `analytics.summary`, `usage.settle` and `usage.settleSession` answer through the
-//! main router's guard (`toTRPCError`); `spend.limits.get` and `set` through the spend router's own.
-
 use service_kit::json::Json;
 use service_kit::money::format_amount;
 use service_kit::pg::Pool;
@@ -15,7 +10,6 @@ use crate::errors::{Refusal, to_trpc};
 use crate::metering::meter::{self, Settlement};
 use crate::metering::{Metering, review, settle, spend};
 
-/// The pool, or the engine's outage the TypeScript answers when its database is not there.
 fn pool(store: &Store) -> Result<&Pool, Refusal> {
     store.pool().map_err(|e| Refusal::Other(e.message))
 }
@@ -28,8 +22,6 @@ fn text(input: &Value, key: &str) -> Option<String> {
     input.get(key).as_str().map(str::to_owned)
 }
 
-/// `ownedSession`: a session that is not there and one that is someone else's answer the same, so the call is no
-/// oracle for other people's session ids.
 fn owned_session(pool: &Pool, session_id: &str, user_id: &str) -> Result<(), Refusal> {
     match settle::session(pool, session_id).map_err(|e| Refusal::Other(e.to_string()))? {
         Some(s) if s.user_id == user_id => Ok(()),
@@ -49,7 +41,6 @@ fn settlement(s: &Settlement) -> Json {
     ])
 }
 
-/// The main router's calls, through `toTRPCError`.
 fn main_router(ctx: &Ctx<'_>, store: &Store, m: &Metering) -> Result<Json, Refusal> {
     let input = &ctx.input;
     match ctx.call.path {
@@ -125,7 +116,6 @@ fn main_router(ctx: &Ctx<'_>, store: &Store, m: &Metering) -> Result<Json, Refus
     }
 }
 
-/// The spend router's calls, through its own guard.
 fn spend_router(ctx: &Ctx<'_>, store: &Store) -> Result<Json, TrpcError> {
     let Ok(pool) = store.pool() else {
         return Err(spend::to_trpc(spend::database_unset()));
@@ -158,7 +148,6 @@ fn spend_router(ctx: &Ctx<'_>, store: &Store) -> Result<Json, TrpcError> {
     }
 }
 
-/// One call of the slice.
 pub fn handle(ctx: &Ctx<'_>, store: &Store, m: &Metering) -> Result<Option<Json>, TrpcError> {
     if ctx.call.path.starts_with("spend.") {
         return spend_router(ctx, store).map(Some);

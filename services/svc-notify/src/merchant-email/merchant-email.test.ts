@@ -68,7 +68,6 @@ const invite = (over: Partial<Extract<MerchantPayEvent, { name: 'invited' }>> = 
 
 const samples: readonly MerchantPayEvent[] = [refund(), payout(), dispute(), invite()];
 
-/** Records deliver() calls. A retryable failure is thrown before the call is counted as a send. */
 class SpyEmail implements NotificationChannel {
   readonly channel = 'email' as const;
   readonly unavailableReason = null;

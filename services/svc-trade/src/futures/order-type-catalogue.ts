@@ -1,21 +1,3 @@
-/**
- * Futures order-type catalogue (D-orders-01).
- *
- * Served at `GET /api/v1/futures/order-types`. Every order type, time in force
- * and ticket flag is listed with `state: available | refused`, so a ticket can
- * show each one and the typed reason it is refused instead of hiding it.
- *
- * Derived, never hard-coded on the client: `market` and `reduceOnly` are
- * available only while the capability matrix claims the open door
- * (`openPosition`) as supported; resting types refuse with the code the
- * resting door itself throws (conditional-orders/resting.ts), because futures
- * are market-at-mark only until resting futures orders are decided (P-1).
- *
- * While futures orders go through the matching book (TRADE_FUTURES_MATCHING_ENABLED, futures ADR slice 6), the
- * catalogue follows that path instead: a market order (IOC at the band edge) and a limit order (rests GTC) are
- * available, and a reduce-only order is how a position closes. Everything that path does not take refuses with
- * `trade.order_type_unsupported` and says why.
- */
 import { CCXT_CAPABILITY_MATRIX, type CcxtCapabilityRow } from '../ccxt-capability-matrix.js';
 import { FUTURES_RESTING_UNSUPPORTED } from './conditional-orders/resting.js';
 
@@ -23,7 +5,7 @@ const FUTURES_ORDER_TYPE_UNSUPPORTED = 'trade.order_type_unsupported';
 
 const FUTURES_ORDER_TYPES = ['market', 'limit', 'post_only', 'scaled', 'twap'] as const;
 const FUTURES_TIME_IN_FORCE = ['GTC', 'IOC', 'FOK', 'GTD'] as const;
-export const FUTURES_TICKET_FLAGS = ['reduceOnly', 'postOnly'] as const;
+const FUTURES_TICKET_FLAGS = ['reduceOnly', 'postOnly'] as const;
 
 export type FuturesOrderTypeId = (typeof FUTURES_ORDER_TYPES)[number];
 export type FuturesTimeInForce = (typeof FUTURES_TIME_IN_FORCE)[number];
@@ -56,7 +38,6 @@ function openDoorSupported(matrix: readonly CcxtCapabilityRow[]): boolean {
   return row !== undefined && row.kind === 'supported';
 }
 
-/** Build the catalogue for one listed futures market from the capability matrix. */
 export function buildFuturesOrderTypeCatalogue(
   marketSymbol: string,
   matrix: readonly CcxtCapabilityRow[] = CCXT_CAPABILITY_MATRIX,
@@ -75,7 +56,6 @@ export function buildFuturesOrderTypeCatalogue(
   };
 }
 
-/** The catalogue while futures orders go through the matching book. */
 function bookCatalogue(marketSymbol: string): FuturesOrderTypeCatalogue {
   const available = <Id extends string>(id: Id): CatalogueEntry<Id> => ({ id, state: 'available' });
   return {

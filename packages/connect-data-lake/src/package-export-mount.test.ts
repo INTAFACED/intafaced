@@ -12,7 +12,6 @@ import * as retentionMaintenance from './retention-maintenance.js';
 import * as retentionPolicy from './retention-policy.js';
 import * as retentionPurge from './retention-purge.js';
 
-/** Each symbol the package entry must mount, and the module that implements it. */
 const MOUNTED: ReadonlyArray<readonly [keyof typeof entry, Record<string, unknown>]> = [
   ['ingestCaptureLakeBatch', batch],
   ['describeIngestCaptureLakeBatch', batch],

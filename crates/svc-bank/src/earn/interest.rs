@@ -1,20 +1,12 @@
-//! `earn/interest.ts`: pure arithmetic, no I/O. Every rounding is down, in the reserve's favour: a unit invented by
-//! rounding up would have to come out of a pool reserve funded for a smaller number.
-
 use std::collections::BTreeMap;
 
 use service_kit::money::{Amount, Rounding, mul_ratio};
 use service_kit::time::Instant;
 
-/// `DAYS_PER_YEAR`: simple daily accrual.
 pub const DAYS_PER_YEAR: i64 = 365;
 
-/// One UTC day in milliseconds.
 pub const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
-/// `dailyInterest(principal, aprBps, daysPerYear)`: one day of simple interest, `mulBps(.., 'floor')` then
-/// `div(.., parseAmount(daysPerYear), 'floor')`. `None` is the TypeScript's `RangeError` for a rate that is not a
-/// non-negative whole number.
 pub fn daily_interest(principal: Amount, apr_bps: i64, days_per_year: i64) -> Option<Amount> {
     if principal <= Amount::ZERO {
         return Some(Amount::ZERO);
@@ -34,7 +26,6 @@ pub fn daily_interest(principal: Amount, apr_bps: i64, days_per_year: i64) -> Op
     ))
 }
 
-/// `AccruingPosition`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Accruing {
     pub position_id: String,
@@ -42,23 +33,19 @@ pub struct Accruing {
     pub principal: Amount,
 }
 
-/// One payout of a day's plan: one per person, never per saving.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Payout {
     pub user_id: String,
     pub amount: Amount,
 }
 
-/// `AccrualPlan`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Plan {
     pub payouts: Vec<Payout>,
     pub total: Amount,
-    /// Savings whose day rounded to nothing: counted, not dropped silently.
     pub dust: usize,
 }
 
-/// `planAccrual`: interest per person, in user id order (JavaScript's string order: UTF-16 code units), dust skipped.
 pub fn plan_accrual(positions: &[Accruing], apr_bps: i64, days_per_year: i64) -> Option<Plan> {
     let mut per_user: BTreeMap<Vec<u16>, (String, Amount)> = BTreeMap::new();
     let mut dust = 0;
@@ -85,24 +72,20 @@ pub fn plan_accrual(positions: &[Accruing], apr_bps: i64, days_per_year: i64) ->
     })
 }
 
-/// `accrualDate`: `YYYY-MM-DD` in UTC, the accrual day and half of its key.
 pub fn accrual_date(at: Instant) -> String {
     at.iso()[..10].to_owned()
 }
 
-/// `accrualBoundary`: the start of the UTC accrual day.
 pub fn accrual_boundary(at: Instant) -> Instant {
     Instant(at.0.div_euclid(DAY_MS) * DAY_MS)
 }
 
-/// `Date.parse('<day>T00:00:00Z')` for a `YYYY-MM-DD` day.
 pub fn day_start(day: &str) -> Option<Instant> {
     service_kit::time::js_date(&format!("{day}T00:00:00Z"))
 }
 
 #[cfg(test)]
 mod tests {
-    //! `interest.test.ts`'s arithmetic.
     #![allow(clippy::unwrap_used, reason = "a test")]
     use super::*;
     use service_kit::money::parse_amount;
@@ -113,7 +96,6 @@ mod tests {
 
     #[test]
     fn a_day_of_interest_rounds_down_in_the_reserves_favour() {
-        // 1000 at 5% a year: 50 a year, 0.136986301369863013 a day (floored).
         assert_eq!(
             daily_interest(a("1000"), 500, DAYS_PER_YEAR),
             Some(a("0.136986301369863013"))
@@ -127,7 +109,6 @@ mod tests {
             Some(Amount::ZERO)
         );
         assert_eq!(daily_interest(a("1000"), -1, DAYS_PER_YEAR), None);
-        // The smallest unit at a small rate earns nothing.
         assert_eq!(
             daily_interest(Amount::from_scaled(1), 1, DAYS_PER_YEAR),
             Some(Amount::ZERO)

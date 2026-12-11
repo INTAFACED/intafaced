@@ -1,8 +1,3 @@
-// The carry (ci-review.mjs carriedVerdict, writeCarried; project-state #3728): a head whose diff against main is byte for
-// byte an earlier reviewed head's carries that head's verdicts. The diffs here are real `git diff base...head` text from a
-// scratch repository, the shape the compare API returns, so "a main that changed a patched file changes the diff" is
-// checked on git's own output, not assumed. Failure it prevents: 111 of 699 CI reviews over 48 h to 22 Nov 2026 re-read
-// a patch an earlier head of the same pull request had already passed, after a merge of main.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -28,7 +23,6 @@ function repo() {
   return { dir, git, commit };
 }
 
-// A pull request's branch: one patch to a.txt, reviewed at `first`; main then moves, and the branch merges it in.
 const LINES = Array.from({ length: 12 }, (_, i) => `line ${i}`);
 const A = `${LINES.join('\n')}\n`;
 const PATCHED = `${[...LINES.slice(0, -1), 'line 11 fixed'].join('\n')}\n`;
@@ -69,8 +63,8 @@ const io = (s, jobsByRun) => ({
   pull: { number: PR, head: s.head, base: s.base },
   attempts: async (r) => [jobsByRun[r.id] ?? []],
   diffOf: s.diffOf,
-  baseAtOf: async () => Date.parse('2026-11-22T08:00:00Z'), // main had the merge base before any review here
-  briefsAt: Date.parse('2026-11-22T07:00:00Z'), // and the briefs as they stand
+  baseAtOf: async () => Date.parse('2026-11-22T08:00:00Z'),
+  briefsAt: Date.parse('2026-11-22T07:00:00Z'),
 });
 const carry = async (s, runs, jobsByRun) => carriedVerdict({ ...io(s, jobsByRun), runs, diff: await s.diffOf(s.head) });
 
@@ -87,7 +81,6 @@ test('the same patch over a main that touched other files carries the earlier PA
 });
 
 test('the same patch over a main that touched a patched file is reviewed afresh', async () => {
-  // main changes the patched file's first line, far from the patch's last: the merge is clean and the patch the same.
   const s = scene({ 'a.txt': `line 0 changed on main\n${LINES.slice(1).join('\n')}\n` });
   assert.equal(
     s
@@ -163,7 +156,6 @@ test('a head with no verdict, another pull request, or a run outside the workflo
 
 test('a FAIL on any matching head stands over a PASS on another, and only the newest CARRY_HEADS heads are read', async () => {
   const s = scene({ 'b.txt': 'b\nmoved on main\n' });
-  // Two heads with one diff (the second an empty commit on the first): a FAIL on either stands over the other's PASS.
   const twin = s.git('commit-tree', `${s.first}^{tree}`, '-p', s.first, '-m', 'empty');
   const runs = [run(1, s.first, '2026-11-22T09:00:00Z'), run(2, twin, '2026-11-22T10:00:00Z')];
   assert.equal((await carry(s, runs, { 1: [job(s.first, 'success')], 2: [job(twin, 'failure')] })).review, 'FAIL');
@@ -205,8 +197,6 @@ test('an earlier head whose merge base reached main after it was reviewed carrie
 });
 
 test('a brief changed on main since the earlier review carries nothing, so a FAIL a new owner entry answers is reviewed again', async () => {
-  // intafaced#10229, 23 Nov 2026: reviewed and FAILed at 05:50 UTC for want of an owner decision; the entry merged into
-  // REVIEW.md at 06:41; the branch merged main at 06:44, and its same patch still carried the 05:50 FAIL.
   const s = scene({ 'b.txt': 'b\nmoved on main\n' });
   const runs = [run(1, s.first, '2026-11-23T05:50:00Z')];
   const jobs = { 1: [job(s.first, 'failure', 'success')] };
@@ -218,8 +208,6 @@ test('a brief changed on main since the earlier review carries nothing, so a FAI
   assert.equal(await at(undefined), null);
 });
 
-// intafaced #13395: `ci-review.mjs diff` spent ~36 GitHub calls a run, most of them in the carry, which read every run's
-// jobs once for the review part and again for the test part, and read jobs that a draft's skipped run never ran.
 test('the carry reads each run once for both parts, never a run skipped whole, and the brief dates only when a head could carry', async () => {
   const s = scene({ 'b.txt': 'b\nmoved on main\n' });
   const diff = await s.diffOf(s.head);
@@ -237,31 +225,25 @@ test('the carry reads each run once for both parts, never a run skipped whole, a
     attempts: async (r) => (read.push(r.id), base.attempts(r)),
     briefsAt: async () => (briefReads++, base.briefsAt),
   };
-  // The same verdict as when every run is read twice and the dates are given (the tests above).
   assert.deepEqual(await carriedVerdict(args), { from: s.first.toLowerCase(), review: 'PASS', tests: 'PASS' });
   assert.deepEqual(read.sort(), [1, 3], 'run 1 once for both parts; run 3 (a re-run attempt) read; run 2 (skipped, one attempt) never');
   assert.equal(briefReads, 1);
-  // A FAIL in a run read once still stands for both parts.
   const failing = { 1: [job(s.first, 'failure', 'success')] };
   assert.deepEqual(await carriedVerdict({ ...args, attempts: io(s, failing).attempts }), {
     from: s.first.toLowerCase(),
     review: 'FAIL',
     tests: 'PASS',
   });
-  // An earlier head with another patch: the brief dates are never read, and nothing carries.
   briefReads = 0;
   assert.equal(await carriedVerdict({ ...args, diff: `${diff}\n` }), null);
   assert.equal(briefReads, 0);
-  // A head whose runs were all skipped whole: neither its jobs nor its patch is read.
   let diffReads = 0;
   const onlySkipped = { ...args, runs: [skipped], diffOf: async (sha) => (diffReads++, s.diffOf(sha)) };
   read.length = 0;
   assert.equal(await carriedVerdict(onlySkipped), null);
   assert.deepEqual([read, diffReads], [[], 0]);
-  // No earlier head: nothing read, nothing carried.
   briefReads = 0;
   assert.equal(await carriedVerdict({ ...args, runs: [] }), null);
   assert.equal(briefReads, 0);
-  // An unread brief date, read lazily, still carries nothing.
   assert.equal(await carriedVerdict({ ...args, briefsAt: async () => NaN }), null);
 });

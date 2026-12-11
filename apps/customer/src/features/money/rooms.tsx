@@ -149,7 +149,6 @@ function spaceName(space: Space) {
     value4: space.lockedUntil && Date.parse(space.lockedUntil) > Date.now() ? copyText('rooms.locked.suffix') : '',
   });
 }
-/** The review a named space's archive opens (the `spaces` room, spaces/SpacesRoom.tsx). */
 export function archiveSpaceSpec(space: Space): ActionSpec {
   return {
     title: copyText('rooms.archive.space'),
@@ -163,11 +162,6 @@ export function archiveSpaceSpec(space: Space): ActionSpec {
     submit: copyText('rooms.archive.label'),
   };
 }
-/**
- * The review a named space's own Add money or Move to Main opens (the `spaces` room, spaces/SpacesRoom.tsx): one move
- * between the person's Main and that space in the same asset, sent as the very transfer Transfers sends, checked the same
- * way against the balances last read.
- */
 export function moveSpaceSpec(spaces: Space[], from: Space, to: Space, direction: 'in' | 'out'): ActionSpec {
   const words = spaceCopy.t(direction === 'in' ? 'addMoney' : 'moveToMain');
   return {
@@ -187,7 +181,6 @@ export function moveSpaceSpec(spaces: Space[], from: Space, to: Space, direction
     submit: words,
   };
 }
-/** The review Create space opens (the `spaces` room, spaces/SpacesRoom.tsx), with the asset picker of what the person holds. */
 export function createSpaceSpec(assetField: ReturnType<typeof assetSelectField>): ActionSpec {
   return {
     title: copyText('rooms.create.space'),
@@ -217,7 +210,6 @@ export function createSpaceSpec(assetField: ReturnType<typeof assetSelectField>)
     }),
   };
 }
-/** An ISO instant as the local `datetime-local` value the form shows. */
 function localInput(at: string): string {
   const d = new Date(at);
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -266,7 +258,6 @@ function ScheduleActions({
                     scheduleId: row.id,
                     revision: row.revision,
                     amount: values.amount,
-                    // The form shows minutes: an end left as it was keeps the stored instant, seconds included.
                     endsAt: !values.endsAt
                       ? null
                       : row.endsAt && values.endsAt === localInput(row.endsAt)
@@ -481,7 +472,6 @@ function Schedules({ open }: { open: (spec: ActionSpec) => void }) {
     </div>
   );
 }
-/** The customer's other accounts in the same asset, the only places a space-to-space move can go. */
 function ownSpaces(spaces: Space[], from: Space | undefined, owner: string): Space[] {
   if (!from) return [];
   return spaces.filter((space) => space.id !== from.id && space.assetId === from.assetId && currentSpace(spaces, space.id, owner));
@@ -491,9 +481,7 @@ function Transfers({ open, search }: { open: (spec: ActionSpec) => void; search:
   const context = spaceContext(search, 'from');
   const [limit, setLimit] = useState(context.status === 'valid' ? 200 : 50);
   const query = useSpaces(limit);
-  // The plan's rule for paying more than the balance holds (J-bank-02 #8): shown under the form and in the review.
   const plan = usePlanTerms();
-  // Read at review time, not when the dialog opened: terms that arrive or reload later still reach the review.
   const planTerms = useRef(plan.resource);
   planTerms.current = plan.resource;
   const [fromId, setFrom] = useState(context.status === 'valid' ? context.id : '');
@@ -704,12 +692,10 @@ function Transfers({ open, search }: { open: (spec: ActionSpec) => void; search:
     </BankPage>
   );
 }
-/** The way into the direct debits room from Transfers. */
 function DirectDebitsLink() {
   const { t } = directDebitsCopy.useCopy();
   return <LinkLine href={bankPath('direct-debits')} label={t('open')} hint={t('openHint')} />;
 }
-/** The `recovery` room (RC-identity-08): where a person named to receive someone's account claims it with their keys. */
 function RecoveryClaimRoom() {
   const { t } = recoveryClaimCopy.useCopy();
   return (
@@ -718,18 +704,14 @@ function RecoveryClaimRoom() {
     </BankPage>
   );
 }
-/** The way into the recovery claim room from the bank's services. */
-/** The way into the money calendar from Transfers. */
 function CalendarLink() {
   const { t } = calendarCopy.useCopy();
   return <LinkLine href={bankPath('calendar')} label={t('open')} hint={t('openHint')} />;
 }
-/** The way into reminders, failure notices and notification choices from Transfers. */
 function RulesLink() {
   const { t } = rulesCopy.useCopy();
   return <LinkLine href={bankPath('rules')} label={t('open')} hint={t('openHint')} />;
 }
-/** The `loans-apply` room, `?product=<id>`: choose a loan, work out its collateral, check what applies and open it (J-bank-09). */
 function LoanApplyRoom({ search, open }: { search: string; open: (spec: ActionSpec) => void }) {
   const { t } = loanApplyCopy.useCopy();
   const productId = new URLSearchParams(search).get('product');
@@ -739,12 +721,10 @@ function LoanApplyRoom({ search, open }: { search: string; open: (spec: ActionSp
     </BankPage>
   );
 }
-/** The `loans-detail` room, `?loan=<id>`: one loan's payoff quote, projection and statement, inside the Loans room (J-bank-11 #1). */
 function LoanDetailPage({ search }: { search: string }) {
   const loanId = new URLSearchParams(search).get('loan');
   return <LoanDetailRoom loanId={loanId && loanId.trim() !== '' ? loanId : null} />;
 }
-/** The `salary` room: salary paid in by direct deposit, inside the Overview room (J-bank-30). */
 function SalaryPage({ open }: { open: (spec: ActionSpec) => void }) {
   return (
     <BankPage room="Overview" title={salaryCopy.t('title')} description={salaryCopy.t('description')}>
@@ -753,7 +733,6 @@ function SalaryPage({ open }: { open: (spec: ActionSpec) => void }) {
   );
 }
 
-/** The `statements` room: the statement and export centre, inside the Analytics room (J-portfolio-11, PF-statements-01). */
 function StatementsRoom() {
   const { t } = statementCentreCopy.useCopy();
   return (
@@ -764,7 +743,6 @@ function StatementsRoom() {
     </BankPage>
   );
 }
-/** The `ramps-cash-out` room: cash out to a linked bank account, inside the Ramps room. */
 function CashOutRoom() {
   const { t } = cashOutCopy.useCopy();
   return (
@@ -774,7 +752,6 @@ function CashOutRoom() {
   );
 }
 type BankScreen = (props: { search: string; open: (spec: ActionSpec) => void }) => React.ReactNode;
-/** The screen each Bank room draws: a key for every room of the one table (app/rooms/money.ts), and no other. */
 const bankScreens: Record<BankRoomId, BankScreen> = {
   overview: () => <BankOverview />,
   spaces: ({ open, search }) => <SpacesRoom open={open} search={search} />,

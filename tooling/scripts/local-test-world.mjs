@@ -54,19 +54,12 @@ const PSQL = path.join(localPgBin(), 'psql');
 const DB_NAME = 'intafaced_local_test';
 const POLL_MS = 5000;
 
-/** The one place to change welcome amounts. Only assets that exist in ledger.assets are credited. */
 export const WELCOME_AMOUNTS = { USDT: '10000', BTC: '0.25', ETH: '2' };
 
-/** The counterparty. Handles allow letters, digits and underscore only (identity router.ts register regex). */
-/**
- * The separate LOCAL TEST account that owns the sandbox merchant. Not the main test customer, not a person.
- * Its credentials and TOTP secret live in `stackPaths().merchantOwner` (merchant-owner.json, mode 600).
- */
 export const MERCHANT_OWNER = { handle: 'test_merchant_owner', email: 'test-merchant-owner@local-test.invalid' };
 
 export const FRIEND = { handle: 'test_friend', email: 'test-friend@local.test' };
 
-/** What the friend sends the newest real user on `seed`. Labels live in the log only (no memo field in Bank). */
 export const SEED_TRANSFERS = [
   { asset: 'USDT', amount: '25', label: 'Lunch — test' },
   { asset: 'BTC', amount: '0.001', label: 'Test transfer' },
@@ -75,14 +68,8 @@ export const SEED_TRANSFERS = [
 
 const LABEL = 'LOCAL TEST WORLD — test funds and a test counterparty, not real money';
 
-// ── Containment guard (exported for tests) ──────────────────────────────────
-
 export class GuardError extends Error {}
 
-/**
- * The state folder of the stack that is actually running. `LOCAL_STACK_STATE` (an absolute folder path) selects a
- * non-default stack, the same variable the stack script uses; unset means the default folder. A typo never falls back.
- */
 export function stackStateDir(home = os.homedir(), env = process.env) {
   if (env.LOCAL_STACK_STATE === undefined) return path.join(home, '.intafaced', 'local-test-stack');
   const state = env.LOCAL_STACK_STATE;
@@ -104,7 +91,6 @@ export function stackPaths(home = os.homedir(), env = process.env) {
   };
 }
 
-/** Throws GuardError unless the local test stack's marker exists and every URL is its own 127.0.0.1 port. */
 export function assertLocalTarget({ home = os.homedir(), urls = [EDGE], env = process.env } = {}) {
   const p = stackPaths(home, env);
   if (!fs.existsSync(p.marker)) throw new GuardError(`refusing: marker ${p.marker} not found. Start the stack first (pnpm local:stack).`);
@@ -134,24 +120,18 @@ export function assertLocalTarget({ home = os.homedir(), urls = [EDGE], env = pr
   return { paths: p, marker };
 }
 
-// ── Pure planning functions (exported for tests) ────────────────────────────
-
-/** Accounts the welcome watcher never funds: the market tooling funds those itself. */
 export function isSkippedAccount(handle) {
   return /^test[-_](market[-_]maker|taker)/i.test(String(handle)) || isOperatorAccount(handle) || isLocalTestFounderAccount(handle);
 }
 
-/** The two labelled stand-in operators (local-test-gates.mjs). They approve things; they never receive welcome funds. */
 export function isOperatorAccount(handle) {
   return /^local_test_operator_[ab]$/i.test(String(handle));
 }
 
-/** The local test stack's own founder pair. Not a customer, and not a test operator. */
 export function isLocalTestFounderAccount(handle) {
   return /^local_test_founder_[ab]$/i.test(String(handle));
 }
 
-/** A test account of any kind (market, friend, harness, founder pair) — never picked as the welcomed user. */
 export function isTestAccount(user) {
   return (
     /^test[-_]/i.test(String(user.handle)) ||
@@ -166,17 +146,12 @@ export const doneKey = (userId, asset) => `${userId}:${asset}`;
 export const seedTransferId = (founderId, n) => `world-seed-${founderId.slice(0, 8)}-${n}`;
 export const returnTransferId = (txId) => `world-return-${txId.replace(/-/g, '').slice(0, 32)}`;
 
-/** Newest registered non-test user, or null. `users` need `createdAt` (sortable) and `handle`/`email`. */
 export function pickFounder(users) {
   const real = users.filter((u) => !isTestAccount(u));
   real.sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
   return real[0] ?? null;
 }
 
-/**
- * Welcome credits still to do: [{ userId, handle, asset, amount, ref }].
- * `done` is a Set of "userId:ASSET". Idempotent: a finished set yields [].
- */
 export function pendingWelcomes({ users, ledgerAssets, done, amounts = WELCOME_AMOUNTS }) {
   const have = new Set(ledgerAssets);
   const out = [];
@@ -190,17 +165,11 @@ export function pendingWelcomes({ users, ledgerAssets, done, amounts = WELCOME_A
   return out;
 }
 
-/**
- * Incoming user-to-friend payments to answer: `incoming` rows { seq, txId, fromUserId, asset, amount }.
- * Skips the friend itself, skipped accounts, rows at or below the cursor, and already answered tx ids.
- */
 export function planReturns({ incoming, friendId, cursor, answered, skipUserIds = new Set() }) {
   return incoming
     .filter((r) => r.seq > cursor && r.fromUserId && r.fromUserId !== friendId && !skipUserIds.has(r.fromUserId) && !answered.has(r.txId))
     .map((r) => ({ ...r, transferId: returnTransferId(r.txId) }));
 }
-
-// ── Plumbing ────────────────────────────────────────────────────────────────
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const nowIso = () => new Date().toISOString();
@@ -218,9 +187,7 @@ function makeLogger(file) {
     try {
       fs.appendFileSync(file, `${line}\n`, { mode: 0o600 });
       fs.chmodSync(file, 0o600);
-    } catch {
-      /* log is best effort */
-    }
+    } catch {}
   };
 }
 
@@ -238,7 +205,6 @@ function writePrivate(file, obj) {
   fs.chmodSync(file, 0o600);
 }
 
-/** Same as writePrivate, but a crash mid-write cannot leave a truncated file: tmp (600), fsync, rename, chmod 600. */
 function writePrivateAtomic(file, obj) {
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const tmp = `${file}.tmp-${process.pid}`;
@@ -289,7 +255,6 @@ function psql(secrets, role, sql) {
     .map((l) => l.split('\t'));
 }
 
-// Read-only SELECTs, as each service's own role (the same way `local:fund` reads identity.users).
 const listUsers = (secrets, run = psql) =>
   run(
     secrets,
@@ -299,7 +264,6 @@ const listUsers = (secrets, run = psql) =>
 const listLedgerAssets = (secrets) => psql(secrets, 'svc_ledger', 'SELECT id FROM ledger.assets WHERE active').map(([id]) => id);
 const maxTxSeq = (secrets) => Number(psql(secrets, 'svc_ledger', 'SELECT COALESCE(max(seq),0) FROM ledger.ledger_tx')[0][0]);
 
-/** Bank transfers where `friendId`'s available account was credited from another user's available account. */
 function listIncoming(secrets, friendId, sinceSeq) {
   const sql = `
     SELECT t.seq, t.id::text, da.owner_id, ce.asset_id, ce.amount::text
@@ -319,11 +283,6 @@ function listIncoming(secrets, friendId, sinceSeq) {
   }));
 }
 
-/**
- * Which stack script credits funds. By default this checkout's. When `LOCAL_STACK_STATE` selects a non-default stack,
- * the checkout recorded in that stack's marker (the one whose built services are running), because `fund` loads the
- * ledger client from its own checkout. Pure: the existence check is injected.
- */
 export function pickStackScript({ marker, env = process.env, fallback = STACK_SCRIPT, exists = fs.existsSync }) {
   if (env.LOCAL_STACK_STATE === undefined) return fallback;
   const repo = marker?.repo;
@@ -332,13 +291,8 @@ export function pickStackScript({ marker, env = process.env, fallback = STACK_SC
   return exists(candidate) ? candidate : fallback;
 }
 
-/** Set by guard(): where `fund` runs from and the environment it sees. */
 const RUNTIME = { script: STACK_SCRIPT, env: process.env };
 
-/**
- * What the populate flow reaches outside itself: the Edge (fetch), the stack ownership check before a write, the gates module,
- * psql reads, the local mail outbox and the stack guard. These are the real ones; a test passes its own on ctx.deps.
- */
 export const WORLD_DEPS = Object.freeze({
   fetch: (url, init) => fetch(url, init),
   assertStack: (opts) => assertActiveLocalStack(opts),
@@ -350,7 +304,6 @@ export const WORLD_DEPS = Object.freeze({
   wait: (ms) => sleep(ms),
 });
 
-/** Credit through the real ledger by calling `local:fund` (idempotent on --ref). Returns { ok, txId, text }. */
 function fundViaStack(userId, asset, amount, ref) {
   const r = spawnSync(process.execPath, [RUNTIME.script, 'fund', userId, asset, amount, '--ref', ref], {
     encoding: 'utf8',
@@ -361,9 +314,6 @@ function fundViaStack(userId, asset, amount, ref) {
   return { ok: r.status === 0, txId, text };
 }
 
-// ── Edge client (the same front door the customer app uses) ─────────────────
-
-/** The auth.login body. The TOTP code is added only when the caller has one; nothing else changes. */
 export function loginRequestBody(account, totpCode) {
   return {
     identifier: account.email,
@@ -376,21 +326,12 @@ export function loginRequestBody(account, totpCode) {
 export const TOTP_STEP_MS = 30_000;
 export const totpStepAt = (ms) => Math.floor(ms / TOTP_STEP_MS);
 
-/**
- * A code for a TOTP step strictly after the last one used (identity refuses a replayed step).
- * Waits for the next step when the current one is spent. `totp` may be async.
- */
 export async function freshTotpCode({ secret, lastStep = 0, totp, now = Date.now, wait = sleep }) {
   while (totpStepAt(now()) <= Number(lastStep ?? 0)) await wait(1000);
   const t = now();
-  // One instant for both: the code is made for `t`, and the step recorded is the step of `t`.
   return { code: await totp(secret, t), step: totpStepAt(t) };
 }
 
-/**
- * The LOCAL TEST owner's second factor (TOTP). The secret lives only in the populate state
- * file (mode 600), never in a log or a printed line. `totp(secret, atMs)` turns a secret into the 6-digit code for that instant.
- */
 export class OwnerFactor {
   constructor({ file, totp, now = Date.now, wait = sleep, log = () => {} }) {
     this.file = file;
@@ -407,7 +348,6 @@ export class OwnerFactor {
   get pendingSecret() {
     return typeof this.data.pendingSecret === 'string' && this.data.pendingSecret ? this.data.pendingSecret : null;
   }
-  /** { handle, email, password, userId } of the LOCAL TEST merchant owner, or null before it is first written. */
   get account() {
     const a = this.data.account;
     return a && typeof a === 'object' && typeof a.password === 'string' && a.password ? a : null;
@@ -424,13 +364,11 @@ export class OwnerFactor {
       ...this.data,
     });
   }
-  /** A code for this secret on a step after the last one used. */
   async codeFor(secret, lastStep) {
     const before = totpStepAt(this.now());
     if (before <= Number(lastStep ?? 0)) this.log('waiting for the next TOTP step (identity refuses a repeated step)');
     return freshTotpCode({ secret, lastStep, totp: this.totp, now: this.now, wait: this.wait });
   }
-  /** The login code, or undefined when no confirmed secret is held. Records the step so a rerun does not repeat it. */
   async nextCode() {
     const secret = this.secret;
     if (!secret) return undefined;
@@ -439,22 +377,18 @@ export class OwnerFactor {
     this.save();
     return code;
   }
-  /** Write the new secret (and its recovery codes) down BEFORE confirming it, so a crash cannot lose it. */
   savePending(secret, recoveryCodes) {
     this.data.pendingSecret = secret;
     this.data.pendingRecoveryCodes = Array.isArray(recoveryCodes) ? recoveryCodes : [];
     this.save();
   }
-  /** The step of the code about to confirm the pending secret, written down first so a later login never repeats it. */
   markPendingStep(step) {
     this.data.pendingStep = step;
     this.save();
   }
-  /** Last step identity may have seen for the pending secret. */
   get pendingLastStep() {
     return Math.max(Number(this.data.pendingStep ?? 0), Number(this.data.lastStep ?? 0));
   }
-  /** The pending secret was confirmed with a code on `step`. */
   adoptPending(step) {
     this.data.secret = this.data.pendingSecret;
     this.data.recoveryCodes = this.data.pendingRecoveryCodes ?? [];
@@ -467,12 +401,6 @@ export class OwnerFactor {
   }
 }
 
-/**
- * For proof scripts: the merchant owner's sign-in material, or null when populate has not made it yet.
- * File shape (merchant-owner.json, mode 600): { kind, label, account: { handle, email, password, userId },
- * secret (base32 TOTP), recoveryCodes, lastStep (last 30 s step used), enrolledAt }. Sign in with
- * auth.login { identifier: email, password, totpCode } and use a TOTP step after `lastStep`.
- */
 export function readMerchantOwner(file) {
   const d = readJson(file, null);
   const a = d?.account;
@@ -495,7 +423,6 @@ export class EdgeClient {
     this.token = null;
     this.tokenAt = 0;
   }
-  /** `bearer` replaces the session token for this one request (the step-up token, or a checker's). The session is not touched. */
   async http(method, route, body, auth = true, bearer = null) {
     if (method !== 'GET') this.deps.assertStack({ services: ['edge', 'identity', 'ledger', 'bank'] });
     if (auth && !bearer && (!this.token || Date.now() - this.tokenAt > 8 * 60_000)) await this.login();
@@ -512,9 +439,7 @@ export class EdgeClient {
     let json = null;
     try {
       json = JSON.parse(text);
-    } catch {
-      /* non-JSON */
-    }
+    } catch {}
     return { status: res.status, json, text };
   }
   adopt(data) {
@@ -525,7 +450,6 @@ export class EdgeClient {
   async login() {
     const totpCode = this.factor ? await this.factor.nextCode() : undefined;
     let res = await this.http('POST', '/api/identity/trpc/auth.login', loginRequestBody(this.account, totpCode), false);
-    // A crash between a good totp.confirm and adoptPending leaves the live secret as the pending one: try it once.
     if (
       !res.json?.result?.data?.accessToken &&
       !totpCode &&
@@ -576,7 +500,6 @@ export class EdgeClient {
   }
 }
 
-/** The exact refusal a service gave: message plus its code, as received. */
 export function refusalText(res) {
   const e = res.json?.error;
   if (e) return `${e.message ?? e.json?.message ?? ''} [${e.data?.code ?? e.json?.data?.code ?? res.status}]`.trim();
@@ -592,9 +515,6 @@ function saveFriend(p, friend) {
   writePrivate(p.accounts, { kind: 'intafaced-local-test-world-accounts', label: 'LOCAL TEST account, not a real person', friend });
 }
 
-// ── Friend helpers ──────────────────────────────────────────────────────────
-
-/** Make sure the friend has a primary space for each asset (Bank refuses a transfer to a user without one). */
 async function ensureFriendSpaces(client, assets, log) {
   const list = await client.query('bank', 'spaces.list', { limit: 200 });
   const rows = list.json?.result?.data;
@@ -610,15 +530,12 @@ async function ensureFriendSpaces(client, assets, log) {
   return again.json?.result?.data ?? [];
 }
 
-/** One transfer through the same call the Send screen makes. Returns { ok, ledgerTxId } or { ok:false, refusal }. */
 async function friendSend(client, fromSpaceId, toUserId, amount, transferId) {
   const res = await client.mutate('bank', 'transfers.toUser', { transferId, fromSpaceId, toUserId, amount });
   const data = res.json?.result?.data;
   if (data?.ledgerTxId) return { ok: true, ledgerTxId: data.ledgerTxId };
   return { ok: false, refusal: refusalText(res), status: res.status };
 }
-
-// ── Welcome pass (shared by watch and seed) ─────────────────────────────────
 
 function runWelcomePass({ secrets, state, log, onlyUserIds }) {
   const users = listUsers(secrets).filter((u) => !onlyUserIds || onlyUserIds.has(u.id));
@@ -651,11 +568,8 @@ function runWelcomePass({ secrets, state, log, onlyUserIds }) {
 }
 
 const saveState = (p, state) => {
-  // Keys starting with "_" are in-memory only (clients, credentials, warning de-dupe).
   writePrivate(p.state, Object.fromEntries(Object.entries(state).filter(([k]) => !k.startsWith('_'))));
 };
-
-// ── Friend replies (watch) ──────────────────────────────────────────────────
 
 async function friendReplyPass({ secrets, p, state, log, skipUserIds }) {
   const friend = state._friend;
@@ -693,13 +607,6 @@ async function friendReplyPass({ secrets, p, state, log, skipUserIds }) {
   state.returnCursor = lowestOpen ? lowestOpen.seq - 1 : Math.max(state.returnCursor ?? 0, ...handled.map((r) => r.seq));
 }
 
-// ── Verification (the operator stand-in; local-test-gates.mjs) ──────────────
-
-/**
- * Any account that has asked to be verified gets approved by the two labelled local test operators
- * ("LOCAL TEST — not a real approval"). Cheap when idle: one read-only count. A failure is logged once
- * and retried after a minute, never in a tight loop.
- */
 async function verifyPass({ secrets, state, log }) {
   if (state._kycRetryAt && Date.now() < state._kycRetryAt) return;
   if (pendingKycCount(secrets) === 0) return;
@@ -712,8 +619,6 @@ async function verifyPass({ secrets, state, log }) {
     log(`verify pass failed (will retry in 60 s): ${String(err.message ?? err).slice(0, 240)}`);
   }
 }
-
-// ── Commands ────────────────────────────────────────────────────────────────
 
 function guard() {
   try {
@@ -732,7 +637,6 @@ function guard() {
 async function cmdWatch() {
   const { paths: p } = guard();
   assertActiveLocalStack({ stateDir: p.stateDir, services: ['edge', 'identity', 'ledger', 'bank'] });
-  // Every move it makes is a person's balance in our ledger: custody-on only (OWNER 226, OWNER 288).
   if (stackCustodyOff(p.stateDir))
     die(custodyOffRefusal('the welcome-funds watcher (welcome deposits to each new person, a friend who sends money back)'), 3);
   const log = makeLogger(p.log);
@@ -761,7 +665,6 @@ async function cmdWatch() {
     try {
       const { users } = runWelcomePass({ secrets, state, log });
       await verifyPass({ secrets, state, log });
-      // Friend replies, only once the friend exists (seed creates it).
       const acct = readJson(p.accounts, {})?.friend;
       if (acct?.password) {
         const friend = { ...acct };
@@ -783,36 +686,30 @@ async function cmdWatch() {
   }
   try {
     fs.rmSync(p.pidFile);
-  } catch {
-    /* already gone */
-  }
+  } catch {}
   log('watch stopped');
 }
 
 async function cmdSeed() {
   const { paths: p } = guard();
   assertActiveLocalStack({ stateDir: p.stateDir, services: ['edge', 'identity', 'ledger', 'bank'] });
-  // Every move it makes is a person's balance in our ledger: custody-on only (OWNER 226, OWNER 288).
   if (stackCustodyOff(p.stateDir)) die(custodyOffRefusal('the TEST world seed (welcome deposits and person-to-person transfers)'), 3);
   const log = makeLogger(p.log);
   const secrets = readJson(p.secrets, null);
   if (!secrets) die('secrets.json missing in the local stack state directory');
   const state = readJson(p.state, {});
 
-  // 1. Counterparty account.
   const friend = loadFriend(p);
-  saveFriend(p, friend); // password on disk before the first register, so a crash cannot lose it
+  saveFriend(p, friend);
   const client = new EdgeClient(friend);
   const how = await client.ensureAccount();
   saveFriend(p, friend);
   log(`friend ${friend.handle} ${how} (${friend.userId}); credentials in ${p.accounts} (mode 600)`);
 
-  // 2. Welcome funds (friend + everyone else pending), real ledger entries.
   const welcome = runWelcomePass({ secrets, state, log });
   saveState(p, state);
   log(`welcome pass credited ${welcome.credited} line(s)`);
 
-  // 3. Friend's spaces, then the three transfers.
   const ledgerAssets = new Set(listLedgerAssets(secrets));
   const assets = Object.keys(WELCOME_AMOUNTS).filter((a) => ledgerAssets.has(a));
   const founder = pickFounder(listUsers(secrets));
@@ -822,8 +719,6 @@ async function cmdSeed() {
   try {
     spaces = await ensureFriendSpaces(client, assets, log);
   } catch (err) {
-    // Report the service's exact refusal; do not work around it. Probe the Send door too (nil space id),
-    // because the access gate runs before input validation, so it shows what Send itself would say.
     const probe = await friendSend(client, '00000000-0000-4000-8000-000000000000', founder.id, '1', 'world-probe-0000');
     log(`seed BLOCKED at svc-bank: ${String(err.message).slice(0, 400)}`);
     log(`seed BLOCKED probe of transfers.toUser (Send): ${probe.refusal ?? 'unexpectedly accepted'}`);
@@ -876,33 +771,26 @@ function cmdStatus() {
   );
 }
 
-// ── Populate: pure planning (exported for tests) ────────────────────────────
-
-/** Everything populate creates carries this prefix in its reference, name or label, so it is recognisable as local test data. */
 export const POPULATE_PREFIX = 'LOCAL-TEST-';
 export const POPULATE_LABEL = 'LOCAL TEST';
 export const DEFAULT_LOGIN_FILE = path.join(os.homedir(), '.codex', 'context', 'work', 'TEST-LOGIN.md');
 
 export const populateRef = (name) => `${POPULATE_PREFIX}${name}`;
 
-/** A stable UUID (v4 layout) from a name, so a rerun sends the same business key and the service treats it as the same record. */
 export function populateUuid(name) {
   const h = crypto.createHash('sha256').update(`local-test-populate:${name}`).digest('hex');
   const variant = ((Number.parseInt(h[16], 16) & 0x3) | 0x8).toString(16);
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-${variant}${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
-/** Transfer business key: <= 64 chars, stable per (kind, user, n). */
 export const populateTransferId = (kind, userId, n) => `${POPULATE_PREFIX}${kind}-${String(userId).slice(0, 8)}-${n}`;
 
-/** Email and password from the test-login note ("Email: ..." / "Password: ..." lines). Null if either is missing. Never logged. */
 export function parseLoginFile(text) {
   const email = /^\s*Email:\s*(\S+)\s*$/im.exec(String(text))?.[1];
   const password = /^\s*Password:\s*(\S+)\s*$/im.exec(String(text))?.[1];
   return email && password ? { email, password } : null;
 }
 
-/** Spaces the test account should have. Names say "(test)" so they cannot be mistaken for a real person's setup. */
 export const POPULATE_SPACES = [
   { key: 'savings', name: 'Savings (test)', assetId: 'USDT', goalTarget: '2000' },
   { key: 'travel', name: 'Travel (test)', assetId: 'USDT', goalTarget: '600' },
@@ -910,7 +798,6 @@ export const POPULATE_SPACES = [
   { key: 'btc', name: 'Bitcoin stash (test)', assetId: 'BTC', goalTarget: '0.01' },
 ];
 
-/** Moves between the account's own spaces. `from`/`to` are a space key, or "primary:<ASSET>" for the primary space. */
 export const POPULATE_TRANSFERS = [
   { n: 1, from: 'primary:USDT', to: 'savings', amount: '300', label: 'Monthly saving — test' },
   { n: 2, from: 'primary:USDT', to: 'travel', amount: '120', label: 'Trip fund — test' },
@@ -918,7 +805,6 @@ export const POPULATE_TRANSFERS = [
   { n: 4, from: 'primary:USDT', to: 'rainy', amount: '50', label: 'Rainy day — test' },
 ];
 
-/** What test_friend sends the account, then what the account sends back. Labels live in the log (Bank has no memo field). */
 export const POPULATE_FRIEND_TO_USER = [
   { n: 1, asset: 'USDT', amount: '25', label: 'Lunch — test' },
   { n: 2, asset: 'USDT', amount: '50', label: 'Rent split — test' },
@@ -926,7 +812,6 @@ export const POPULATE_FRIEND_TO_USER = [
 ];
 export const POPULATE_USER_TO_FRIEND = [{ n: 1, asset: 'USDT', amount: '5', label: 'Coffee, paying back — test' }];
 
-/** Spaces still to create, given the account's current spaces (matched by exact name). */
 export function planSpaces(existing, specs = POPULATE_SPACES) {
   const have = new Set(existing.map((s) => s.name));
   return specs.filter((s) => !have.has(s.name));
@@ -938,7 +823,6 @@ const resolveSpaceRef = (ref, spaces, specs) => {
   return spec ? (spaces.find((s) => s.name === spec.name)?.id ?? null) : null;
 };
 
-/** Internal transfers whose two spaces exist, with stable ids. `skipped` names the ones that cannot run yet. */
 export function planInternalTransfers({ userId, spaces, specs = POPULATE_SPACES, transfers = POPULATE_TRANSFERS }) {
   const plan = [];
   const skipped = [];
@@ -951,7 +835,6 @@ export function planInternalTransfers({ userId, spaces, specs = POPULATE_SPACES,
   return { plan, skipped };
 }
 
-// Decimal string arithmetic without JS numbers (AGENTS.md "Money": amounts are strings on the wire, bigint in memory).
 export function toScaled(str, dp) {
   const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(String(str));
   if (!m) throw new Error(`not a plain decimal: "${str}"`);
@@ -967,7 +850,6 @@ export function fromScaled(v, dp) {
   const frac = dp === 0 ? '' : (abs % base).toString().padStart(dp, '0').replace(/0+$/, '');
   return `${neg ? '-' : ''}${whole}${frac ? `.${frac}` : ''}`;
 }
-/** price * (10000 + bps) / 10000, rounded down to `decimals` places. */
 export function shiftPrice(price, bps, decimals) {
   const dp = Math.max(decimals, 8);
   const scaled = (toScaled(price, dp) * BigInt(10_000 + bps)) / 10_000n;
@@ -975,7 +857,6 @@ export function shiftPrice(price, bps, decimals) {
   return fromScaled((scaled / unit) * unit, dp);
 }
 
-/** Price alerts to create from last prices { 'BTC/USDT': { marketId, last } }. Skips ones the account already has. */
 export function planAlerts({ marks, existing = [], wanted }) {
   const have = new Set(existing.map((a) => `${a.marketId}:${a.direction}:${a.targetPrice}`));
   const out = [];
@@ -988,7 +869,6 @@ export function planAlerts({ marks, existing = [], wanted }) {
   }
   return out;
 }
-/** Paths svc-academy accepts for enrolment (enrollCertPath). */
 export const ACADEMY_PATHS = ['foundations', 'markets'];
 export const POPULATE_ALERTS = [
   { symbol: 'BTC/USDT', direction: 'above', bps: 500, decimals: 0 },
@@ -996,12 +876,10 @@ export const POPULATE_ALERTS = [
   { symbol: 'ETH/USDT', direction: 'above', bps: 500, decimals: 0 },
 ];
 
-/** Academy: mark the first `take` required lessons of a path done (partial progress; the certificate is never granted). */
 export function planAcademyProgress({ requiredItemSlugs, take = 4 }) {
   return requiredItemSlugs.slice(0, Math.max(0, Math.min(take, requiredItemSlugs.length - 1)));
 }
 
-/** A limit buy `bpsBelow` under the last price, as a resting order that cannot fill. Strings in, strings out. */
 export function planRestingBuy({ last, bpsBelow, notionalTarget, pricePrecision, amountPrecision, minAmount, minCost }) {
   const pdp = pricePrecision.includes('.') ? pricePrecision.split('.')[1].length : 0;
   const adp = amountPrecision.includes('.') ? amountPrecision.split('.')[1].length : 0;
@@ -1016,11 +894,6 @@ export function planRestingBuy({ last, bpsBelow, notionalTarget, pricePrecision,
   return { price, amount: fromScaled(amount, dp) };
 }
 
-/**
- * Sandbox merchant the portal should show. Names are labels, not a live business.
- * Amounts are test-catalogue decimals (the same kind as POPULATE_TRANSFERS), not fees, caps, or TTLs.
- * The starter fee is never in this list: unconfigured means the account is not opened.
- */
 export const MERCHANT_LEGAL_NAME = 'Test Data Coffee Co';
 export const MERCHANT_DISPLAY_NAME = 'TEST DATA';
 export const MERCHANT_KYB_REF = 'LOCAL-TEST-kyb-test-data-coffee';
@@ -1029,7 +902,6 @@ export const MERCHANT_CUSTOMERS = [
   { key: 'ben', ref: 'LOCAL-TEST-customer-ben' },
   { key: 'cia', ref: 'LOCAL-TEST-customer-cia' },
 ];
-/** `want` is the status card-sandbox can reach. Without that rail the row stays `created`. */
 export const MERCHANT_PAYMENTS = [
   { n: 1, amount: '4.50', customer: 'ada', want: 'created' },
   { n: 2, amount: '6.00', customer: 'ada', want: 'authorized' },
@@ -1039,16 +911,9 @@ export const MERCHANT_PAYMENTS = [
   { n: 6, amount: '5.50', customer: 'cia', want: 'created' },
   { n: 7, amount: '18.00', customer: 'ada', want: 'captured' },
   { n: 8, amount: '2.50', customer: 'ben', want: 'created' },
-  // The payout payment. On a stack seeded on an earlier day than today, it sits alone in today's settlement window, so the payout
-  // is not entangled with the dispute on the older window (a dispute draws the merchant proceeds down, and a payout is held from
-  // them). Seeded in one pass on a fresh stack, payments 1-10 share one UTC day and one window; the payout then has to cover
-  // all of them and svc-pay may refuse it.
   { n: 9, amount: '20.00', customer: 'ada', want: 'captured' },
-  // The refund payment (see MERCHANT_REFUND): a fresh payment, so card-sandbox still holds its charge. On the author's stack it was
-  // captured after payment 9's window had posted, so it is outside that settlement; on a fresh stack it shares the window.
   { n: 10, amount: '18.00', customer: 'ben', want: 'captured' },
 ];
-/** The spec payment whose settlement window is the one that gets paid out. */
 export const MERCHANT_PAYOUT_PAYMENT_N = 9;
 export const MERCHANT_LINKS = [
   { key: 'counter', label: 'TEST DATA — counter', amount: '4.50' },
@@ -1065,7 +930,6 @@ export const MERCHANT_SUBSCRIPTION = {
   path: 'crypto_invoice',
   startsAt: '2026-10-17T00:00:00.000Z',
 };
-/** Published sandbox decline instrument (card-sandbox SANDBOX_DECLINE_TOKEN). Not a secret. */
 export const MERCHANT_SANDBOX_DECLINE_TOKEN = 'tok_decline';
 
 export const merchantPaymentId = (userId, n) => populateUuid(`merchant-payment-${userId}-${n}`);
@@ -1073,10 +937,6 @@ export const merchantInvoiceId = (userId, n) => populateUuid(`merchant-invoice-$
 export const merchantRefundId = (userId, n) => populateRef(`refund-${String(userId).slice(0, 8)}-${n}`);
 export const merchantSubscriptionKey = (userId) => populateRef(`sub-${String(userId).slice(0, 8)}`);
 
-/**
- * Starter fee the portal will send to merchant.create. Null when nothing is published.
- * Reads only PAY_MERCHANT_STARTER_FEE_BPS. Does not fall back to PAY_DEFAULT_FEE_BPS or to 0.
- */
 export function publishedStarterFeeBps(env = process.env) {
   const raw = env.PAY_MERCHANT_STARTER_FEE_BPS;
   if (raw === undefined || String(raw).trim() === '') return null;
@@ -1086,19 +946,12 @@ export function publishedStarterFeeBps(env = process.env) {
   return n;
 }
 
-/** The service refusal that means this session was not granted merchant pay scopes. */
 export function isPayScopeRefusal(refusal) {
   return /Scope "pay:(onboard|read|write|refund|payout)" is required|merchant_pay_scope_grant_unpublished/i.test(String(refusal ?? ''));
 }
 
 const customerRef = (key) => MERCHANT_CUSTOMERS.find((c) => c.key === key)?.ref ?? null;
 
-/**
- * What populate should still do, given what the service already has.
- * `scopeDenied` stops with no actions: this planner never emits a scope mint.
- * A missing merchant with no published fee stops the same way: no invented bps.
- * Money rows are included either way; the runner drops them if live KYB stays pending.
- */
 export function planMerchantPopulate({
   userId,
   scopeDenied = false,
@@ -1192,33 +1045,19 @@ export function planMerchantPopulate({
   return { stop: null, actions };
 }
 
-// ── Merchant settlement, payout request and dispute (pure planners) ──────────
-//
-// Refund, payout request and payout send need the merchant owner's "Confirm it's you" token
-// (auth.stepUpPay, #5011): one fresh TOTP step, a token of at most ten minutes that is used only
-// as the bearer of payment.refund, merchantControl.approvals.request and settlement.payout.
-// Every planner reads first: a settled window, a refund, a saved destination, an open approval, a
-// sent payout and an existing dispute are EXISTS, never created twice.
-
 export const MERCHANT_SETTLEMENT_ASSET = 'USDT';
-/** Statuses a spec payment that reached `captured` can later show (settled and disputed come after). */
 const MERCHANT_SETTLED_STATUSES = new Set(['captured', 'settled', 'disputed']);
-/** One captured payment gets a dispute. The reason is a LOCAL TEST label, not a card-network code. */
 export const MERCHANT_DISPUTE = { n: 3, reasonCode: 'LOCAL-TEST product_not_received' };
 export const merchantDisputeId = (userId) => populateRef(`dispute-${String(userId).slice(0, 8)}-${MERCHANT_DISPUTE.n}`);
 export const OPEN_DISPUTE_ACTION = 'pay.fraud_open_dispute';
-/** Approvals that already stand for a payout request. An expired, rejected or voided one does not. */
 const PAYOUT_REQUEST_LIVE_STATUSES = new Set(['pending', 'approved', 'consumed']);
-/** Rail the request names when the merchant has no saved destination yet; the service then refuses by itself. */
 export const MERCHANT_PAYOUT_FALLBACK_RAIL = 'crypto-native';
 
-/** `YYYY-MM-DD` (UTC) of an ISO instant, or null. The settlement window label is exactly this. */
 export function utcDayLabel(iso) {
   const t = Date.parse(String(iso ?? ''));
   return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : null;
 }
 
-/** Distinct UTC days (sorted) of the spec's captured payments that are still captured, settled or disputed. */
 export function merchantSettlementWindows(userId, payments) {
   const byId = new Map((payments ?? []).map((p) => [p.id, p]));
   const days = new Set();
@@ -1232,7 +1071,6 @@ export function merchantSettlementWindows(userId, payments) {
   return [...days].sort();
 }
 
-/** Which windows still need `settlement.run`, and which already have a settlement for this asset. */
 export function planMerchantSettlement({ windows, settlements, assetId = MERCHANT_SETTLEMENT_ASSET }) {
   const have = new Map();
   for (const s of settlements ?? []) if (s.assetId === assetId) have.set(s.window, s);
@@ -1245,10 +1083,6 @@ export function planMerchantSettlement({ windows, settlements, assetId = MERCHAN
   return { run, exists };
 }
 
-/**
- * The one settlement a payout request is filed for: the oldest `posted` one with a net above zero.
- * An approval already pending, approved or consumed for it is the existing request.
- */
 export function planMerchantPayoutRequest({ settlements, approvals }) {
   const target =
     [...(settlements ?? [])]
@@ -1259,32 +1093,20 @@ export function planMerchantPayoutRequest({ settlements, approvals }) {
   return { target, existing };
 }
 
-/**
- * The one partial refund the TEST merchant shows: 3.00 of the 18.00 payment 10. It is its own fresh payment because card-sandbox
- * keeps its charges in memory: after svc-pay restarts, refunding an older payment fails with "No charge with reference", so a
- * refund seeded on an old payment cannot be made.
- */
 export const MERCHANT_REFUND = { n: 10, amount: '3.00' };
-/** Refund attempts per run. A refund that failed at the rail is reversed and its id is spent, so the next attempt needs a new id. */
 export const MERCHANT_REFUND_ATTEMPTS = 3;
 export const merchantRefundAttemptId = (userId, n, attempt) =>
   attempt <= 1 ? merchantRefundId(userId, n) : `${merchantRefundId(userId, n)}-r${attempt}`;
 
-/**
- * The saved payout destination the TEST merchant is paid to. The address is hash-derived from a fixed label, so no key for it
- * exists anywhere: it names no wallet, only gives the rail a well-formed 0x + 40 hex ref. LOCAL TEST only.
- */
 export const MERCHANT_PAYOUT_DESTINATION = {
   railId: MERCHANT_PAYOUT_FALLBACK_RAIL,
   kind: 'crypto',
   ref: `0x${crypto.createHash('sha256').update('LOCAL-TEST merchant payout destination, no key exists').digest('hex').slice(0, 40)}`,
 };
-/** Team role the second payout person (the checker) holds on the TEST merchant. `finance` holds payout.approve and nothing else risky. */
 export const MERCHANT_CHECKER_ROLE = 'finance';
 const CHECKER_ROLES_THAT_APPROVE = new Set(['finance', 'admin']);
 const CHECKER_REASON = 'LOCAL TEST checker approval of the TEST DATA payout';
 
-/** Refund exists, can be made, or must be skipped. `payments` are the observed rows ({ id, status, refundedAmount }). */
 export function planMerchantRefund({ userId, payments, attempt = 1 }) {
   const paymentId = merchantPaymentId(userId, MERCHANT_REFUND.n);
   const refundId = merchantRefundAttemptId(userId, MERCHANT_REFUND.n, attempt);
@@ -1299,21 +1121,16 @@ export function planMerchantRefund({ userId, payments, attempt = 1 }) {
   return { kind: 'refund', paymentId, refundId, amount: MERCHANT_REFUND.amount };
 }
 
-/** A destination on the spec's rail is the saved one, whatever its masked ref shows. Populate never replaces it. */
 export function planPayoutDestination({ destinations, spec = MERCHANT_PAYOUT_DESTINATION }) {
   const have = (destinations ?? []).find((d) => d.railId === spec.railId) ?? null;
   if (!have) return { kind: 'set', spec };
-  // J-merchant-02 #5: svc-pay pays only an active destination. A held one is waited out; an unverified one was saved by
-  // someone else and is left as it is (verifying it would replace it), so the payout waits.
   if (have.state === 'held') return { kind: 'wait', destination: have, activatesAt: have.activatesAt };
   if (have.state === 'unverified') return { kind: 'unverified', destination: have };
   return { kind: 'exists', destination: have };
 }
 
-/** Longest the world waits for a held destination to become active: the stack's TEST hold is 45 s (local-stack-services/pay.mjs). */
 export const DESTINATION_HOLD_WAIT_MS = 120_000;
 
-/** Polls svc-pay's destination list until the rail's destination reads active. Never marks it active itself. */
 async function waitDestinationActive(ctx, merchantId, railId, activatesAt) {
   const deadline = Date.now() + DESTINATION_HOLD_WAIT_MS;
   const until = Date.parse(activatesAt ?? '');
@@ -1328,17 +1145,6 @@ async function waitDestinationActive(ctx, merchantId, railId, activatesAt) {
   }
 }
 
-/**
- * Where the payout of the payout window's settlement (`window`, see MERCHANT_PAYOUT_PAYMENT_N) stands.
- *   sent      the settlement is paid_out
- *   failed    the settlement's payout failed; populate does not retry a failed payout
- *   send      its approval is approved, or consumed (the payout was admitted and a later guard refused it): the owner sends again
- *             and svc-pay resumes the admission. A consumed approval never means a new request.
- *   founders  the checker approved and two founders are still needed (populate does not act as a founder)
- *   decide    the request is pending: the second person decides
- *   request   nothing filed yet
- *   none      no posted settlement with a net above zero
- */
 export function planMerchantPayoutStage({ settlements, approvals, window }) {
   const target =
     (settlements ?? []).find(
@@ -1355,10 +1161,6 @@ export function planMerchantPayoutStage({ settlements, approvals, window }) {
   return { stage: 'request', target, approval: null };
 }
 
-/**
- * The team row the checker needs: `invite` (nobody yet), `accept` (invited), `ready` (active with a role that approves),
- * `wrong-role` (active without payout.approve; populate never changes a role), or `unavailable` (removed).
- */
 export function planPayoutChecker({ members, checkerUserId }) {
   const row = (members ?? []).find((m) => m.userId === checkerUserId) ?? null;
   if (!row) return { kind: 'invite' };
@@ -1369,10 +1171,6 @@ export function planPayoutChecker({ members, checkerUserId }) {
   return { kind: 'unavailable', status: row.status };
 }
 
-/**
- * A refusal from the step-up or money doors as one plain line that names the cause, with the service's own words after it.
- * Nothing is swallowed: an unknown refusal comes back as it was received.
- */
 export function describeMoneyRefusal(refusal) {
   const raw = String(refusal ?? '');
   const known = [
@@ -1400,14 +1198,6 @@ export function describeMoneyRefusal(refusal) {
   return oneLine(raw, 300);
 }
 
-// ── LOCAL TEST risk tiers (founder dual control) ──────────────────────────────
-//
-// Payouts need a risk tier on the merchant: approval and founder thresholds, a daily payout cap and a beneficiary cap
-// (svc-pay control/guards.ts). The values below were agreed with the merchant lane (sovereign-35) for the LOCAL TEST
-// stack only and are recorded in the local notes. They are not a proposal for real tiers; the real ladder stays unpublished.
-// Defining a tier and assigning it are founder changes: one founder submits, a DIFFERENT founder confirms with the hash
-// of the change they were shown (`founderChangeHash`). On this stack the two founders are the two TEST operators.
-
 export const MERCHANT_TIER_ARCHETYPE = 'standard';
 const localTestTier = ({ id, name, approve, founder, payout, beneficiaries, intake }) => ({
   id,
@@ -1416,8 +1206,6 @@ const localTestTier = ({ id, name, approve, founder, payout, beneficiaries, inta
   caps: [
     { kind: 'daily_payout', assetCode: MERCHANT_SETTLEMENT_ASSET, limit: payout },
     { kind: 'beneficiaries_per_day', limit: beneficiaries },
-    // The stack runs with PAY_MERCHANT_CONTROLS=required, which refuses a payment unless the tier caps one payment, a day
-    // and a month for its asset (pay.caps_unconfigured). TEST values, far above any TEST DATA payment.
     { kind: 'per_payment', assetCode: MERCHANT_SETTLEMENT_ASSET, limit: intake.perPayment },
     { kind: 'daily_intake', assetCode: MERCHANT_SETTLEMENT_ASSET, limit: intake.daily },
     { kind: 'monthly_intake', assetCode: MERCHANT_SETTLEMENT_ASSET, limit: intake.monthly },
@@ -1428,7 +1216,6 @@ const localTestTier = ({ id, name, approve, founder, payout, beneficiaries, inta
   approvalTtlSeconds: 86_400,
   merchantVisible: true,
 });
-/** `assign` tiers go on the TEST merchant; the others are defined only, so the portal's limits page shows a ladder. */
 export const MERCHANT_TIERS = [
   {
     assign: true,
@@ -1456,11 +1243,6 @@ export const MERCHANT_TIERS = [
   },
 ];
 
-/**
- * TEST VALUE tier-layer fee on the assigned LOCAL TEST tier, and the journey tiers' too (local-test-merchant-pricing.mjs
- * JOURNEY_PRICING_RULE is this one): with merchant controls required, a payment needs a pricing rule for its asset
- * (pay.pricing_unconfigured). Not a proposal for a real price.
- */
 export const MERCHANT_TIER_PRICING_RULE = {
   assetCode: MERCHANT_SETTLEMENT_ASSET,
   bands: [
@@ -1478,13 +1260,10 @@ const canonicalJson = (value) =>
       ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b, 'en')))
       : v,
   );
-/** `@intafaced/contracts/founder-change-hash` `founderChangeHash`: sha256 over the canonical { target, expectedVersion }. A drift test in svc-pay pins it. */
 export function tierChangeHash(target, expectedVersion) {
   return `sha256:${crypto.createHash('sha256').update(canonicalJson({ target, expectedVersion })).digest('hex')}`;
 }
-/** The change target svc-pay stores for `founderAdmin.control.configure.submit` with an upsert_tier change. */
 export const defineTierTarget = (tier) => ({ scope: 'tier', change: { kind: 'upsert_tier', tier } });
-/** The change target svc-pay stores for `founderAdmin.changes.submit` with a set_tier change. */
 export const assignTierTarget = (merchantId, tierId, archetypeId = MERCHANT_TIER_ARCHETYPE) => ({
   scope: 'merchant',
   merchantId,
@@ -1495,7 +1274,6 @@ export const tierRedefineRequestId = (tier, expectedVersion) =>
   populateUuid(
     `merchant-tier-redefine-${tier.id}-v${expectedVersion}-${crypto.createHash('sha256').update(canonicalJson(tier)).digest('hex').slice(0, 16)}`,
   );
-/** The tier fee layer's key names its rules too, so a changed TEST rule at the same layer version is a new change, never a replay. */
 export const tierPricingLayerRequestId = (tierId, expectedVersion, rules) =>
   populateUuid(
     `merchant-tier-layer-${tierId}-v${expectedVersion}-${crypto.createHash('sha256').update(canonicalJson(rules)).digest('hex').slice(0, 16)}`,
@@ -1503,7 +1281,6 @@ export const tierPricingLayerRequestId = (tierId, expectedVersion, rules) =>
 export const tierAssignRequestId = (merchantId, tierId, expectedVersion) =>
   populateUuid(`merchant-tier-assign-${merchantId}-${tierId}-v${expectedVersion}`);
 
-/** A cap limit as a normalised decimal string ("500.000" and "500" are one value), never a JS number (AGENTS.md Money 2). */
 const capLimit = (limit) => {
   const [whole, frac = ''] = String(limit).split('.');
   const f = frac.replace(/0+$/, '');
@@ -1517,12 +1294,6 @@ const sameCaps = (a, b) => {
   return ma.size === mb.size && [...ma].every(([k, v]) => mb.get(k) === v);
 };
 
-/**
- * Whether a tier is defined. `listed` is what the merchant may read (merchantControl.tiers.list: name, archetype, caps,
- * reserve; thresholds and TTL are founder-only). A tier is looked up by id and by name. Same id and same visible terms is
- * EXISTS. Populate's own tier (same id AND same name) on other terms is REDEFINE: written again from its live version.
- * A tier that shares only the id or only the name is DIFFERS: someone else's, and never rewritten by populate.
- */
 export function planTierDefinition({ listed, tier }) {
   const have = (listed ?? []).find((t) => t.id === tier.id || t.name === tier.name) ?? null;
   if (!have) return { kind: 'define', expectedVersion: '0' };
@@ -1533,13 +1304,10 @@ export function planTierDefinition({ listed, tier }) {
     sameCaps(have.caps, tier.caps) &&
     (have.reserve ?? null) === null;
   if (same) return { kind: 'exists', tier: have };
-  // Populate's own tier (same id and name) on older terms, such as one defined before the stack required merchant controls
-  // and so without intake caps, is defined again from its version. Any other match stays someone else's and is never rewritten.
   if (have.id === tier.id && have.name === tier.name) return { kind: 'redefine', tier: have, expectedVersion: String(have.version) };
   return { kind: 'differs', tier: have };
 }
 
-/** `profile` is merchantControl.get: { tierId, version }. A merchant already on a tier is never moved by populate. */
 export function planTierAssignment({ profile, tierId, tierDefined }) {
   if (profile?.tierId === tierId) return { kind: 'exists' };
   if (profile?.tierId) return { kind: 'other', tierId: profile.tierId };
@@ -1547,11 +1315,6 @@ export function planTierAssignment({ profile, tierId, tierDefined }) {
   return { kind: 'assign', expectedVersion: String(profile?.version ?? '0') };
 }
 
-/**
- * The pay.fraud_open_dispute approval fields, as svc-pay's fraudOpenDisputeFields (approval-bindings.ts) binds them since
- * #5010: the reason (trimmed) and whether the payment is marked disputed are part of what both people approve. Key order
- * is part of the hash (`payActionPayloadHash`).
- */
 export function openDisputeApprovalFields({ disputeId, paymentId, merchantId, amount, assetId, reasonCode, markPaymentDisputed }) {
   return {
     disputeId,
@@ -1575,7 +1338,6 @@ export function openDisputePayloadHash(input) {
     .digest('hex')}`;
 }
 
-/** Open approval rows for one dispute binding. The hash is interpolated only after it matches sha256. */
 export function openDisputeApprovalSql(payloadHash) {
   if (!/^sha256:[0-9a-f]{64}$/.test(payloadHash)) throw new Error('dispute approval lookup refused: payload hash is not sha256');
   return `SELECT approval_id, operation_id, action_type, payload_hash, status, requester_id
@@ -1587,11 +1349,6 @@ export function openDisputeApprovalSql(payloadHash) {
            ORDER BY created_at`;
 }
 
-/**
- * Whether a dispute exists, can be opened, or must be skipped. `payments` are the observed rows
- * ({ id, status, capturedAmount }); `existing` is the dispute case read back by id, or null.
- * The amount is the payment's own captured amount, never a made-up number.
- */
 export function planMerchantDispute({ userId, merchantId, payments, existing }) {
   const disputeId = merchantDisputeId(userId);
   if (existing) return { kind: 'exists', disputeId, dispute: existing };
@@ -1605,16 +1362,10 @@ export function planMerchantDispute({ userId, merchantId, payments, existing }) 
   return {
     kind: 'open',
     disputeId,
-    // The dispute's own fields; the reason and the disputed flag are added where they are both hashed and sent.
     fields: { disputeId, paymentId, merchantId, amount: payment.capturedAmount, assetId: MERCHANT_SETTLEMENT_ASSET },
   };
 }
 
-/**
- * Pair approval for one action binding, for any action type. `pair` is two signed-in LOCAL TEST
- * approvers ({ userId }); `open` the rows the lookup returned. Same rules as the KYB planner: nothing is
- * proposed without two distinct approvers, an open row is reused, and a row filed by someone else is refused.
- */
 export function planPairApproval({ pair, open, actionType, payloadHash, policyVersion, missing }) {
   const people = (Array.isArray(pair) ? pair : []).filter((f) => f && typeof f.userId === 'string' && f.userId);
   const distinct = new Set(people.map((f) => f.userId));
@@ -1651,12 +1402,6 @@ export function planPairApproval({ pair, open, actionType, payloadHash, policyVe
   return { propose: true, proposal, payloadHash, proposerUserId: people[0].userId, approverUserId: people[1].userId };
 }
 
-/**
- * What `merchant.decideKyb` consumes. Same field set and key order as
- * svc-pay `kybApprovalFields` (no reason) spread under `actionType` by
- * `payActionPayloadHash`: actionType, decision, identityHash, merchantId.
- * identityHash comes from `kyb.decisionBinding`. This function does not hash a profile.
- */
 export const KYB_DECIDE_ACTION = 'pay.merchant_decide_kyb';
 export const KYB_FOUNDERS_MISSING =
   'KYB pending: local test stack founder pair is not enrolled (pnpm local:stack seeds local_test_founder_a and local_test_founder_b; vault is founders.json in the stack state directory)';
@@ -1672,7 +1417,6 @@ export function kybDecideApprovalFields({ merchantId, decision, identityHash }) 
   };
 }
 
-/** The object `payActionPayloadHash` stringifies. Key order is part of the hash. */
 export function kybDecideHashedBody(input) {
   return { actionType: KYB_DECIDE_ACTION, ...kybDecideApprovalFields(input) };
 }
@@ -1684,12 +1428,6 @@ export function kybDecidePayloadHash(input) {
     .digest('hex')}`;
 }
 
-/**
- * The two enrolled local-test founders from `<state>/founders.json`.
- * Returns null unless both local_test_founder_a and local_test_founder_b have a
- * password, user id and TOTP secret. A test operator or a Docker founder handle
- * in the file makes the whole vault unusable, so those credentials are never sent.
- */
 export function enrolledLocalFounders(vault) {
   const rows = Array.isArray(vault?.founders) ? vault.founders : [];
   if (rows.some((f) => f && (isOperatorAccount(f.handle) || f.handle === 'local_nitro' || f.handle === 'local_phantom'))) {
@@ -1716,15 +1454,10 @@ export function enrolledLocalFounders(vault) {
   return pair.every(Boolean) ? pair : null;
 }
 
-/** The test stack state directory's founder vault. The Docker vault is not a candidate. */
 export function founderVaultFiles({ stateDir } = {}) {
   return testStackFounderVaultFiles({ stateDir });
 }
 
-/**
- * Open approval rows for one binding. The hash is interpolated only after it matches sha256,
- * so a merchant id cannot become SQL. PENDING and APPROVED are reusable; anything else is a new proposal.
- */
 export function openKybApprovalSql(payloadHash) {
   if (!KYB_HASH_RE.test(payloadHash)) throw new Error('KYB approval lookup refused: payload hash is not sha256');
   return `SELECT approval_id, operation_id, action_type, payload_hash, status, requester_id
@@ -1736,7 +1469,6 @@ export function openKybApprovalSql(payloadHash) {
            ORDER BY created_at`;
 }
 
-/** An open row for this exact hash, or null. APPROVED wins over PENDING so a second propose is not filed. */
 export function pickReusableKybApproval(rows, payloadHash) {
   const live = (rows ?? []).filter(
     (r) =>
@@ -1754,10 +1486,6 @@ export function pickReusableKybApproval(rows, payloadHash) {
   return live.find((r) => r.status === 'APPROVED') ?? live.find((r) => r.status === 'PENDING') ?? null;
 }
 
-/**
- * Whether to file a new proposal. `propose: false` when the founders are absent or a row for this
- * binding is already PENDING or APPROVED. Callers must not propose on that result.
- */
 export function planKybFounderApproval({ founders, pending, merchantId, decision, identityHash, policyVersion }) {
   const pair = (Array.isArray(founders) ? founders : []).filter((f) => f && typeof f.userId === 'string' && f.userId);
   const distinct = new Set(pair.map((f) => f.userId));
@@ -1804,7 +1532,6 @@ export function planKybFounderApproval({ founders, pending, merchantId, decision
 
 export const RESULT_STATUSES = ['created', 'exists', 'refused', 'skipped', 'error'];
 
-/** Counts by status and by room, for the end-of-run table and the report. */
 export function summarizeResults(results) {
   const total = Object.fromEntries(RESULT_STATUSES.map((s) => [s, 0]));
   const rooms = {};
@@ -1833,9 +1560,6 @@ export function parsePopulateArgs(argv) {
   return opts;
 }
 
-// ── Populate: running it against the local stack ─────────────────────────────
-
-/** Steps in run order. `key` is what --only takes. */
 export const POPULATE_STEPS = [
   'spaces',
   'transfers',
@@ -1858,7 +1582,6 @@ export const POPULATE_STEPS = [
   'merchant',
 ];
 
-/** One tRPC call: { ok, data } or { ok:false, refusal, status }. Never throws on a service refusal. */
 async function call(client, kind, mod, proc, input, bearer = null) {
   const res = kind === 'q' ? await client.query(mod, proc, input, bearer) : await client.mutate(mod, proc, input, bearer);
   if (res.status >= 200 && res.status < 300 && res.json && 'result' in res.json)
@@ -1923,16 +1646,11 @@ async function populateTransfersStep(ctx) {
   }
 }
 
-/**
- * The verification stand-ins (local-test-gates.mjs). For a non-default stack, the copy that sits next to the stack script
- * that started it, because it must match the running identity service and load that checkout's built packages.
- */
 async function gatesApi() {
   if (RUNTIME.script === STACK_SCRIPT) return gatesLocal;
   return import(pathToFileURL(path.join(path.dirname(RUNTIME.script), 'local-test-gates.mjs')).href);
 }
 
-/** Verification tier "full" for the friend only, through the two labelled test operators. Never approves anyone else's request. */
 export async function verifyFriend(ctx, friend, gates = undefined) {
   const { log, secrets } = ctx;
   gates ??= await (ctx.deps ?? WORLD_DEPS).gates();
@@ -1971,7 +1689,6 @@ async function populateFriendStep(ctx) {
   );
   ctx.friend = { account: friend, client };
 
-  // Welcome funds for the friend through local:fund (same ref as the watcher, so no double credit).
   const state = readJson(p.state, {});
   const welcome = runWelcomePass({ secrets, state, log, onlyUserIds: new Set([friend.userId]) });
   saveState(p, state);
@@ -1999,7 +1716,6 @@ async function populateFriendStep(ctx) {
   } catch (err) {
     return record('bank', 'test_friend spaces', 'refused', oneLine(err.message, 300));
   }
-  // The user needs a primary space per asset to receive (Bank: dest_user_missing). Spaces step creates them.
   for (const t of POPULATE_FRIEND_TO_USER) {
     const from = friendSpaces.find((s) => s.assetId === t.asset && s.kind === 'primary');
     if (!from) {
@@ -2083,13 +1799,10 @@ async function populateCardsStep(ctx) {
   );
 }
 
-/** Any two-letter country: LOCALSEED registers the TEST method for every country ('*'). */
 const P2P_TEST_COUNTRY = 'US';
 
 async function populateP2pStep(ctx) {
   const { user, record } = ctx;
-  // A sell offer needs the seller's own payment details for the method (encrypted by the TEST KMS). Fixed id, so
-  // a rerun answers "already exists" instead of adding a second set.
   const instrument = await call(user, 'm', 'p2p', 'instruments.create', {
     instrumentId: populateUuid(`p2p-instrument-${user.account.userId}-1`),
     methodId: 'local_test_bank',
@@ -2104,7 +1817,6 @@ async function populateP2pStep(ctx) {
     instrument.ok ? 'created' : /already have an active/.test(instrument.refusal) ? 'exists' : 'refused',
     instrument.ok ? `instrument ${instrument.data.id ?? instrument.data.instrumentId}` : instrument.refusal,
   );
-  // Posting an ad needs the published advertiser terms accepted first (P-ads-merchant-01); accepting again is harmless.
   const terms = await call(user, 'q', 'p2p', 'merchants.advertiserTerms');
   if (terms.ok) await call(user, 'm', 'p2p', 'merchants.acceptAdvertiserTerms', { version: terms.data.version });
   const offer = await call(user, 'm', 'p2p', 'offers.create', {
@@ -2116,8 +1828,6 @@ async function populateP2pStep(ctx) {
     minAmount: '10',
     maxAmount: '100',
     totalAmount: '100',
-    // The TEST payment method LOCALSEED registers; offers.create needs an offerId or idempotencyKey so a rerun
-    // can't publish a second offer.
     methods: ['local_test_bank'],
     terms: `${POPULATE_LABEL}: test offer, not real money`,
     offerId: populateUuid(`p2p-offer-${user.account.userId}-1`),
@@ -2194,8 +1904,6 @@ async function populateTradeStep(ctx) {
     timeInForce: 'GTC',
     clientOrderId,
   });
-  // The id is fixed so a rerun never adds a second resting order; the venue answers a reused id at a new price
-  // with client_order_id_conflict, meaning an earlier populate order used it (it may since be cancelled or filled).
   const already = !out.ok && /client_order_id_conflict/.test(out.refusal);
   record(
     'trade',
@@ -2400,68 +2108,14 @@ const MERCHANT_MONEY = new Set([
   'invite',
 ]);
 
-/**
- * Merchant portal seed. Legitimate sequence, and where it stops:
- *
- * 1. svc-identity AuthService.defaultScopes() issues SESSION_SCOPES only.
- *    pay:read, pay:write, pay:refund, and pay:payout are WITHHELD_FROM_SESSION
- *    ("granted by merchant onboarding") in packages/auth/src/scopes.ts.
- * 2. Owner pay:read and pay:write come from issueMerchantPayScopes (published
- *    2026-10-17): the owner of one KYB-approved merchant, attached on the next
- *    sign-in. Refund and payout stay withheld. Approving KYB does not rewrite
- *    the current access token. An API key cannot carry pay:* the session does
- *    not hold (assertDelegatableScopes).
- * 3. The product door is pay.merchant.create (scopedProcedure pay:onboard),
- *    bound to the signed-in user, with a published feeBps plus displayName and
- *    legalName. The portal sends starterFeeBps and refuses while that prop is
- *    null. This step reads PAY_MERCHANT_STARTER_FEE_BPS and does the same.
- *    pay:onboard is issued on the next sign-in after the account is active,
- *    the email is confirmed, and a second factor is enrolled. This step
- *    confirms the email, enrols a TOTP factor for the LOCAL TEST owner if it has
- *    none (secret kept in the populate owner-factor file, mode 600; a factor it
- *    holds no secret for is a REFUSED, never a reset), then signs in again
- *    with a fresh TOTP code.
- * 4. KYB is pay.merchant.submitKyb (pay:onboard), then pay.merchant.decideKybStub
- *    while value movement is allow-sandbox. Under live-only the stub returns
- *    pay.kyb_operator_required and the step uses the two local test founders
- *    seeded by `pnpm local:stack` (local_test_founder_a and local_test_founder_b,
- *    not the test operators and not the Docker founder vault): they sign in with
- *    auth.login and their TOTP, one proposes and the other approves
- *    pay.merchant_decide_kyb, then pay.merchant.decideKyb consumes it
- *    (admin:compliance, MFA). The hash is the live kyb.decisionBinding
- *    identity, the same fields svc-pay consumes. If the founders are not
- *    enrolled, the step stops at KYB pending and does not file a proposal.
- * 5. The session signed in after approval calls payment.create / authorize /
- *    capture, payment.refund, merchant.createLink, merchantOps.invoices.create,
- *    mandate.create + subscription.create (crypto_invoice), and
- *    merchantOps.team.invite. Customers are the customerRef values on those
- *    payments (merchantOps.customers has no create).
- *
- * The merchant session never calls issueAccessToken and this step never writes
- * a pay table except through those procedures. After the email is confirmed,
- * and again after KYB is approved, it signs in through auth.login so the new
- * access token can carry pay:onboard and then the owner pay scopes. A missing
- * pay scope or a missing starter fee is a refusal, not a fallback. The live
- * KYB path mints one short-lived admin:compliance token for a founder who already signed in,
- * because that scope is withheld from every session (the same local stand-in
- * local-test-gates uses). It is not stored and it does not change who is a founder.
- */
-// Shared with local-test-market, which proves its accounts' emails the same way.
 export { localEmailOutboxPath, readLatestEmailConfirmToken } from './local-test-state.mjs';
 
-/** What the merchant step does with a session and an outbox. No database write. */
 export function planEmailConfirm({ emailVerified, outboxText, email }) {
   if (emailVerified === true) return { action: 'already-confirmed', token: null };
   const token = typeof outboxText === 'string' ? readLatestEmailConfirmToken(outboxText, email) : null;
   return { action: 'confirm', token };
 }
 
-/**
- * Confirm the seeded owner's email through auth.requestEmailConfirmation and
- * auth.confirmEmail. The link is read from the local outbox. This never writes
- * email_verified_at itself. True when the address is confirmed, including when
- * it already was, so the caller can sign in again.
- */
 async function confirmSeededOwnerEmail(user, record, outboxPath = localEmailOutboxPath()) {
   const me = await call(user, 'q', 'identity', 'me');
   if (!me.ok) {
@@ -2499,7 +2153,6 @@ async function confirmSeededOwnerEmail(user, record, outboxPath = localEmailOutb
   return confirmed.ok ? 'confirmed' : false;
 }
 
-/** pay:onboard and the owner pay scopes are attached when the access token is issued. */
 async function resignInForMerchantScopes(user, record, why) {
   try {
     await user.login();
@@ -2511,7 +2164,6 @@ async function resignInForMerchantScopes(user, record, why) {
   }
 }
 
-/** The `mfa` claim of an access token payload, or null when it cannot be read. */
 export function accessTokenMfa(token) {
   try {
     return JSON.parse(Buffer.from(String(token).split('.')[1], 'base64url').toString('utf8')).mfa === true;
@@ -2520,7 +2172,6 @@ export function accessTokenMfa(token) {
   }
 }
 
-/** What a totp.enrol refusal means for populate. Nothing is ever reset. */
 export function ownerFactorRefusal(refusal) {
   const why = String(refusal ?? '');
   if (/mfa_already_enrolled|already enrolled/i.test(why))
@@ -2530,13 +2181,6 @@ export function ownerFactorRefusal(refusal) {
   return why;
 }
 
-/**
- * pay:onboard needs a second factor. If populate already holds a TOTP secret for the TEST owner it
- * is used as is. Otherwise identity enrols one through totp.enrol and totp.confirm, and the secret
- * goes into the populate owner-factor file (mode 600, labelled LOCAL TEST) before it is confirmed.
- * A factor that exists but whose secret populate lacks is a REFUSED, never a reset.
- * Returns { ok, changed }.
- */
 export async function ensureOwnerSecondFactor(ctx) {
   const { user, record, factor } = ctx;
   const item = 'second factor (TEST TOTP)';
@@ -2592,7 +2236,6 @@ export async function ensureOwnerSecondFactor(ctx) {
   return { ok: true, changed: true };
 }
 
-/** The owner's second-factor store: LOCAL TEST file, mode 600. The TOTP generator loads lazily from the built identity service. */
 function makeOwnerFactor(file, log, deps = WORLD_DEPS) {
   let totpFn = null;
   return new OwnerFactor({
@@ -2610,11 +2253,6 @@ function makeOwnerFactor(file, log, deps = WORLD_DEPS) {
   });
 }
 
-/**
- * The merchant is owned by a separate LOCAL TEST account (test_merchant_owner), never the main test
- * customer. Registered through auth.register like the friend, with credentials written to the state
- * file before the register call. Returns { client, factor } signed in, or null after recording why.
- */
 async function ensureMerchantOwner(ctx) {
   const { p, record, log } = ctx;
   const deps = ctx.deps ?? WORLD_DEPS;
@@ -2653,12 +2291,6 @@ async function ensureMerchantOwner(ctx) {
   return { client, factor };
 }
 
-/**
- * pay needs verification tier "full" for the owner. Same path as the friend: the owner submits its own
- * kyc.submit (LOCAL TEST data, the gates' test jurisdiction), then the two LOCAL TEST operators approve it
- * (local-test-gates). Only the owner's own request is ever approved; any other pending request stops this.
- * Returns { ok, changed }.
- */
 async function ensureOwnerKycFull(ctx) {
   const { user, record, secrets, log } = ctx;
   const item = 'verification tier full (TEST, local operators)';
@@ -2731,8 +2363,6 @@ export async function populateMerchantStep(baseCtx) {
   }
   if (!me.ok) return record('merchant', 'merchant.me', 'refused', me.refusal);
 
-  // Onboarding first: rail health and the catalogue need pay:read, which a session only gets once the
-  // owner's merchant is KYB-approved. So create, submit KYB, approve, sign in again, then read.
   let onboardedNow = false;
   if (me.data?.kybStatus !== 'approved') {
     const onboard = planMerchantPopulate({
@@ -2762,7 +2392,7 @@ export async function populateMerchantStep(baseCtx) {
     }
     me = await call(user, 'q', 'pay', 'merchant.me');
     if (!me.ok) return record('merchant', 'merchant.me', 'refused', me.refusal);
-    if (!me.data) return; // the refusal that stopped create is already recorded
+    if (!me.data) return;
   }
   if (!onboardedNow) {
     record('merchant', `merchant "${MERCHANT_LEGAL_NAME}"`, 'exists', `${me.data.id}, KYB ${me.data.kybStatus}`);
@@ -2800,8 +2430,6 @@ export async function populateMerchantStep(baseCtx) {
 
   let merchantId = me.data?.id ?? null;
   let moneyOpen = true;
-  // Merchant controls are required on the stack: no payment is admitted before the merchant has a tier, intake caps and a
-  // pricing rule, so the tier goes on first.
   let tiered = Boolean(merchantId);
   if (merchantId) await populateMerchantTiers(ctx, merchantId);
   for (const action of plan.actions) {
@@ -2816,7 +2444,6 @@ export async function populateMerchantStep(baseCtx) {
     const out = await runMerchantAction(ctx, action, () => merchantId);
     if (out.merchantId) merchantId = out.merchantId;
     if (out.moneyClosed) moneyOpen = false;
-    // A merchant created in this loop goes on its tier before the money actions after it.
     if (merchantId && !tiered) {
       tiered = true;
       await populateMerchantTiers(ctx, merchantId);
@@ -2887,10 +2514,6 @@ async function recordMerchantCounts(user, record, merchantId) {
   );
 }
 
-/**
- * Short-lived access token for one scope, minted the way `founderComplianceToken` mints admin:compliance:
- * the approver's own session id and MFA claim, five minutes, nothing written down.
- */
 async function approverScopedToken(gctx, session, scope) {
   const tier = ['none', 'basic', 'full', 'institutional'].includes(session.tier) ? session.tier : 'none';
   const minted = await gctx.tokens.issueAccessToken(
@@ -2900,11 +2523,6 @@ async function approverScopedToken(gctx, session, scope) {
   return minted.token;
 }
 
-/**
- * pay.fraud.openDispute through two LOCAL TEST approvers (the local founders when their vault exists,
- * else the stack's two TEST operators; never a real account). One proposes, the other approves, the
- * approval is consumed by the open call. Called only after a read found no dispute with this id.
- */
 async function openDisputeByApprovalPair(log, fields, reasonCode, deps = WORLD_DEPS) {
   const gates = await deps.gates();
   const gctx = await gates.makeContext({ log: (m) => log(`merchant dispute: ${m}`) });
@@ -2920,7 +2538,6 @@ async function openDisputeByApprovalPair(log, fields, reasonCode, deps = WORLD_D
     return { ok: false, refusal: `dispute not opened: the approver session could not be used (${oneLine(err.message)})` };
   }
 
-  // One object is both hashed and sent, so the approved fields and the request can never differ.
   const bound = { ...fields, reasonCode, markPaymentDisputed: true };
   const payloadHash = openDisputePayloadHash(bound);
   let open = [];
@@ -2983,11 +2600,6 @@ async function openDisputeByApprovalPair(log, fields, reasonCode, deps = WORLD_D
   return { ok: true, status: data.status, ledgerWire: data.ledgerWire, approvalId: approval.approvalId };
 }
 
-/**
- * Settlement, refund, payout destination, payout (request, second-person approval, send) and dispute for the TEST
- * merchant, after the catalogue exists. Each item reads first (EXISTS) and records the service's own refusal when the
- * door is shut. Refund and payout go through the owner's "Confirm it's you" token (auth.stepUpPay), see populateMerchantStepUpMoney.
- */
 export async function populateMerchantMoneyBlock(ctx, merchantId) {
   const { user, record, log } = ctx;
   const userId = user.account.userId;
@@ -3007,7 +2619,6 @@ export async function populateMerchantMoneyBlock(ctx, merchantId) {
   }
   const listSettlements = () => call(user, 'q', 'pay', 'settlement.list', { merchantId, assetId: MERCHANT_SETTLEMENT_ASSET, limit: 200 });
 
-  // 1. Settlement: one run per UTC day that holds a captured seed payment.
   const windows = merchantSettlementWindows(userId, payments);
   let settlements = [];
   if (windows.length === 0) {
@@ -3044,11 +2655,8 @@ export async function populateMerchantMoneyBlock(ctx, merchantId) {
     }
   }
 
-  // 2. Destination, refund and payout (request, second-person approval, send), through the owner's step-up. The tier that
-  // admits them was put on before any payment (populateMerchant).
   await populateMerchantStepUpMoney(ctx, merchantId, { payments, windows, settlements });
 
-  // 3. Dispute on one captured payment.
   const disputeId = merchantDisputeId(userId);
   const found = await call(user, 'q', 'pay', 'fraud.getDispute', { disputeId });
   if (!found.ok && !/not found|dispute_not_found/i.test(found.refusal)) {
@@ -3073,14 +2681,7 @@ export async function populateMerchantMoneyBlock(ctx, merchantId) {
 const OPERATORS_MISSING =
   'two TEST operators are not enrolled (operators.json); pnpm local:stack seeds them. They are the founder pair and the payout teammate on this stack';
 
-/**
- * The owner's "Confirm it's you" token for refund and payout, minted at most once per run and only when a step needs it.
- * One fresh TOTP step (the owner's file keeps lastStep). The token is kept in memory on `ctx` and never printed or written.
- * A service that predates #5011 has no auth.stepUpPay: that is detected with an empty-input call, which the service rejects
- * before any factor is read, and it is reported as such, never worked around.
- */
 export async function ensurePayStepUp(ctx, merchantId) {
-  // A held token is reused only while it has at least 30 s left; a failed answer is kept for the run.
   const held = ctx.payStepUp;
   if (held && (!held.ok || Date.parse(held.expiresAt) - Date.now() >= 30_000)) return held;
   const { user } = ctx;
@@ -3103,7 +2704,6 @@ export async function ensurePayStepUp(ctx, merchantId) {
   return (ctx.payStepUp = { ok: true, token: minted.data.accessToken, expiresAt: minted.data.expiresAt });
 }
 
-/** stepUp.begin + stepUp.complete (one TOTP step) for pay.step_up.payoutDestination.set, then merchant.setPayoutDestination. */
 async function savePayoutDestination(ctx, merchantId, spec) {
   const { user } = ctx;
   if (!user.factor?.secret) return { ok: false, refusal: 'auth.step_up_required: the owner holds no second factor, so it cannot confirm' };
@@ -3129,7 +2729,6 @@ async function savePayoutDestination(ctx, merchantId, spec) {
   return set.ok ? set : { ok: false, refusal: describeMoneyRefusal(set.refusal) };
 }
 
-/** The two TEST operators signed in once per run, with their MFA sessions. Cached on ctx; the sign-in spends their TOTP steps. */
 export async function operatorPair(ctx) {
   if (ctx.opPair) return ctx.opPair;
   const gates = await (ctx.deps ?? WORLD_DEPS).gates();
@@ -3140,7 +2739,6 @@ export async function operatorPair(ctx) {
   return (ctx.opPair = { ok: true, gates, gctx, a: signedIn.sessions[0], b: signedIn.sessions[1] });
 }
 
-/** A TOTP code for a step after the operator's last used one; lastStep goes back into operators.json atomically (mode 600). */
 async function operatorFreshTotp(gctx, letter) {
   const file = gctx.paths.operators;
   const data = readJson(file, null);
@@ -3154,10 +2752,6 @@ async function operatorFreshTotp(gctx, letter) {
   return code;
 }
 
-/**
- * Define or assign one tier through the two founders: operator A submits, operator B confirms with the hash of the change.
- * `procedure` is the submit door; the confirm door is its sibling. Returns { ok, outcome } or { ok:false, refusal }.
- */
 export async function founderChange(pair, { submitProc, confirmProc, input, target, expectedVersion, reason }) {
   const { gctx, gates, a, b } = pair;
   const hash = tierChangeHash(target, expectedVersion);
@@ -3183,11 +2777,6 @@ export async function founderChange(pair, { submitProc, confirmProc, input, targ
   };
 }
 
-/**
- * LOCAL TEST risk tiers: define both, assign the first to the TEST merchant. Reads what the merchant may see first, and only
- * signs the two operators in when something is missing. Defines its own tier again when it exists on older terms (same id
- * and name); never edits anyone else's tier and never moves a merchant off its tier.
- */
 async function populateMerchantTiers(ctx, merchantId) {
   const { user, record } = ctx;
   const item = (t) => `${t.name} (${t.id})`;
@@ -3225,7 +2814,6 @@ async function populateMerchantTiers(ctx, merchantId) {
         submitProc: 'founderAdmin.control.configure.submit',
         confirmProc: 'founderAdmin.control.configure.confirm',
         input: {
-          // A redefinition's key carries a hash of its terms, so a later change at the same version is a new request.
           requestId:
             plan.kind === 'redefine'
               ? tierRedefineRequestId(tier, plan.expectedVersion)
@@ -3297,10 +2885,6 @@ async function populateMerchantTiers(ctx, merchantId) {
   }
 }
 
-/**
- * The assigned tier's TEST fee (MERCHANT_TIER_PRICING_RULE), set through the two founders when the tier layer differs. Only
- * for a merchant that is on this tier; the merchant's own view is read first, so a run where the fee applies signs no one in.
- */
 async function populateTierPricing(ctx, tier, merchantId) {
   const { user, record } = ctx;
   const what = `fee on ${tier.name} (${tier.id})`;
@@ -3349,12 +2933,6 @@ async function populateTierPricing(ctx, tier, merchantId) {
   );
 }
 
-/**
- * The payout teammate: TEST operator B, a `finance` member of the TEST merchant. The owner invites; the operator accepts. A
- * teammate session holds no pay scope, and `merchantOps.team.acceptInvite` needs pay:write, so the accept alone uses a
- * five-minute pay:write token minted for the operator's own session (the dispute path's stand-in). Everything after that,
- * the step-up, the request and the owner's approval, runs on real sessions. Returns { ok } or { ok:false, refusal }.
- */
 export async function ensurePayoutTeammate(ctx, pair) {
   const { user } = ctx;
   const mate = pair.b;
@@ -3399,7 +2977,6 @@ export async function ensurePayoutTeammate(ctx, pair) {
   };
 }
 
-/** The teammate's own "Confirm it's you" token for pay:payout (auth.stepUpPay, role finance), on the operator's real MFA session. */
 async function teammateStepUp(pair, merchantId) {
   const mate = pair.b;
   const probe = await pair.gctx.edge.mutate('identity', 'auth.stepUpPay', {}, mate.loginToken);
@@ -3427,17 +3004,11 @@ async function teammateStepUp(pair, merchantId) {
 
 const shortRef = (ref) => `${String(ref).slice(0, 6)}...${String(ref).slice(-4)}`;
 
-/**
- * Payout destination, one partial refund and one payout (request, approval by the second person, send) for the TEST merchant.
- * Order matters: the destination (own TOTP step) comes first, then one step-up token serves refund, request and send.
- * Every refusal is recorded in the service's words, mapped to a plain cause when it is one of the step-up codes.
- */
 export async function populateMerchantStepUpMoney(ctx, merchantId, { payments, windows, settlements }) {
   const { user, record } = ctx;
   const userId = user.account.userId;
   const spec = MERCHANT_PAYOUT_DESTINATION;
 
-  // a. Saved destination.
   let destinationReady = false;
   const dests = await call(user, 'q', 'pay', 'merchant.payoutDestinations.list', { merchantId, limit: 50 });
   if (!dests.ok) record('merchant', 'payout destination', 'refused', describeMoneyRefusal(dests.refusal));
@@ -3473,7 +3044,6 @@ export async function populateMerchantStepUpMoney(ctx, merchantId, { payments, w
       const out = await savePayoutDestination(ctx, merchantId, dplan.spec);
       if (!out.ok) record('merchant', 'payout destination', 'refused', out.refusal);
       else if (out.data.status === 'held') {
-        // Verified with the step-up and held until activatesAt (J-merchant-02 #5): wait it out through the service.
         const active = await waitDestinationActive(ctx, merchantId, out.data.railId, out.data.activatesAt);
         destinationReady = active.ok;
         record(
@@ -3498,7 +3068,6 @@ export async function populateMerchantStepUpMoney(ctx, merchantId, { payments, w
     }
   }
 
-  // b. One partial refund.
   const rplan = planMerchantRefund({ userId, payments });
   if (rplan.kind === 'exists') {
     record('merchant', 'refund', 'exists', `${rplan.refundId} ${rplan.refunded} refunded on payment ${rplan.paymentId}`);
@@ -3520,7 +3089,6 @@ export async function populateMerchantStepUpMoney(ctx, merchantId, { payments, w
           { paymentId: used.paymentId, amount: used.amount, refundId: used.refundId },
           tok.token,
         );
-        // A refund the rail refused was reversed and its id is spent: only that case moves on to a new id.
         if (out.ok || !/pay\.refund_id_spent/i.test(out.refusal)) break;
       }
       record(
@@ -3534,7 +3102,6 @@ export async function populateMerchantStepUpMoney(ctx, merchantId, { payments, w
     }
   }
 
-  // c. Payout: request, approval by the second person, send.
   const approvals = await call(user, 'q', 'pay', 'merchantControl.approvals.list', { merchantId, limit: 200 });
   if (!approvals.ok) return record('merchant', 'payout', 'refused', describeMoneyRefusal(approvals.refusal));
   const payoutPayment = payments.find((p) => p.id === merchantPaymentId(userId, MERCHANT_PAYOUT_PAYMENT_N));
@@ -3568,7 +3135,6 @@ export async function populateMerchantStepUpMoney(ctx, merchantId, { payments, w
     return record('merchant', 'payout', 'skipped', 'no active saved payout destination yet (see "payout destination" above)');
   }
   if (stage === 'request') {
-    // The request is filed by the finance teammate (their own step-up); the owner then approves. Maker and checker are two people.
     const pair = await operatorPair(ctx);
     if (!pair.ok) return record('merchant', 'payout request', 'refused', pair.refusal);
     const mate = await ensurePayoutTeammate(ctx, pair);
@@ -3602,7 +3168,6 @@ export async function populateMerchantStepUpMoney(ctx, merchantId, { payments, w
     record('merchant', 'payout request', 'exists', `${approval.approvalId} ${approval.status} for settlement ${target.id}`);
   }
   if (stage === 'decide') {
-    // The owner decides on their own MFA session with pay:write; no scope is minted for it.
     if (approval.makerUserId === userId) {
       return record(
         'merchant',
@@ -3611,7 +3176,6 @@ export async function populateMerchantStepUpMoney(ctx, merchantId, { payments, w
         'the open request was filed by the owner, and the owner cannot approve their own request; cancel it so the teammate can file a new one',
       );
     }
-    // Approve only what this seed asked for: filed by the TEST teammate, for this settlement's rail, asset and net.
     const pair = await operatorPair(ctx);
     const mismatch = !pair.ok
       ? pair.refusal
@@ -3672,12 +3236,6 @@ export function trpcData(res) {
   return data;
 }
 
-/**
- * The stack's two LOCAL TEST operators (operators.json, written by local-test-gates), as the KYB founder
- * pair when no founder vault exists. Nothing is copied or written: this only says whether the file holds
- * a ready pair. Sign-in goes through gates.operatorSessions, which keeps each operator's TOTP lastStep
- * in that same file. Returns the two ids [a, b] or null.
- */
 export function enrolledTestOperatorPair(file) {
   const ops = file && typeof file === 'object' ? file.operators : null;
   const out = [];
@@ -3692,7 +3250,6 @@ export function enrolledTestOperatorPair(file) {
   return out[0].userId === out[1].userId ? null : out;
 }
 
-/** Operator A and B signed in with their TOTP (replay-safe, through gates). Sessions carry the admin-scoped approval token. */
 export async function signInTestOperatorPair(gctx, gates) {
   const pair = enrolledTestOperatorPair(readJson(gctx.paths.operators, null));
   if (!pair) return null;
@@ -3709,15 +3266,11 @@ export async function signInTestOperatorPair(gctx, gates) {
     let claims = {};
     try {
       claims = JSON.parse(Buffer.from(String(sess.token).split('.')[1], 'base64url').toString('utf8'));
-    } catch {
-      /* unreadable token: the identity check below refuses */
-    }
-    // Trust only the account the pair names: the signed-in subject must be that operator before any elevated token is used.
+    } catch {}
     const expected = pair.find((p) => p.key === letter)?.userId;
     if (!expected || claims.sub !== expected || sess.op.userId !== expected) {
       return { ok: false, refusal: `${KYB_FOUNDERS_MISSING} (operator ${letter.toUpperCase()} signed in as a different account)` };
     }
-    // `token` is the admin-scoped approval token; `loginToken` is the plain MFA session, what a founder desk or a teammate really holds.
     out.push({ token, loginToken: sess.token, letter, userId: sess.op.userId, sessionId: sess.op.sessionId, tier: claims.tier ?? 'none' });
   }
   return { ok: true, sessions: out };
@@ -3744,7 +3297,6 @@ function listOpenKybApprovals(secrets, payloadHash, run = psql) {
   );
 }
 
-/** Sign-in is auth.login plus the test-stack vault TOTP. No new account is registered here. */
 async function signInLocalFounders(gctx, gates, founders) {
   const sessions = [];
   for (const founder of founders) {
@@ -3781,12 +3333,6 @@ async function signInLocalFounders(gctx, gates, founders) {
   return { ok: true, sessions };
 }
 
-/**
- * Sessions do not carry admin:compliance. kyb.decisionBinding and merchant.decideKyb require it.
- * This is the short-lived mint local-test-gates already uses for a real signed-in session.
- * The session id and the MFA claim come from the founder login. Nothing is written down,
- * and the test operators are not involved.
- */
 async function founderComplianceToken(gctx, session) {
   const tier = ['none', 'basic', 'full', 'institutional'].includes(session.tier) ? session.tier : 'none';
   const minted = await gctx.tokens.issueAccessToken(
@@ -3796,11 +3342,6 @@ async function founderComplianceToken(gctx, session) {
   return minted.token;
 }
 
-/**
- * svc-pay's operator doors sit behind the pay module's tier rule, so each of the pair deciding a KYB needs verification
- * tier "full" too. Each one without it submits its own LOCAL TEST request, which the stack's two LOCAL TEST operators
- * approve (the same path `populate` takes for the merchant owner). Only the deciders' own requests are approved.
- */
 async function ensureDecidersKycFull(log) {
   const gates = await gatesApi();
   const gctx = await gates.makeContext({ log: (m) => log(`merchant kyb: ${m}`) });
@@ -3827,16 +3368,10 @@ async function ensureDecidersKycFull(log) {
   return { ok: true };
 }
 
-/**
- * Live-only KYB. The two local founders propose and approve. If they are not enrolled, this
- * returns before any proposal, so no PENDING row is left. An open proposal for the same binding
- * is approved or consumed instead of filing another.
- */
 export async function decideKybByFounderPair(log, merchantId, deps = WORLD_DEPS) {
   const gates = await deps.gates();
   const gctx = await gates.makeContext({ log: (m) => log(`merchant kyb: ${m}`) });
   const founders = loadEnrolledFounders(gctx);
-  // No founder vault: the stack's two LOCAL TEST operators are the pair (in memory, no second credentials file).
   const signedIn = founders ? await signInLocalFounders(gctx, gates, founders) : await signInTestOperatorPair(gctx, gates);
   if (!signedIn) return { ok: false, refusal: KYB_FOUNDERS_MISSING };
   if (!signedIn.ok) return signedIn;
@@ -3948,7 +3483,6 @@ async function runMerchantAction(ctx, action, merchantId) {
       const signed = await resignInForMerchantScopes(user, record, 'sign-in after KYB approval');
       return signed ? {} : { moneyClosed: true };
     }
-    // A pending owner holds pay:onboard only, so the sandbox stub (pay:write) is closed to it; the founder pair decides.
     if (!/kyb_operator_required|"pay:write" is required/.test(stub.refusal)) {
       record('merchant', 'KYB decision', 'refused', stub.refusal);
       return {};
@@ -4125,7 +3659,6 @@ const STEP_FNS = {
   merchant: populateMerchantStep,
 };
 
-/** Read-only: what each room would show right now. PRESENT when it has rows, EMPTY when it does not. */
 export const VERIFY_READS = [
   { room: 'bank', item: 'spaces', mod: 'bank', proc: 'spaces.list', input: { limit: 200 }, count: (d) => d.length },
   { room: 'bank', item: 'activity (first page)', mod: 'bank', proc: 'activity.list', input: { limit: 50 }, count: (d) => d.items.length },
@@ -4265,10 +3798,6 @@ async function main() {
     );
 }
 
-/**
- * The stack's founder pair approves one TEST merchant's submitted verification through svc-pay's own two-person door,
- * as `populate` does for the sandbox merchant. For journey tests that need an active business. Prints the decision.
- */
 async function cmdApproveKyb(merchantId) {
   if (!/^[0-9a-f-]{36}$/i.test(String(merchantId ?? ''))) die('usage: local-test-world.mjs approve-kyb <merchantId>', 2);
   assertActiveLocalStack();
@@ -4281,10 +3810,8 @@ async function cmdApproveKyb(merchantId) {
 }
 
 const OPEN_DISPUTE_USAGE = 'usage: local-test-world.mjs open-dispute <paymentId> <reason>';
-/** svc-pay's openDispute takes a reason of at most 64 characters, and the label takes 11 of them. */
 const DISPUTE_REASON_MAX = 64 - 'LOCAL-TEST '.length;
 
-/** The arguments of `open-dispute`, or null. Everything is refused before the stack is touched. */
 export function openDisputeArgs(argv) {
   const [paymentId, reason] = argv;
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(paymentId ?? ''))) return null;
@@ -4293,12 +3820,6 @@ export function openDisputeArgs(argv) {
   return { paymentId: paymentId.toLowerCase(), reasonCode: `LOCAL-TEST ${why}` };
 }
 
-/**
- * What `open-dispute` does with one payment, from the stack's own rows: `payment` is { merchantId, status, assetId,
- * capturedAmount } or null, `existing` the dispute case with this id or null. The dispute id is the payment's business
- * key, so a second run finds the first dispute and opens nothing. The amount is the payment's own captured amount, never
- * a number from the caller, and only a captured or settled payment is disputed (as planMerchantDispute).
- */
 export function planOpenDispute({ paymentId, payment, existing }) {
   const disputeId = `LOCAL-TEST-dispute-${paymentId}`;
   if (existing) return { kind: 'exists', disputeId, dispute: existing };
@@ -4316,12 +3837,6 @@ export function planOpenDispute({ paymentId, payment, existing }) {
   };
 }
 
-/**
- * The stack's founder pair opens a TEST dispute on one captured payment through svc-pay's own two-person door
- * (pay.fraud.openDispute), as `populate` does for the sandbox merchant: the rails on the stack send no chargebacks. For
- * journey tests that need a disputed payment. Reads the payment and any dispute already opened for it first (the stack's
- * own database, as the approval lookup does), then prints the case.
- */
 async function cmdOpenDispute(argv) {
   const args = openDisputeArgs(argv);
   if (!args) die(`${OPEN_DISPUTE_USAGE} (a reason of 1 to ${DISPUTE_REASON_MAX} plain characters)`, 2);
@@ -4329,7 +3844,7 @@ async function cmdOpenDispute(argv) {
   assertActiveLocalStack({ stateDir: p.stateDir, services: ['edge', 'identity', 'pay', 'ledger'] });
   const secrets = readJson(p.secrets, null);
   if (!secrets) die('secrets.json missing in the local stack state directory');
-  const id = args.paymentId; // a checked uuid, so it can sit in the query text
+  const id = args.paymentId;
   const [row] = psql(
     secrets,
     'svc_pay',
@@ -4358,7 +3873,6 @@ async function cmdOpenDispute(argv) {
   console.log(JSON.stringify({ disputeId: plan.disputeId, status: out.status, ledgerWire: out.ledgerWire, opened: true }));
 }
 
-/** A numeric(38,18) as Postgres prints it, without the trailing zeros: 12.000000000000000000 is 12. */
 function trimAmount(text) {
   return String(text).includes('.') ? String(text).replace(/0+$/, '').replace(/\.$/, '') : String(text);
 }

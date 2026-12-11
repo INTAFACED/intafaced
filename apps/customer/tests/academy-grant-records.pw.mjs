@@ -2,8 +2,6 @@ import { test, expect } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-// Pure actual pinned curriculum / MemoryCertStore, supplied by the isolated proof runner.
-// No invented lesson body, assessment engine, provider, bus or ledger is mounted.
 const service = await import(pathToFileURL(process.env.ACADEMY_SERVICE_FIXTURE).href);
 const {
   MemoryCertStore,
@@ -345,8 +343,6 @@ test('same-task selected certificate ABA cannot revive retired A; current review
   await expect.poll(() => state.writes.length).toBe(1);
 });
 test('qualified mounted parent selection callback ABA retires held grant; current published review works', async ({ page, context }) => {
-  // Only one certificate is published. This probes the actual mounted parent
-  // callback, not a second public option or an ordinary pointer selection flow.
   const state = await network(context);
   await login(page);
   await page
