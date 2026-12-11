@@ -77,7 +77,7 @@ jobs:
             echo
             # --json, not a judgement: a number main is already over keeps its ceiling and would fail the run.
             node tooling/ci/ceilings.mjs --json --built | node -e 'const j = JSON.parse(require("fs").readFileSync(0, "utf8"));
-              for (const [k, c] of Object.entries(j.ceilings)) console.log(`- ${k}: ${j.counts[k].toLocaleString("en")} of ceiling ${c.max.toLocaleString("en")}`)'
+              for (const [k, c] of Object.entries(j.ceilings)) console.log(`- ${k}: ${j.counts[k]?.toLocaleString("en") ?? "measured in its own job"} of ceiling ${c.max.toLocaleString("en")}`)'
           } > "$RUNNER_TEMP/body.md"
           url=$(gh pr list -R "$GITHUB_REPOSITORY" --head "$branch" --state open --json url --jq '.[0].url')
           if [ -n "$url" ]; then

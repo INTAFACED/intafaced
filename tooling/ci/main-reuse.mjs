@@ -1,30 +1,4 @@
 #!/usr/bin/env node
-/**
- * MAIN REUSE: a push to main runs none of CI's test jobs when its pull request's CI already passed this exact tree.
- * Nino, 11 Dec 2026 (project-state#4586, comment 7607828640): "Yes, same code only": main skips its test jobs when a
- * pull request's CI already passed the identical code (same tree); main still runs every journey (project-state#4566).
- *
- * A pull request's CI tests GitHub's merge of its head into main as main then was. The squash merge lands that same tree
- * only when main did not move in between (6 of main's 20 pushes on 10 and 11 Dec). This push reuses that run's result
- * for one of its jobs when every one of these holds, and otherwise tests as before:
- *   - main's newest green run (main-base.mjs pickBase) is on this commit's parent: nothing on main before it waits on a
- *     test, and the day's first run, and every run after a red full one, still test everything;
- *   - this commit is the squash merge of a pull request from this repository into main, and not main-bisect's automatic
- *     revert (the Doctrine gates judge that one against the commit it restores; main judges it as it is);
- *   - the change touches nothing under .github/ or tooling/ci/: a change to CI itself is tested by main's own run;
- *   - that pull request's ci.yml run on its final head finished green;
- *   - that run's job tested this tree. "tests": the Affected tests job's checkout is GitHub's merge commit, fetched here,
- *     its parents this commit's parent and the head, its tree this commit's tree (every test job of that run checks out
- *     the same commit). "gates": the Doctrine gates job merged the head onto main itself ("judging <head> merged onto
- *     main <base>"), the base this commit's parent, and git's merge of the two is this commit's tree;
- *   - for "tests", no Tests job of that run passed on failures main already has: base-failures.mjs excuses those on a
- *     pull request only, and main fails on them.
- * Anything it can't read or prove tests as before. ci.yml skips the reused jobs, and its CI jobs job names the run.
- *
- *   node tooling/ci/main-reuse.mjs tests|gates   (GH_TOKEN, GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_SHA, GITHUB_OUTPUT):
- *       writes `run=<the pull request's run id>`, empty when this push tests as before, and prints why. Five GET calls.
- * Its tests: tooling/ci/main-reuse.test.mjs.
- */
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -34,14 +8,10 @@ import { mainRuns, pickBase } from './main-base.mjs';
 import { refusalDetail } from './refusal.mjs';
 import { runJobs } from './run-jobs.mjs';
 
-/** Paths a reused change may not touch: what defines CI's own jobs is tested by main's own run. */
 export const NEVER_REUSED = ['.github/', 'tooling/ci/'];
-/** The job whose log says what tree the run tested, for each kind this script decides. */
 export const JOB = { tests: 'Affected tests', gates: 'Doctrine gates' };
-/** The step a pull request's Tests job runs only when its tests failed (ci.yml; base-failures.mjs verdict). */
 export const EXCUSE_STEP = 'Failures main already has';
 
-/** What the job's log says it tested: { head, base, merge? } (merge: the commit checked out), or null. */
 export function testedIn(kind, log) {
   const text = String(log ?? '');
   if (kind === 'gates') {
@@ -53,16 +23,11 @@ export function testedIn(kind, log) {
   return merge && m && merge.startsWith(m[1]) ? { head: m[2], base: m[3], merge } : null;
 }
 
-/** The pull request this push merged: from this repository into main, merged as this commit; or null. */
 export function mergedPull(pulls, sha, repo) {
   const ours = (p) => p.merge_commit_sha === sha && p.merged_at && p.base?.ref === 'main' && p.head?.repo?.full_name === repo;
   return (pulls ?? []).find(ours) ?? null;
 }
 
-/**
- * Whether a pull request's run may stand for this push at all (pure, before any run is read): { ok, why }. parents: this
- * commit's parents; base: pickBase's sha; pr: mergedPull's answer (undefined: not read yet); files: what it changed.
- */
 export function mayReuse({ parents, base, pr, files = [] }) {
   if (parents.length !== 1) return { ok: false, why: 'this commit is not a squash merge (one parent)' };
   if (base !== parents[0]) return { ok: false, why: "main's newest green run is not on this commit's parent" };
@@ -74,11 +39,6 @@ export function mayReuse({ parents, base, pr, files = [] }) {
   return { ok: true, why: `pull request #${pr.number}` };
 }
 
-/**
- * Whether the run tested this tree for this kind (pure): { ok, why }. run: the pull request's ci.yml run; jobs: its latest
- * jobs; seen: testedIn's answer; parent: this commit's parent; head: the pull request's head; sameTree: whether git found
- * the tested tree to be this commit's (tests: the merge commit's parents and tree; gates: git's merge of the two).
- */
 export function testedThisTree({ kind, run, jobs, seen, parent, head, sameTree }) {
   if (run.status !== 'completed' || run.conclusion !== 'success')
     return { ok: false, why: `run ${run.id} ended ${run.conclusion ?? run.status}` };
@@ -119,7 +79,6 @@ async function get(path, { json = true } = {}) {
   return json ? JSON.parse(text) : text;
 }
 
-/** Whether git finds the tree the job tested to be this commit's. */
 function sameTreeOf(kind, seen, sha) {
   const tree = gitOk('rev-parse', `${sha}^{tree}`);
   if (kind === 'tests') {
@@ -131,7 +90,6 @@ function sameTreeOf(kind, seen, sha) {
   return gitOk('merge-tree', '--write-tree', seen.base, seen.head)?.split('\n')[0] === tree;
 }
 
-/** This push's answer for one kind: { run: the pull request's run id, or null; why }. read(path, { json }): a GET. */
 export async function decide(kind, { repo, id, sha }, read = get) {
   const parents = git('rev-list', '--parents', '-n', '1', sha).split(' ').slice(1);
   const runs = await mainRuns(repo);
