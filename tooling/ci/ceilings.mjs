@@ -142,35 +142,27 @@ function main(argv) {
   const at = argv.indexOf('--ceilings');
   const ref = argv.includes('--ref') ? argv[argv.indexOf('--ref') + 1] : 'HEAD';
   const built = argv.includes('--built');
-  const only = built && !argv.includes('--json') && !argv.includes('--tighten');
-  const mine = (o) => (only ? Object.fromEntries(Object.entries(o).filter(([k]) => NUMBERS[k]?.dist)) : o);
-  const counts = Object.fromEntries(Object.entries(mine(NUMBERS)).map(([k, n]) => [k, count(n, { ref, built })]));
+  const counts = Object.fromEntries(Object.entries(NUMBERS).map(([k, n]) => [k, count(n, { ref, built })]));
   if (argv.includes('--json')) {
     const c = JSON.parse(git(['show', `${ref}:${FILE}`]).stdout);
     return void console.log(JSON.stringify({ ref: git(['rev-parse', ref]).stdout.trim(), counts, ceilings: c.numbers }, null, 2));
   }
   const ownText = shown(FILE);
-  const all = JSON.parse(at >= 0 ? readFileSync(argv[at + 1], 'utf8') : ownText);
-  const broken = invalid(all);
+  const ceilings = JSON.parse(at >= 0 ? readFileSync(argv[at + 1], 'utf8') : ownText);
+  const broken = invalid(ceilings);
   if (broken) throw new Error(broken);
   if (argv.includes('--tighten')) {
-    const t = tighten(counts, all);
-    writeFileSync(FILE, `${JSON.stringify(t, null, 2)}\n`);
-    for (const [k, c] of Object.entries(t.numbers))
-      console.log(`tightened ${k}: ${counts[k]?.toLocaleString('en') ?? 'not counted'} of ceiling ${c.max.toLocaleString('en')}`);
-    return;
+    writeFileSync(FILE, `${JSON.stringify(tighten(counts, ceilings), null, 2)}\n`);
+    return void console.log(`${FILE}: each ceiling at most its count + room`);
   }
-  const ceilings = { ...all, numbers: mine(all.numbers) };
   for (const [k, c] of Object.entries(ceilings.numbers))
     console.log(`${k}: ${counts[k]?.toLocaleString('en') ?? 'not counted'} of ceiling ${c.max.toLocaleString('en')}`);
   const found = [];
   let own = null;
-  if (at >= 0 && !only) {
+  if (at >= 0) {
     if (shown(GUARD) === null) found.push(`this change deletes ${GUARD}; a ceiling only falls`);
     if (!(shown('.github/workflows/ci.yml') ?? '').split('\n').some((l) => l.trim() === STEP))
       found.push(`this change takes the Ceilings step (${STEP}) out of ci.yml; a ceiling only falls`);
-  }
-  if (at >= 0) {
     if (ownText === null) found.push(`this change deletes ${FILE}; a ceiling only falls`);
     else
       try {
@@ -185,11 +177,8 @@ function main(argv) {
     console.log(`main-bisect's automatic revert of ${restored.slice(0, 10)}: it restores ${restored.slice(0, 10)}^, so no count holds it`);
   const base = !(at >= 0 && over)
     ? null
-    : Object.fromEntries(
-        Object.entries(mine(NUMBERS)).map(([k, n]) => [k, restored ? Infinity : n.dist ? -Infinity : count(n, { ref: 'HEAD^1' })]),
-      );
-  const mineOwn = own?.numbers ? { ...own, numbers: mine(own.numbers) } : own;
-  found.push(...judge(counts, ceilings, at >= 0 && ownText !== null ? (mineOwn ?? { numbers: null }) : null, base));
+    : Object.fromEntries(Object.entries(NUMBERS).map(([k, n]) => [k, restored ? Infinity : count(n, { ref: 'HEAD^1' })]));
+  found.push(...judge(counts, ceilings, at >= 0 && ownText !== null ? (own ?? { numbers: null }) : null, base));
   for (const f of found) console.log(`::error title=Ceilings::${f}`);
   if (found.length) process.exitCode = 1;
 }
