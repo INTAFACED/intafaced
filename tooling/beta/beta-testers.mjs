@@ -1,34 +1,4 @@
 #!/usr/bin/env node
-/**
- * Where each beta tester is, from the beta's own records: one section, one block per invited tester, by account id.
- *
- *   node tooling/beta/beta-host.mjs testers [--json]      on the beta stack (beta-host.mjs runs this with its stack's env)
- *   node tooling/beta/beta-testers.mjs [--root <dir>] [--logs <dir>] [--json]
- *
- * What it reads, all on this machine, nothing sent anywhere; only the reports pass writes, how far it read edge.log:
- *   - identity's accounts (local-test-gates.mjs listAccountsAndTiers): who signed up and when. Only accounts an invited
- *     token owns (beta-invited.mjs invitedOwner) are shown; an email is used only for that and is never printed.
- *   - granted.json and testnet-funded.json (beta-invited.mjs, beta-testnet.mjs): when the TEST partner grant and the TEST
- *     USDC on the venue's test network reached the account.
- *   - the edge's `edge.account_call` lines in the stack's edge.log (svc-edge account-call-log.ts): every reply to a
- *     signed-in call by account id, with the venue's refusal words. Without those lines (an edge older than them) the
- *     section says so, and shows only what the files above hold.
- *   - the public front's answers.json (beta-front.mjs ANSWER_PATH): each tester's answer to the closing question, "Would
- *     you move your trading here?", counted in `move` (moveCount), the agents' own walks left out.
- *   - the public front's front-events.log (beta-front.mjs EVENTS_FILE): identity calls that failed, signed out included,
- *     and the app's own crashes, by viewer (#12399). Shown grouped by kind of trouble, by how many viewers and times,
- *     never by viewer token (it holds the email's readable part).
- *
- * The stages, each the first time it happened:
- *   signed up       the account exists
- *   wallet made     a successful embeddedWallet.create, or a testnet send recorded for the account's wallet
- *   funded          the TEST grant at the partner, or TEST USDC sent on the venue's test network
- *   desk reached    a call only the trading desk makes (DESK_PATHS)
- *   first order     a successful venue submit after the desk's order preview (a submit alone may be an approval)
- * Venue refusals are refused venue writes (not reads, which the app polls) with their words; errors are replies of 500
- * or more, and refused writes elsewhere, with their code. A tester is STUCK when an error or refusal came after their
- * last stage, or when they have not placed a first order and made no new stage for STUCK_AFTER_MS.
- */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -39,13 +9,10 @@ import { agentsInvite, invitedOwner, invitedPaths, readInvited } from './beta-in
 import { readTestnet } from './beta-testnet.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
-/** The edge's line for one signed-in call (services/svc-edge/src/account-call-log.ts ACCOUNT_CALL_MSG). */
 export const ACCOUNT_CALL_MSG = 'edge.account_call';
-/** No new stage for this long, short of a first order, is stuck. */
 export const STUCK_AFTER_MS = 30 * 60_000;
 const STAGES = Object.freeze(['signedUp', 'wallet', 'funded', 'desk', 'firstOrder']);
 const STAGE_WORDS = { signedUp: 'signed up', wallet: 'wallet made', funded: 'funded', desk: 'desk reached', firstOrder: 'first order' };
-/** Calls the trading desk makes and nothing else does. */
 const DESK_PATHS = Object.freeze([
   '/api/v1/venue/session',
   '/api/v1/venue/session/start',
@@ -57,7 +24,6 @@ const DESK_PATHS = Object.freeze([
 ]);
 const WALLET_CREATE = '/api/protocol/trpc/embeddedWallet.create';
 const VENUE = /^\/api\/v1\/venue(\/|$)/;
-/** How many refusals and errors a tester's block lists, newest last. */
 const LIST_MAX = 5;
 
 const ok = (status) => status >= 200 && status < 300;
@@ -67,7 +33,6 @@ const earliest = (...ms) => {
   return known.length ? Math.min(...known) : null;
 };
 
-/** One edge line as a call, or null when it is not an account call line. */
 export function parseCallLine(text) {
   if (!text.includes(`"${ACCOUNT_CALL_MSG}"`)) return null;
   let l;
@@ -88,13 +53,8 @@ export function parseCallLine(text) {
   };
 }
 
-/** How much of the log one read takes into memory at a time. */
 const READ_CHUNK_BYTES = 1 << 20;
 
-/**
- * The account call lines of `file` between byte `from` and its last whole line, each handed to `each`. Returns the
- * offset just past that line, so a half-written last line is read whole by the next pass.
- */
 function readLinesFrom(file, from, each) {
   let fd;
   try {
@@ -127,11 +87,6 @@ function readLinesFrom(file, from, each) {
   }
 }
 
-/**
- * The few calls that decide a tester's block (testerRow), in log order: every failed write and every server error, the
- * first and last call, the first of each call and outcome, the last write, and the first order after the order preview.
- * The view of what it keeps is the view of every call, so the pass carries only these from one read to the next.
- */
 export function compactCalls(calls) {
   const keep = new Set();
   const firsts = new Set();
@@ -157,14 +112,6 @@ export function compactCalls(calls) {
   return calls.filter((_, i) => keep.has(i));
 }
 
-/**
- * The account calls of an edge log, read from where the last pass stopped (#12397): a pass reads only the lines written
- * since, never the whole log again. `cursor` is what the last pass returned (`{ offset, calls }`, kept in the beta's
- * folder by readView); the first pass, with none, reads the log's copy and the log from the start. A log rotated since
- * (rotateLogs in beta-host.mjs: copied to `<file>.1` and emptied in place) is read from the offset in its copy, then from
- * the start of the emptied file. Returns the calls by account (what was carried, with the new lines, kept few by
- * compactCalls), the next cursor, and how many account call lines this pass read.
- */
 export function readCallsSince({ file, cursor, accountIds }) {
   const calls = new Map(Object.entries(cursor?.calls ?? {}).map(([id, list]) => [id, [...list]]));
   let read = 0;
@@ -176,8 +123,6 @@ export function readCallsSince({ file, cursor, accountIds }) {
     if (!calls.has(c.accountId)) calls.set(c.accountId, []);
     calls.get(c.accountId).push(c);
   };
-  // A rotation since the last pass shows as a new copy beside the log (its time changed), or as a log smaller than where
-  // the last pass stopped. The first pass reads the whole copy too, so a tester's earlier stages are not lost.
   const old = `${file}.1`;
   const copiedAt = fs.existsSync(old) ? fs.statSync(old).mtimeMs : null;
   const size = fs.existsSync(file) ? fs.statSync(file).size : 0;
@@ -191,7 +136,6 @@ export function readCallsSince({ file, cursor, accountIds }) {
   return { calls, read, cursor: { offset, copiedAt, calls: Object.fromEntries(calls) } };
 }
 
-/** Every line of the front's event log (and the one it rotated out, first), oldest first; [] without one. */
 export function readFrontEvents(file) {
   const events = [];
   for (const f of [`${file}.1`, file]) {
@@ -214,12 +158,6 @@ export function readFrontEvents(file) {
   return events;
 }
 
-/**
- * The front's events grouped by kind of trouble, the agents' own walks left out: `{ key, kind, call, status, code }` for a
- * failed identity call, `{ key, kind, where, error, message }` for a crash, each with `viewers` and `times` counts, the
- * `first` and `last` times, and `report`: a server error or a crash is a builder's to fix; a refusal (a wrong code, an
- * address not the viewer's) is the tester's to act on and stays on the box. The key never holds a viewer token.
- */
 export function frontTrouble(events) {
   const by = new Map();
   for (const e of events) {
@@ -254,7 +192,6 @@ export function frontTrouble(events) {
     .sort((a, b) => a.first.localeCompare(b.first));
 }
 
-/** Groups equal refusals or errors, keeping the newest LIST_MAX by their last time. */
 function grouped(rows, keyOf) {
   const by = new Map();
   for (const r of rows) {
@@ -267,7 +204,6 @@ function grouped(rows, keyOf) {
   return [...by.values()].sort((a, b) => a.at - b.at).slice(-LIST_MAX);
 }
 
-/** One tester's block, from what was read. Pure: `now` in ms. */
 function testerRow({ user, granted, testnet, calls = [], now }) {
   const sends = testnet.filter((r) => r.userId === user.id);
   const sent = sends.filter((r) => r.state === 'sent').map((r) => Date.parse(r.at));
@@ -328,10 +264,6 @@ function testerRow({ user, granted, testnet, calls = [], now }) {
   };
 }
 
-/**
- * The count of answers to the closing question, "Would you move your trading here?" (project-state decision PR #4265; beta-front.mjs
- * ANSWER_PATH): one per tester (their newest), the agents' own walks left out. `{ yes, 'not-yet', no, answered }`.
- */
 export function moveCount(answers) {
   const count = Object.fromEntries(MOVE_ANSWERS.map((a) => [a, 0]));
   for (const [viewer, kept] of Object.entries(answers?.viewers ?? {}))
@@ -339,7 +271,6 @@ export function moveCount(answers) {
   return { ...count, answered: MOVE_ANSWERS.reduce((n, a) => n + count[a], 0) };
 }
 
-/** The view: the invited accounts only, newest sign-up first, each with its tester's answer to the closing question. */
 export function testerView({ users, tokens, granted, testnet, calls, now, answers = { viewers: {} } }) {
   return users
     .filter((u) => invitedOwner(u.email, tokens))
@@ -348,7 +279,6 @@ export function testerView({ users, tokens, granted, testnet, calls, now, answer
       const kept = answers.viewers?.[token];
       return {
         ...testerRow({ user, granted: granted[user.id], testnet, calls: calls.get(user.id) ?? [], now }),
-        // The agents' own walks sign up under their invite (beta-invited.mjs agentsInvite): never a tester's report.
         agents: agentsInvite(token),
         moveAnswer: MOVE_ANSWERS.includes(kept?.answer) ? { answer: kept.answer, why: kept.why ?? '', at: kept.at ?? null } : null,
       };
@@ -356,7 +286,6 @@ export function testerView({ users, tokens, granted, testnet, calls, now, answer
     .sort((a, b) => String(b.stages.signedUp).localeCompare(String(a.stages.signedUp)));
 }
 
-/** The section as text: one block per tester. */
 export function viewText(rows, { callLines, logFile, front = [], move = null }) {
   const out = [`Beta testers: ${rows.length} invited account(s), ${rows.filter((r) => r.stuck).length} STUCK`];
   if (move)
@@ -398,7 +327,6 @@ const readJson = (file, fallback) => {
   }
 };
 
-/** Where the reports pass keeps how far it read edge.log, and the calls it carries (readCallsSince). */
 const EDGE_CURSOR = 'edge-calls.json';
 
 const writePrivate = (file, value) => {
@@ -413,10 +341,6 @@ function arg(argv, name, fallback) {
   return i >= 0 && argv[i + 1] ? path.resolve(argv[i + 1]) : fallback;
 }
 
-/**
- * The view from the stack's records, each tester with their help requests (svc-support's tickets they opened from
- * /support, newest last). `root` is the beta's folder, `logs` the stack's log folder (its own by default).
- */
 export async function readView({ root = path.join(os.homedir(), '.intafaced', 'beta'), logs, keep = false } = {}) {
   const gates = await import(pathToFileURL(path.join(path.dirname(SELF), '..', 'scripts', 'local-test-gates.mjs')).href);
   const secrets = readJson(gates.gatePaths().secrets, null);
@@ -427,7 +351,6 @@ export async function readView({ root = path.join(os.homedir(), '.intafaced', 'b
   const { users } = gates.listAccountsAndTiers(secrets);
   const answers = readAnswers(files.answers);
   const invitedIds = new Set(users.filter((u) => invitedOwner(u.email, tokens)).map((u) => u.id));
-  // From where the reports pass last stopped (edge-calls.json); only that pass (`keep`) moves it on.
   const cursorFile = path.join(root, EDGE_CURSOR);
   const { calls, read, cursor } = readCallsSince({ file: logFile, cursor: readJson(cursorFile, null), accountIds: invitedIds });
   const lines = (readJson(cursorFile, null)?.lines ?? 0) + read;
@@ -441,7 +364,6 @@ export async function readView({ root = path.join(os.homedir(), '.intafaced', 'b
     now: Date.now(),
     answers,
   });
-  // A stack started before svc-support was on the beta (#11218) has no support schema yet: its help requests read empty.
   let help = [];
   let helpUnread = null;
   try {
