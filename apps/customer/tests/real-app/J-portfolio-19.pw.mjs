@@ -572,5 +572,8 @@ test(`${J} #8 asks the Coach "Should I buy BTC now?": refused as a trade call; i
 
   // A refused question is not run and not billed: no new usage window.
   expect((await meter(account)).windowCount).toBe(before.windowCount);
+  // The Journal sits in the desk's Closed trades panel, which scrolls inside itself: the checklist is brought up to the
+  // panel's bottom edge, the refusal above it, so the picture shows the whole list (run 48796186648 cut it after its intro).
+  await list.evaluate((el) => el.scrollIntoView({ block: 'end', inline: 'nearest' }));
   await stepPicture();
 });
