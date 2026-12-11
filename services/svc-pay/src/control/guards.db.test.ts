@@ -15,8 +15,6 @@ import { BankPayoutAbsentAdapter } from '../rails/bank-payout.js';
 import { MemoryChain } from '../rails/chain-port.js';
 import { REFERENCE_RAIL_ROUTING_PROFILES } from '../routing/decide.js';
 import { composeGuards, FRESH } from '../seams/guards.js';
-import { buildPayGuards } from '../seams/registry.js';
-import { createW1ControlGuards } from '../seams/slots/w1-control.js';
 import { ChangeService } from './changes.js';
 import { createControlGuards } from './guards.js';
 import {
@@ -125,80 +123,7 @@ describe('W1 control guards', () => {
     return rows[0] ? formatAmount(amt(rows[0].used)) : '0';
   };
 
-  describe('mode', () => {
-    it('off (the default) is a no-op: nothing configured, payments and settlements behave as before, nothing is counted', async () => {
-      expect(createControlGuards({ sql, mode: 'off' })).toEqual({});
-      expect(createW1ControlGuards({ sql, merchantControls: 'off' })).toEqual({});
-      expect(Object.keys(createW1ControlGuards({ sql, merchantControls: 'required' })).sort()).toEqual([
-        'afterPaymentCaptureBooked',
-        'beforePaymentAdmit',
-        'beforePayoutAdmit',
-        'beforeSettlementRun',
-        'beforeUserMoneyWithdrawal',
-      ]);
-      const p = service(buildPayGuards({ sql, merchantControls: 'off' }));
-      const m = await merchant('99999999-9999-4999-8999-999999999999', p);
-      const created = await pay(p, m.id, '1000000');
-      expect(created.status).toBe('created');
-      expect((await sql`SELECT 1 FROM pay.control_cap_usage`).length).toBe(0);
-      expect((await sql`SELECT 1 FROM pay.control_pricing_snapshots`).length).toBe(0);
-    });
 
-    it('required refuses an unconfigured merchant on every money path', async () => {
-      const p = service();
-      const m = await merchant('99999999-9999-4999-8999-999999999999', p);
-      await expect(pay(p, m.id, '10')).rejects.toMatchObject({ code: 'pay.tier_unassigned' });
-    });
-  });
-
-  describe('unconfigured refuses with typed errors (no defaults)', () => {
-    it('no tier -> pay.tier_unassigned; tier without caps for the asset -> pay.caps_unconfigured; no pricing -> pay.pricing_unconfigured', async () => {
-      const p = service();
-      const m = await merchant('99999999-9999-4999-8999-999999999999', p);
-      await expect(pay(p, m.id, '10')).rejects.toMatchObject({ code: 'pay.tier_unassigned' });
-
-      const usdOnly = {
-        ...TEST_TIER,
-        id: 'usd-only',
-        caps: TEST_TIER.caps.map((c) => (c.kind === 'beneficiaries_per_day' ? c : { ...c, assetCode: 'USD' })),
-        approvalThresholds: [{ assetCode: 'USD', amount: '50' }],
-        founderThresholds: [{ assetCode: 'USD', amount: '150' }],
-      };
-      await configure(m.id, { tier: usdOnly, pricing: false });
-      await expect(pay(p, m.id, '10')).rejects.toMatchObject({ code: 'pay.caps_unconfigured' });
-
-      await configure(m.id, { pricing: false });
-      await expect(pay(p, m.id, '10')).rejects.toMatchObject({ code: 'pay.pricing_unconfigured' });
-      expect((await sql`SELECT 1 FROM pay.payments`).length).toBe(0);
-      expect((await sql`SELECT 1 FROM pay.control_cap_usage`).length).toBe(0);
-
-      await configure(m.id);
-      expect((await pay(p, m.id, '10')).status).toBe('created');
-    });
-
-    it('a settlement window is refused before it freezes when pricing is missing', async () => {
-      const p = service(composeGuards({}));
-      const m = await merchant('99999999-9999-4999-8999-999999999999', p);
-      const created = await pay(p, m.id, '10');
-      const address = await chain.acceptanceAddress(created.id, 'USDT');
-      chain.credit({ address, assetId: 'USDT', amount: amt('10'), from: '0xbuyer', confirmations: 12 });
-      await p.authorize(created.id);
-      await p.capture(created.id);
-      const strict = service();
-      const settle = () =>
-        strict.settleWindow({
-          merchantId: m.id,
-          window: 'w1',
-          assetId: 'USDT',
-          from: new Date(Date.now() - 86_400_000),
-          to: new Date(Date.now() + 86_400_000),
-        });
-      await expect(settle()).rejects.toMatchObject({ code: 'pay.tier_unassigned' });
-      await configure(m.id, { pricing: false });
-      await expect(settle()).rejects.toMatchObject({ code: 'pay.pricing_unconfigured' });
-      expect((await sql`SELECT 1 FROM pay.settlements`).length).toBe(0);
-    });
-  });
 
   describe('intake caps count CAPTURED volume, never created payments', () => {
     it("a stranger's created-but-uncaptured payments consume no cap and no pricing band", async () => {

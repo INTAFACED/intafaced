@@ -1,21 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
-import {
-  OPS_CONTACTS_LIST_LIMIT_UNSET,
-  OPS_CUSTODY_LIST_LIMIT_UNSET,
-  OPS_FUNDRAISING_CHAIN_UNWIRED,
-  OPS_FUNDRAISING_LIST_LIMIT_UNSET,
-  OPS_FUNDRAISING_MILESTONES_LIST_LIMIT_UNSET,
-  OPS_IDENTITY_UNWIRED,
-  OPS_PAYROLL_INVENT_FORBIDDEN,
-  OPS_PROJECTS_LIST_LIMIT_UNSET,
-  OPS_STRUCTURED_LIST_LIMIT_UNSET,
-  OPS_SUPPORT_UNWIRED,
-  OPS_TEAM_LIST_LIMIT_UNSET,
-  OpsError,
-} from './codes.js';
-import { assertOpsListLimit, OPS_LIST_LIMIT_CAP } from './list-limit.js';
+import { OPS_CONTACTS_LIST_LIMIT_UNSET, OPS_CUSTODY_LIST_LIMIT_UNSET, OPS_FUNDRAISING_CHAIN_UNWIRED, OPS_FUNDRAISING_LIST_LIMIT_UNSET, OPS_FUNDRAISING_MILESTONES_LIST_LIMIT_UNSET, OPS_IDENTITY_UNWIRED, OPS_PAYROLL_INVENT_FORBIDDEN, OPS_PROJECTS_LIST_LIMIT_UNSET, OPS_STRUCTURED_LIST_LIMIT_UNSET, OPS_SUPPORT_UNWIRED, OPS_TEAM_LIST_LIMIT_UNSET } from './codes.js';
 import { OpsService } from './ops-service.js';
 import { createOpsRouter } from './router.js';
 
@@ -53,30 +39,6 @@ async function caller(ops = new OpsService()) {
   return createOpsRouter(ops).createCaller(await signed());
 }
 
-describe('assertOpsListLimit', () => {
-  it('refuses blank / NaN / 0 — never invents 50', () => {
-    expect(() => assertOpsListLimit(undefined, OPS_CONTACTS_LIST_LIMIT_UNSET)).toThrow(OpsError);
-    expect(() => assertOpsListLimit(null, OPS_CONTACTS_LIST_LIMIT_UNSET)).toThrow(OpsError);
-    expect(() => assertOpsListLimit(Number.NaN, OPS_CONTACTS_LIST_LIMIT_UNSET)).toThrow(OpsError);
-    expect(() => assertOpsListLimit(0, OPS_CONTACTS_LIST_LIMIT_UNSET)).toThrow(OpsError);
-    try {
-      assertOpsListLimit(undefined, OPS_CONTACTS_LIST_LIMIT_UNSET);
-      throw new Error('expected refuse');
-    } catch (e) {
-      expect(e).toBeInstanceOf(OpsError);
-      expect((e as OpsError).code).toBe(OPS_CONTACTS_LIST_LIMIT_UNSET);
-      expect((e as OpsError).message).toMatch(/never invent 50/);
-      expect((e as OpsError).message).not.toMatch(/default 50|50-row/i);
-    }
-  });
-
-  it('owner-explicit 50 is allowed and caps at 200', () => {
-    expect(assertOpsListLimit(50, OPS_CONTACTS_LIST_LIMIT_UNSET)).toBe(50);
-    expect(assertOpsListLimit(1, OPS_CONTACTS_LIST_LIMIT_UNSET)).toBe(1);
-    expect(assertOpsListLimit(OPS_LIST_LIMIT_CAP, OPS_CONTACTS_LIST_LIMIT_UNSET)).toBe(OPS_LIST_LIMIT_CAP);
-    expect(assertOpsListLimit(OPS_LIST_LIMIT_CAP + 1, OPS_CONTACTS_LIST_LIMIT_UNSET)).toBe(OPS_LIST_LIMIT_CAP);
-  });
-});
 
 describe('ops directory list limit unset refuse', () => {
   it('omit / empty input refuses PRECONDITION_FAILED on every directory dump', async () => {

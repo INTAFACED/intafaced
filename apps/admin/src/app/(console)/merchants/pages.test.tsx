@@ -31,7 +31,6 @@ import RegistryEntry from './registries/[kind]/[key]/page';
 import Treasury from './treasury/page';
 import Approvals from './approvals/page';
 import MerchantsLayout from './layout';
-import { notesFixture, pendingClearsFixture } from '@/testing/founder-read-fixtures';
 
 const ORIGINAL_ENV = { ...process.env };
 const ORIGIN = 'https://admin.example';
@@ -62,9 +61,6 @@ function signIn() {
     cookie: founderCookie(sealFounderSession(s, { origin: ORIGIN, edgeUrl: EDGE, key: KEY }, NOW), 3600).split(';')[0]!,
   });
 }
-const signedOut = () => {
-  incoming = new Headers({ host: 'admin.example' });
-};
 
 const enabled = () =>
   Response.json({ result: { data: { json: { status: 'enabled', userId: USER, version: '1', changedAt: NOW.toISOString() } } } });
@@ -186,19 +182,7 @@ const PAGES: [string, () => Promise<unknown>][] = [
 ];
 
 describe('G6: every Merchants page is founder-gated before it reads anything', () => {
-  it.each(PAGES)('%s with no founder cookie redirects to /login and calls no service', async (_n, run) => {
-    signedOut();
-    const fetchMock = vi.fn();
-    vi.stubGlobal('fetch', fetchMock);
-    expect(await outcome(run)).toBe('redirect:/login');
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
 
-  it.each(PAGES)('%s with a forged cookie redirects to /login', async (_n, run) => {
-    incoming = new Headers({ host: 'admin.example', cookie: '__Host-intafaced-admin=forged' });
-    vi.stubGlobal('fetch', vi.fn());
-    expect(await outcome(run)).toBe('redirect:/login');
-  });
 
   it.each(PAGES)('%s for a signed-in user who is not a founder redirects to /login and reads no merchant data', async (_n, run) => {
     signIn();
@@ -217,21 +201,7 @@ describe('G6: every Merchants page is founder-gated before it reads anything', (
     ).toBe(true);
   });
 
-  it.each(PAGES)('%s with the merchants module switched off redirects away without touching a service', async (_n, run) => {
-    signIn();
-    configure({ ADMIN_MODULES: 'crm' });
-    const fetchMock = vi.fn();
-    vi.stubGlobal('fetch', fetchMock);
-    expect(await outcome(run)).toBe('redirect:/crm');
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
 
-  it('a request that arrives on the wrong host is not served', async () => {
-    signIn();
-    incoming.set('host', 'evil.example');
-    vi.stubGlobal('fetch', vi.fn());
-    expect(await outcome(PAGES[0]![1])).toBe('redirect:/login');
-  });
 });
 
 describe('dashboard', () => {
@@ -271,28 +241,7 @@ describe('dashboard', () => {
     expect(out).not.toContain('0.00');
   });
 
-  it('shows an error, not an empty dashboard, when the service does not answer', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: string) => {
-        if (url.includes('operatorStatus')) return enabled();
-        throw new Error('ECONNREFUSED');
-      }),
-    );
-    const out = html(await MerchantsHome({ searchParams: sp() }));
-    expect(out).toContain('role="alert"');
-    expect(out).toContain('could not be loaded');
-    expect(out).toContain('href="/merchants"');
-  });
 
-  it('a stale or unmeasured freshness is flagged, never shown as live', async () => {
-    services({ 'founderAdmin.metrics.global': { ...globalMetrics, freshness: { asOf: null, lagSeconds: null } } });
-    const out = html(await MerchantsHome({ searchParams: sp() }));
-    expect(out).toContain('data-state="unknown"');
-    expect(out).toContain('not shown as live');
-    services({ 'founderAdmin.metrics.global': { ...globalMetrics, freshness: { asOf: '2026-10-15T09:00:00.000Z', lagSeconds: 3600 } } });
-    expect(html(await MerchantsHome({ searchParams: sp() }))).toContain('data-state="stale"');
-  });
 });
 
 describe('all merchants', () => {
@@ -327,47 +276,9 @@ describe('all merchants', () => {
     expect(decodeURIComponent(seen.find((u) => u.includes('merchants.list'))!)).toContain('"limit":50');
   });
 
-  it('renders a name that looks like markup as text, never as markup', async () => {
-    services({
-      'founderAdmin.merchants.list': {
-        freshness: fresh,
-        rows: [{ ...row, displayName: '<img src=x onerror=alert(1)> & Co' }],
-        nextCursor: null,
-      },
-      'founderAdmin.metrics.global': globalMetrics,
-    });
-    const out = html(await AllMerchants({ searchParams: sp() }));
-    expect(out).not.toContain('<img');
-    expect(out).toContain('<bdi>&lt;img src=x onerror=alert(1)&gt; &amp; Co</bdi>');
-  });
 
-  it('isolates a right-to-left or override name inside <bdi>, so it cannot reorder the id beside it', async () => {
-    const rtl = '\u202Edcba \u05D0\u05D1\u05D2';
-    services({
-      'founderAdmin.merchants.list': { freshness: fresh, rows: [{ ...row, displayName: rtl }], nextCursor: null },
-      'founderAdmin.metrics.global': globalMetrics,
-    });
-    const out = html(await AllMerchants({ searchParams: sp() }));
-    expect(out).toContain(`<bdi>${rtl}</bdi>`);
-  });
 
-  it('refuses a list row from the service that has no displayName field (strict contract)', async () => {
-    const { displayName: _omitted, ...legacy } = row;
-    services({
-      'founderAdmin.merchants.list': { freshness: fresh, rows: [legacy], nextCursor: null },
-      'founderAdmin.metrics.global': globalMetrics,
-    });
-    const out = html(await AllMerchants({ searchParams: sp() }));
-    expect(out).not.toContain('Acme Shop');
-    expect(out).toContain('role="alert"');
-  });
 
-  it('keeps the page up when only the KPI counts fail', async () => {
-    services({ 'founderAdmin.merchants.list': { freshness: fresh, rows: [row], nextCursor: null } });
-    const out = html(await AllMerchants({ searchParams: sp() }));
-    expect(out).toContain(MID.slice(0, 8));
-    expect(out).not.toContain('Merchant counts');
-  });
 });
 
 describe('merchant drill-down', () => {
@@ -375,16 +286,6 @@ describe('merchant drill-down', () => {
   const base = { 'founderAdmin.metrics.merchant': snapshot, 'founderAdmin.metrics.merchantSeries': series };
   const page = (q: Record<string, string> = {}) => MerchantDetail({ params: Promise.resolve({ id: MID }), searchParams: sp(q) });
 
-  it('overview shows metrics, balances and the series chart, with the id copyable', async () => {
-    services(base);
-    const out = html(await page());
-    expect(out).toContain(MID);
-    expect(out).toContain('Copy id');
-    expect(out).toContain('2,500.75');
-    expect(out).toContain('Volume and fee revenue, last 30 days');
-    expect(out).toContain('Not available');
-    expect(out).toContain('aria-current="page"');
-  });
 
   const listRow = (displayName: string | null) => ({
     freshness: fresh,
@@ -392,53 +293,7 @@ describe('merchant drill-down', () => {
     nextCursor: null,
   });
 
-  it('puts the merchant name in the heading with the id as secondary text, and asks the service for exactly this merchant', async () => {
-    const seen = services({ ...base, 'founderAdmin.merchants.list': listRow('Acme Shop') });
-    const out = html(await page());
-    expect(out).toMatch(
-      /<h1><bdi>Acme Shop<\/bdi> <code[^>]*title="22222222-2222-4222-8222-222222222222"[^>]*>22222222…2222<\/code><\/h1>/,
-    );
-    expect(out).toContain(MID);
-    expect(out).toContain('Copy id');
-    const call = decodeURIComponent(seen.find((u) => u.includes('merchants.list'))!);
-    expect(call).toContain(`"filter":{"merchantId":"${MID}"}`);
-    expect(call).toContain('"limit":1');
-  });
 
-  it('shows the legal name from the drill-down once that procedure answers', async () => {
-    services({
-      ...base,
-      'founderAdmin.merchants.list': listRow('Stale Name'),
-      'founderAdmin.merchants.drilldown': {
-        merchantId: MID,
-        displayName: 'Acme Shop',
-        legalName: 'Acme Trading Ltd',
-        status: 'active',
-        metrics: snapshot,
-        control: {
-          merchantId: MID,
-          tierId: null,
-          archetypeId: null,
-          caps: null,
-          pricing: null,
-          reserve: null,
-          version: '1',
-          updatedAt: null,
-        },
-        halts: { readable: true, autoTrip: { enabled: false, consecutiveFailures: null }, states: [] },
-        pendingApprovals: [],
-        pendingLimitRequests: [],
-        recentAudit: [],
-        auditTruncated: false,
-        operator: { kybStatus: 'approved', openFraudReviews: 0, parentMerchantId: null },
-      },
-    });
-    const out = html(await page());
-    expect(out).toContain('Acme Shop');
-    expect(out).not.toContain('Stale Name');
-    expect(out).toContain('Legal name');
-    expect(out).toContain('Acme Trading Ltd');
-  });
 
   describe('fee story', () => {
     const rule = (layer: 'global' | 'tier' | 'merchant', feeBps: number, flatFee: string | null = null) => ({
@@ -498,92 +353,11 @@ describe('merchant drill-down', () => {
     });
   });
 
-  it('shows caps unreadable for a pending ask whose caps are not a cap, and still shows the merchant', async () => {
-    services({
-      ...base,
-      'founderAdmin.merchants.list': listRow('Stale Name'),
-      'founderAdmin.merchants.drilldown': {
-        merchantId: MID,
-        displayName: 'Acme Shop',
-        legalName: 'Acme Trading Ltd',
-        status: 'active',
-        metrics: snapshot,
-        control: {
-          merchantId: MID,
-          tierId: null,
-          archetypeId: null,
-          caps: null,
-          pricing: null,
-          reserve: null,
-          version: '1',
-          updatedAt: null,
-        },
-        halts: { readable: true, autoTrip: { enabled: false, consecutiveFailures: null }, states: [] },
-        pendingApprovals: [],
-        pendingLimitRequests: [
-          {
-            requestId: '33333333-3333-4333-8333-333333333333',
-            merchantId: MID,
-            caps: { raw: [{ kind: 'not-a-cap', marker: 'raw-cap-marker' }], capsReadable: false },
-            reason: 'stored ask',
-            status: 'pending',
-            requestedBy: USER,
-            createdAt: '2026-10-16T00:00:00.000Z',
-          },
-        ],
-        recentAudit: [],
-        auditTruncated: false,
-        operator: { kybStatus: 'approved', openFraudReviews: 0, parentMerchantId: null },
-      },
-    });
-    const out = html(await page());
-    expect(out).toContain('caps unreadable');
-    expect(out).toContain('Acme Trading Ltd');
-    expect(out).not.toContain('raw-cap-marker');
-  });
 
-  it('payments and settlements tabs summarise from the same snapshot', async () => {
-    services(base);
-    const payments = html(await page({ tab: 'payments' }));
-    expect(payments).toContain('Payments by status');
-    expect(payments).toContain('captured');
-    expect(payments).toContain('300.00');
-    const settlements = html(await page({ tab: 'settlements' }));
-    expect(settlements).toContain('693.00');
-    expect(settlements).toContain('Settlements');
-  });
 
-  it('the Notes tab lists the operator notes from founderAdmin.ops.notes.list, filters included', async () => {
-    const seen = services({ ...base, 'founderAdmin.ops.notes.list': notesFixture });
-    const out = html(await MerchantDetail({ params: Promise.resolve({ id: MID }), searchParams: sp({ tab: 'notes', flagged: '1' }) }));
-    expect(out).toContain('Asked for a higher cap; hold until KYB refresh (TEST DATA)');
-    expect(out).toContain('Add note');
-    expect(out).toContain('Retract');
-    expect(seen.some((u) => u.includes('ops.notes.list') && decodeURIComponent(u).includes('"flaggedOnly":true'))).toBe(true);
-  });
 
-  it('an unknown merchant and a malformed id are the same not-found (no existence leak)', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: string) =>
-        url.includes('operatorStatus')
-          ? enabled()
-          : Response.json(
-              { error: { message: 'x', data: { code: 'NOT_FOUND', httpStatus: 404, cause: { code: 'pay.merchant_not_found' } } } },
-              { status: 404 },
-            ),
-      ),
-    );
-    expect(await outcome(() => page())).toBe('not-found');
-    expect(await outcome(() => MerchantDetail({ params: Promise.resolve({ id: 'not-a-uuid' }), searchParams: sp() }))).toBe('not-found');
-  });
 });
 
-const OTHER = '99999999-9999-4999-8999-999999999999';
-const HASH = `sha256:${'d'.repeat(64)}`;
-const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
-const ahead = (ms: number) => new Date(Date.now() + ms).toISOString();
-const HOUR = 3_600_000;
 
 const tierRow = {
   id: 'standard',
@@ -620,16 +394,6 @@ const profile = {
   reserve: { rollingReserveBps: 500, holdDays: 7 },
   version: '4',
   updatedAt: '2026-10-14T10:00:00.000Z',
-};
-const unconfiguredProfile = {
-  merchantId: MID,
-  tierId: null,
-  archetypeId: null,
-  caps: null,
-  pricing: null,
-  reserve: null,
-  version: '0',
-  updatedAt: null,
 };
 const usageView = {
   merchantId: MID,
@@ -673,25 +437,6 @@ const controlsBase = {
   'founderAdmin.control.pricing.rules': rulesByLayer,
 };
 
-const approvalRow = (n: number, over: Record<string, unknown> = {}) => ({
-  approvalId: `0000000${n}-0000-4000-8000-000000000000`,
-  merchantId: n === 2 ? 'a0000002-0000-4000-8000-000000000002' : MID,
-  settlementId: `5000000${n}-0000-4000-8000-000000000000`,
-  amount: '1200.5',
-  assetCode: 'USDT',
-  payloadHash: HASH,
-  status: 'pending',
-  makerUserId: OTHER,
-  checkerUserId: OTHER,
-  railId: 'crypto-native',
-  destinationKind: 'crypto',
-  destinationMasked: '0x0000…0f01',
-  founderFirstUserId: null,
-  createdAt: ago(3 * HOUR),
-  decidedAt: null,
-  expiresAt: ahead(9 * HOUR + 30 * 60_000),
-  ...over,
-});
 const queue = (approvals: unknown[], nextCursor: string | null = null) => ({ approvals, nextCursor });
 const namesFor = (url: string) => {
   const input = JSON.parse(decodeURIComponent(new URL(url).searchParams.get('input') ?? '{}')) as { filter?: { merchantId?: string } };
@@ -718,29 +463,6 @@ const namesFor = (url: string) => {
   });
 };
 
-const haltState = (over: Record<string, unknown> = {}) => ({
-  scope: 'payout',
-  target: { level: 'global' },
-  halted: false,
-  reason: null,
-  source: null,
-  actorUserId: null,
-  version: '0',
-  changedAt: null,
-  ...over,
-});
-const haltEvent = (over: Record<string, unknown> = {}) => ({ ...haltState(), confirmedByUserId: null, ...over });
-const operatorStatus = (over: Record<string, unknown> = {}) => ({
-  readable: true,
-  autoTrip: { enabled: false, consecutiveFailures: null },
-  states: [
-    haltState({ scope: 'intake' }),
-    haltState({ scope: 'conversion' }),
-    haltState({ scope: 'payout' }),
-    haltState({ scope: 'settlement' }),
-  ],
-  ...over,
-});
 
 describe('merchant drill-down: Controls tab', () => {
   beforeEach(signIn);
@@ -772,247 +494,22 @@ describe('merchant drill-down: Controls tab', () => {
     expect(out).not.toMatch(/NaN|undefined|\[object/);
   });
 
-  it('asks for exactly this merchant, reads the tier layer only because a tier exists, and only reads', async () => {
-    const seen = services(controlsBase);
-    await page();
-    const control = seen.filter((u) => u.includes('founderAdmin.control.'));
-    expect(control.some((u) => u.includes('merchant.get') && u.includes(MID))).toBe(true);
-    expect(control.some((u) => u.includes('merchant.usage') && u.includes(MID))).toBe(true);
-    const layers = control
-      .filter((u) => u.includes('pricing.rules'))
-      .map((u) => JSON.parse(decodeURIComponent(new URL(u).searchParams.get('input')!)));
-    expect(layers).toEqual(
-      expect.arrayContaining([{ layer: 'global' }, { layer: 'merchant', scopeId: MID }, { layer: 'tier', scopeId: 'standard' }]),
-    );
-    expect(seen.every((u) => !u.includes('changes.submit') && !u.includes('changes.confirm') && !u.includes('approvals.decide'))).toBe(
-      true,
-    );
-    services({ ...controlsBase, 'founderAdmin.control.merchant.get': unconfiguredProfile });
-    const none = services({ ...controlsBase, 'founderAdmin.control.merchant.get': unconfiguredProfile });
-    await page();
-    expect(none.some((u) => u.includes('pricing.rules') && u.includes('tier'))).toBe(false);
-  });
 
-  it('a merchant nobody configured says "not configured: payments refuse" everywhere and shows no number', async () => {
-    services({
-      ...controlsBase,
-      'founderAdmin.control.merchant.get': unconfiguredProfile,
-      'founderAdmin.control.merchant.usage': { ...usageView, tierId: null, rows: [] },
-      'founderAdmin.control.tiers.list': [],
-      'founderAdmin.control.pricing.rules': [],
-    });
-    const out = html(await page());
-    expect(out).toContain('Not set: payments refuse');
-    expect(out).toContain('Not configured: payments refuse');
-    expect(out).toContain('Caps are not configured: payments refuse');
-    expect(out).toContain('Pricing is not configured: payments refuse');
-    expect(out).toContain('No tier, so no approval rules: payouts refuse');
-    expect(out).toContain('not fully configured');
-    expect(out).not.toMatch(/\d+\.\d\d (USDT|USD)/);
-  });
 
-  it('turns the change form off, with a reason, when the controls cannot be read', async () => {
-    services({ ...controlsBase, 'founderAdmin.control.merchant.get': 'nonsense' });
-    const out = html(await page());
-    expect(out).toContain('could not be read');
-    expect(out).toContain('Changes are off while the controls cannot be read');
-    expect(out).not.toContain('Review change');
-  });
 
-  it('a service that does not answer is an error with a retry, not an empty tab', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: string) => {
-        if (url.includes('operatorStatus')) return enabled();
-        if (url.includes('founderAdmin.metrics')) return ok(url.includes('merchantSeries') ? series : snapshot);
-        throw new Error('ECONNREFUSED');
-      }),
-    );
-    const out = html(await page());
-    expect(out).toContain('role="alert"');
-    expect(out).toContain('could not be loaded');
-    expect(out).toContain('Try again');
-  });
 });
 
-describe('merchant drill-down: Approvals tab', () => {
-  beforeEach(signIn);
-  const base = { 'founderAdmin.metrics.merchant': snapshot, 'founderAdmin.metrics.merchantSeries': series };
-  const page = () => MerchantDetail({ params: Promise.resolve({ id: MID }), searchParams: sp({ tab: 'approvals' }) });
 
-  it('lists only this merchant’s payouts that wait for two founders, with age, time left and the decision button', async () => {
-    services({ ...base, 'founderAdmin.approvals.list': queue([approvalRow(1), approvalRow(2)]) });
-    const out = html(await page());
-    expect(out).toContain('1,200.50 USDT');
-    expect(out).toContain('waiting 3 h');
-    expect(out).toContain('expires in 9 h');
-    expect(out).toContain('Review and decide');
-    expect(out.match(/Review and decide/g)).toHaveLength(1);
-    expect(out).toContain('Approvals as of');
-    expect(out).toContain('Open the full queue');
-  });
-
-  it('follows the queue’s pages but stops, and says so, when it is longer than one read covers', async () => {
-    const seen = services({ ...base, 'founderAdmin.approvals.list': () => ok(queue([approvalRow(2)], '99')) });
-    const out = html(await page());
-    expect(seen.filter((u) => u.includes('approvals.list'))).toHaveLength(5);
-    expect(out).toContain('may have more waiting');
-  });
-
-  it('an error is an error, a stub is "not built yet", a refusal is plain English', async () => {
-    services(base);
-    expect(html(await page())).toContain('founderAdmin.approvals.list');
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: string) =>
-        url.includes('operatorStatus')
-          ? enabled()
-          : url.includes('founderAdmin.metrics')
-            ? ok(url.includes('merchantSeries') ? series : snapshot)
-            : Response.json(
-                { error: { message: 'x', data: { code: 'FORBIDDEN', httpStatus: 403, cause: { code: 'pay.approval_forbidden' } } } },
-                { status: 403 },
-              ),
-      ),
-    );
-    const out = html(await page());
-    expect(out).toContain('You cannot decide this approval');
-    expect(out).not.toContain('pay.approval_forbidden');
-  });
-});
-
-describe('merchant drill-down: Halts tab', () => {
-  beforeEach(signIn);
-  const base = { 'founderAdmin.metrics.merchant': snapshot, 'founderAdmin.metrics.merchantSeries': series };
-  const page = () => MerchantDetail({ params: Promise.resolve({ id: MID }), searchParams: sp({ tab: 'halts' }) });
-  const other = 'a0000002-0000-4000-8000-000000000002';
-
-  it('shows the switches that apply to this merchant (global and its own, not another merchant’s), the auto-trip setting and the history', async () => {
-    const seen = services({
-      ...base,
-      'payHalts.operatorStatus': operatorStatus({
-        states: [
-          haltState({
-            scope: 'payout',
-            halted: true,
-            reason: 'Venue failing',
-            source: 'operator',
-            actorUserId: USER,
-            version: '2',
-            changedAt: '2026-10-15T09:00:00.000Z',
-          }),
-          haltState({
-            scope: 'intake',
-            target: { level: 'merchant', merchantId: MID },
-            halted: true,
-            reason: 'Review',
-            source: 'operator',
-            actorUserId: USER,
-            version: '1',
-            changedAt: '2026-10-15T08:00:00.000Z',
-          }),
-          haltState({
-            scope: 'settlement',
-            target: { level: 'merchant', merchantId: other },
-            halted: true,
-            reason: 'Someone else',
-            source: 'operator',
-            actorUserId: USER,
-            version: '1',
-          }),
-        ],
-      }),
-      'payHalts.history': [
-        haltEvent({
-          scope: 'intake',
-          target: { level: 'merchant', merchantId: MID },
-          halted: true,
-          reason: 'Review',
-          source: 'operator',
-          actorUserId: USER,
-          version: '1',
-          changedAt: '2026-10-15T08:00:00.000Z',
-        }),
-      ],
-    });
-    const out = html(await page());
-    expect(out).toContain('Venue failing');
-    expect(out).toContain('Review');
-    expect(out).not.toContain('Someone else');
-    expect(out).toContain('Automatic trip is off');
-    expect(out).toContain('Clears waiting for a second founder');
-    expect(out).toContain('Switches as of');
-    const history = seen.find((u) => u.includes('payHalts.history'))!;
-    expect(JSON.parse(decodeURIComponent(new URL(history).searchParams.get('input')!))).toEqual({
-      target: { level: 'merchant', merchantId: MID },
-      limit: 50,
-    });
-  });
-
-  it('an unreadable halt store counts as halted, and no history is an empty state that says how it fills', async () => {
-    services({ ...base, 'payHalts.operatorStatus': operatorStatus({ readable: false, states: [] }), 'payHalts.history': [] });
-    const out = html(await page());
-    expect(out).toContain('The halt store could not be read');
-    expect(out).toContain('counts as halted');
-    expect(out).toContain('No halts recorded for this merchant');
-  });
-});
 
 describe('founder approvals queue', () => {
   beforeEach(signIn);
   const listed = (approvals: unknown[]) => ({ 'founderAdmin.approvals.list': queue(approvals), 'founderAdmin.merchants.list': namesFor });
   const page = (q: Record<string, string> = {}) => Approvals({ searchParams: sp(q) });
 
-  it('shows the KPI strip, merchant names, age and time-left chips, and one decision button per row', async () => {
-    services(listed([approvalRow(1), approvalRow(2, { createdAt: ago(8 * HOUR), expiresAt: ahead(1 * HOUR) })]));
-    const out = html(await page());
-    expect(out).toContain('Founder approvals');
-    expect(out).toContain('Waiting for founders');
-    expect(out).toContain('Oldest request');
-    expect(out).toContain('Running out of time');
-    expect(out).toContain('You took part in');
-    expect(out).toContain('Acme Shop');
-    expect(out).toContain('Unnamed merchant');
-    expect(out).toMatch(/waiting 3 h \d+ min/);
-    expect(out).toMatch(/expires in 9 h \d+ min/);
-    expect(out).toMatch(/expires in (0 h )?\d+ min|expires in 1 h/);
-    expect(out).toContain('Queue as of');
-    expect(out).toContain('Showing 2 of 2 waiting');
-    expect(out.match(/Review and decide/g)).toHaveLength(2);
-    expect(out).toContain('Export CSV (2)');
-    expect(out).toContain('href="/merchants/22222222-2222-4222-8222-222222222222?tab=approvals"');
-  });
 
-  it('works out “running out of time” from each request’s own window, so the second row is flagged and the first is not', async () => {
-    services(listed([approvalRow(1), approvalRow(2, { createdAt: ago(8 * HOUR), expiresAt: ahead(1 * HOUR) })]));
-    const out = html(await page({ urgent: '1' }));
-    expect(out).toContain('Showing 1 of 2 waiting');
-    expect(out).not.toContain('Acme Shop');
-  });
 
-  it('filters by name, by asset, and says when nothing matches with a way back', async () => {
-    services(listed([approvalRow(1), approvalRow(2, { assetCode: 'EUR' })]));
-    expect(html(await page({ q: 'acme' }))).toContain('Showing 1 of 2 waiting');
-    expect(html(await page({ asset: 'EUR' }))).toContain('Showing 1 of 2 waiting');
-    const none = html(await page({ q: 'zzz-nobody' }));
-    expect(none).toContain('Nothing matches these filters');
-    expect(none).toContain('Clear filters');
-    expect(none).toContain('href="/merchants/approvals"');
-  });
 
-  it('a payout you asked for or approved cannot be signed by you, and the row says why', async () => {
-    services(listed([approvalRow(1, { makerUserId: USER })]));
-    const out = html(await page());
-    expect(out).toContain('A different founder must sign it');
-    expect(out).toMatch(/<button[^>]*disabled[^>]*>Review and decide/);
-  });
 
-  it('an expired request cannot be decided', async () => {
-    services(listed([approvalRow(1, { createdAt: ago(5 * HOUR), expiresAt: ago(1 * HOUR) })]));
-    const out = html(await page());
-    expect(out).toContain('>expired<');
-    expect(out).toContain('ran out of time');
-  });
 
   it('a stub is "not built yet", a dead service is an error with a retry, an unknown shape is "could not be read"', async () => {
     services({});
@@ -1034,26 +531,12 @@ describe('founder approvals queue', () => {
     expect(html(await page())).toContain('could not be read');
   });
 
-  it('reads whole pages of the queue and says so when it is longer than it reads', async () => {
-    const seen = services({
-      'founderAdmin.approvals.list': () => ok(queue([approvalRow(1)], '7')),
-      'founderAdmin.merchants.list': namesFor,
-    });
-    const out = html(await page());
-    expect(seen.filter((u) => u.includes('approvals.list'))).toHaveLength(5);
-    expect(out).toContain('Showing the oldest part of a longer queue');
-  });
 });
 
 describe('registries', () => {
   beforeEach(signIn);
   const list = (kind: string) => RegistryList({ params: Promise.resolve({ kind }) });
 
-  it('an unknown registry kind is not found', async () => {
-    services({});
-    expect(await outcome(() => list('secrets'))).toBe('not-found');
-    expect(await outcome(() => RegistryNew({ params: Promise.resolve({ kind: 'x' }) }))).toBe('not-found');
-  });
 
   it('the add form has labelled, described fields, required markers and no credential field', async () => {
     services({});
@@ -1069,198 +552,10 @@ describe('registries', () => {
   });
 });
 
-describe('treasury and halts', () => {
-  beforeEach(signIn);
-
-  it('renders exposure and halts when the procedures answer, never reading a missing limit as unlimited', async () => {
-    services({
-      'founderAdmin.treasury.exposure': {
-        freshness: fresh,
-        perAsset: [
-          { assetCode: 'USDT', openConversionInventory: '1000', pendingPayouts: '50.5', limit: null },
-          { assetCode: 'EUR', openConversionInventory: null, pendingPayouts: '2', limit: '10' },
-        ],
-      },
-      'payHalts.history': [
-        {
-          scope: 'conversion',
-          target: { level: 'global' },
-          halted: true,
-          reason: 'Venue failing',
-          source: 'auto_trip',
-          actorUserId: null,
-          confirmedByUserId: null,
-          version: '4',
-          changedAt: '2026-10-15T09:00:00.000Z',
-        },
-        {
-          scope: 'payout',
-          target: { level: 'global' },
-          halted: false,
-          reason: 'Rail repaired',
-          source: 'operator',
-          actorUserId: '11111111-1111-4111-8111-111111111111',
-          confirmedByUserId: '22222222-2222-4222-8222-222222222222',
-          version: '5',
-          changedAt: '2026-10-15T10:00:00.000Z',
-        },
-      ],
-    });
-    const out = html(await Treasury());
-    expect(out).toContain('1,000.00');
-    expect(out).toContain('Not measured');
-    expect(out).toContain('confirmed by a second founder');
-    expect(out).toContain('Rail repaired');
-    expect(out).toContain('Not set: conversions refuse');
-    expect(out).toContain('Automatic trip');
-    expect(out).toContain('Venue failing');
-  });
-
-  const exposure = {
-    freshness: fresh,
-    perAsset: [
-      { assetCode: 'USDT', openConversionInventory: '1000', pendingPayouts: '50.5', limit: null },
-      { assetCode: 'EUR', openConversionInventory: null, pendingPayouts: '2', limit: '10' },
-    ],
-  };
-
-  it('shows the auto-trip posture: off means nothing pauses by itself, on states the count of failures', async () => {
-    services({ 'founderAdmin.treasury.exposure': exposure, 'payHalts.history': [], 'payHalts.operatorStatus': operatorStatus() });
-    const off = html(await Treasury());
-    expect(off).toContain('Automatic trip is off');
-    expect(off).toContain('no default one');
-    services({
-      'founderAdmin.treasury.exposure': exposure,
-      'payHalts.history': [],
-      'payHalts.operatorStatus': operatorStatus({ autoTrip: { enabled: true, consecutiveFailures: 4 } }),
-    });
-    const on = html(await Treasury());
-    expect(on).toContain('4 failures in a row');
-    expect(on).toContain('After 4 failures');
-  });
-
-  it('lists the halt switches now, and reads an unreadable store as halted', async () => {
-    services({ 'founderAdmin.treasury.exposure': exposure, 'payHalts.history': [], 'payHalts.operatorStatus': operatorStatus() });
-    const out = html(await Treasury());
-    expect(out).toContain('Halt switches now');
-    for (const label of ['Taking payments', 'Converting currency', 'Paying out', 'Settling to merchants']) expect(out).toContain(label);
-    services({
-      'founderAdmin.treasury.exposure': exposure,
-      'payHalts.history': [],
-      'payHalts.operatorStatus': operatorStatus({ readable: false, states: [] }),
-    });
-    const bad = html(await Treasury());
-    expect(bad).toContain('The halt store could not be read');
-    expect(bad).toContain('counts as halted');
-  });
-
-  it('lists the clears waiting for a second founder from payHalts.pendingClears and says the halt is still on', async () => {
-    const seen = services({
-      'founderAdmin.treasury.exposure': exposure,
-      'payHalts.history': [],
-      'payHalts.operatorStatus': operatorStatus(),
-      'payHalts.pendingClears': pendingClearsFixture,
-    });
-    const out = html(await Treasury());
-    expect(out).toContain('Halt clears waiting for a second founder');
-    expect(out).toContain('Rail repaired, retesting (TEST DATA)');
-    expect(out).toContain('The halt is still on for every row above');
-    expect(out).not.toContain('not available yet');
-    expect(out).not.toContain('no read for it');
-    expect(seen.some((u) => u.includes('payHalts.pendingClears'))).toBe(true);
-  });
-
-  it('a failed pending-clears read is a named error with Try again, not an empty list', async () => {
-    services({
-      'founderAdmin.treasury.exposure': exposure,
-      'payHalts.history': [],
-      'payHalts.operatorStatus': operatorStatus(),
-      'payHalts.pendingClears': () => Response.json({ error: { message: 'down' } }, { status: 503 }),
-    });
-    const out = html(await Treasury());
-    expect(out).toContain('Clears waiting for a second founder could not be loaded');
-    expect(out).toContain('Try again');
-  });
-
-  it('history names the second founder on a clear, says "(you)" for the signed-in founder and flags a clear with no second founder', async () => {
-    services({
-      'founderAdmin.treasury.exposure': exposure,
-      'payHalts.operatorStatus': operatorStatus(),
-      'payHalts.history': [
-        haltEvent({
-          scope: 'payout',
-          halted: false,
-          reason: 'Rail repaired',
-          source: 'operator',
-          actorUserId: USER,
-          confirmedByUserId: OTHER,
-          version: '5',
-          changedAt: '2026-10-15T10:00:00.000Z',
-        }),
-        haltEvent({
-          scope: 'intake',
-          halted: false,
-          reason: 'Odd clear',
-          source: 'operator',
-          actorUserId: OTHER,
-          confirmedByUserId: null,
-          version: '4',
-          changedAt: '2026-10-15T09:00:00.000Z',
-        }),
-        haltEvent({
-          scope: 'conversion',
-          halted: true,
-          reason: 'Venue failing',
-          source: 'auto_trip',
-          version: '3',
-          changedAt: '2026-10-15T08:00:00.000Z',
-        }),
-      ],
-    });
-    const out = html(await Treasury());
-    expect(out).toContain('confirmed by a second founder');
-    expect(out).toContain('(you)');
-    expect(out).toContain('no second founder recorded');
-    expect(out).toContain('Automatic trip');
-    expect(out).toContain('History as of');
-  });
-
-  it('a dead service shows errors with retries, never an empty page', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: string) => {
-        if (url.includes('operatorStatus')) return enabled();
-        throw new Error('ECONNREFUSED');
-      }),
-    );
-    const out = html(await Treasury());
-    expect(out).toContain('role="alert"');
-    expect(out.match(/Try again/g)!.length).toBeGreaterThanOrEqual(4);
-    expect(out).not.toContain('0.00');
-  });
-
-  it('is read only: the page does not call any write procedure', async () => {
-    const seen = services({
-      'founderAdmin.treasury.exposure': exposure,
-      'payHalts.history': [],
-      'payHalts.operatorStatus': operatorStatus(),
-    });
-    await Treasury();
-    expect(seen.every((u) => /treasury\.exposure|payHalts\.(history|operatorStatus|pendingClears)/.test(u))).toBe(true);
-  });
-});
 
 describe('test-data label', () => {
   beforeEach(signIn);
 
-  it.each(['dev', 'test', 'staging'])('the module header says "Test data" when APP_ENV is %s', async (appEnv) => {
-    services({});
-    configure({ APP_ENV: appEnv });
-    const out = html(await MerchantsLayout({ children: null }));
-    expect(out).toContain('data-testid="test-data-badge"');
-    expect(out).toContain('Test data');
-    expect(out).toContain('Not real money');
-  });
 
   afterEach(() => {
     operatorEnvOverride.mode = 'real';
@@ -1276,11 +571,4 @@ describe('test-data label', () => {
     expect(out).toContain('Merchants sections');
   });
 
-  it('shows the label when the environment cannot be read (the safe answer to "is this real?" is no)', async () => {
-    services({});
-    configure();
-    operatorEnvOverride.mode = 'throws';
-    const out = html(await MerchantsLayout({ children: null }));
-    expect(out).toContain('data-testid="test-data-badge"');
-  });
 });

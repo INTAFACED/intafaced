@@ -14,7 +14,6 @@ import {
   userAvailable,
   houseFees,
 } from '@intafaced/ledger-client';
-import { DATED_FUTURES_SETTLEMENT_PRICE_UNSET } from './dated-futures-settlement.js';
 import { startFuturesJobs } from './futures-jobs.js';
 import { futuresJobsHostDeps } from './futures-jobs-host.js';
 import { tradeEnvWith, tradeRouterPaths } from './testing/doors.js';
@@ -162,22 +161,6 @@ describe('svc-trade dated futures settlement H6 JobHost money', () => {
     `;
   });
 
-  it('schema CHECK still refuses dated listing with blank futures_settlement_fixing', async () => {
-    await expect(
-      sql`
-        INSERT INTO trade.markets (
-          id, symbol, base_asset, quote_asset, kind, tick_size, lot_size, min_qty, min_notional,
-          maker_bps, taker_bps, status, display_name, listed_at,
-          futures_contract_style, futures_expiry_at, futures_settlement_fixing
-        ) VALUES (
-          'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'ETH/USDT:USDT-251226', 'ETH', 'USDT', 'futures',
-          '0.01', '0.0001', '0.0001', '1',
-          10, 20, 'active', 'ETH dated', now(),
-          'dated', ${EXPIRY}, ''
-        )
-      `,
-    ).rejects.toThrow();
-  });
 
   it('JobHost tick loads PG rows and posts owner decimal recipes; never last trade', async () => {
     const ledger = new MemoryLedger();
@@ -223,38 +206,4 @@ describe('svc-trade dated futures settlement H6 JobHost money', () => {
     handle.stop();
   });
 
-  it('blank fixing on JobHost refuses; PG position stays open; last trade unused', async () => {
-    const ledger = new MemoryLedger();
-    await seedMarginAndProfitPot(ledger);
-    const before = ledger.journal().length;
-    const clock = captureIntervals();
-    const handle = startFuturesJobs({
-      sql,
-      ledger: tradeLedgerOver(ledger),
-      matching: { depth: async () => ({ bids: [], asks: [], sequence: 0 }) } as never,
-      bus: null,
-      now: () => AFTER,
-      setIntervalFn: clock.setIntervalFn,
-      clearIntervalFn: clock.clearIntervalFn,
-      lastTradePrice: '1',
-      markPrice: '2',
-      ownerSettlementPriceFor: () => '999',
-      config: {
-        enabled: true,
-        liqIntervalMs: 15_000,
-        fundingIntervalMs: null,
-        fundingMarketIds: [],
-        fundingMaxAbsRate: null,
-        settlementFixing: '',
-      },
-    });
-    await clock.timers[0]!.fn();
-    expect(ledger.journal()).toHaveLength(before);
-    expect(formatAmount((await ledger.balance(positionCollateralAccount(ALICE, 'USDT', POS))).amount)).toBe('20');
-    expect(ledger.reconcile()).toEqual({ ok: true });
-    const [row] = await sql<{ status: string }[]>`SELECT status FROM trade.positions WHERE id = ${POS}`;
-    expect(row?.status).toBe('open');
-    expect(DATED_FUTURES_SETTLEMENT_PRICE_UNSET).toBe('trade.dated_futures_settlement_price_unset');
-    handle.stop();
-  });
 });

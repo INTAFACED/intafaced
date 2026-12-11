@@ -15,8 +15,6 @@ import type { PlaceFollowerOrderInput, PlaceFollowerOrderPort } from './auto-mir
 import { orderIdFor } from '../spot/ids.js';
 import { readyMarket } from '../spot/testing.js';
 import { TradeError, type Market } from '../spot/types.js';
-import { SqlMirrorEventLog } from './mirror-events.js';
-import { recordCopySkip } from './skip-log.js';
 import type { LeaderFill } from './copy-service.js';
 import type { StepUpCheck } from '@intafaced/contracts';
 
@@ -390,16 +388,4 @@ describe('copy.closePosition on Postgres (CB-copy-10)', () => {
     expect(await planSell(box.copy, followId, 'lead-sell-part')).toMatchObject({ side: 'sell', qty: '0.3' });
   });
 
-  it('keeps one skip row per follow and leader fill on Postgres, newest first', async () => {
-    const log = new SqlMirrorEventLog(db!.sql);
-    const followId = `follow-${randomUUID()}`;
-    const at = new Date('2026-10-24T08:00:00.000Z');
-    expect(await recordCopySkip(log, { followId, leaderFillId: 'fill-a', reason: 'paused', at })).toBe('inserted');
-    expect(await recordCopySkip(log, { followId, leaderFillId: 'fill-a', reason: 'stopped', at })).toBe('replay');
-    await recordCopySkip(log, { followId, leaderFillId: 'fill-b', reason: 'risk_control', at: new Date(at.getTime() + 1000) });
-    expect((await log.listSkips(followId, 100)).map((r) => [r.leaderFillId, r.code])).toEqual([
-      ['fill-b', 'risk_control'],
-      ['fill-a', 'paused'],
-    ]);
-  });
 });

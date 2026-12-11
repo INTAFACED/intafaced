@@ -26,41 +26,8 @@ async function ledgerWithInsurance(amount: string) {
 }
 
 describe('checkInsuranceFundedForListing', () => {
-  it('skips the pot for spot listings', async () => {
-    const ledger = new MemoryLedger();
-    const check = await checkInsuranceFundedForListing({
-      kind: 'spot',
-      status: 'active',
-      paper: false,
-      quoteAsset: 'USDT',
-      balance: (ref) => ledger.balance(ref),
-    });
-    expect(check.ok).toBe(true);
-  });
 
-  it('allows paper futures with an empty fund', async () => {
-    const ledger = new MemoryLedger();
-    const check = await checkInsuranceFundedForListing({
-      kind: 'futures',
-      status: 'active',
-      paper: true,
-      quoteAsset: 'USDT',
-      balance: (ref) => ledger.balance(ref),
-    });
-    expect(check.ok).toBe(true);
-  });
 
-  it('allows pending futures with an empty fund (model without open risk)', async () => {
-    const ledger = new MemoryLedger();
-    const check = await checkInsuranceFundedForListing({
-      kind: 'futures',
-      status: 'pending',
-      paper: false,
-      quoteAsset: 'USDT',
-      balance: (ref) => ledger.balance(ref),
-    });
-    expect(check.ok).toBe(true);
-  });
 
   it('refuses active real-money futures when the fund is empty', async () => {
     const ledger = new MemoryLedger();

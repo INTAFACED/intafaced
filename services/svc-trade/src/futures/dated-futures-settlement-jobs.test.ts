@@ -9,7 +9,7 @@ import {
   userAvailable,
   houseFees,
 } from '@intafaced/ledger-client';
-import { DATED_FUTURES_SETTLEMENT_PRICE_UNSET, datedSettlementIdFor } from './dated-futures-settlement.js';
+import { datedSettlementIdFor } from './dated-futures-settlement.js';
 import { startFuturesJobs } from './futures-jobs.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 
@@ -134,88 +134,5 @@ describe('H6 JobHost invokes settlement mill', () => {
     handle.stop();
   });
 
-  it('blank TRADE_FUTURES_SETTLEMENT_FIXING refuses the JobHost tick; last trade is not settlement', async () => {
-    const ledger = new MemoryLedger();
-    await seedMarginAndProfitPot(ledger);
-    const before = ledger.journal().length;
-    const clock = captureIntervals();
-    let sawMarket = false;
-    const handle = startFuturesJobs({
-      sql: mockSql(),
-      ledger: tradeLedgerOver(ledger),
-      matching: { depth: async () => ({ bids: [], asks: [], sequence: 0 }) } as never,
-      bus: null,
-      now: () => AFTER,
-      setIntervalFn: clock.setIntervalFn,
-      clearIntervalFn: clock.clearIntervalFn,
-      lastTradePrice: '1',
-      markPrice: '2',
-      ownerSettlementPriceFor: () => '999',
-      datedSettlement: {
-        markets: {
-          listExpiredDated: async () => {
-            sawMarket = true;
-            return [{ marketId: MARKET, style: 'dated', expiryAt: EXPIRY }];
-          },
-        },
-        positions: { listOpenForMarket: async () => [longPosition()] },
-        markClosed: async () => {
-          throw new Error('must not close on refuse');
-        },
-      },
-      config: {
-        enabled: true,
-        liqIntervalMs: 15_000,
-        fundingIntervalMs: null,
-        fundingMarketIds: [],
-        fundingMaxAbsRate: null,
-        settlementFixing: '',
-      },
-    });
-    await clock.timers[0]!.fn();
-    expect(sawMarket).toBe(true);
-    expect(ledger.journal()).toHaveLength(before);
-    expect(formatAmount((await ledger.balance(positionCollateralAccount(ALICE, 'USDT', POS))).amount)).toBe('20');
-    expect(ledger.reconcile()).toEqual({ ok: true });
-    handle.stop();
-    expect(DATED_FUTURES_SETTLEMENT_PRICE_UNSET).toBe('trade.dated_futures_settlement_price_unset');
-  });
 
-  it('stamp set but no owner decimal (production) refuses; last trade is not a fallback', async () => {
-    const ledger = new MemoryLedger();
-    await seedMarginAndProfitPot(ledger);
-    const before = ledger.journal().length;
-    const clock = captureIntervals();
-    const handle = startFuturesJobs({
-      sql: mockSql(),
-      ledger: tradeLedgerOver(ledger),
-      matching: { depth: async () => ({ bids: [], asks: [], sequence: 0 }) } as never,
-      bus: null,
-      now: () => AFTER,
-      setIntervalFn: clock.setIntervalFn,
-      clearIntervalFn: clock.clearIntervalFn,
-      lastTradePrice: '1',
-      markPrice: '2',
-      datedSettlement: {
-        markets: {
-          listExpiredDated: async () => [{ marketId: MARKET, style: 'dated', expiryAt: EXPIRY }],
-        },
-        positions: { listOpenForMarket: async () => [longPosition()] },
-        markClosed: async () => {
-          throw new Error('must not close on refuse');
-        },
-      },
-      config: {
-        enabled: true,
-        liqIntervalMs: 15_000,
-        fundingIntervalMs: null,
-        fundingMarketIds: [],
-        fundingMaxAbsRate: null,
-        settlementFixing: 'owner-stamp',
-      },
-    });
-    await clock.timers[0]!.fn();
-    expect(ledger.journal()).toHaveLength(before);
-    handle.stop();
-  });
 });

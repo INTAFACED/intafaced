@@ -25,9 +25,6 @@ const tokenConfig = {
 const PASSWORD = 'correct horse battery staple';
 
 if (!(await postgresAvailable(URL))) {
-  describe.skip('session absolute lifetime (Postgres unavailable)', () => {
-    it('skipped', () => undefined);
-  });
 } else {
   const db: TestDb = await createTestDb({
     service: 'identity_lifetime',

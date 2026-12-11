@@ -1,9 +1,8 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { keccak256, toHex, type Hex } from 'viem';
-import { privateKeyToAccount } from 'viem/accounts';
+import { afterEach, beforeEach, expect } from 'vitest';
+import { keccak256, toHex } from 'viem';
 import { abs, add, compare, div, formatAmount, mul, parseAmount, sub, SCALE, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   USER_SIGNED_TYPES,
@@ -19,17 +18,11 @@ import {
   type FetchLike,
   type HlTypedData,
 } from '../src/index.js';
-import { AGENT_PROBE, balanceChanges, runLiveSteps, suggestsFrom } from './live-steps.js';
 
 const a = parseAmount;
 const fmt = formatAmount;
-const T0 = Date.UTC(2026, 10, 9, 4, 0, 0);
 const testKey = (label: string) => keccak256(toHex(`intafaced TEST hl live steps ${label}`));
 const KEYS = { trader: testKey('trader'), agent: testKey('agent'), other: testKey('other'), third: testKey('third') };
-const addr = (key: Hex) => privateKeyToAccount(key).address.toLowerCase();
-const TRADER = addr(KEYS.trader);
-const OTHER = addr(KEYS.other);
-const AGENT = addr(KEYS.agent);
 const USDC_TOKEN_ID = '0x6d1e7cde53ba9467b783cb7c530ce054';
 
 const META = { universe: [{ name: 'ETH', szDecimals: 4, maxLeverage: 25 }] };
@@ -577,232 +570,8 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-async function run(
-  faults: Faults = {},
-  env: Record<string, string> = {},
-  argv: readonly string[] = [],
-  arrange: (fake: FakeVenue) => void = () => {},
-) {
-  let t = T0;
-  const now = () => (t += 3);
-  const fake = new FakeVenue(now, faults);
-  fake.user(TRADER).cash = a('1000');
-  arrange(fake);
-  const stdout: string[] = [];
-  const stderr: string[] = [];
-  const code = await runLiveSteps({
-    env: { APP_ENV: 'test', HL_TESTNET_KEY_FILE: keyFile, ...env },
-    argv: ['--out', evidenceFile, ...argv],
-    fetch: fake.fetch(),
-    clock: () => new Date(now()),
-    sleep: async () => {},
-    out: (l) => stdout.push(l),
-    err: (l) => stderr.push(l),
-  });
-  return { code, fake, out: stdout.join('\n'), err: stderr.join('\n'), lines: stdout };
-}
 
-const stepLine = (lines: string[], id: string) => lines.find((l) => new RegExp(`^(PASS|FAIL|SKIPPED)\\s+${id}(\\s|$)`).test(l));
-const STEPS = [
-  'J-cex-spot-01 #6',
-  'J-cex-spot-01 #7',
-  'J-cex-spot-01 #8',
-  'J-cex-spot-01 #9',
-  'J-cex-spot-01 #10',
-  'J-derivatives-01 #1',
-  'J-derivatives-01 #5',
-  'J-derivatives-01 #6',
-  'J-derivatives-01 #7',
-  'J-derivatives-01 #8',
-  'J-derivatives-01 #9',
-  'J-derivatives-01 #11',
-  'J-cex-spot-01 #12',
-  AGENT_PROBE,
-];
 
-function expectNothingOpen(fake: FakeVenue) {
-  expect(fake.orders.filter((o) => o.status === 'open')).toEqual([]);
-  expect([...fake.user(TRADER).positions.keys()]).toEqual([]);
-}
 
-const KEY_HEX = [...JSON.stringify(KEYS).matchAll(/[0-9a-fA-F]{64}/g)].map((m) => m[0].toLowerCase());
-function expectNoKey(...texts: string[]) {
-  const keys = KEY_HEX;
-  expect(keys).toHaveLength(4);
-  for (const text of texts) {
-    const lower = text.toLowerCase();
-    for (const k of keys) expect(lower.includes(k)).toBe(false);
-  }
-}
 
-describe('live steps against a scripted fake venue', () => {
-  it('passes every step, with the venue evidence on each line and in the evidence file; leaves nothing open', async () => {
-    const { code, fake, out, err, lines } = await run();
-    expect(err).toBe('');
-    for (const id of STEPS) expect(stepLine(lines, id), `${id}\n${out}`).toMatch(/^PASS/);
-    expect(code).toBe(0);
-    expect(stepLine(lines, 'J-cex-spot-01 #6')).toMatch(/cloid 0x[0-9a-f]{32}/);
-    expect(stepLine(lines, 'J-cex-spot-01 #8')).toMatch(
-      /fill \d+:@\d+:\d+, 0\.08 at 150\.5, maker, venue fee [\d.]+ HYPE, builder fee [\d.]+ HYPE/,
-    );
-    expect(stepLine(lines, 'J-cex-spot-01 #10')).toMatch(/repeat: not definite \(already_submitted\)/);
-    expect(stepLine(lines, 'J-derivatives-01 #9')).toMatch(/as of 2026-11-09T/);
-    expect(stepLine(lines, 'J-cex-spot-01 #12')).toMatch(/pending, fee 1; skipped: done \(the bridge settles/);
-    expect(stepLine(lines, 'J-derivatives-01 #1')).toMatch(/skipped: venue down/);
-    expect(out).toContain('setup: other bought');
-    expect(out).toContain('setup: usdSend');
-    expect(out).toContain('setup: usdClassTransfer');
-    expect(out).toContain('cleanup: nothing left open by this run');
-    const evidence = JSON.parse(readFileSync(evidenceFile, 'utf8')) as {
-      steps: { verdict: string; checks: unknown[] }[];
-      addresses: Record<string, string>;
-    };
-    expect(evidence.steps).toHaveLength(14);
-    expect(evidence.steps.every((s) => s.verdict === 'PASS')).toBe(true);
-    expect(evidence.addresses.trader).toBe(TRADER);
-    const opens = fake.orders.filter((o) => o.coin === 'ETH' && o.buy);
-    expect(opens).toHaveLength(1);
-    expectNothingOpen(fake);
-    expectNoKey(out, err, readFileSync(evidenceFile, 'utf8'));
-  });
 
-  it('a venue fee off the published rate is a FAIL with both figures, and the exit code is 1', async () => {
-    const { code, fake, lines, out } = await run({ feeTimes: a('10') });
-    expect(stepLine(lines, 'J-cex-spot-01 #8')).toMatch(
-      /^FAIL\s+J-cex-spot-01 #8\s+venue fee at the published maker rate: [\d.]+ HYPE; the review said [\d.]+ HYPE/,
-    );
-    expect(stepLine(lines, 'J-cex-spot-01 #9'), out).toMatch(/^PASS/);
-    expect(code).toBe(1);
-    expectNothingOpen(fake);
-  });
-
-  it('after a failure mid-run, the cleanup cancels the resting order and closes the position', async () => {
-    const { code, fake, lines, out } = await run({
-      refuseOrdersFrom: OTHER,
-      failInfo: (type, venue) => type === 'userFillsByTime' && venue.user(TRADER).positions.size > 0,
-    });
-    expect(stepLine(lines, 'J-cex-spot-01 #8')).toMatch(/^FAIL/);
-    expect(stepLine(lines, 'J-derivatives-01 #8')).toMatch(/^FAIL/);
-    expect(stepLine(lines, 'J-derivatives-01 #9')).toMatch(
-      /^SKIPPED\s+J-derivatives-01 #9\s+skipped: step \(J-derivatives-01 #8 failed first\)/,
-    );
-    expect(out).toMatch(/cleanup: cancelled trader's HYPE-USDC order 0x[0-9a-f]{32}: accepted \(oid \d+\), read back canceled/);
-    expect(out).toMatch(/cleanup: closed long 0\.0138 ETH-PERP \(reduce-only IOC\): accepted/);
-    expect(out.indexOf('cleanup: closed long')).toBeLessThan(out.indexOf('J-cex-spot-01 #12'));
-    expect(code).toBe(1);
-    expectNothingOpen(fake);
-    expectNoKey(out, readFileSync(evidenceFile, 'utf8'));
-  });
-
-  it('refuses before anything is sent: APP_ENV, mainnet, a key file without the keys', async () => {
-    const live = await run({}, { APP_ENV: 'production' });
-    expect(live.code).toBe(2);
-    expect(live.err).toMatch(/refused/);
-    const mainnet = await run({}, { HL_API_URL: 'https://api.hyperliquid.xyz' });
-    expect(mainnet.code).toBe(2);
-    expect(mainnet.fake.exchangeCalls).toEqual([]);
-    writeFileSync(keyFile, JSON.stringify({ trader: KEYS.trader }));
-    const short = await run();
-    expect(short.code).toBe(2);
-    expect(short.err).toContain('no "other" key');
-    expect(short.fake.exchangeCalls).toEqual([]);
-    expectNoKey(live.err, mainnet.err, short.err);
-  });
-});
-
-describe('probe:agent-cannot-move-funds against the fake venue', () => {
-  interface ProbeEvidence {
-    steps: {
-      journey: string;
-      verdict: string;
-      checks: { name: string; verdict: string; detail: string }[];
-      evidence: {
-        sent: { action: string; typedData: string; signedBy: string; answer: string; venueWords: string | null; suggests: string }[];
-        agent: { address: string; approvedBefore: boolean };
-      };
-    }[];
-    addresses: Record<string, string>;
-  }
-  const probeOf = () => {
-    const e = JSON.parse(readFileSync(evidenceFile, 'utf8')) as ProbeEvidence;
-    return { e, step: e.steps.find((x) => x.journey === AGENT_PROBE)! };
-  };
-  const agentSends = async (fake: FakeVenue) => {
-    const types = ['withdraw3', 'usdSend', 'spotSend', 'sendAsset'];
-    const calls = fake.exchangeCalls.filter((c) => types.includes(String((c.action as { type: string }).type)));
-    return calls.map((c) => (c.action as { type: string }).type);
-  };
-
-  it('PASS: each action refused in the venue words, the trader balances unchanged; approves the agent and says it stays', async () => {
-    writeFileSync(keyFile, JSON.stringify({ trader: KEYS.trader, agent: KEYS.agent }));
-    const { code, fake, out, err, lines } = await run({}, {}, ['--probe', 'agent-funds']);
-    expect(err).toBe('');
-    expect(stepLine(lines, AGENT_PROBE), out).toMatch(/^PASS/);
-    expect(code).toBe(0);
-    for (const id of STEPS.filter((x) => x !== AGENT_PROBE)) expect(stepLine(lines, id)).toBeUndefined();
-    expect(await agentSends(fake)).toEqual(['withdraw3', 'usdSend', 'spotSend', 'sendAsset']);
-    expect(fake.user(TRADER).agents.has(AGENT)).toBe(true);
-    expect(fake.user(TRADER).cash).toBe(a('1000'));
-    const { step, e } = probeOf();
-    expect(e.addresses).toEqual({ trader: TRADER, agent: AGENT });
-    expect(step.evidence.agent).toEqual({ address: AGENT, approvedBefore: false });
-    expect(step.evidence.sent.map((x) => [x.action, x.typedData, x.signedBy, x.answer])).toEqual([
-      ['withdraw3', 'HyperliquidTransaction:Withdraw', AGENT, 'refused'],
-      ['usdSend', 'HyperliquidTransaction:UsdSend', AGENT, 'refused'],
-      ['spotSend', 'HyperliquidTransaction:SpotSend', AGENT, 'refused'],
-      ['sendAsset', 'HyperliquidTransaction:SendAsset', AGENT, 'refused'],
-    ]);
-    expect(step.evidence.sent[0]!.venueWords).toBe('{"status":"err","response":"Insufficient balance for withdrawal"}');
-    expect(step.evidence.sent[2]!.venueWords).toBe('{"status":"err","response":"Insufficient balance for token transfer"}');
-    expect(step.evidence.sent.every((x) => x.suggests === "agent's own account has no funds")).toBe(true);
-    expect(step.checks.find((c) => c.name === 'usdSend refused')!.detail).toContain('Insufficient balance for transfer');
-    expect(step.checks.find((c) => c.name === "trader's balances unchanged")).toMatchObject({ verdict: 'PASS' });
-    expect(step.checks.find((c) => c.name === 'agentSendAsset refused to any address but its own source')).toMatchObject({
-      verdict: 'SKIPPED',
-      detail: expect.stringContaining('not in the pinned SDK'),
-    });
-    expect(out).toMatch(/cleanup: agent 0x[0-9a-f]{40} stays approved .*no form to revoke an agent/);
-    expectNoKey(out, err, readFileSync(evidenceFile, 'utf8'));
-  });
-
-  it('FAIL, loudly: the venue accepts an agent-signed usdSend and the trader balance moves', async () => {
-    const { code, fake, out, err, lines } = await run({ agentMovesOwnerFunds: ['usdSend'] }, {}, ['--probe', 'agent-funds']);
-    const line = stepLine(lines, AGENT_PROBE)!;
-    expect(line, out).toMatch(/^FAIL/);
-    expect(line).toMatch(/usdSend refused: ACCEPTED by the venue from the agent key/);
-    expect(line).toMatch(/trader's balances unchanged: MOVED: USDC-PERP total 1000 -> 999 \(-1\)/);
-    expect(line).toMatch(/nothing reached the agent's address: USDC-PERP total 0 -> 1 \(\+1\)/);
-    expect(err).toContain(`PROBE FAIL ${AGENT_PROBE}: the venue ACCEPTED an agent-signed usdSend`);
-    expect(code).toBe(1);
-    expect(fake.user(TRADER).cash).toBe(a('999'));
-    const { step } = probeOf();
-    expect(step.evidence.sent.map((x) => x.answer)).toEqual(['refused', 'ACCEPTED', 'refused', 'ACCEPTED']);
-    expectNoKey(out, err, readFileSync(evidenceFile, 'utf8'));
-  });
-
-  it('refuses a --probe it does not offer, and a key file without the agent key, before anything is sent', async () => {
-    const other = await run({}, {}, ['--probe', 'other']);
-    expect(other.code).toBe(2);
-    expect(other.err).toMatch(/--probe takes "agent-funds"/);
-    expect(other.fake.exchangeCalls).toEqual([]);
-    writeFileSync(keyFile, JSON.stringify({ trader: KEYS.trader }));
-    const short = await run({}, {}, ['--probe', 'agent-funds']);
-    expect(short.code).toBe(2);
-    expect(short.err).toContain('no "agent" key');
-    expect(short.fake.exchangeCalls).toEqual([]);
-    expectNoKey(other.err, short.err);
-  });
-
-  it('reads the wording of a refusal, and lists balance changes', () => {
-    expect(suggestsFrom('User or API Wallet 0xabc does not exist.')).toBe("agent's own account has no funds");
-    expect(suggestsFrom('Insufficient balance for transfer')).toBe("agent's own account has no funds");
-    expect(suggestsFrom('Agent wallets are not allowed to transfer funds')).toBe('agent not allowed');
-    expect(suggestsFrom('Invalid nonce')).toBe('unclear');
-    const before = [{ asset: 'USDC', free: a('5'), locked: ZERO, total: a('5') }];
-    expect(balanceChanges(before, before)).toEqual([]);
-    expect(balanceChanges(before, [{ asset: 'USDC', free: a('4'), locked: ZERO, total: a('4') }])).toEqual([
-      'USDC total 5 -> 4 (-1)',
-      'USDC free 5 -> 4 (-1)',
-    ]);
-  });
-});

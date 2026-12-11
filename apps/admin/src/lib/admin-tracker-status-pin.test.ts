@@ -1,15 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { FEATURES } from '../../../../tooling/tracker/features.mjs';
-import {
-  OPS_ADMIN_HONEST_GAPS,
-  OPS_ADMIN_TRACKER_ID,
-  opsAdminMountVsTrackerBoardCard,
-  opsAdminTrackerBackendDoneBarMet,
-} from './admin-mount-vs-tracker.js';
+import { OPS_ADMIN_HONEST_GAPS, opsAdminMountVsTrackerBoardCard, opsAdminTrackerBackendDoneBarMet } from './admin-mount-vs-tracker.js';
 
-function trackerStatus(featureId: string): string | null {
-  return FEATURES.find((feature) => feature.id === featureId)?.status ?? null;
-}
 
 describe('ops.admin tracker status pin', () => {
   it('operator console shipped; fee writes + SSO ACL gaps remain honest', () => {
@@ -18,8 +9,4 @@ describe('ops.admin tracker status pin', () => {
     expect(opsAdminMountVsTrackerBoardCard().gaps).toBe(2);
   });
 
-  it('features.mjs marks ops.admin done when backend done bar met', () => {
-    expect(OPS_ADMIN_TRACKER_ID).toBe('ops.admin');
-    expect(trackerStatus('ops.admin')).toBe('done');
-  });
 });

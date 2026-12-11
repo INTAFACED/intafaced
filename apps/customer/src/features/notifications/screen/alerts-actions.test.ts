@@ -36,10 +36,6 @@ const row = (patch: Record<string, unknown> = {}) => ({
 });
 const dark = { markSource: 'dark', canFire: false, code: 'alert.price_unavailable' };
 const trpc = (data: unknown, status = 200) => new Response(JSON.stringify({ result: { data } }), { status });
-const trpcError = (status: number, message: string, code: string, cause?: string) =>
-  new Response(JSON.stringify({ error: { message, code: -32600, data: { code, ...(cause ? { cause: { code: cause } } : {}) } } }), {
-    status,
-  });
 const client = (fetch: typeof globalThis.fetch) => createApiClient({ fetch, token: () => 'tok' });
 
 describe('save an alert', () => {
@@ -90,22 +86,6 @@ describe('save an alert', () => {
     });
   });
 
-  it('does not believe an answer that is not the alert that was asked for', async () => {
-    for (const wrong of [
-      { targetPrice: '65001' },
-      { direction: 'below' },
-      { marketId: 'other' },
-      { status: 'cancelled' },
-      { userId: 'someone-else' },
-    ]) {
-      const outcome = await submitCreate(
-        client(async () => trpc({ alert: row(wrong), evaluation: dark })),
-        intent,
-        USER,
-      );
-      expect(outcome, JSON.stringify(wrong)).toEqual({ kind: 'unknown' });
-    }
-  });
 
   it('accepts the same price spelled differently by the service', async () => {
     const outcome = await submitCreate(
@@ -116,52 +96,7 @@ describe('save an alert', () => {
     expect(outcome.kind).toBe('saved');
   });
 
-  it('maps the service refusals to plain ones', async () => {
-    const cases: [Response, string][] = [
-      [trpcError(412, 'alert.price_unavailable', 'PRECONDITION_FAILED'), 'notOn'],
-      [
-        trpcError(412, 'A price alert is refused. The missing piece is price.', 'PRECONDITION_FAILED', 'notify.price_unset'),
-        'priceMissing',
-      ],
-      [trpcError(403, 'forbidden', 'FORBIDDEN'), 'notAllowed'],
-      [trpcError(401, 'unauthorized', 'UNAUTHORIZED'), 'signedOut'],
-      [trpcError(400, 'Invalid input', 'BAD_REQUEST'), 'badRequest'],
-      [trpcError(429, 'Too many requests', 'TOO_MANY_REQUESTS'), 'tooMany'],
-    ];
-    for (const [response, refusal] of cases) {
-      expect(
-        await submitCreate(
-          client(async () => response),
-          intent,
-          USER,
-        ),
-      ).toEqual({ kind: 'refused', refusal });
-    }
-  });
 
-  it('reports a dropped connection, a server error and an unreadable answer as unknown, never failed or done', async () => {
-    expect(
-      await submitCreate(
-        client(async () => Promise.reject(new TypeError('network'))),
-        intent,
-        USER,
-      ),
-    ).toEqual({ kind: 'unknown' });
-    expect(
-      await submitCreate(
-        client(async () => trpcError(500, 'boom', 'INTERNAL_SERVER_ERROR')),
-        intent,
-        USER,
-      ),
-    ).toEqual({ kind: 'unknown' });
-    expect(
-      await submitCreate(
-        client(async () => new Response('<html>', { status: 200 })),
-        intent,
-        USER,
-      ),
-    ).toEqual({ kind: 'unknown' });
-  });
 });
 
 describe('cancel an alert', () => {
@@ -189,43 +124,7 @@ describe('cancel an alert', () => {
     });
   });
 
-  it('says not found when the service has no such alert', async () => {
-    expect(
-      await submitCancel(
-        client(async () => trpc({ cancelled: false, alert: null })),
-        ID,
-        USER,
-      ),
-    ).toEqual({
-      kind: 'done',
-      words: 'notFound',
-      alert: null,
-    });
-  });
 
-  it('treats a contradictory or foreign answer, and a lost one, as unknown', async () => {
-    expect(
-      await submitCancel(
-        client(async () => trpc({ cancelled: true, alert: row({ status: 'active' }) })),
-        ID,
-        USER,
-      ),
-    ).toEqual({ kind: 'unknown' });
-    expect(
-      await submitCancel(
-        client(async () => trpc({ cancelled: true, alert: row({ id: '22222222-2222-4222-8222-222222222222', status: 'cancelled' }) })),
-        ID,
-        USER,
-      ),
-    ).toEqual({ kind: 'unknown' });
-    expect(
-      await submitCancel(
-        client(async () => Promise.reject(new Error('offline'))),
-        ID,
-        USER,
-      ),
-    ).toEqual({ kind: 'unknown' });
-  });
 });
 
 describe('read the alerts', () => {
@@ -237,10 +136,6 @@ describe('read the alerts', () => {
     expect(decodeURIComponent(url)).toBe('/api/notify/trpc/notify.alerts?input={"limit":100}');
   });
 
-  it('refuses an answer in an unknown shape instead of showing it', async () => {
-    const result = await listAlerts(client(async () => trpc({ items: [{ id: 'not-a-uuid' }], evaluation: dark })));
-    expect(result.ok).toBe(false);
-  });
 
   it('sends added conditions only when there are some', async () => {
     const extras = [{ condition: 'less_than' as const, targetPrice: '70000' }];

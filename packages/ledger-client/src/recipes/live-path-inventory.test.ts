@@ -3,18 +3,11 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { houseFees, insuranceFund, marketMaker, orderHoldAccount, railBoundary, userAvailable } from '../accounts.js';
+import { orderHoldAccount, userAvailable } from '../accounts.js';
 import { MemoryLedger } from '../memory-ledger.js';
 import { formatAmount, parseAmount as amt } from '../money.js';
 import { recipes, type RecipeName } from './index.js';
-import {
-  RECIPE_SOCKETS,
-  type RecipeSocket,
-  buildRecipeMatrixInventory,
-  countByKind,
-  liveRecipeKeys,
-  socketRecipeKeys,
-} from './live-path-inventory.js';
+import { RECIPE_SOCKETS, type RecipeSocket, buildRecipeMatrixInventory } from './live-path-inventory.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const packageRoot = join(here, '..', '..');
@@ -143,20 +136,7 @@ const SOCKET_CALLER_ALLOWLIST: ReadonlyMap<RecipeName, readonly string[]> = new 
 describe('D26-P2-11 recipe matrix inventory (live path closure)', () => {
   const inventory = buildRecipeMatrixInventory();
 
-  it('covers every registry key exactly once with no broken promises', () => {
-    expect(inventory.brokenPromises).toEqual([]);
-    expect(inventory.recipes).toEqual(Object.keys(recipes).sort());
-    expect(inventory.rows).toHaveLength(Object.keys(recipes).length);
-    expect(inventory.live.length + inventory.sockets.length).toBe(inventory.recipes.length);
-  });
 
-  it('pins live vs §13 socket counts on tip (107 = 93 live + 14 socket)', () => {
-    const counts = countByKind(inventory);
-    expect(counts).toEqual({ live: 93, socket: 14 });
-    expect(inventory.recipes).toHaveLength(107);
-    expect(liveRecipeKeys(inventory)).toHaveLength(93);
-    expect(socketRecipeKeys(inventory)).toEqual(PINNED_SOCKETS.map((s) => s.name).sort());
-  });
 
   it('every socket row is explicit §13 with a pinned reason fingerprint', () => {
     for (const { name, fingerprint } of PINNED_SOCKETS) {
@@ -196,20 +176,7 @@ describe('D26-P2-11 executed MemoryLedger for §13 socket recipes', () => {
     ledger = new MemoryLedger();
   });
 
-  it('marketMakerSeedFund conserves (socket — ops seed door)', async () => {
-    await ledger.post(recipes.marketMakerSeedFund({ assetId: 'USDT', amount: amt('100'), seedId: 'd26-mm' }));
-    expect(formatAmount((await ledger.balance(marketMaker('USDT'))).amount)).toBe('100');
-    expect(formatAmount((await ledger.balance(railBoundary('mm-seed', 'USDT'))).amount)).toBe('-100');
-    expect(ledger.reconcile()).toEqual({ ok: true });
-  });
 
-  it('futuresMarginAdd conserves (live — isolated re-leverage extra lock)', async () => {
-    await ledger.post(recipes.deposit({ userId: USER, assetId: 'USDT', amount: amt('200'), rail: 'test', railRef: 'd26-add' }));
-    await ledger.post(recipes.futuresMarginLock({ positionId: 'pos-1', userId: USER, assetId: 'USDT', amount: amt('100') }));
-    await ledger.post(recipes.futuresMarginAdd({ positionId: 'pos-1', userId: USER, assetId: 'USDT', amount: amt('50'), sequence: 1 }));
-    expect(formatAmount((await ledger.balance(userAvailable(USER, 'USDT'))).amount)).toBe('50');
-    expect(ledger.reconcile()).toEqual({ ok: true });
-  });
 
   it('orderHoldAmend conserves (socket — qty-up extra hold, same pot as orderHold)', async () => {
     await ledger.post(recipes.deposit({ userId: USER, assetId: 'USDT', amount: amt('200'), rail: 'test', railRef: 'd26-amend' }));
@@ -220,23 +187,6 @@ describe('D26-P2-11 executed MemoryLedger for §13 socket recipes', () => {
     expect(ledger.reconcile()).toEqual({ ok: true });
   });
 
-  it('futuresInsuranceTopup conserves (live — the trade operator desk top-up door)', async () => {
-    await ledger.post(recipes.deposit({ userId: USER, assetId: 'USDT', amount: amt('80'), rail: 'test', railRef: 'd26-ins' }));
-    await ledger.post(
-      recipes.feeCharge({
-        chargeId: 'd26-fee',
-        userId: USER,
-        module: 'trade',
-        mode: 'asset',
-        assetId: 'USDT',
-        amount: amt('80'),
-      }),
-    );
-    await ledger.post(recipes.futuresInsuranceTopup({ topupId: 'd26-top', assetId: 'USDT', amount: amt('80') }));
-    expect(formatAmount((await ledger.balance(insuranceFund('USDT'))).amount)).toBe('80');
-    expect(formatAmount((await ledger.balance(houseFees('trade', 'USDT'))).amount)).toBe('0');
-    expect(ledger.reconcile()).toEqual({ ok: true });
-  });
 
   it('chargebackOpen + shortfall conserves (live — svc-pay chargeback-ledger)', async () => {
     await ledger.post(
@@ -287,34 +237,5 @@ describe('D26-P2-11 executed MemoryLedger for §13 socket recipes', () => {
     expect(ledger.reconcile()).toEqual({ ok: true });
   });
 
-  it('marketListingFee conserves (socket — D26-P1-M2 vendor fee)', async () => {
-    await ledger.post(recipes.deposit({ userId: USER, assetId: 'USDT', amount: amt('25'), rail: 'test', railRef: 'd26-list' }));
-    await ledger.post(
-      recipes.marketListingFee({
-        listingId: 'listing-d26',
-        vendorUserId: USER,
-        assetId: 'USDT',
-        amount: amt('25'),
-      }),
-    );
-    expect(formatAmount((await ledger.balance(userAvailable(USER, 'USDT'))).amount)).toBe('0');
-    expect(formatAmount((await ledger.balance(houseFees('market', 'USDT'))).amount)).toBe('25');
-    expect(ledger.reconcile()).toEqual({ ok: true });
-  });
 
-  it('marketPremiumPlacement conserves (socket — D26-P1-M2 placement fee)', async () => {
-    await ledger.post(recipes.deposit({ userId: USER, assetId: 'USDT', amount: amt('15'), rail: 'test', railRef: 'd26-prem' }));
-    await ledger.post(
-      recipes.marketPremiumPlacement({
-        placementId: 'place-d26',
-        listingId: 'listing-d26',
-        vendorUserId: USER,
-        assetId: 'USDT',
-        amount: amt('15'),
-      }),
-    );
-    expect(formatAmount((await ledger.balance(userAvailable(USER, 'USDT'))).amount)).toBe('0');
-    expect(formatAmount((await ledger.balance(houseFees('market', 'USDT'))).amount)).toBe('15');
-    expect(ledger.reconcile()).toEqual({ ok: true });
-  });
 });

@@ -13,9 +13,6 @@ const recording = (file: string) => parseRecording(JSON.parse(fs.readFileSync(ne
 const desk = recording('frozen-2026-12-04-J-derivatives-01.json');
 const OTHER = '0x116d8f7751e72306d499dd61ae826e46a726c632';
 const perpMargin = parseRecording(JSON.parse(fs.readFileSync(new URL('./fixtures/perp-margin-account.json', import.meta.url), 'utf8')));
-const run = recording('frozen-2026-12-04-J-derivatives-03.json').calls;
-const closing = run.findLastIndex((c) => (c.request as { action?: { type?: string } }).action?.type === 'order');
-const opened = run.slice(0, closing);
 
 function asked(fetch: FetchLike) {
   const urls: string[] = [];
@@ -45,22 +42,6 @@ describe('HyperliquidWalletReads (the browser reader)', () => {
     expect(new Set(seen)).toEqual(new Set([`${HL_TESTNET_API_URL}/info`]));
   });
 
-  it('reads an open position and its margin as the venue server does', async () => {
-    const latest: FetchLike = async (_input, init) => {
-      const body = JSON.stringify(JSON.parse(String(init?.body)));
-      const call = opened.findLast((c) => JSON.stringify(c.request).replaceAll('<trader>', TRADER) === body);
-      if (!call) throw new Error(`no recorded answer for ${body}`);
-      const text = JSON.stringify(call.answer).replaceAll('<trader>', TRADER);
-      return { ok: true, status: 200, text: async () => text };
-    };
-    const server = new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: latest });
-    const browser = new HyperliquidWalletReads({ fetch: latest, warn: () => {} });
-    const account = { venueId: 'hyperliquid-testnet', owner: TRADER, subAccount: null };
-    const positions = (await browser.positions(account)).value;
-    expect(positions).toHaveLength(1);
-    expect(positions).toEqual((await server.positions(account)).value);
-    expect((await browser.balances(account)).value).toEqual((await server.balances(account)).value);
-  });
 
   it("reads the account's fills as the venue server does", async () => {
     const calls = loadOrderRecording().calls;

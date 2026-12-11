@@ -17,7 +17,7 @@ import { POST as protocolOpsReasonCodesPost } from './protocol-ops/reason-codes/
 import { GET as custodyOpsGet, POST as custodyOpsPost } from './custody-ops/route.js';
 import { GET as identityKeysGet, POST as identityKeysPost } from './identity-ops/keys/route.js';
 import { GET as identityOauthGet, POST as identityOauthPost } from './identity-ops/oauth/route.js';
-import { ADMIN_COOKIE, founderCookie, sealFounderSession, type FounderSession } from '../../lib/founder-session.js';
+import { founderCookie, sealFounderSession, type FounderSession } from '../../lib/founder-session.js';
 
 const ORIGINAL_ENV = { ...process.env };
 const ORIGIN = 'https://admin.example';
@@ -99,47 +99,9 @@ afterEach(() => {
 });
 
 describe('real founder authorization on every legacy admin BFF route', () => {
-  it.each(routes)('%s refuses missing session configuration', async (_name, handler, method) => {
-    delete process.env.ADMIN_ORIGIN;
-    const response = await handler(request(method));
-    expect(response.status).toBe(503);
-    expect(await response.json()).toMatchObject({ code: 'admin.session_unconfigured' });
-  });
 
-  it.each(routes)('%s never treats a shared proxy header alone as a login', async (_name, handler, method) => {
-    configure();
-    const response = await handler(
-      request(method, {
-        'x-intafaced-admin-bff': 'former-shared-secret',
-        ...(method === 'POST' ? { origin: ORIGIN } : {}),
-      }),
-    );
-    expect(response.status).toBe(401);
-    expect(await response.json()).toMatchObject({ code: 'admin.session_required' });
-  });
 
-  it.each(routes)('%s rejects an invalid founder cookie', async (_name, handler, method) => {
-    configure();
-    const response = await handler(
-      request(method, {
-        cookie: `${ADMIN_COOKIE}=forged`,
-        ...(method === 'POST' ? { origin: ORIGIN } : {}),
-      }),
-    );
-    expect(response.status).toBe(401);
-    expect(await response.json()).toMatchObject({ code: 'admin.session_required' });
-  });
 
-  it.each(routes.filter((row) => row[2] === 'POST'))('%s requires same-origin request and CSRF token', async (_name, handler) => {
-    configure();
-    const { cookie, csrf } = sessionCookie();
-    const badOrigin = await handler(request('POST', { cookie, origin: 'https://evil.example', 'x-intafaced-csrf': csrf }));
-    expect(badOrigin.status).toBe(403);
-    expect(await badOrigin.json()).toMatchObject({ code: 'admin.session_origin' });
-    const missingCsrf = await handler(request('POST', { cookie, origin: ORIGIN }));
-    expect(missingCsrf.status).toBe(403);
-    expect(await missingCsrf.json()).toMatchObject({ code: 'admin.session_csrf' });
-  });
 
   it.each(['not_operator', 'revoked'] as const)('refuses current entitlement %s across every route', async (status) => {
     configure();

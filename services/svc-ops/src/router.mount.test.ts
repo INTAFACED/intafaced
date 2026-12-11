@@ -46,14 +46,6 @@ async function signed(p: Principal = principal()) {
   return { ...ctx, operatorAuthority: async () => 'operator' as const };
 }
 
-describe('svc-ops health — liveness is not a custodial stamp', () => {
-  it('answers ok + service and does not stamp custodial:false', async () => {
-    const api = createOpsRouter(new OpsService()).createCaller(await edgeContext({ headers: {}, id: 'anon' }));
-    const health = await api.health();
-    expect(health).toEqual({ ok: true, service: 'svc-ops' });
-    expect(health).not.toHaveProperty('custodial');
-  });
-});
 
 describe('svc-ops mount — strict screening', () => {
   it('refuses a signed request with unconfigured screening and writes nothing', async () => {

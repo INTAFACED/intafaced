@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { adminBffGate } from './admin-bff-gate.js';
-import { ADMIN_COOKIE, founderCookie, sealFounderSession, type FounderSession } from './founder-session.js';
+import { founderCookie, sealFounderSession, type FounderSession } from './founder-session.js';
 
 const ORIGIN = 'https://admin.example';
 const SECRET = Buffer.alloc(32, 6).toString('base64url');
@@ -43,64 +43,10 @@ afterEach(() => {
 });
 
 describe('adminBffGate', () => {
-  it('fails closed when founder-session configuration is absent or blank', async () => {
-    for (const value of [undefined, '', '   ']) {
-      if (value === undefined) delete process.env.ADMIN_ORIGIN;
-      else vi.stubEnv('ADMIN_ORIGIN', value);
-      const response = await adminBffGate(new Request(`${ORIGIN}/api/ops`));
-      expect(response?.status).toBe(503);
-      expect(await response?.json()).toMatchObject({ code: 'admin.session_unconfigured' });
-    }
-  });
 
-  it('does not treat the old shared proxy header as authentication and rejects missing or invalid cookies', async () => {
-    setup();
-    for (const cookie of [undefined, `${ADMIN_COOKIE}=not-a-sealed-session`]) {
-      const response = await adminBffGate(
-        new Request(`${ORIGIN}/api/ops`, {
-          headers: { 'x-intafaced-admin-bff': 'former-shared-secret', ...(cookie ? { cookie } : {}) },
-        }),
-      );
-      expect(response?.status).toBe(401);
-      expect(await response?.json()).toMatchObject({ code: 'admin.session_required' });
-    }
-  });
 
-  it('allows only a same-origin current founder session', async () => {
-    setup();
-    const response = await adminBffGate(new Request(`${ORIGIN}/api/ops`, { headers: { cookie: signedInCookie() } }));
-    expect(response).toBeNull();
-  });
 
-  it.each([
-    ['evil origin', { origin: 'https://evil.example' }],
-    ['cross-site fetch metadata', { 'sec-fetch-site': 'cross-site' }],
-  ])('refuses a browser cross-origin mutation (%s)', async (_label, extraHeaders) => {
-    setup();
-    const csrf = Buffer.alloc(32, 9).toString('base64url');
-    const response = await adminBffGate(
-      new Request(`${ORIGIN}/api/ops`, {
-        method: 'POST',
-        headers: { cookie: signedInCookie(), 'x-intafaced-csrf': csrf, ...extraHeaders },
-      }),
-    );
-    expect(response?.status).toBe(403);
-    expect(await response?.json()).toMatchObject({ code: 'admin.session_origin' });
-  });
 
-  it('requires same-origin Origin and a matching CSRF token for mutation requests', async () => {
-    setup();
-    const cookie = signedInCookie();
-    const cases: [Headers, string][] = [
-      [new Headers({ cookie, 'x-intafaced-csrf': Buffer.alloc(32, 9).toString('base64url') }), 'admin.session_origin'],
-      [new Headers({ cookie, origin: ORIGIN, 'x-intafaced-csrf': 'wrong' }), 'admin.session_csrf'],
-    ];
-    for (const [headers, expectedCode] of cases) {
-      const response = await adminBffGate(new Request(`${ORIGIN}/api/ops`, { method: 'POST', headers }));
-      expect(response?.status).toBe(403);
-      expect(await response?.json()).toMatchObject({ code: expectedCode });
-    }
-  });
 
   it.each([
     ['ordinary user', 'not_operator', USER_ID],

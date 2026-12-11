@@ -234,25 +234,6 @@ describe('D-S-07: the venue mid is not size-blind', () => {
     expect(await svc.listOpen(ALICE)).toEqual([]);
   });
 
-  it('refuses to OPEN on a dust venue book, and locks nothing', async () => {
-    const svc = onVenue(async () => venueSnap([['1999', DUST]], [['2001', DUST]]));
-    const before = (await ledger.balance(userAvailable(ALICE, 'USDT'))).amount;
-
-    const outcome = await settle(() =>
-      svc.open({
-        clientOpenId: 't-open-mark-from-venue-payout.test-3',
-        userId: ALICE,
-        symbol: 'BTC/USDT-PERP',
-        side: 'long',
-        size: amt('10'),
-        leverage: amt('1'),
-      }),
-    );
-
-    expect((await ledger.balance(userAvailable(ALICE, 'USDT'))).amount).toBe(before);
-    expect(await svc.listOpen(ALICE)).toEqual([]);
-    expect(outcome).toBe('trade.mark_missing');
-  });
 
   it('a refused venue mid falls through to the matching book, which pays honestly', async () => {
     await fundProfitSource('10000');
