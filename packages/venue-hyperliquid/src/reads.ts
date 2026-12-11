@@ -750,9 +750,9 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   async balances(account: UserVenueAccount): Promise<AsOf<readonly UserVenueBalance[]>> {
     const [mode, { spot, perps, time }] = await Promise.all([this.reportedMode(account), this.spotAndPerps(this.user(account))]);
     const list: UserVenueBalance[] = [...spot];
-    // Apart from spot (standard), the perp account's USDC is a balance of its own beside spot USDC, named apart so the two
-    // never read as one. A unified or portfolio-margin account holds one USDC balance, its spot one: the perp read is the
-    // same dollars again (its margin in use is the spot hold), never listed beside it (#14919).
+    // In standard mode the perp account's USDC is a balance of its own beside spot USDC, named apart so the two never read
+    // as one. A unified or portfolio-margin account holds one USDC balance, its spot one: the perp read is the same
+    // dollars again (its margin in use is the spot hold), never listed beside it.
     if (mode !== 'unified' && mode !== 'portfolio_margin') for (const p of perps) list.push({ ...p, asset: PERP_COLLATERAL_ASSET });
     list.sort((a, b) => a.asset.localeCompare(b.asset));
     return this.asOf(list, time);
