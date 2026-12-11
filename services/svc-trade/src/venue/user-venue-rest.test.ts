@@ -18,6 +18,7 @@ import { InMemoryDailyLossLimitStore } from './daily-loss-limit-store.js';
 import { attachUserVenueRoutes } from './user-venue-rest.js';
 import { UserVenueRouter } from './venue-router.js';
 import { TRADE_VENUE_DEMO } from '@intafaced/contracts/trade-venue-demo-procedures';
+import { asOf, venueAccountHistorySchema } from '@intafaced/contracts/trade-venue-door';
 
 const USER = { userId: '11111111-1111-4111-8111-1111111111c1', sid: 's-1', scopes: ['trade:read', 'trade:write'] } as Principal;
 const key = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade venue rest')));
@@ -242,6 +243,55 @@ describe('/api/v1/venue/*', () => {
     expect(none.statusCode).toBe(422);
     expect(JSON.stringify(none.json())).toContain('no position is open on BTC-PERP');
     expect((await app.inject({ method: 'GET', url: `/api/v1/venue/isolated-margin?owner=${owner}` })).statusCode).toBe(400);
+  });
+
+  it("#11991: account-history answers the venue's value and P&L series for a range; a bad range, a sibling's sub-account and a venue with none refuse", async () => {
+    await mount(door());
+    for (const range of ['day', 'week', 'month', 'all'] as const) {
+      const res = await app.inject({ method: 'GET', url: `/api/v1/venue/account-history?owner=${owner}&range=${range}` });
+      expect(res.statusCode, res.body).toBe(200);
+      const read = asOf(venueAccountHistorySchema).parse(res.json());
+      expect(read.value.range).toBe(range);
+      expect(read.value.accountValue.known && read.value.pnl.known).toBe(true);
+    }
+    const summary = (await app.inject({ method: 'GET', url: `/api/v1/venue/account-summary?owner=${owner}` })).json().value;
+    const all = asOf(venueAccountHistorySchema).parse(
+      (await app.inject({ method: 'GET', url: `/api/v1/venue/account-history?owner=${owner}&range=all` })).json(),
+    );
+    expect(all.value.accountValue.known && all.value.accountValue.value.at(-1)!.value).toBe(summary.equity);
+
+    for (const bad of ['', '&range=year', '&range=DAY']) {
+      const res = await app.inject({ method: 'GET', url: `/api/v1/venue/account-history?owner=${owner}${bad}` });
+      expect(res.statusCode, bad).toBe(400);
+    }
+
+    const stranger = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade venue rest history stranger')));
+    const notOwn = await app.inject({
+      method: 'GET',
+      url: `/api/v1/venue/account-history?owner=${owner}&range=day&subAccount=${stranger.address.toLowerCase()}`,
+    });
+    expect(notOwn.statusCode).toBe(403);
+    expect(notOwn.json().intafacedCode).toBe('trade.venue_sub_account_not_own');
+
+    await app.close();
+    await mount(
+      new UserVenueDoor({
+        ...doorDeps(),
+        connect: async () => {
+          const venue = await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 });
+          return new Proxy(venue, {
+            get: (target, prop) => {
+              if (prop === 'accountHistory') return undefined;
+              const value: unknown = Reflect.get(target, prop, target);
+              return typeof value === 'function' ? value.bind(target) : value;
+            },
+          });
+        },
+      }),
+    );
+    const none = await app.inject({ method: 'GET', url: `/api/v1/venue/account-history?owner=${owner}&range=day` });
+    expect(none.statusCode).toBe(422);
+    expect(none.json().intafacedCode).toBe('trade.venue.not_offered');
   });
 
   it("J-bank-31 #3: withdrawal-terms answers the venue's published fee, network fee and arrival time as decimal strings, and refuses without an asset", async () => {

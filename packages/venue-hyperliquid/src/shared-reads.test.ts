@@ -33,6 +33,21 @@ function setup(shareReads: boolean, answers: number[] = []) {
 }
 
 describe('shared venue reads', () => {
+  it('funding is kept 45 s, and never past the hour it is paid at (#12839)', async () => {
+    const s = setup(true);
+    s.tick(3_600_000 - 50_000);
+    await s.venue.read({ type: 'predictedFundings' });
+    s.tick(READ_FRESH_MS.history - 1);
+    await s.venue.read({ type: 'predictedFundings' });
+    expect(s.calls).toHaveLength(1);
+    s.tick(1);
+    await s.venue.read({ type: 'predictedFundings' });
+    expect(s.calls).toHaveLength(2);
+    s.tick(5_000);
+    await s.venue.read({ type: 'predictedFundings' });
+    expect(s.calls).toHaveLength(3);
+  });
+
   it("a signed action drops its own accounts' kept answers, and a read of them begun before it is not kept after it", async () => {
     const s = setup(true);
     await s.venue.read({ type: 'openOrders', user: '0xa' });
@@ -108,5 +123,29 @@ describe('shared venue reads', () => {
       await readAll();
       expect(s.calls, String(action)).toEqual([...rare.filter((t) => (changes as readonly string[]).includes(t)), ...often]);
     }
+  });
+
+  it('a fee or leverage read in flight across an order is kept; one in flight across a leverage change is not (#11041)', async () => {
+    const s = setup(true);
+    s.holdReads();
+    const across = s.venue.read({ type: 'activeAssetData', user: '0xa', coin: 'BTC' });
+    await Promise.resolve();
+    s.venue.forget(['0xa'], 'order');
+    s.release();
+    await across;
+    await s.venue.read({ type: 'activeAssetData', user: '0xa', coin: 'BTC' });
+    expect(s.calls).toEqual(['activeAssetData']);
+    s.holdReads();
+    s.tick(READ_FRESH_MS.rare);
+    const changed = s.venue.read({ type: 'activeAssetData', user: '0xa', coin: 'BTC' });
+    await Promise.resolve();
+    s.venue.forget(['0xa'], 'updateLeverage');
+    s.release();
+    await changed;
+    const after = s.venue.read({ type: 'activeAssetData', user: '0xa', coin: 'BTC' });
+    await Promise.resolve();
+    s.release();
+    await after;
+    expect(s.calls).toEqual(['activeAssetData', 'activeAssetData', 'activeAssetData']);
   });
 });

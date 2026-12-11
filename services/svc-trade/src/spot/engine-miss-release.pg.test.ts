@@ -166,6 +166,36 @@ describe('#8560: an engine miss is not proof of no fill (PG-hard)', () => {
     expect(await t.hold()).toBe(0n);
   });
 
+  it('releases an engine miss only after the owner floor, never without one, and a listing in between starts the wait again', async () => {
+    const t = await filledButNotSettled();
+    const backdate = async () => {
+      await db.sql`UPDATE trade.orders SET updated_at = now() - interval '62 seconds' WHERE id = ${t.resting.id}`;
+      await db.sql`UPDATE trade.operator_sweep_sightings SET first_seen_at = now() - interval '61 seconds' WHERE order_id = ${t.resting.id}`;
+    };
+
+    const unset = await t.trade.reconcileOrder(t.resting.id);
+    expect(unset.action).toBe('fail_closed');
+    expect(unset.detail).toContain('TRADE_OPERATOR_SWEEP_MIN_AGE_SECONDS is not set');
+    expect(await t.hold()).toBe(amt('50'));
+
+    expect((await t.trade.reconcileOrder(t.resting.id, { engineMissFloorSeconds: 60 })).action).toBe('fail_closed');
+    await backdate();
+    t.matching.scriptLive(t.resting.id, t.market.id, '1', 1, ALICE);
+    await t.trade.reconcileOrder(t.resting.id, { engineMissFloorSeconds: 60, leaveLive: true });
+    t.matching.scriptCancelMiss(t.resting.id);
+    const fresh = await t.trade.reconcileOrder(t.resting.id, { engineMissFloorSeconds: 60 });
+    expect(fresh.action).toBe('fail_closed');
+    expect(fresh.detail).toContain('less than 60s ago');
+    expect(await t.hold()).toBe(amt('50'));
+
+    await backdate();
+    const released = await t.trade.reconcileOrder(t.resting.id, { engineMissFloorSeconds: 60 });
+    expect(released.case).toBe('open_hold_no_engine');
+    expect(released.action).toBe('released');
+    expect(await t.hold()).toBe(0n);
+    expect(await t.status()).toBe('cancelled');
+  });
+
   it('#2658: a miss seen while the submit was still on its way is no sighting, so the full fill after it keeps its 50 USDT', async () => {
     const t = await filledButNotSettled({ lookWhileSubmitting: 60 });
     expect(t.lookBeforeRest?.action).toBe('fail_closed');
@@ -187,5 +217,45 @@ describe('#8560: an engine miss is not proof of no fill (PG-hard)', () => {
     expect(await t.fillsOfResting()).toBe('1.000000000000000000');
     expect(await t.status()).toBe('filled');
     expect(await t.hold()).toBe(0n);
+  });
+
+  it('a concurrent order update committed while finalize waits for the order row lock marks the sighting stale and keeps the hold', async () => {
+    const t = await filledButNotSettled();
+    expect((await t.trade.reconcileOrder(t.resting.id, { engineMissFloorSeconds: 60 })).action).toBe('fail_closed');
+    await db.sql`UPDATE trade.orders SET updated_at = now() - interval '62 seconds' WHERE id = ${t.resting.id}`;
+    await db.sql`UPDATE trade.operator_sweep_sightings SET first_seen_at = now() - interval '61 seconds' WHERE order_id = ${t.resting.id}`;
+
+    let releaseLock!: () => void;
+    const holdOpen = new Promise<void>((resolve) => {
+      releaseLock = resolve;
+    });
+    let lockTaken!: () => void;
+    const locked = new Promise<void>((resolve) => {
+      lockTaken = resolve;
+    });
+    const blocker = db.sql.begin(async (tx) => {
+      await tx`SELECT id FROM trade.orders WHERE id = ${t.resting.id} FOR UPDATE`;
+      lockTaken();
+      await holdOpen;
+      await tx`UPDATE trade.orders SET updated_at = now() WHERE id = ${t.resting.id}`;
+    });
+    await locked;
+
+    const reconciling = t.trade.reconcileOrder(t.resting.id, { engineMissFloorSeconds: 60 });
+    for (let i = 0; i < 20_000; i += 1) {
+      const [waiting] = await db.sql<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM pg_stat_activity
+         WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()
+      `;
+      if ((waiting?.n ?? 0) > 0) break;
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    releaseLock();
+    await blocker;
+
+    const result = await reconciling;
+    expect(result.action).toBe('fail_closed');
+    expect(await t.hold()).toBe(amt('50'));
+    expect(await t.status()).toBe('open');
   });
 });

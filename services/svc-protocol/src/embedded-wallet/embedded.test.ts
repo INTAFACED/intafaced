@@ -267,6 +267,48 @@ describe('embeddedWallet.* mounted', () => {
     else process.env[SANCTIONS_SOURCE_ENV] = saved.source;
   });
 
+  it('status names where the person’s own wallet is kept, not the setting’s provider, so the room signs there (#10582)', async () => {
+    const store = new MemoryEmbeddedWalletStore();
+    await createEmbeddedWallet(deps({ kind: 'ready', adapter: fakeProvider().adapter }, store), { userId: ALICE, passkey: PASSKEY }, T0);
+    const owner = deps(
+      { kind: 'ready', adapter: identityProvisionAdapter(URL, async () => new Response('{}', { status: 500 }), PROVISION_AUTH) },
+      store,
+    );
+    const alice = await caller(owner).embeddedWallet.status();
+    expect(alice.provider).toEqual({
+      id: 'test',
+      displayName: 'TEST wallet provider',
+      test: true,
+      capabilities: { export: true, recovery: true },
+    });
+    expect(alice.wallet).toMatchObject({ provider: 'test', test: true });
+    expect((await caller(owner, signedIn(BOB)).embeddedWallet.status()).provider).toEqual({
+      id: 'turnkey',
+      displayName: 'your wallet provider',
+      test: false,
+      capabilities: { export: false, recovery: false },
+    });
+    expect((await caller(deps({ kind: 'unset' }, store)).embeddedWallet.status()).provider).toMatchObject({ id: 'test', test: true });
+    expect((await caller(deps({ kind: 'unset' }, store), signedIn(BOB)).embeddedWallet.status()).provider).toBeNull();
+    store.rows.set(embeddedWalletKey(BOB), {
+      userId: BOB,
+      idempotencyKey: embeddedWalletKey(BOB),
+      provider: 'turnkey',
+      providerWalletId: 'sub-org/wallet',
+      address: ADDRESS,
+      test: false,
+      createdAt: T0,
+    });
+    expect(
+      (await caller(deps({ kind: 'ready', adapter: fakeProvider().adapter }, store), signedIn(BOB)).embeddedWallet.status()).provider,
+    ).toEqual({
+      id: 'turnkey',
+      displayName: 'your wallet provider',
+      test: false,
+      capabilities: { export: false, recovery: false },
+    });
+  });
+
   it('a signed-out visitor cannot read or make a wallet, and a person cannot call outcome', async () => {
     const signedOut = edge({ headers: { 'x-intafaced-region': 'DE' }, id: 'req-anon' });
     const d = deps({ kind: 'ready', adapter: fakeProvider().adapter });
