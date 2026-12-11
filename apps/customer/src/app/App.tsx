@@ -79,15 +79,7 @@ function DevRibbon({ feature }: { feature: Feature }) {
   );
 }
 
-const SIGN_IN_PAGES = new Set([
-  '/login',
-  '/findPwd',
-  '/completePasswordReset',
-  '/cannot-sign-in',
-  '/recover-account',
-  '/freeze/confirm',
-  '/appeal',
-]);
+const SIGN_IN_PAGES = new Set(['/login', '/findPwd', '/completePasswordReset', '/freeze/confirm', '/appeal']);
 
 function RoomBlocker({ feature, waitsFor }: { feature: Feature; waitsFor: WaitsFor }) {
   const { t } = shellCopy.useCopy();
@@ -266,7 +258,7 @@ export function App() {
       {ribbon}
       <RoomBoundary key={path}>
         <Suspense fallback={fallback}>
-          <PublicRoutes path={path} SharedResult={SharedResultRoute} framed />
+          <PublicRoutes path={path} search={search} SharedResult={SharedResultRoute} framed />
         </Suspense>
       </RoomBoundary>
     </Shell>
@@ -275,7 +267,7 @@ export function App() {
       {ribbon}
       <SessionNotice />
       <Suspense fallback={framedFallback}>
-        <PublicRoutes path={path} SharedResult={SharedResultRoute} />
+        <PublicRoutes path={path} search={search} SharedResult={SharedResultRoute} />
       </Suspense>
     </div>
   ) : room?.area === 'team' ? (
