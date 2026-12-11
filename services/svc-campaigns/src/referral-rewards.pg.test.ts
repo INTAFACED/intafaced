@@ -52,6 +52,11 @@ afterAll(async () => {
   await db?.drop();
 });
 
+function pg(): TestDatabase['sql'] {
+  if (!db) throw new Error('Postgres unavailable');
+  return db.sql;
+}
+
 const A = 'operator-a';
 const B = 'operator-b';
 const REFERRER = '00000000-0000-4000-8000-0000000000a1';
@@ -102,7 +107,7 @@ const definition = (over: Partial<CampaignDefinitionInput> = {}): CampaignDefini
 });
 
 async function live(over: Partial<CampaignDefinitionInput> = {}) {
-  const s = new CampaignService({ sql: db!.sql, timeZone: () => 'UTC', participants });
+  const s = new CampaignService({ sql: pg(), timeZone: () => 'UTC', participants });
   const c = await s.create({ definition: definition(over), actor: A });
   await s.transition({ id: c.id, action: 'submit', revision: 1, actor: A });
   await s.transition({ id: c.id, action: 'approve', revision: 1, actor: B });
@@ -217,12 +222,12 @@ async function qualify(userId: string) {
 
 type Row = { reward_key: string; campaign_id: string; account_id: string; amount: string; state: string; reason: string | null };
 const intents = () =>
-  db!.sql<Row[]>`
+  pg()<Row[]>`
     SELECT reward_key, campaign_id, account_id, amount::text AS amount, state, reason FROM campaigns.reward_intents
     ORDER BY reward_key`;
 const intent = async (key: string) => (await intents()).find((r) => r.reward_key === key)!;
 const lines = (key: string) =>
-  db!.sql<{ outcome: string; reason: string | null }[]>`
+  pg()<{ outcome: string; reason: string | null }[]>`
     SELECT outcome, reason FROM campaigns.redemption_attempts WHERE reward_key = ${key} ORDER BY id`;
 /** Each person opens their own page in their own session, which notes their connected wallet on their open rewards. */
 async function eachOpensTheirPage() {
@@ -232,7 +237,7 @@ async function eachOpensTheirPage() {
 
 /** The reconciler's pass once its interval has run since each intent's last attempt. */
 async function reconcileLater() {
-  await db!.sql`UPDATE campaigns.reward_intents SET last_attempt_at = now() - interval '1 hour' WHERE last_attempt_at IS NOT NULL`;
+  await pg()`UPDATE campaigns.reward_intents SET last_attempt_at = now() - interval '1 hour' WHERE last_attempt_at IS NOT NULL`;
   return saga.reconcile();
 }
 
@@ -243,7 +248,7 @@ async function reconciles() {
     const amount = parseAmount(r.amount);
     const owed = (await book.balance(rewardOwedAccount(ledgerRewardId(r.campaign_id, r.reward_key)))).amount;
     expect(owed, r.reward_key).toBe(r.state === 'owed' ? amount : 0n);
-    const [payment] = await db!.sql<{ chain_tx: string | null; to_wallet: string }[]>`
+    const [payment] = await pg()<{ chain_tx: string | null; to_wallet: string }[]>`
       SELECT chain_tx, to_wallet FROM campaigns.reward_payments WHERE reward_key = ${r.reward_key}`;
     const sent = world.transfers.filter((t) => t.hash === payment?.chain_tx);
     if (r.state === 'paid') {
@@ -263,192 +268,188 @@ async function reconciles() {
   expect(book.reconcile()).toEqual({ ok: true });
 }
 
-if (!db) {
-  describe.skip('referral rewards (Postgres unavailable)', () => {
-    it('skipped', () => undefined);
-  });
-} else {
-  describe('J-campaigns-06 #3: each side’s referral reward is owed once and paid once to that side’s connected wallet', () => {
-    beforeEach(async () => {
-      await db.sql`TRUNCATE campaigns.reward_payments, campaigns.redemption_attempts, campaigns.reward_intents,
+describe.skipIf(!db)('J-campaigns-06 #3: each side’s referral reward is owed once and paid once to that side’s connected wallet', () => {
+  beforeEach(async () => {
+    await pg()`TRUNCATE campaigns.reward_payments, campaigns.redemption_attempts, campaigns.reward_intents,
         campaigns.referral_events, campaigns.referral_invitees, campaigns.pot_fundings, campaigns.audit_log,
         campaigns.campaigns CASCADE`;
-      people.clear();
-      for (const who of [REFERRER, FRIEND, SECOND]) people.set(who, person(who));
-      book = new MemoryLedger();
-      wire = custodyOff(book);
-      world = testChain();
-      funded = 0n;
-      const ledger = campaignsLedgerOver(wire.ledger);
-      saga = new PayoutSaga({
-        sql: db.sql,
-        ledger,
-        reconcileAfterSeconds: 1,
-        rewardCeiling: { perCampaign: parseAmount('50'), total: parseAmount('50') },
-      });
-      tasks = new TaskService({
-        sql: db.sql,
-        participants,
-        saga,
-        markets: null,
-        timeZone: () => 'UTC',
-        rollbackWindowSeconds: 86_400,
-        venueDeposits: wallets,
-        rewardsPaidTo: rewardsPaidToWallet(db.sql),
-      });
-      referrals = new ReferralService({
-        sql: db.sql,
-        markets: { symbolOf: async () => 'BTC/USDC' },
-        saga,
-        payTo: (accountId, forwarded) => tasks.recordPayTo(accountId, forwarded),
-      });
-      payer = new RewardPayer({
-        sql: db.sql,
-        ledger,
-        chain: world.chain,
-        wallet: WALLET,
-        postingEnabled: async () => true,
-        standing: async (accountId) => people.get(accountId)?.status ?? null,
-      });
+    people.clear();
+    for (const who of [REFERRER, FRIEND, SECOND]) people.set(who, person(who));
+    book = new MemoryLedger();
+    wire = custodyOff(book);
+    world = testChain();
+    funded = 0n;
+    const ledger = campaignsLedgerOver(wire.ledger);
+    saga = new PayoutSaga({
+      sql: pg(),
+      ledger,
+      reconcileAfterSeconds: 1,
+      rewardCeiling: { perCampaign: parseAmount('50'), total: parseAmount('50') },
     });
-
-    it('owes the referrer’s reward and the invitee’s once each, even when every event comes again, and pays each once to that side’s own wallet with its chain transaction', async () => {
-      await fund('5');
-      const programme = await live();
-      await attach(FRIEND);
-      const again = await qualify(FRIEND);
-      const mine = referralRewardKey({ campaignId: programme.id, inviteeId: FRIEND, side: 'referrer', accountId: REFERRER });
-      const theirs = referralRewardKey({ campaignId: programme.id, inviteeId: FRIEND, side: 'referee', accountId: FRIEND });
-      expect((await intents()).map((r) => [r.reward_key, r.account_id, r.amount, r.state])).toEqual(
-        [
-          [mine, REFERRER, '1.000000000000000000', 'owed'],
-          [theirs, FRIEND, '0.500000000000000000', 'owed'],
-        ].sort((x, y) => x[0]!.localeCompare(y[0]!)),
-      );
-      // Every event delivered twice more: still one reward per side, each owed once in the ledger.
-      await again();
-      await again();
-      expect(await intents()).toHaveLength(2);
-      expect(wire.posts.filter((k) => k.startsWith('campaigns:owe:'))).toHaveLength(2);
-      // Before either side has a wallet connected, nothing is sent: each waits, owed, with the reason.
-      await payer.pass();
-      expect(world.transfers).toEqual([]);
-      expect((await intent(mine)).reason).toBe('campaigns.no_connected_wallet');
-      // Each opens their own page in their own session: their own wallet is noted, and each is paid once to it.
-      await eachOpensTheirPage();
-      await payer.pass();
-      await payer.pass();
-      expect((await intents()).map((r) => r.state)).toEqual(['paid', 'paid']);
-      expect(world.transfers.map((t) => [t.to, t.units])).toEqual(
-        expect.arrayContaining([
-          [WALLETS[REFERRER], 1_000_000n],
-          [WALLETS[FRIEND], 500_000n],
-        ]),
-      );
-      expect(world.transfers).toHaveLength(2);
-      // The referrer reads their own reward with its chain transaction, and their invitee's state only.
-      const [row] = (await referrals.myInvitees({ referrerId: REFERRER })).invitees;
-      const paidToMe = world.transfers.find((t) => t.to === WALLETS[REFERRER])!.hash;
-      expect(row!.rewards).toEqual({
-        mine: { state: 'paid', status: 'paid', asset: 'USDC', amount: '1', reason: null, chainTx: paidToMe },
-        theirs: { state: 'paid', status: 'paid', asset: 'USDC', amount: '0.5', reason: null, chainTx: null },
-      });
-      expect(JSON.stringify(row)).not.toContain(WALLETS[FRIEND]!.slice(2));
-      // The invitee reads their own, with the chain transaction that paid their wallet.
-      const own = (await tasks.myRewards({ accountId: FRIEND })).rewards.find((r) => r.rewardKey === theirs)!;
-      expect(own.payout).toMatchObject({ chainTx: world.transfers.find((t) => t.to === WALLETS[FRIEND])!.hash, toWallet: WALLETS[FRIEND] });
-      // Later passes and the reconciler add nothing.
-      await reconcileLater();
-      await payer.pass();
-      expect(world.transfers).toHaveLength(2);
-      await reconciles();
+    tasks = new TaskService({
+      sql: pg(),
+      participants,
+      saga,
+      markets: null,
+      timeZone: () => 'UTC',
+      rollbackWindowSeconds: 86_400,
+      venueDeposits: wallets,
+      rewardsPaidTo: rewardsPaidToWallet(pg()),
     });
-
-    it('with the reward pot empty, each side is pending funding with nothing booked, and is owed and paid once after funding', async () => {
-      const programme = await live();
-      await attach(FRIEND);
-      await qualify(FRIEND);
-      const keys = [
-        referralRewardKey({ campaignId: programme.id, inviteeId: FRIEND, side: 'referrer', accountId: REFERRER }),
-        referralRewardKey({ campaignId: programme.id, inviteeId: FRIEND, side: 'referee', accountId: FRIEND }),
-      ];
-      expect((await intents()).map((r) => [r.state, r.reason])).toEqual([
-        ['pending_funding', 'ledger.insufficient_funds'],
-        ['pending_funding', 'ledger.insufficient_funds'],
-      ]);
-      expect(wire.posts).toEqual([]);
-      for (const key of keys) expect((await book.balance(rewardOwedAccount(ledgerRewardId(programme.id, key)))).amount).toBe(0n);
-      // Still unfunded: the reconciler tries the same keys again and books nothing.
-      expect((await reconcileLater()).intents).toBe(2);
-      expect(wire.posts).toEqual([]);
-      expect((await intents()).map((r) => r.state)).toEqual(['pending_funding', 'pending_funding']);
-      // Funded: the reconciler owes each once, on its same key, and the payer pays each once.
-      await fund('5');
-      await reconcileLater();
-      await reconcileLater();
-      expect((await intents()).map((r) => [r.state, r.reason])).toEqual([
-        ['owed', 'campaigns.reward_payout_unavailable'],
-        ['owed', 'campaigns.reward_payout_unavailable'],
-      ]);
-      expect(wire.posts.filter((k) => k.startsWith('campaigns:owe:'))).toHaveLength(2);
-      await eachOpensTheirPage();
-      await payer.pass();
-      await payer.pass();
-      expect((await intents()).map((r) => r.state)).toEqual(['paid', 'paid']);
-      expect(world.transfers).toHaveLength(2);
-      await reconciles();
+    referrals = new ReferralService({
+      sql: pg(),
+      markets: { symbolOf: async () => 'BTC/USDC' },
+      saga,
+      payTo: (accountId, forwarded) => tasks.recordPayTo(accountId, forwarded),
     });
-
-    it('an invitee frozen at pay time keeps their reward owed with nothing sent, the referrer’s is paid, and theirs is paid once when they are active again', async () => {
-      await fund('5');
-      const programme = await live();
-      await attach(FRIEND);
-      await qualify(FRIEND);
-      const mine = referralRewardKey({ campaignId: programme.id, inviteeId: FRIEND, side: 'referrer', accountId: REFERRER });
-      const theirs = referralRewardKey({ campaignId: programme.id, inviteeId: FRIEND, side: 'referee', accountId: FRIEND });
-      await eachOpensTheirPage();
-      people.set(FRIEND, person(FRIEND, 'frozen'));
-      await payer.pass();
-      await payer.pass();
-      expect(await intent(mine)).toMatchObject({ state: 'paid' });
-      expect(await intent(theirs)).toMatchObject({ state: 'owed', reason: 'account.frozen' });
-      expect(world.transfers.map((t) => t.to)).toEqual([WALLETS[REFERRER]]);
-      // One line for the hold, however many passes look at it.
-      expect((await lines(theirs)).filter((l) => l.outcome === 'withheld')).toEqual([{ outcome: 'withheld', reason: 'account.frozen' }]);
-      await reconciles();
-      // Unread standing: nothing is sent and nothing is said.
-      people.delete(FRIEND);
-      await payer.pass();
-      expect(world.transfers).toHaveLength(1);
-      people.set(FRIEND, person(FRIEND));
-      await payer.pass();
-      await payer.pass();
-      expect(await intent(theirs)).toMatchObject({ state: 'paid' });
-      expect(world.transfers.filter((t) => t.to === WALLETS[FRIEND])).toHaveLength(1);
-      await reconciles();
-    });
-
-    it('a side the budget has no room for is withheld with the budget’s refusal, and nothing is booked for it', async () => {
-      await fund('5');
-      const programme = await live({ budget: { asset: 'USDC', limit: '2' } });
-      await attach(FRIEND);
-      await attach(SECOND);
-      await qualify(FRIEND);
-      await qualify(SECOND);
-      // 1 + 0.5 for the first invitee leaves 0.5: the second invitee's own reward fits, the referrer's second does not.
-      const refused = await intent(
-        referralRewardKey({ campaignId: programme.id, inviteeId: SECOND, side: 'referrer', accountId: REFERRER }),
-      );
-      expect(refused).toMatchObject({ state: 'withheld', reason: 'campaigns.budget_exhausted' });
-      expect(
-        await intent(referralRewardKey({ campaignId: programme.id, inviteeId: SECOND, side: 'referee', accountId: SECOND })),
-      ).toMatchObject({ state: 'owed' });
-      expect(wire.posts.some((k) => k.includes(SECOND) && k.includes('referrer'))).toBe(false);
-      expect((await referrals.myInvitees({ referrerId: REFERRER })).invitees[1]!.rewards.mine).toMatchObject({
-        state: 'withheld',
-        reason: 'campaigns.budget_exhausted',
-      });
-      await reconciles();
+    payer = new RewardPayer({
+      sql: pg(),
+      ledger,
+      chain: world.chain,
+      wallet: WALLET,
+      postingEnabled: async () => true,
+      standing: async (accountId) => people.get(accountId)?.status ?? null,
     });
   });
-}
+
+  // Catches: a redelivered qualifying event writing or owing a side's reward a second time, or a side paid to the other side's wallet; types and the single-delivery tests miss it, only a repeat delivery and two wallets show it.
+  it('owes the referrer’s reward and the invitee’s once each, even when every event comes again, and pays each once to that side’s own wallet with its chain transaction', async () => {
+    await fund('5');
+    const programme = await live();
+    await attach(FRIEND);
+    const again = await qualify(FRIEND);
+    const mine = referralRewardKey({ campaignId: programme.id, inviteeId: FRIEND, side: 'referrer', accountId: REFERRER });
+    const theirs = referralRewardKey({ campaignId: programme.id, inviteeId: FRIEND, side: 'referee', accountId: FRIEND });
+    expect((await intents()).map((r) => [r.reward_key, r.account_id, r.amount, r.state])).toEqual(
+      [
+        [mine, REFERRER, '1.000000000000000000', 'owed'],
+        [theirs, FRIEND, '0.500000000000000000', 'owed'],
+      ].sort((x, y) => x[0]!.localeCompare(y[0]!)),
+    );
+    // Every event delivered twice more: still one reward per side, each owed once in the ledger.
+    await again();
+    await again();
+    expect(await intents()).toHaveLength(2);
+    expect(wire.posts.filter((k) => k.startsWith('campaigns:owe:'))).toHaveLength(2);
+    // Before either side has a wallet connected, nothing is sent: each waits, owed, with the reason.
+    await payer.pass();
+    expect(world.transfers).toEqual([]);
+    expect((await intent(mine)).reason).toBe('campaigns.no_connected_wallet');
+    // Each opens their own page in their own session: their own wallet is noted, and each is paid once to it.
+    await eachOpensTheirPage();
+    await payer.pass();
+    await payer.pass();
+    expect((await intents()).map((r) => r.state)).toEqual(['paid', 'paid']);
+    expect(world.transfers.map((t) => [t.to, t.units])).toEqual(
+      expect.arrayContaining([
+        [WALLETS[REFERRER], 1_000_000n],
+        [WALLETS[FRIEND], 500_000n],
+      ]),
+    );
+    expect(world.transfers).toHaveLength(2);
+    // The referrer reads their own reward with its chain transaction, and their invitee's state only.
+    const [row] = (await referrals.myInvitees({ referrerId: REFERRER })).invitees;
+    const paidToMe = world.transfers.find((t) => t.to === WALLETS[REFERRER])!.hash;
+    expect(row!.rewards).toEqual({
+      mine: { state: 'paid', status: 'paid', asset: 'USDC', amount: '1', reason: null, chainTx: paidToMe },
+      theirs: { state: 'paid', status: 'paid', asset: 'USDC', amount: '0.5', reason: null, chainTx: null },
+    });
+    expect(JSON.stringify(row)).not.toContain(WALLETS[FRIEND]!.slice(2));
+    // The invitee reads their own, with the chain transaction that paid their wallet.
+    const own = (await tasks.myRewards({ accountId: FRIEND })).rewards.find((r) => r.rewardKey === theirs)!;
+    expect(own.payout).toMatchObject({ chainTx: world.transfers.find((t) => t.to === WALLETS[FRIEND])!.hash, toWallet: WALLETS[FRIEND] });
+    // Later passes and the reconciler add nothing.
+    await reconcileLater();
+    await payer.pass();
+    expect(world.transfers).toHaveLength(2);
+    await reconciles();
+  });
+
+  // Catches: an empty pot dropping the reward or booking a debt the budget can't cover, or the reconciler owing it twice once funded; types miss it, the same key on a later pass is the only fault.
+  it('with the reward pot empty, each side is pending funding with nothing booked, and is owed and paid once after funding', async () => {
+    const programme = await live();
+    await attach(FRIEND);
+    await qualify(FRIEND);
+    const keys = [
+      referralRewardKey({ campaignId: programme.id, inviteeId: FRIEND, side: 'referrer', accountId: REFERRER }),
+      referralRewardKey({ campaignId: programme.id, inviteeId: FRIEND, side: 'referee', accountId: FRIEND }),
+    ];
+    expect((await intents()).map((r) => [r.state, r.reason])).toEqual([
+      ['pending_funding', 'ledger.insufficient_funds'],
+      ['pending_funding', 'ledger.insufficient_funds'],
+    ]);
+    expect(wire.posts).toEqual([]);
+    for (const key of keys) expect((await book.balance(rewardOwedAccount(ledgerRewardId(programme.id, key)))).amount).toBe(0n);
+    // Still unfunded: the reconciler tries the same keys again and books nothing.
+    expect((await reconcileLater()).intents).toBe(2);
+    expect(wire.posts).toEqual([]);
+    expect((await intents()).map((r) => r.state)).toEqual(['pending_funding', 'pending_funding']);
+    // Funded: the reconciler owes each once, on its same key, and the payer pays each once.
+    await fund('5');
+    await reconcileLater();
+    await reconcileLater();
+    expect((await intents()).map((r) => [r.state, r.reason])).toEqual([
+      ['owed', 'campaigns.reward_payout_unavailable'],
+      ['owed', 'campaigns.reward_payout_unavailable'],
+    ]);
+    expect(wire.posts.filter((k) => k.startsWith('campaigns:owe:'))).toHaveLength(2);
+    await eachOpensTheirPage();
+    await payer.pass();
+    await payer.pass();
+    expect((await intents()).map((r) => r.state)).toEqual(['paid', 'paid']);
+    expect(world.transfers).toHaveLength(2);
+    await reconciles();
+  });
+
+  // Catches: the payer sending a reward to a frozen account, or sending when the account's standing can't be read; types miss it, the standing is read at pay time only.
+  it('an invitee frozen at pay time keeps their reward owed with nothing sent, the referrer’s is paid, and theirs is paid once when they are active again', async () => {
+    await fund('5');
+    const programme = await live();
+    await attach(FRIEND);
+    await qualify(FRIEND);
+    const mine = referralRewardKey({ campaignId: programme.id, inviteeId: FRIEND, side: 'referrer', accountId: REFERRER });
+    const theirs = referralRewardKey({ campaignId: programme.id, inviteeId: FRIEND, side: 'referee', accountId: FRIEND });
+    await eachOpensTheirPage();
+    people.set(FRIEND, person(FRIEND, 'frozen'));
+    await payer.pass();
+    await payer.pass();
+    expect(await intent(mine)).toMatchObject({ state: 'paid' });
+    expect(await intent(theirs)).toMatchObject({ state: 'owed', reason: 'account.frozen' });
+    expect(world.transfers.map((t) => t.to)).toEqual([WALLETS[REFERRER]]);
+    // One line for the hold, however many passes look at it.
+    expect((await lines(theirs)).filter((l) => l.outcome === 'withheld')).toEqual([{ outcome: 'withheld', reason: 'account.frozen' }]);
+    await reconciles();
+    // Unread standing: nothing is sent and nothing is said.
+    people.delete(FRIEND);
+    await payer.pass();
+    expect(world.transfers).toHaveLength(1);
+    people.set(FRIEND, person(FRIEND));
+    await payer.pass();
+    await payer.pass();
+    expect(await intent(theirs)).toMatchObject({ state: 'paid' });
+    expect(world.transfers.filter((t) => t.to === WALLETS[FRIEND])).toHaveLength(1);
+    await reconciles();
+  });
+
+  // Catches: a side past the budget's room silently dropped or still booked; types miss it, the refusal is a stored code, not a thrown error.
+  it('a side the budget has no room for is withheld with the budget’s refusal, and nothing is booked for it', async () => {
+    await fund('5');
+    const programme = await live({ budget: { asset: 'USDC', limit: '2' } });
+    await attach(FRIEND);
+    await attach(SECOND);
+    await qualify(FRIEND);
+    await qualify(SECOND);
+    // 1 + 0.5 for the first invitee leaves 0.5: the second invitee's own reward fits, the referrer's second does not.
+    const refused = await intent(referralRewardKey({ campaignId: programme.id, inviteeId: SECOND, side: 'referrer', accountId: REFERRER }));
+    expect(refused).toMatchObject({ state: 'withheld', reason: 'campaigns.budget_exhausted' });
+    expect(
+      await intent(referralRewardKey({ campaignId: programme.id, inviteeId: SECOND, side: 'referee', accountId: SECOND })),
+    ).toMatchObject({ state: 'owed' });
+    expect(wire.posts.some((k) => k.includes(SECOND) && k.includes('referrer'))).toBe(false);
+    expect((await referrals.myInvitees({ referrerId: REFERRER })).invitees[1]!.rewards.mine).toMatchObject({
+      state: 'withheld',
+      reason: 'campaigns.budget_exhausted',
+    });
+    await reconciles();
+  });
+});
