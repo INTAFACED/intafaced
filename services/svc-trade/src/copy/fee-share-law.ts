@@ -22,42 +22,43 @@ export type CopyJurisdictionLaw =
 export const UNPUBLISHED_COPY_FEE_SHARE_LAW: CopyFeeShareLaw = { published: false };
 export const UNPUBLISHED_COPY_JURISDICTION_LAW: CopyJurisdictionLaw = { published: false };
 
-export function parseCopyFeeShareLawJson(raw: string | null | undefined): CopyFeeShareLaw {
+const feeLawBlank = (message: string) => new CopyError(message, 'trade.copy_fee_share_blank', COPY_FEE_SHARE_RESIDUAL);
+const jurisdictionLawBlank = (message: string) => new CopyError(message, 'trade.copy_jurisdiction_blank', COPY_JURISDICTION_RESIDUAL);
+
+function parsePublishedLaw(
+  raw: string | null | undefined,
+  name: string,
+  blank: (message: string) => CopyError,
+): Record<string, unknown> | null {
   const trimmed = (raw ?? '').trim();
-  if (!trimmed) return UNPUBLISHED_COPY_FEE_SHARE_LAW;
+  if (!trimmed) return null;
 
   let parsed: unknown;
   try {
     parsed = JSON.parse(trimmed);
   } catch {
-    throw new CopyError('TRADE_COPY_FEE_SHARE_LAW is not valid JSON', 'trade.copy_fee_share_blank', COPY_FEE_SHARE_RESIDUAL);
+    throw blank(`${name} is not valid JSON`);
   }
 
-  if (!parsed || typeof parsed !== 'object') {
-    throw new CopyError('TRADE_COPY_FEE_SHARE_LAW must be an object', 'trade.copy_fee_share_blank', COPY_FEE_SHARE_RESIDUAL);
-  }
+  if (!parsed || typeof parsed !== 'object') throw blank(`${name} must be an object`);
 
   const obj = parsed as Record<string, unknown>;
-  if (obj.published === false) return UNPUBLISHED_COPY_FEE_SHARE_LAW;
-  if (obj.published !== true) {
-    throw new CopyError('TRADE_COPY_FEE_SHARE_LAW.published must be true or false', 'trade.copy_fee_share_blank', COPY_FEE_SHARE_RESIDUAL);
-  }
+  if (obj.published === false) return null;
+  if (obj.published !== true) throw blank(`${name}.published must be true or false`);
+  return obj;
+}
+
+export function parseCopyFeeShareLawJson(raw: string | null | undefined): CopyFeeShareLaw {
+  const obj = parsePublishedLaw(raw, 'TRADE_COPY_FEE_SHARE_LAW', feeLawBlank);
+  if (!obj) return UNPUBLISHED_COPY_FEE_SHARE_LAW;
 
   const leaderShareBps = obj.leaderShareBps;
   if (typeof leaderShareBps !== 'number' || !Number.isInteger(leaderShareBps) || leaderShareBps < 0 || leaderShareBps > 10_000) {
-    throw new CopyError(
-      'TRADE_COPY_FEE_SHARE_LAW.leaderShareBps must be an integer 0..10000',
-      'trade.copy_fee_share_blank',
-      COPY_FEE_SHARE_RESIDUAL,
-    );
+    throw feeLawBlank('TRADE_COPY_FEE_SHARE_LAW.leaderShareBps must be an integer 0..10000');
   }
 
   if (typeof obj.earningsCapPerFollower !== 'string' || !obj.earningsCapPerFollower.trim()) {
-    throw new CopyError(
-      'TRADE_COPY_FEE_SHARE_LAW.earningsCapPerFollower must be a decimal string',
-      'trade.copy_fee_share_blank',
-      COPY_FEE_SHARE_RESIDUAL,
-    );
+    throw feeLawBlank('TRADE_COPY_FEE_SHARE_LAW.earningsCapPerFollower must be a decimal string');
   }
 
   const earningsCapRaw = obj.earningsCapPerFollower.trim();
@@ -65,36 +66,18 @@ export function parseCopyFeeShareLawJson(raw: string | null | undefined): CopyFe
   try {
     earningsCap = parseAmount(earningsCapRaw);
   } catch {
-    throw new CopyError(
-      'TRADE_COPY_FEE_SHARE_LAW.earningsCapPerFollower must be a non-negative decimal string',
-      'trade.copy_fee_share_blank',
-      COPY_FEE_SHARE_RESIDUAL,
-    );
+    throw feeLawBlank('TRADE_COPY_FEE_SHARE_LAW.earningsCapPerFollower must be a non-negative decimal string');
   }
-  if (earningsCap < 0n) {
-    throw new CopyError(
-      'TRADE_COPY_FEE_SHARE_LAW.earningsCapPerFollower must be a non-negative decimal string',
-      'trade.copy_fee_share_blank',
-      COPY_FEE_SHARE_RESIDUAL,
-    );
-  }
+  if (earningsCap < 0n) throw feeLawBlank('TRADE_COPY_FEE_SHARE_LAW.earningsCapPerFollower must be a non-negative decimal string');
 
   const decayRoundTrips = obj.decayRoundTrips ?? 0;
   if (typeof decayRoundTrips !== 'number' || !Number.isInteger(decayRoundTrips) || decayRoundTrips < 0) {
-    throw new CopyError(
-      'TRADE_COPY_FEE_SHARE_LAW.decayRoundTrips must be a non-negative integer',
-      'trade.copy_fee_share_blank',
-      COPY_FEE_SHARE_RESIDUAL,
-    );
+    throw feeLawBlank('TRADE_COPY_FEE_SHARE_LAW.decayRoundTrips must be a non-negative integer');
   }
 
   const decayShareBps = obj.decayShareBps ?? leaderShareBps;
   if (typeof decayShareBps !== 'number' || !Number.isInteger(decayShareBps) || decayShareBps < 0 || decayShareBps > 10_000) {
-    throw new CopyError(
-      'TRADE_COPY_FEE_SHARE_LAW.decayShareBps must be an integer 0..10000',
-      'trade.copy_fee_share_blank',
-      COPY_FEE_SHARE_RESIDUAL,
-    );
+    throw feeLawBlank('TRADE_COPY_FEE_SHARE_LAW.decayShareBps must be an integer 0..10000');
   }
 
   return {
@@ -107,46 +90,17 @@ export function parseCopyFeeShareLawJson(raw: string | null | undefined): CopyFe
 }
 
 export function parseCopyJurisdictionLawJson(raw: string | null | undefined): CopyJurisdictionLaw {
-  const trimmed = (raw ?? '').trim();
-  if (!trimmed) return UNPUBLISHED_COPY_JURISDICTION_LAW;
-
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(trimmed);
-  } catch {
-    throw new CopyError('TRADE_COPY_JURISDICTION_LAW is not valid JSON', 'trade.copy_jurisdiction_blank', COPY_JURISDICTION_RESIDUAL);
-  }
-
-  if (!parsed || typeof parsed !== 'object') {
-    throw new CopyError('TRADE_COPY_JURISDICTION_LAW must be an object', 'trade.copy_jurisdiction_blank', COPY_JURISDICTION_RESIDUAL);
-  }
-
-  const obj = parsed as Record<string, unknown>;
-  if (obj.published === false) return UNPUBLISHED_COPY_JURISDICTION_LAW;
-  if (obj.published !== true) {
-    throw new CopyError(
-      'TRADE_COPY_JURISDICTION_LAW.published must be true or false',
-      'trade.copy_jurisdiction_blank',
-      COPY_JURISDICTION_RESIDUAL,
-    );
-  }
+  const obj = parsePublishedLaw(raw, 'TRADE_COPY_JURISDICTION_LAW', jurisdictionLawBlank);
+  if (!obj) return UNPUBLISHED_COPY_JURISDICTION_LAW;
 
   if (!Array.isArray(obj.allowedRegions)) {
-    throw new CopyError(
-      'TRADE_COPY_JURISDICTION_LAW.allowedRegions must be an array of region codes',
-      'trade.copy_jurisdiction_blank',
-      COPY_JURISDICTION_RESIDUAL,
-    );
+    throw jurisdictionLawBlank('TRADE_COPY_JURISDICTION_LAW.allowedRegions must be an array of region codes');
   }
 
   const allowedRegions: string[] = [];
   for (const r of obj.allowedRegions) {
     if (typeof r !== 'string' || !r.trim()) {
-      throw new CopyError(
-        'TRADE_COPY_JURISDICTION_LAW.allowedRegions entries must be non-empty strings',
-        'trade.copy_jurisdiction_blank',
-        COPY_JURISDICTION_RESIDUAL,
-      );
+      throw jurisdictionLawBlank('TRADE_COPY_JURISDICTION_LAW.allowedRegions entries must be non-empty strings');
     }
     allowedRegions.push(r.trim().toUpperCase());
   }

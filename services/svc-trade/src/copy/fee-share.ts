@@ -71,36 +71,8 @@ export function attributeCopyFeeShare(input: FeeShareAttributionInput): FeeShare
   const grossLeaderShare = mulBps(protocolFee, appliedShareBps, 'floor');
   const cap = parseAmount(law.earningsCapPerFollower);
   const remaining = cap > input.earningsPaidThisPeriod ? cap - input.earningsPaidThisPeriod : 0n;
-
-  if (remaining <= 0n) {
-    return {
-      fillId,
-      leaderId: input.leaderId,
-      followerId: input.followerId,
-      assetId: input.assetId,
-      protocolFee,
-      appliedShareBps,
-      grossLeaderShare,
-      cappedLeaderShare: 0n,
-      skippedReason: 'cap_reached',
-    };
-  }
-
-  const cappedLeaderShare = grossLeaderShare <= remaining ? grossLeaderShare : remaining;
-  if (cappedLeaderShare <= 0n) {
-    return {
-      fillId,
-      leaderId: input.leaderId,
-      followerId: input.followerId,
-      assetId: input.assetId,
-      protocolFee,
-      appliedShareBps,
-      grossLeaderShare,
-      cappedLeaderShare: 0n,
-      skippedReason: 'zero_share',
-    };
-  }
-
+  const capped = grossLeaderShare <= remaining ? grossLeaderShare : remaining;
+  const skippedReason = remaining <= 0n ? 'cap_reached' : capped <= 0n ? 'zero_share' : null;
   return {
     fillId,
     leaderId: input.leaderId,
@@ -109,8 +81,8 @@ export function attributeCopyFeeShare(input: FeeShareAttributionInput): FeeShare
     protocolFee,
     appliedShareBps,
     grossLeaderShare,
-    cappedLeaderShare,
-    skippedReason: null,
+    cappedLeaderShare: skippedReason === null ? capped : 0n,
+    skippedReason,
   };
 }
 

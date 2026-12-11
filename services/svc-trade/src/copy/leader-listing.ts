@@ -12,8 +12,7 @@ export type CopyLeaderListingState = (typeof COPY_LEADER_LISTING_STATES)[number]
 const COPY_LEADER_MARKET_MODES = ['spot', 'futures', 'bot', 'signal'] as const;
 export type CopyLeaderMarketMode = (typeof COPY_LEADER_MARKET_MODES)[number];
 
-const COPY_LEADER_CUSTOMER_STATUSES = ['listed', 'suspended', 'delisted', 'unknown'] as const;
-export type CopyLeaderCustomerStatus = (typeof COPY_LEADER_CUSTOMER_STATUSES)[number];
+export type CopyLeaderCustomerStatus = 'listed' | 'suspended' | 'delisted' | 'unknown';
 
 const LEADER_PAGE_LIMIT_MAX = 500;
 
@@ -109,22 +108,11 @@ export type UpsertLeaderListingInput = {
   readonly evidenceRef?: string | null;
 };
 
-export type NormalisedListingWrite = {
-  readonly leaderUserId: string;
-  readonly displayName: string;
+type NormalisedListingWrite = Omit<
+  StoredLeaderListing,
+  'leaderRef' | 'marketMode' | 'listedAt' | 'stateChangedAt' | 'createdAt' | 'updatedAt'
+> & {
   readonly marketMode: CopyLeaderMarketMode | null;
-  readonly recordKind: CopyLeaderRecordKind;
-  readonly state: CopyLeaderListingState;
-  readonly tenureStart: Date | null;
-  readonly assets: readonly string[];
-  readonly capacity: number | null;
-  readonly strategyVersion: string | null;
-  readonly publishedReturn: string | null;
-  readonly maximumDrawdown: string | null;
-  readonly windowStart: Date | null;
-  readonly windowEnd: Date | null;
-  readonly netOfCosts: boolean | null;
-  readonly evidenceRef: string | null;
 };
 
 export function publishedCopyPageLimit(value: number | undefined | null, code: CopyErrorCode, label: string): number {
@@ -146,19 +134,20 @@ export function normaliseLeaderSearch(input: { readonly marketMode?: string | nu
   readonly marketMode: CopyLeaderMarketMode | null;
   readonly nameLike: string | null;
 } {
-  let marketMode: CopyLeaderMarketMode | null = null;
-  if (input.marketMode !== undefined && input.marketMode !== null) {
-    const mode = input.marketMode.trim();
-    if (!(COPY_LEADER_MARKET_MODES as readonly string[]).includes(mode)) {
-      throw new CopyError('marketMode is not a copy market mode', 'trade.copy_leader_mode_invalid');
-    }
-    marketMode = mode as CopyLeaderMarketMode;
-  }
+  const marketMode = input.marketMode !== undefined && input.marketMode !== null ? marketModeOf(input.marketMode) : null;
   const text = input.q?.trim() ?? '';
   if (text.length > LEADER_SEARCH_MAX) {
     throw new CopyError(`A leader search is at most ${LEADER_SEARCH_MAX} characters`, 'trade.copy_leader_search_invalid');
   }
   return { marketMode, nameLike: text ? text : null };
+}
+
+function marketModeOf(value: string): CopyLeaderMarketMode {
+  const mode = value.trim();
+  if (!(COPY_LEADER_MARKET_MODES as readonly string[]).includes(mode)) {
+    throw new CopyError('marketMode is not a copy market mode', 'trade.copy_leader_mode_invalid');
+  }
+  return mode as CopyLeaderMarketMode;
 }
 
 export function customerStatus(state: CopyLeaderListingState | null | undefined): CopyLeaderCustomerStatus {
@@ -167,16 +156,10 @@ export function customerStatus(state: CopyLeaderListingState | null | undefined)
 }
 
 export function refuseNewMirrorForStatus(status: CopyLeaderCustomerStatus): void {
-  if (status === 'suspended') {
+  if (status === 'suspended' || status === 'delisted') {
     throw new CopyError(
-      'This leader is suspended. New copies are stopped. Existing positions and the session permission stay as they are.',
-      'trade.copy_leader_suspended',
-    );
-  }
-  if (status === 'delisted') {
-    throw new CopyError(
-      'This leader is delisted. New copies are stopped. Existing positions and the session permission stay as they are.',
-      'trade.copy_leader_delisted',
+      `This leader is ${status}. New copies are stopped. Existing positions and the session permission stay as they are.`,
+      status === 'suspended' ? 'trade.copy_leader_suspended' : 'trade.copy_leader_delisted',
     );
   }
 }
@@ -193,9 +176,8 @@ function optionalText(value: string | null | undefined, key: string): string | n
 }
 
 function optionalDecimal(value: string | null | undefined, key: string): string | null {
-  if (value === undefined || value === null) return null;
-  const trimmed = value.trim();
-  if (!trimmed) blank(key);
+  const trimmed = optionalText(value, key);
+  if (trimmed === null) return null;
   try {
     return formatAmount(parseAmount(trimmed));
   } catch {
@@ -204,9 +186,8 @@ function optionalDecimal(value: string | null | undefined, key: string): string 
 }
 
 function optionalTime(value: string | null | undefined, key: string): Date | null {
-  if (value === undefined || value === null) return null;
-  const trimmed = value.trim();
-  if (!trimmed) blank(key);
+  const trimmed = optionalText(value, key);
+  if (trimmed === null) return null;
   const date = new Date(trimmed);
   if (Number.isNaN(date.getTime())) blank(key);
   return date;
@@ -229,14 +210,7 @@ export function normaliseListingWrite(input: UpsertLeaderListingInput): Normalis
   if (!(COPY_LEADER_RECORD_KINDS as readonly string[]).includes(recordKind)) {
     throw new CopyError('recordKind is unset', 'trade.copy_leader_record_blank');
   }
-  let marketMode: CopyLeaderMarketMode | null = null;
-  if (input.marketMode !== undefined) {
-    const mode = input.marketMode.trim();
-    if (!(COPY_LEADER_MARKET_MODES as readonly string[]).includes(mode)) {
-      throw new CopyError('marketMode is not a copy market mode', 'trade.copy_leader_mode_invalid');
-    }
-    marketMode = mode as CopyLeaderMarketMode;
-  }
+  const marketMode = input.marketMode === undefined ? null : marketModeOf(input.marketMode);
   const state = input.state ?? 'unlisted';
   if (!(COPY_LEADER_LISTING_STATES as readonly string[]).includes(state)) {
     throw new CopyError('state is not a listing state', 'trade.copy_leader_state_invalid');
@@ -245,21 +219,11 @@ export function normaliseListingWrite(input: UpsertLeaderListingInput): Normalis
   if (recordKind === 'verified_live' && !evidenceRef) {
     throw new CopyError('verified_live requires an evidence reference', 'trade.copy_leader_evidence_unset');
   }
-  let capacity: number | null = null;
-  if (input.capacity !== undefined && input.capacity !== null) {
-    if (typeof input.capacity !== 'number' || !Number.isInteger(input.capacity) || input.capacity < 0) {
-      throw new CopyError('capacity must be a non-negative integer or omitted', 'trade.copy_leader_record_blank');
-    }
-    capacity = input.capacity;
+  const capacity = input.capacity ?? null;
+  if (capacity !== null && (typeof capacity !== 'number' || !Number.isInteger(capacity) || capacity < 0)) {
+    throw new CopyError('capacity must be a non-negative integer or omitted', 'trade.copy_leader_record_blank');
   }
-  const assets: string[] = [];
-  if (input.assets !== undefined && input.assets !== null) {
-    for (const item of input.assets) {
-      const symbol = item.trim();
-      if (!symbol) blank('assets');
-      assets.push(symbol);
-    }
-  }
+  const assets = (input.assets ?? []).map((item) => item.trim() || blank('assets'));
   return {
     leaderUserId,
     displayName,
@@ -279,12 +243,8 @@ export function normaliseListingWrite(input: UpsertLeaderListingInput): Normalis
   };
 }
 
-function heldText(value: string | null): Held<string, 'no_published_record'> {
+function published<T>(value: T | null): Held<T, 'no_published_record'> {
   return value === null ? { value: null, reason: 'no_published_record' } : { value, reason: null };
-}
-
-function heldTime(value: Date | null): Held<string, 'no_published_record'> {
-  return value === null ? { value: null, reason: 'no_published_record' } : { value: value.toISOString(), reason: null };
 }
 
 export function presentLeaderRow(listing: StoredLeaderListing, copiersCount: number, law: CopyFeeShareLaw): LeaderDirectoryRow {
@@ -296,11 +256,11 @@ export function presentLeaderRow(listing: StoredLeaderListing, copiersCount: num
     tenureStart: listing.tenureStart ? listing.tenureStart.toISOString() : null,
     assets: [...listing.assets],
     strategyVersion: listing.strategyVersion,
-    publishedReturn: heldText(listing.publishedReturn),
-    maximumDrawdown: heldText(listing.maximumDrawdown),
-    windowStart: heldTime(listing.windowStart),
-    windowEnd: heldTime(listing.windowEnd),
-    netOfCosts: listing.netOfCosts === null ? { value: null, reason: 'no_published_record' } : { value: listing.netOfCosts, reason: null },
+    publishedReturn: published(listing.publishedReturn),
+    maximumDrawdown: published(listing.maximumDrawdown),
+    windowStart: published(listing.windowStart?.toISOString() ?? null),
+    windowEnd: published(listing.windowEnd?.toISOString() ?? null),
+    netOfCosts: published(listing.netOfCosts),
     copiersCount,
     capacity: listing.capacity === null ? { value: null, reason: 'capacity_unpublished' } : { value: listing.capacity, reason: null },
     leaderShareBps:
@@ -313,53 +273,33 @@ export function presentLeaderRow(listing: StoredLeaderListing, copiersCount: num
   return row;
 }
 
-export function presentLeaderPage(leaders: readonly LeaderDirectoryRow[], nextCursor: string | null): LeaderDirectoryPage {
-  return { leaders, nextCursor };
-}
-
-const CURSOR_EPOCH = new Date(0);
-
 export function encodeListingCursor(listedAt: Date, leaderRef: string): string {
   return Buffer.from(`${listedAt.toISOString()}\n${leaderRef}`, 'utf8').toString('base64url');
 }
 
-export function decodeListingCursor(cursor: string | null | undefined): { readonly listedAt: Date; readonly leaderRef: string } {
-  if (cursor === undefined || cursor === null || cursor === '') {
-    return { listedAt: CURSOR_EPOCH, leaderRef: '' };
-  }
+export function decodeTimeCursor(cursor: string | null | undefined, label: string): { readonly at: Date; readonly id: string } | null {
+  if (cursor === undefined || cursor === null || cursor === '') return null;
+  const invalid = () => new CopyError(`${label} cursor is not valid`, 'trade.copy_leaders_cursor_invalid');
   let raw: string;
   try {
     raw = Buffer.from(cursor, 'base64url').toString('utf8');
   } catch {
-    throw new CopyError('listLeaders cursor is not valid', 'trade.copy_leaders_cursor_invalid');
+    throw invalid();
   }
   const split = raw.indexOf('\n');
-  if (split <= 0) throw new CopyError('listLeaders cursor is not valid', 'trade.copy_leaders_cursor_invalid');
-  const listedAt = new Date(raw.slice(0, split));
-  const leaderRef = raw.slice(split + 1);
-  if (Number.isNaN(listedAt.getTime()) || !leaderRef) {
-    throw new CopyError('listLeaders cursor is not valid', 'trade.copy_leaders_cursor_invalid');
-  }
-  return { listedAt, leaderRef };
+  if (split <= 0) throw invalid();
+  const at = new Date(raw.slice(0, split));
+  const id = raw.slice(split + 1);
+  if (Number.isNaN(at.getTime()) || !id) throw invalid();
+  return { at, id };
 }
 
-export function listingContentKey(
-  row: Pick<
-    StoredLeaderListing,
-    | 'displayName'
-    | 'marketMode'
-    | 'recordKind'
-    | 'tenureStart'
-    | 'assets'
-    | 'capacity'
-    | 'publishedReturn'
-    | 'maximumDrawdown'
-    | 'windowStart'
-    | 'windowEnd'
-    | 'netOfCosts'
-    | 'evidenceRef'
-  >,
-): string {
+export function decodeListingCursor(cursor: string | null | undefined): { readonly listedAt: Date; readonly leaderRef: string } {
+  const decoded = decodeTimeCursor(cursor, 'listLeaders');
+  return decoded ? { listedAt: decoded.at, leaderRef: decoded.id } : { listedAt: new Date(0), leaderRef: '' };
+}
+
+export function listingContentKey(row: StoredLeaderListing): string {
   return JSON.stringify({
     displayName: row.displayName,
     marketMode: row.marketMode,
