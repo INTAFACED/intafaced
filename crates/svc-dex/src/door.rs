@@ -212,6 +212,7 @@ impl DexDoor {
                     .map_err(refused)?
             }
             "order.createTrigger" => {
+                std::thread::sleep(std::time::Duration::from_millis(2));
                 trigger::create(t, user, &checked(inputs::trigger_order(input))?, now)
                     .map_err(refused)?
             }
