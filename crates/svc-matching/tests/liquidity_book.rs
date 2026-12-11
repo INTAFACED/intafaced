@@ -1,19 +1,3 @@
-//! The liquidity rules of the book slice, ported test for test from the TypeScript engine tests under
-//! `services/svc-matching/src/engine/`: `iceberg.test.ts`, `peg.test.ts`, `aon.test.ts` and `auction.test.ts`.
-//! Each test is named after its TypeScript `it`, prefixed with the file's topic. The TypeScript `replay(records)` is
-//! the engine's cold start here (`MatchingEngine::recover` over the same journal), which rebuilds each book the same
-//! way and drops a book that never printed and holds nothing.
-//!
-//! Not ported one for one, and why (each is ported through its Rust equivalent instead):
-//! - `iceberg.test.ts` "helpers refuse missing and not-smaller display": `hiddenRemaining` has no Rust counterpart
-//!   (helper not ported); its `10 - 2 = 8` is held by the book's own `remaining` in "a take larger than display".
-//!   `wantsIceberg` takes the whole order in Rust, so `{ iceberg: true }` and `{}` are orders.
-//! - `peg.test.ts` "read helpers ...": `readPeg`, `readRelative`, `readMidpoint`, `readReference`, `readOffset`,
-//!   `referenceRefuse`, `offsetRefuse`, `midpointRefuse` and `pegPrice` have no Rust counterpart (private or folded
-//!   into `peg_intent_refuse` and `bind_peg_relative`). Each read is checked through `peg_intent_refuse` (what a value
-//!   reads as decides the refusal) and `pegPrice` through `bind_peg_relative`'s bound price.
-//! - `auction.test.ts` "read helpers ...": `readAuction`, `readBenchmark`, `auctionRefuse` and `benchmarkRefuse` have
-//!   no Rust counterpart (folded into `auction_intent_refuse`); each is checked through `auction_intent_refuse`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

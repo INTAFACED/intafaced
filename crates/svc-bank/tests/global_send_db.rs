@@ -1,26 +1,3 @@
-//! Slice `global`'s international sends against the Rust door on a real Postgres. Ports the global-send tests of the
-//! TypeScript's `personal-pay/personal-pay.db.test.ts` (from "refuses corridors, quotes and sends while those ports are
-//! blank" through the describe "when the payout rail refuses or its answer is lost"), each test named after the
-//! TypeScript test's words. A call through the TypeScript router is a door call here (tRPC path `global.*`); the one
-//! direct call on the module (`reverseFromRail`) is the Rust function it became, given the same dependencies the door
-//! gives it.
-//!
-//! As in the TypeScript, one test's banks share its database (each `mount` is a fresh door, book and set of ports over
-//! the same tables), and the caller takes a rate lock for a send that names none, once per idempotency key, as the Pay
-//! card does (`caller` in the TypeScript).
-//!
-//! The ledger is a stand-in that books `bankTransfer` as svc-ledger does (one credit on the payer, one debit on the
-//! payee, once per key) and refuses too little money as the TypeScript's `MemoryLedger` does. A test may hook each post
-//! before it is booked (a ledger that is away) and after (a lost answer, or something that lands while it posts), as the
-//! TypeScript wraps `ledger.post`. The custodial layer is on (`custody_layer`), so the sends post, as they do on the
-//! TypeScript's memory ledger. Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
-//!
-//! Not ported as written:
-//! - `cause.blocker` on a refusal: the Rust door's wire carries only `cause.code` (`service_kit::trpc`), so the blocker
-//!   is checked in the refusal's message (which the TypeScript also checks) and in the code's row
-//!   (`refusals::blocker`).
-//! - `cause.message` on `bank.reference_too_long`: the wire's `error.message` is that sentence, and is checked instead.
-//! - `seededOther()`: a second bank over the same tables is a second door over the same database here.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -2279,7 +2256,6 @@ fn global_cursor_keeps_older_sends_in_the_same_millisecond() {
 #[test]
 fn a_retried_global_send_refused_after_an_earlier_submit_is_unknown_and_never_reversed() {
     let Some(db) = env() else { return };
-    // First submit was accepted by the provider (reply lost); retry is refused as a duplicate key.
     let ports = live_global().scripted(vec![Reply::Lost, Reply::Answer(PayoutAnswer::Refused)]);
     let r = ready(&db, ports.clone());
     r.send().refused("bank.global_outcome_unknown");

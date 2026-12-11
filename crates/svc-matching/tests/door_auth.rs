@@ -1,7 +1,3 @@
-//! Who may call the doors, ported from the TypeScript service's `router.test.ts` (order writes and the reconciliation
-//! routes require service credentials), `operator-bind.router.test.ts` (every approval-gated venue door binds its
-//! approval to the venue's operators) and `service-keys.test.ts` (the doors under per-service keys). Each test drives the
-//! real door over a real engine; "the engine is never called" is read off the engine's journal and its resting orders.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -527,8 +523,6 @@ fn reconcile_refuses_an_unauthenticated_and_a_non_trade_caller_and_moves_nothing
     assert_eq!(resting(&door), 1, "reconcile cancels nothing");
 }
 
-// ── operator-bind.router.test.ts ────────────────────────────────────────
-
 const USER_A: &str = "aaaaaaaa-0000-4000-8000-00000000000a";
 const USER_B: &str = "bbbbbbbb-0000-4000-8000-00000000000b";
 const OP_A: &str = "cccccccc-0000-4000-8000-00000000000c";
@@ -538,9 +532,6 @@ fn operators() -> String {
     format!("{OP_A}, {}", OP_B.to_uppercase())
 }
 
-/// `identityApproval(requester, approver, over)`: what identity returns for an approved approval, honest unless `over`
-/// changes it, counting each consume. Until `ready` is set it answers the set-up's own prelaunch as the venue's two
-/// operators would, uncounted.
 #[derive(Clone, Default)]
 struct Over {
     action: Option<String>,
@@ -629,7 +620,6 @@ fn listed(door: &MatchingDoor) -> bool {
     matches!(a.body.get("markets"), Some(Json::Array(m)) if m.contains(&Json::str(MARKET)))
 }
 
-/// `prelaunched(approvals, operatorIds)`: the market prelaunched by the venue's operators, then the door under test.
 fn prelaunched(
     requester: &str,
     approver: Option<&str>,
@@ -638,8 +628,6 @@ fn prelaunched(
 ) -> (MatchingDoor, Arc<AtomicUsize>) {
     let (approvals, h) = ident(requester, approver, over);
     if operator_ids != operators() {
-        // A door with another operator list cannot prelaunch through its own doors; it is mounted fresh, and the test
-        // reads that the market is not listed.
         return (bind_door(approvals, operator_ids), h.consumed);
     }
     let door = bind_door(approvals, operator_ids);
@@ -703,7 +691,6 @@ fn bind_open_refuses_an_operator_id_that_is_not_the_approval_requester() {
         "action_approval.operator_not_requester",
     );
     assert!(door.engine().flags(MARKET).prelaunch);
-    // Both operators and founders, the body naming the approver instead of the requester.
     let (door, _) = prelaunched(OP_B, Some(OP_A), Over::default(), &operators());
     refused(
         &post(&door, &open_url(), &ask(OP_A)),

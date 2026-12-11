@@ -1,15 +1,3 @@
-//! Slice `transfers`' sends to another person and payment requests against the Rust door on a real Postgres. Ports the
-//! checks of the TypeScript's `transfers/personal-pay.db.test.ts`, `transfers/send-review.db.test.ts` and the
-//! `transferToUser` tests of `bank-service.test.ts`, each test named after the TypeScript test's words. A TypeScript call
-//! through the router is a door call here; a call on `PersonalPayService` or `TransferService` is the Rust function it
-//! became (`personal::send`, `release_held`, `reject_held`, `announce_unannounced`, `requests::*`,
-//! `moves::transfer_to_user`), given the same dependencies the door gives it.
-//!
-//! The ledger is a stand-in that books `bankTransfer` as svc-ledger does (one credit on the payer, one debit on the
-//! payee, once per key) and refuses too little money as the TypeScript's `MemoryLedger` does: with no proof of a single
-//! attempt, so the refusal alone never proves nothing was booked. It can lose one answer after booking, hide a key from
-//! a lookup, or refuse a key prefix `ledger.frozen`. The bus records every publish. Without `TEST_DATABASE_URL` each
-//! test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -72,9 +60,6 @@ fn at(iso: &str) -> Instant {
 fn amt(s: &str) -> Amount {
     parse_amount(s).unwrap()
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// Stand-ins: svc-ledger's book, svc-identity's reads, the bus, the directory, the freeze.
 
 type Acct = (String, String, String, String);
 
@@ -400,7 +385,6 @@ struct Owner {
     remind: Option<&'static str>,
     bus: bool,
     partner_send_fee: Option<&'static str>,
-    /// `LEDGER_CUSTODY_LAYER`: `on` (the custodial layer this suite proves) unless a test is about it switched off.
     custody_layer: &'static str,
 }
 
@@ -2238,7 +2222,6 @@ fn a_send_held_for_review_reads_sent_by_its_sender_until_rejected_and_a_released
     assert_eq!(b.count("SELECT count(*) FROM bank.personal_transfers"), 0);
     assert!(sent(ADA, "held-sent-1"));
     assert!(!sent(BOB, "held-sent-1"));
-    // An operator's release under way, not yet posted.
     b.sql("UPDATE bank.personal_send_reviews SET status = 'releasing', decided_by = 'operator-1' WHERE transfer_id = 'held-sent-2'");
     assert!(sent(ADA, "held-sent-2"));
     b.sql("UPDATE bank.personal_send_reviews SET status = 'in_review', decided_by = NULL WHERE transfer_id = 'held-sent-2'");

@@ -5,7 +5,6 @@ import { scanOmsExternalArb, type OmsArbOpportunityWire, type OmsArbQuoteInput, 
 const ARB_OPPORTUNITY_CLASSES = ['funding', 'spread'] as const;
 export type ArbOpportunityClass = (typeof ARB_OPPORTUNITY_CLASSES)[number];
 
-/** Local for now; move to packages/contracts with the screen half (Contracts bot). */
 export const FEED_MARKET_NOT_CONNECTED = 'feed.market' as const;
 export const FEED_MARKET_NOT_CONNECTED_MESSAGE = 'Needs a market feed. It is switched off in this build.';
 

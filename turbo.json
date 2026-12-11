@@ -172,12 +172,9 @@
         "$TURBO_ROOT$/services/svc-identity/**",
         "$TURBO_ROOT$/services/svc-market/**",
         "$TURBO_ROOT$/services/svc-ops/**",
-        "$TURBO_ROOT$/services/svc-pay/**",
         "$TURBO_ROOT$/services/svc-protocol/**",
-        "$TURBO_ROOT$/services/svc-token/**",
         "$TURBO_ROOT$/services/svc-trade/**",
         "$TURBO_ROOT$/tooling/scripts/local-jobs.*",
-        "$TURBO_ROOT$/tooling/tracker/features.*",
         "!$TURBO_ROOT$/**/{node_modules,dist,.next,.turbo,coverage}/**",
         "!$TURBO_ROOT$/**/*.tsbuildinfo"
       ]
@@ -217,12 +214,9 @@
         "$TURBO_ROOT$/services/svc-identity/**",
         "$TURBO_ROOT$/services/svc-market/**",
         "$TURBO_ROOT$/services/svc-ops/**",
-        "$TURBO_ROOT$/services/svc-pay/**",
         "$TURBO_ROOT$/services/svc-protocol/**",
-        "$TURBO_ROOT$/services/svc-token/**",
         "$TURBO_ROOT$/services/svc-trade/**",
         "$TURBO_ROOT$/tooling/scripts/local-jobs.*",
-        "$TURBO_ROOT$/tooling/tracker/features.*",
         "!$TURBO_ROOT$/**/{node_modules,dist,.next,.turbo,coverage}/**",
         "!$TURBO_ROOT$/**/*.tsbuildinfo"
       ]
@@ -391,16 +385,6 @@
         "$TURBO_ROOT$/tooling/uiproof/playwright-browsers.*",
         "$TURBO_ROOT$/tooling/vitest/budget.*",
         "$TURBO_ROOT$/tooling/vitest/timed-shard.*",
-        "!$TURBO_ROOT$/**/{node_modules,dist,.next,.turbo,coverage}/**",
-        "!$TURBO_ROOT$/**/*.tsbuildinfo"
-      ]
-    },
-    "@intafaced/execution-house-tenant#typecheck": {
-      "outputs": [],
-      "dependsOn": ["^build"],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/tooling/tracker/features.*",
         "!$TURBO_ROOT$/**/{node_modules,dist,.next,.turbo,coverage}/**",
         "!$TURBO_ROOT$/**/*.tsbuildinfo"
       ]
@@ -629,7 +613,6 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/tooling/scripts/local-test-notice.*",
-        "$TURBO_ROOT$/tooling/tracker/features.*",
         "!$TURBO_ROOT$/**/{node_modules,dist,.next,.turbo,coverage}/**",
         "!$TURBO_ROOT$/**/*.tsbuildinfo"
       ]
@@ -711,8 +694,6 @@
         "^build",
         "@intafaced/auth#build",
         "@intafaced/contracts#build",
-        "@intafaced/db#build",
-        "@intafaced/events#build",
         "@intafaced/exchange-contract#build",
         "@intafaced/ledger-client#build",
         "@intafaced/money-math#build",
@@ -723,12 +704,9 @@
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/apps/admin/**",
         "$TURBO_ROOT$/apps/customer/**",
         "$TURBO_ROOT$/packages/auth/**",
         "$TURBO_ROOT$/packages/contracts/**",
-        "$TURBO_ROOT$/packages/db/**",
-        "$TURBO_ROOT$/packages/events/**",
         "$TURBO_ROOT$/packages/exchange-contract/**",
         "$TURBO_ROOT$/packages/ledger-client/**",
         "$TURBO_ROOT$/packages/money-math/**",

@@ -1,12 +1,5 @@
 import type { AdminOrderRow } from './reads';
 
-/**
- * Pure logic of the Orders room: page-size choices, the honest status word of a row, filters, the summary strip,
- * the truncation notice, what a held order means, and a tiny CSV writer for "Save selected as CSV".
- * No React and no network here, so every rule is tested without a browser. Money and quantities stay decimal strings.
- * (B3 owns the shared csv.ts; this room keeps its own small writer on purpose.)
- */
-
 export const PAGE_SIZES = [50, 100, 200, 500] as const;
 export type PageSize = (typeof PAGE_SIZES)[number];
 const DEFAULT_PAGE_SIZE: PageSize = 200;

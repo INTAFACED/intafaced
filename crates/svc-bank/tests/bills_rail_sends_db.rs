@@ -1,16 +1,3 @@
-//! Part `rail_sends` of slice `bills` against the Rust door on a real Postgres. Ports every check of the TypeScript's
-//! `rail-sends/rail-sends.db.test.ts` (the only TypeScript suite that reaches `railSends.*`: `rg -l railSends
-//! services/svc-bank/src --glob '*.test.ts'`), each test named after the TypeScript test's words and driven through the
-//! door as the TypeScript drives the mounted router: each rail's own form, the step-up scope, the intent kept refused
-//! with `rail.bank` and nothing held or posted, the recipient book, its cooling-off and its scam warning. Nothing of
-//! that suite is left out.
-//!
-//! The ledger is a stand-in, as the TypeScript's `MemoryLedger` is: it holds the TEST deposit of 50 USDT for Ada and
-//! answers balances; a post to it is counted, so "nothing moved" is the count staying zero and the balance staying 50.
-//! The TypeScript builds its services for each call, with the window (`payeeCoolingHours`) the test last set; here the
-//! door is built again whenever a test sets the window. One test more than the TypeScript's: a ledger that cannot answer
-//! the balance refuses a check and a send opaquely and keeps nothing (the failure branch of the one money read).
-//! Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

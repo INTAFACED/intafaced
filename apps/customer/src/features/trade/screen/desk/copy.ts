@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-// English source only (UI-SPEC §4.4); other languages fall back to English. Curly apostrophes on purpose.
 const messages = {
   'Spot desk': 'Spot desk',
   'Couldn’t load this market': 'Couldn’t load this market.',

@@ -23,7 +23,6 @@ pub struct Wiring {
 }
 
 impl Wiring {
-    /// No TEST partner, no freeze wired, the custodial layer off: what a door built without the environment holds.
     pub fn none() -> Wiring {
         Wiring {
             partner: None,

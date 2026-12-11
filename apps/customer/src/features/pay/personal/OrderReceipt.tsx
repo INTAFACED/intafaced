@@ -18,10 +18,6 @@ function bpsPercent(bps: number): string {
   return part ? `${whole}.${part}` : String(whole);
 }
 
-/**
- * The receipt of one order. Only a completed order has one; each "Get receipt" spends one download of the owner's
- * daily and per-order quotas, so it is asked for on purpose and never on page load.
- */
 export function OrderReceipt({ pay, trade }: { pay: PersonalPayApi; trade: Trade }) {
   const { t, requestedLocale } = orderHistoryCopy.useCopy();
   const { timeZone } = usePreferences();

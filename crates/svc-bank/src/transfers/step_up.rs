@@ -1,7 +1,3 @@
-//! The step-up on money out (`step-up/step-up-gate.ts`, `step-up/step-up-store.ts`, `step-up/money-out-fields.ts`,
-//! `router/context.ts` `requireStepUp`): a send to another person needs a fresh approval of the person's own, consumed
-//! once at svc-identity and bound to the door's fields. `BANK_STEP_UP_MONEY_OUT=off` (the default) makes it a no-op.
-
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
@@ -292,7 +288,6 @@ fn identity_code(message: &str) -> Option<&str> {
     None
 }
 
-/// `refuseFromConsumeFailure`: identity's own code in the refusal, else unavailable.
 fn consume_failure(err: &ConsumeError) -> Refusal {
     if let ConsumeError::Refused(message) = err {
         match identity_code(message) {
@@ -405,7 +400,6 @@ pub fn enforced(d: &Deps<'_>) -> bool {
     d.w.settings.step_up_required
 }
 
-/// `requireStepUp(principal, binding, approvalId, replay = true)`: the money-out gate, its uses on `bank.step_up_uses`.
 pub fn require(
     d: &Deps<'_>,
     principal: &Principal,

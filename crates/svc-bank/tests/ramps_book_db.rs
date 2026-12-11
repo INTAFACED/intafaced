@@ -1,38 +1,3 @@
-//! Slice `ramps`, the address book, against the Rust door on a real Postgres. Ports the checks of the TypeScript's
-//! suites that fall on `ramps.destinations.*`, `ops.destinationFraudList` and `ops.setDestinationFraudListing`, each
-//! test named after the TypeScript test's words:
-//!
-//! - `ramps/address-approval.db.test.ts`: every test.
-//! - `address-book.db.test.ts`: every test, on the store.
-//! - `ramps/address-book.router.test.ts`: every test, through the door.
-//! - `ramps/send-destination.test.ts`: every test, the question asked through the door as svc-pay asks it.
-//! - `ramps/wallet-ownership.test.ts`, `ramps/wallet-ownership.db.test.ts`: every test, the flows through the door.
-//! - `ramps/fraud-list.db.test.ts`, `ramps/fraud-list.test.ts`: every test on the book and the desk's calls.
-//! - `ramps/sanctions-list.test.ts`: `saving a withdrawal address against the sanctions list`.
-//! - `security-lock.money.test.ts`: `the address book while the security lock holds` and `whether a saved address can
-//!   be used now`.
-//! - `ramps/customer-ramps-deposits.test.ts`: `lists saved destinations with label and cooling end, and remove replays
-//!   by idempotency key`.
-//! - `withdraw-destination.test.ts`: the shape checks, the checksum, the look-alike and the legacy slot.
-//!
-//! Not ported, with the reason:
-//! - The memory stores' runs of each `describe.each` (`memoryWithdrawDestinations`, `memoryApprovalLinks`,
-//!   `memoryWalletProofs`, `memoryFraudList`) and the memory store's own tests: the TypeScript's test doubles; the Rust
-//!   has only the Postgres store, which every test here runs on. Where a TypeScript test injected a clock into the memory
-//!   store (an approval 25 hours ago), the test sets the row's approval time back by SQL.
-//! - The store primitives `insert`, `markVerified` and `get` of `wallet-ownership.db.test.ts` are private in the Rust;
-//!   their checks are made through `start` and `verify` (a second mark is a conflict, another customer's or a non-uuid
-//!   proof id is not found).
-//! - What falls on the off-ramp, the slice's other half: `setWithdrawDestination` and `ramps.offramp` in
-//!   `fraud-list.db.test.ts` (a listed send, a reused send id, the legacy door), in `security-lock.money.test.ts` (its
-//!   legacy-door lines and `a crypto withdrawal while the security lock holds`), `destKindForRamp`, and
-//!   `assertOnlyWithdrawDestinations`. The legacy slot those write is `store::persist`, held here.
-//! - `sanctions-list.test.ts`' reading half and `the identity security lock port`: `ramps::sanctions`' and transfers'
-//!   own tests hold them.
-//!
-//! The ledger is a stand-in that answers the asset registry (or fails); identity is stand-ins for the security lock,
-//! the approval mail (a recorder) and trusted devices; the operator's approvals are a desk stand-in bound to one action
-//! and its fields and consumed once. Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -586,7 +551,6 @@ fn code_of<T: std::fmt::Debug>(r: Result<T, Refusal>) -> String {
     }
 }
 
-/// The principal the edge signs: the person, their scopes, and the sign-in and device the token names.
 fn person_on(
     user: &str,
     scopes: &[&str],

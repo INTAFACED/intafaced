@@ -26,36 +26,28 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const COMPOSE_FILES = ['docker-compose.yml', 'docker-compose.apps.yml', 'docker-compose.tester.yml'];
 
-/**
- * The host user that owns the state folder: the tester profile's containers that write there (docker-compose.tester.yml)
- * run as it, so a folder only its owner may open is still theirs to write.
- */
 const testerUser = (uid = process.getuid?.(), gid = process.getgid?.()) => {
   if (!Number.isSafeInteger(uid) || !Number.isSafeInteger(gid))
     throw new Error('compose-env needs a POSIX host user for the tester profile');
   return { LOCAL_TESTER_UID: String(uid), LOCAL_TESTER_GID: String(gid) };
 };
 
-/** Values compose needs only to parse a profile the tester never starts (`ai`): not a key and no config. */
 export const PARSE_ONLY = {
   LITELLM_MASTER_KEY: 'placeholder-not-a-key-tester-profile',
   LITELLM_CONFIG_PATH: '/dev/null',
 };
 
-/** The variable an un-interpolated compose value names when it is only that variable with no non-blank default. */
 export function blankableVariable(raw) {
   const m = /^\$\{([A-Z][A-Z0-9_]*)(?:(:?\?)[^}]*|:?-)?\}$/.exec(String(raw ?? ''));
   return m ? m[1] : null;
 }
 
-/** An env-file value as compose reads it for blankness: an inline comment and a pair of empty quotes are no value. */
 const envValue = (raw) =>
   raw
     .replace(/(^|\s)#.*$/, '')
     .trim()
     .replace(/^(["'])\1$/, '');
 
-/** `KEY=` lines (also `export KEY=`) with no value in an env file, and those with one, as sets. */
 export function blankKeys(text) {
   const blank = new Set();
   const set = new Set();
@@ -68,26 +60,15 @@ export function blankKeys(text) {
   return { blank, set };
 }
 
-/**
- * A value that names the stack's own host: a loopback address or host name. `pnpm local:stack` runs every service on
- * the host, so its addresses are 127.0.0.1 ports; inside a compose container that address is the container itself, so
- * such a value is never copied (a blank compose value stays blank, and a required one refuses by name).
- */
 export const hostOnly = (value) => /(^|[/@,\s])(127\.0\.0\.1|localhost|\[::1\])(?=[:/,\s]|$)/i.test(String(value));
 
 const WHOLE_VALUE = /^\s+[A-Z][A-Z0-9_]*:\s*["']?(\$\{[A-Z][A-Z0-9_]*(?::?\?[^}]*|:?-)?\})["']?\s*$/;
 
-/**
- * The variables to read back through markers: each one some service's environment names as its whole value with no
- * non-blank default, that .env.example leaves blank or unset and that no other compose field uses (a port or a path
- * cannot hold a marker). Returns a map from variable to how compose names it (`${X:?}` or `${X:-}`).
- */
 export function markedVariables(composeText, example) {
   const { set } = blankKeys(example);
   const whole = new Map();
   const elsewhere = new Set();
   for (const line of composeText.split('\n')) {
-    // A YAML comment is not a use: only the line's text before its comment counts.
     if (/^\s*#/.test(line)) continue;
     const text = line.replace(/\s#.*$/, '');
     const m = WHOLE_VALUE.exec(text);
@@ -105,14 +86,12 @@ export function markedVariables(composeText, example) {
 
 export const marker = (variable) => `__compose_env_${variable}__`;
 
-/** An env file that sets every marked variable to its marker, plus PARSE_ONLY, for one interpolated compose read. */
 export function markerEnvFile(marked) {
   return Object.entries({ ...Object.fromEntries([...marked.keys()].map((v) => [v, marker(v)])), ...PARSE_ONLY })
     .map(([k, v]) => `${k}=${v}\n`)
     .join('');
 }
 
-/** Interpolated services with each marker turned back into the compose reference it came from. */
 export function unmark(services, marked) {
   const back = new Map([...marked].map(([variable, raw]) => [marker(variable), raw]));
   return Object.fromEntries(
@@ -123,7 +102,6 @@ export function unmark(services, marked) {
   );
 }
 
-/** `root` and every service it depends on, transitively: what `docker compose up <root>` starts. */
 export function startedBy(services, root) {
   const seen = new Set([root]);
   const todo = [root];
@@ -138,13 +116,6 @@ export function startedBy(services, root) {
   return seen;
 }
 
-/**
- * The values to write: `services` is compose's service map with each blankable value as its compose reference (unmark),
- * `stackEnvs` maps a stack name (`edge`) to that service's stack env, `example` is .env.example's text, `started` the
- * services `up seed` starts (null: all). Values come only from started services, and never one that names the stack's
- * own host (`hostOnly`). Compose refuses a blank `${X:?}` in every service, started or not, so each of those left blank
- * is `unfilled`. Returns { values, conflicts, unfilled }.
- */
 export function composeEnvValues({ services, stackEnvs, example, started = null }) {
   const { set } = blankKeys(example);
   const values = {};
@@ -174,10 +145,6 @@ export function composeEnvValues({ services, stackEnvs, example, started = null 
   return { values: { ...values, ...PARSE_ONLY }, conflicts, unfilled: [...unfilled].sort() };
 }
 
-/**
- * One value as compose's env-file parser reads it back unchanged: bare when plain, single-quoted (literal) when it has
- * spaces or quotes but no single quote, otherwise double-quoted with `\\`, `"` escaped and `$` doubled (no interpolation).
- */
 export function envFileValue(value) {
   if (!/[\s#"'$`\\]/.test(value)) return value;
   if (!value.includes("'")) return `'${value}'`;
@@ -199,31 +166,13 @@ export function renderEnvFile(values) {
   return `${lines.join('\n')}\n`;
 }
 
-/**
- * The compose services the tester overlay gives a per-service env file (docker-compose.tester.yml `env_file`), and the
- * `pnpm local:stack` service each one copies.
- */
 const TESTER_ENV_FILES = { 'svc-identity': 'identity', 'svc-bank': 'bank' };
-/** Those of them that mount the state folder at its own path, so a setting naming a file in it holds there too. */
 const MOUNTS_STATE = new Set(['svc-identity']);
 
-/** The host process's own settings a `pnpm local:stack` service inherits; a container has its own. */
 const HOST_PROCESS_KEYS = new Set(['HOME', 'PATH', 'LANG', 'TMPDIR', 'USER', 'SHELL', 'PWD', 'NODE_OPTIONS', 'LOCAL_STACK_STATE']);
 
-/**
- * The journeys' own TEST doors, which the tester build never opens: its services run the production image
- * (NODE_ENV=production), where a service started with `TEST_AGE_DOOR=on` refuses to boot (packages/service-kit
- * test-age.ts), and no journey ages a record through it. Copying it took svc-identity down (run 46297703354, J-home-ia-11 #1).
- */
 const STACK_ONLY_KEYS = new Set(['TEST_AGE_DOOR']);
 
-/**
- * One tester service's env file: every setting its `pnpm local:stack` service runs with (`stackEnv`) that no compose
- * service sets itself (`composeKeys`: so a secret two services must share, such as JWT_ACCESS_SECRET, always keeps
- * compose's one value), never the host process's own settings, a journey's TEST door (STACK_ONLY_KEYS), a blank value,
- * one naming the stack's own host (hostOnly), a path in this checkout (the container's is /app), or a path in the state
- * folder for a service that does not mount it. Pure.
- */
 export function testerServiceEnv(stackEnv, composeKeys, { root, state, mountsState }) {
   const out = {};
   for (const [key, raw] of Object.entries(stackEnv ?? {})) {
@@ -236,12 +185,6 @@ export function testerServiceEnv(stackEnv, composeKeys, { root, state, mountsSta
   return out;
 }
 
-/**
- * The secrets every service shares, from this stack's own secrets.json, in place of .env.example's published dev values:
- * the LOCAL TEST tools sign with this stack's (the content seed's ledger posts with `internal`, the gates' tokens with
- * `jwt`), as they do on `pnpm local:stack`. This env file comes after .env.example, so its values win, for every service
- * alike: each still shares ONE value. Pure.
- */
 export function sharedSecrets(secrets) {
   const out = {
     INTERNAL_SERVICE_SECRET: secrets?.internal,
@@ -253,13 +196,8 @@ export function sharedSecrets(secrets) {
   return out;
 }
 
-/** The tester stack's marker file in its state folder, the one every LOCAL TEST tool reads. */
 const MARKER_FILE = 'LOCAL-TEST-STACK.json';
 
-/**
- * The compose stack's id: the one its marker already holds, else 32 fresh random hex digits. A state folder whose marker
- * is a `pnpm local:stack` marker refuses: one folder is one stack.
- */
 function composeStackId(stateDir) {
   const file = path.join(stateDir, MARKER_FILE);
   if (!fs.existsSync(file)) return randomBytes(16).toString('hex');
@@ -269,7 +207,6 @@ function composeStackId(stateDir) {
   return prior.stackId;
 }
 
-/** Each marker port and the compose service whose loopback port it is (docker-compose.tester.yml publishes them). */
 const COMPOSE_PORT_SERVICES = {
   postgres: 'postgres',
   edge: 'svc-edge',
@@ -279,11 +216,6 @@ const COMPOSE_PORT_SERVICES = {
   matching: 'svc-matching',
 };
 
-/**
- * The compose marker: what the LOCAL TEST tools need to find this stack (each service's published loopback port, its
- * database) and the stack id its Postgres starts with, its ownership proof (local-test-state.mjs assertComposeOwnership).
- * `services` is compose's interpolated service map. Pure.
- */
 export function composeMarker(services, stackId, now = new Date()) {
   const ports = {};
   for (const [name, svc] of Object.entries(COMPOSE_PORT_SERVICES)) {
@@ -306,10 +238,6 @@ export function composeMarker(services, stackId, now = new Date()) {
   };
 }
 
-/**
- * The edge's kill-switch file for the compose stack (docker-compose.tester.yml): "nothing is killed", written once, as
- * `pnpm local:stack` does. A file already there (the edge's own, or an operator's) is left as it is.
- */
 function writeEdgeKillState(stateDir, now = new Date()) {
   const file = path.join(stateDir, 'edge-kill-state.json');
   if (fs.existsSync(file)) return;
@@ -331,8 +259,6 @@ async function main(argv) {
   if (!process.env.LOCAL_STACK_STATE) throw new Error('LOCAL_STACK_STATE must name the state folder the tester profile mounts');
   const { loadOrCreateSecrets, localTestServiceEnvs } = await import('./local-test-stack.mjs');
   const stackId = composeStackId(process.env.LOCAL_STACK_STATE);
-  // An interpolated read: older compose cannot parse a volume spec without interpolation, so each variable to fill is
-  // set to a marker and read back from where the marker lands.
   const composeText = COMPOSE_FILES.map((f) => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n');
   const example = fs.readFileSync(path.join(ROOT, '.env.example'), 'utf8');
   const marked = markedVariables(composeText, example);
@@ -360,8 +286,6 @@ async function main(argv) {
   if (config.status !== 0) throw new Error(`docker compose config failed:\n${config.error?.message ?? config.stderr}`);
   const services = unmark(JSON.parse(config.stdout).services, marked);
   const secrets = loadOrCreateSecrets();
-  // The compose stack's marker and its founder pair's draft, before the stack's envs are read: identity's env then holds
-  // the draft's invites, so the founder seed can enrol on the first compose up.
   const marker = writeComposeMarker(process.env.LOCAL_STACK_STATE, services, stackId);
   writeEdgeKillState(process.env.LOCAL_STACK_STATE);
   const { ensureFounderVaultDraft } = await import('./local-test-founders.mjs');

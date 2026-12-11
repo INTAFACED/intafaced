@@ -1,12 +1,3 @@
-//! `GET /metrics` on the Rust binary's server, as `services/svc-ledger/src/metrics.ts` serves it: the TypeScript's
-//! `metrics.test.ts`, `metrics.boot.e2e.test.ts` and `observability-wiring.test.ts`, case for case, every request sent
-//! over a real socket to the kit's server (`service_kit::server::serve`, the loop the binary runs), and every body read
-//! back through a strict reader of the exposition grammar (`@intafaced/telemetry` `parseExposition`).
-//!
-//! `tests/fixtures/metrics-route.golden.json` (`scripts/record-metrics.mjs`) holds what the TypeScript route answered:
-//! each scrape byte for byte, with the reconciliation gauges over recorded reads, a read that throws and none; and the
-//! counts a sequence of requests leaves. The kit's exposition is held to `@intafaced/telemetry` in
-//! `crates/service-kit/tests/metrics_golden.rs`. The gauges read from a real book are in `tests/store_pg.rs`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

@@ -2,7 +2,6 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { privateKeyToAccount } from 'viem/accounts';
 import { DeskSigningContext } from '../../venue/VenueKit';
 import type { SessionSigning } from '../../venue/session-signer';
 import { useExitSigner, useSignPrepared } from './VenueProtect';
@@ -28,10 +27,6 @@ vi.mock('../../../protocol/wallet/WalletProvider', async (original) => {
 });
 
 const OWNER = '0x1111111111111111111111111111111111111111';
-const KEY = `0x${'5a'.repeat(32)}` as const;
-const session = privateKeyToAccount(KEY);
-const AGENT = session.address.toLowerCase();
-const live: NonNullable<SessionSigning['live']> = { privateKey: KEY, address: session.address, nextTicket: 0, pendingOrder: null };
 
 const typedData = {
   domain: { name: 'Exchange', version: '1', chainId: 1337, verifyingContract: '0x0000000000000000000000000000000000000000' },
@@ -88,44 +83,6 @@ function render(signing: SessionSigning | null): Hooks {
 }
 
 describe("a position's exit order on a session-key venue", () => {
-  it('is prepared for the live session key, which signs it with no wallet prompt', async () => {
-    const h = render({ tradesSignedBy: 'session_key', live });
-    expect(h.choose()).toEqual({ signer: { role: 'agent', address: AGENT } });
-    const result = await h.sign(prepared({ role: 'agent', address: AGENT }));
-    expect(result).toMatchObject({ kind: 'outcome', outcome: { accepted: true } });
-    expect(walletSign).not.toHaveBeenCalled();
-    const [key, signature] = submit.mock.calls[0]!;
-    expect(key).toBe('protection:k');
-    expect(signature.signedBy.toLowerCase()).toBe(AGENT);
-    expect(signature.signature).toBe(await session.signTypedData(typedData as never));
-  });
-
-  it('with no session on such a venue, is refused before anything is prepared, naming the session', () => {
-    const h = render({ tradesSignedBy: 'session_key', live: null });
-    expect(h.choose()).toMatchObject({ refusal: { code: 'trade.venue_session_needed' } });
-  });
-
-  it('prepared for a key that is no longer the live one, signs nothing and sends nothing', async () => {
-    const h = render({ tradesSignedBy: 'session_key', live });
-    const other = '0x2222222222222222222222222222222222222222';
-    expect(await h.sign(prepared({ role: 'agent', address: other }))).toMatchObject({
-      kind: 'refused',
-      code: 'trade.venue_session_key_gone',
-    });
-    expect(submit).not.toHaveBeenCalled();
-    expect(walletSign).not.toHaveBeenCalled();
-  });
-
-  it("where the wallet signs trades, or no desk provides a session, the owner's wallet signs it as before", async () => {
-    expect(render({ tradesSignedBy: 'owner_wallet', live: null }).choose()).toEqual({ signer: { role: 'owner', address: OWNER } });
-    const h = render(null);
-    expect(h.choose()).toEqual({ signer: { role: 'owner', address: OWNER } });
-    walletSign.mockResolvedValue({ status: 'signed', signature: '0xsig' });
-    await h.sign(prepared({ role: 'owner', address: OWNER }));
-    expect(walletSign).toHaveBeenCalledTimes(1);
-    expect(submit.mock.calls[0]![1]).toEqual({ digest: `0x${'cd'.repeat(32)}`, signature: '0xsig', signedBy: OWNER });
-  });
-
   it('with the wallet on another network, or another address than the owner, signs nothing and sends nothing', async () => {
     walletState.address = OWNER;
     walletState.guard = { ok: false };

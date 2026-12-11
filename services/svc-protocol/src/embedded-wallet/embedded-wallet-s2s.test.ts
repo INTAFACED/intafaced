@@ -9,10 +9,6 @@ import { MemoryEmbeddedWalletStore, type EmbeddedProviderOutcomeLine } from './e
 import { MemoryPaidSignatureStore, monthOf, type PaidSignatureStore } from './paid-signatures.js';
 import { createEmbeddedWalletRouter } from './router.js';
 
-/**
- * `embeddedWallet.spend` and `embeddedWallet.outcome` are callable only by the services that prepare
- * signatures (`svc-trade`), never by a signed-in person or an unlisted service.
- */
 const EDGE_SECRET = 'a-protocol-embedded-s2s-test-edge-secret-long';
 const INTERNAL_SECRET = 'a-protocol-embedded-s2s-test-internal-secret!';
 const ALICE = '44444444-4444-4444-8444-444444444444';

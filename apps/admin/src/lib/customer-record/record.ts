@@ -22,7 +22,7 @@ import { TRADE_ADMIN_CUSTOMER_ORDERS, TRADE_ADMIN_VENUE_ACCOUNTS_ORDERS } from '
 import { TRADE_ACCOUNT_CONTROLS_HISTORY } from '@intafaced/contracts/trade-account-controls-procedures';
 import { BANK_OPS_CUSTOMER_CARDS } from '@intafaced/contracts/bank-ops-3-procedures';
 
-export { CUSTOMER_TABS, INDICATOR_STRIP, RISK_CARD, customerId, customerTab, requestIdQuery, type CustomerTab } from './tabs';
+export { customerId, customerTab, requestIdQuery, type CustomerTab } from './tabs';
 
 const col = (key: string, label: string, kind: Column['kind'], extra: Partial<Column> = {}): Column => ({ key, label, kind, ...extra });
 

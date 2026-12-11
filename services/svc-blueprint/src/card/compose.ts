@@ -9,17 +9,6 @@ export interface CardSubject {
   readonly season: number | null;
 }
 
-/**
- * Human-readable labels for the enum values.
- *
- * The engine returns machine tokens (`hands_on`); a card is read by a person.
- * Kept here rather than in an i18n catalogue on purpose: this is the ONE
- * artifact whose text is baked into an image at compose time, so it cannot be
- * re-rendered per viewer the way a page can. Localising it is a real feature
- * (`infra.i18n`), not a `t()` call — the layout has to survive longer strings —
- * and pretending otherwise by wiring a lookup that only ever returns English
- * would make the card *look* localised in the code and never be.
- */
 const AXIS_LABELS: Readonly<Record<string, string>> = {
   analytical: 'Analytical',
   intuitive: 'Intuitive',

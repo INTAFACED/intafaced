@@ -1,16 +1,3 @@
-//! What the `card_ops_desk_*_db` tests share: the door with slice `card-ops`' desk wired (the TEST card partner, the
-//! TEST partner bank, the owner's dispute cap and a stand-in for the operator's approvals), callers at each scope, svc-ops'
-//! signed REST call, and ONE seed helper per row kind a card move leaves.
-//!
-//! The card moves (`ops.cardAuthorize`, `ops.cardCapture`, a partner refund, the TEST partner card's hold instruction)
-//! are the slice's other half, not ported yet. Until they are, a test that needs what they leave
-//! writes it through exactly one of these helpers, so each can later be switched to the real move in one place:
-//! - [`authorize`]: one `bank.card_authorizations` row (an approved one carries its hold reference, as `authorize`
-//!   records it);
-//! - [`settle`]: one settled `bank.card_settlements` row (a capture or the reversal of the rest);
-//! - [`convert`]: one `bank.card_conversions` row (the partner's rate on a pay-from hold);
-//! - [`refund`]: one settled `bank.card_partner_refunds` row;
-//! - [`hold`]: one hold the TEST partner card took, captured, released and refunded, in its book (`CardHoldBook`).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -78,8 +65,6 @@ impl Freeze for Open {
     }
 }
 
-/// The operator's second person (`founderApprovals()`): an approval is bound to one action and one set of fields, and
-/// is consumed once.
 #[derive(Clone, Default)]
 pub struct Desk(Arc<Mutex<DeskState>>);
 
@@ -156,7 +141,6 @@ impl Approvals for Desk {
 pub struct Setup {
     pub issuer: Issuer,
     pub test_partner: bool,
-    /// `BANK_CARD_DISPUTE_CAP_JSON`.
     pub cap: Option<Vec<(String, String)>>,
     pub desk: Desk,
     pub now: fn() -> Instant,
@@ -220,7 +204,6 @@ pub fn door_on(db: &TestDb, s: Setup) -> (BankDoor, Desk) {
     (door, s.desk)
 }
 
-/// A migrated database of its own and a door on it; `None` without `TEST_DATABASE_URL`.
 pub fn bank_with(s: Setup) -> Option<Bank> {
     let db = TestDb::new_migrated()?;
     let (door, desk) = door_on(&db, s);

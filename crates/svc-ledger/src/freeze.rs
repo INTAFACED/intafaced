@@ -1,16 +1,3 @@
-//! The posting freeze: the switch in `posting_freeze` and the `ledgerFreezeUpdated` intent written beside it
-//! (`services/svc-ledger/src/ledger/freeze.ts`), and the relay that publishes each intent once it committed
-//! (`service.ts` `publishUnpublishedFreezeOutbox`, `ledgerFreezeUpdatedPayload`).
-//!
-//! - A freeze always carries a reason and an actor. Frozen already by the same reason and actor, nothing moves (no
-//!   `changed_at` bump, no second intent); frozen by another, refused with `ledger.freeze_attributed`: the first
-//!   reason stands.
-//! - A thaw names two people: the caller and a confirming operator who is neither the caller nor the one who froze the
-//!   book (`unfreezeRefusal`, refused as `missing_operator`). A thaw of an open book is a no-op.
-//! - When the switch moves, its intent commits in the same transaction, numbered by `switch_seq` under the singleton
-//!   row lock; its key is `ledger.freeze:seq:<n>`. Publishing comes after the commit: a failed publish leaves the row
-//!   for the next call or the outbox recovery, which publish it without moving the switch again.
-
 use std::sync::Mutex;
 
 use postgres::{GenericClient, IsolationLevel};
@@ -46,7 +33,6 @@ fn canonical(raw: Option<&str>) -> Option<String> {
         .filter(|r| !r.is_empty())
 }
 
-/// `dualControlRefuse(operatorId, confirmOperatorId)`: why two ids are not two people, or none.
 pub fn dual_control_refuse(operator: Option<&str>, confirm: Option<&str>) -> Option<&'static str> {
     let actor = canonical(operator);
     let confirm = canonical(confirm);
@@ -62,8 +48,6 @@ pub fn dual_control_refuse(operator: Option<&str>, confirm: Option<&str>) -> Opt
     }
 }
 
-/// `unfreezeRefusal(current, actor, confirmOperatorId)`: an open book is never refused; a frozen one needs two
-/// distinct operators, and the confirming one is not the one who froze it.
 pub fn unfreeze_refusal(
     current: &FreezeState,
     actor: Option<&str>,
@@ -92,8 +76,6 @@ fn attributed(current: &FreezeState, reason: &str, actor: &str) -> StoreError {
     )
 }
 
-/// `writeFreeze(sql, next)`: the switch, and its intent when it moved, in one transaction; what the database now says
-/// and whether it moved. A refused thaw is a `StoreError` coded `missing_operator`.
 pub fn write(store: &Store, next: Command<'_>) -> Result<(FreezeState, bool), StoreError> {
     transaction(store.pool()?, IsolationLevel::ReadCommitted, |tx| {
         write_in(tx, next)
@@ -175,12 +157,10 @@ pub fn write_in(
     Ok((state, true))
 }
 
-/// The event bus's publish side (`JetStreamEventBus.publish`): one envelope on a subject, deduplicated by `msg_id`.
 pub trait Bus: Send + Sync {
     fn publish(&self, subject: &str, msg_id: &str, envelope: &Json) -> Result<(), String>;
 }
 
-/// The bus over NATS JetStream, in the ledger's own stream.
 pub struct JetStreamBus(pub service_kit::nats::JetStream);
 
 impl Bus for JetStreamBus {
@@ -314,11 +294,9 @@ pub fn event_envelope(
     ]))
 }
 
-/// The `ledgerFreezeUpdated` relay: `publishUnpublishedFreezeOutbox`.
 pub struct FreezeRelay<'a> {
     pub bus: &'a dyn Bus,
     pub producer: String,
-    /// The wall clock in milliseconds: the envelope's `occurredAt`.
     pub now_ms: fn() -> i64,
 }
 
@@ -359,8 +337,6 @@ impl Relay for FreezeRelay<'_> {
     }
 }
 
-/// `LedgerService.freeze(reason, actor)` and `unfreeze(actor, confirm)`: the switch, then every unpublished freeze
-/// intent. A failed publish fails the call; the switch it moved stays moved.
 pub fn switch(
     store: &Store,
     relay: &FreezeRelay<'_>,
@@ -390,7 +366,6 @@ mod tests {
     const B: &str = "22222222-2222-4222-8222-222222222222";
     const C: &str = "33333333-3333-4333-8333-333333333333";
 
-    // `four-eyes-unfreeze.test.ts` and `dual-control.test.ts`, case for case.
     #[test]
     fn a_thaw_needs_two_distinct_people_and_not_the_freezer() {
         let frozen = state(true, Some(A));

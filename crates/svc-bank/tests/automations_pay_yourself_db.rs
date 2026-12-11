@@ -1,18 +1,3 @@
-//! Part `pay_yourself` of slice `automations` against the Rust door on a real Postgres, with the TEST partner bank, its
-//! TEST pay-in rail on a stand-in TEST chain, and a stand-in for svc-trade's realised read.
-//!
-//! Ports the checks of `pay-yourself/test-pay-in.test.ts` that fall on this part's calls, each named after the
-//! TypeScript test's words: the pay-in's credits as `payYourself.summary` shows them ("gives each person their own
-//! address, credits a transfer once after its confirmations...", "holds a pay-in pending while the partner holds its
-//! answer..."), and "the weekly rule day" as `payYourself.setRule` sets `nextRunAt` (its table is also
-//! `src/automations/pay_yourself/mod.rs`' unit test). Left: "refuses a TEST chain off loopback" and "reads token units
-//! exactly", which fall on the rail's own construction, the partner slice's (`src/partner/pay_in.rs`' unit tests hold
-//! them); the TypeScript's `payInCredited` (a card partner's spendable) is the cards slice's.
-//!
-//! The TypeScript has no other pay-yourself test. The rest of this file holds what the service does on each branch
-//! (every refusal of `record` and `setRule`, the once-per-key record, the rule's run and its job door), named for what it
-//! checks. The invariant: nothing here moves money; the ledger is a stand-in that counts every ask (none).
-//! Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

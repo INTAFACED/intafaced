@@ -173,9 +173,6 @@ fn reconciliation_sources(
     })
 }
 
-/// `env.IDENTITY_URL ? createIdentityApprovalClient(IDENTITY_URL, INTERNAL_SERVICE_SECRET, s2sKey) :
-/// unwiredApprovalConsumer()`: each consume signed by svc-ledger's own key when S2S gives it one, else by the shared
-/// secret (#10112).
 fn approvals(
     env: &LedgerEnv,
     s2s: &service_kit::s2s::S2s,
@@ -234,7 +231,6 @@ fn serve(
         env.flag("DATABASE_SSL"),
     )?;
     let tip = boot::chain_tip(&store).map_err(|e| failed(&e))?;
-    // `JetStreamEventBus.connect({ ..., ownedStreams: ['ledger'] })`: a bus that cannot be reached stops the start.
     let bus = JetStream::connect(
         &str_of("NATS_URL"),
         &str_of("SERVICE_NAME"),
@@ -349,8 +345,6 @@ fn serve(
     Ok(())
 }
 
-/// `setInterval(() => ledger.recoverUnpublishedOutbox(), OUTBOX_RECOVER_MS)`: a failed recovery is logged and the
-/// next tick retries. One recovery at a time.
 fn outbox_timer(store: &Store, relays: &[&dyn Relay], stop: &AtomicBool, log: &Logger) {
     while wait(Duration::from_millis(OUTBOX_RECOVER_MS), stop) {
         if let Err(e) = boot::recover_outbox(store, relays) {
@@ -401,8 +395,6 @@ fn reconcile_timer(
     }
 }
 
-/// #10112: the approvals client `door` builds signs its consume with svc-ledger's own key under `S2S_AUTH_MODE=keypair`,
-/// and svc-identity's verifier, keypair only, accepts it as svc-ledger's; with no key it signs with the shared secret.
 #[cfg(test)]
 mod approval_keys {
     #![allow(
@@ -514,7 +506,6 @@ mod approval_keys {
         sent[0].clone()
     }
 
-    /// svc-identity's `verifyServiceRequest` fed the request exactly as sent.
     fn judged(req: &HttpRequest, mode: Mode) -> (Option<String>, Option<&'static str>) {
         let verifier = ServiceVerifier::new(
             "svc-identity",

@@ -14,11 +14,6 @@ function miningPoolPow() {
   throw new Error(`LOCAL_STACK_MINING_POOL_POW is "${asked}"; leave it unset for the TEST values, or set it to off.`);
 }
 
-/**
- * `LOCAL_STACK_MINING_POOL_PROBE_TARGET=127.0.0.1:<port>` on a restart points the pool's host and port at a local
- * listener a journey starts, so the reachability test's "Timed out" and "Not reached" are each produced on purpose
- * (J-more-catalogue-05 #3). Loopback only; unset keeps the TEST profile's documentation address.
- */
 function miningPoolProbeTarget() {
   const asked = process.env.LOCAL_STACK_MINING_POOL_PROBE_TARGET;
   if (asked === undefined) return {};

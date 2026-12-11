@@ -9,7 +9,7 @@ const BALANCE_READ_CONCURRENCY = 8;
 export const STATE_UNAVAILABLE = 'indexer.state_unavailable';
 
 /**
- * "header not found" and "unknown block" are left out on purpose: a load-balanced node that lags the indexer says them
+ * External: "header not found" and "unknown block" are left out on purpose: a load-balanced node that lags the indexer says them
  * for a block it has not seen yet, which is a busy node, not lost state.
  */
 const STATE_GONE = /missing trie node|historical state|state (?:is )?not available|pruned/i;

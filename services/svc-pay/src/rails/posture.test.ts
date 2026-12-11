@@ -25,30 +25,12 @@ import { TestnetSigner } from './evm-signer.js';
 import { EvmLiveChain } from './evm-chain.js';
 import { MemoryBroadcastStore } from './broadcast-store.js';
 
-/**
- * RAILS THAT ARE HONEST ABOUT NOT BEING REAL.
- *
- * WHAT WAS WRONG. `index.ts` wired `new MemoryChain()` unconditionally and
- * registered `card-sandbox` beside it. Both declare `payout`. Nothing anywhere
- * distinguished a rail with a counterparty from a rail with a `Map`, so on any
- * deployment a user could call `withdrawal.create` with `railId: 'crypto-native'`
- * and be told `sent` against a transaction hash this process made up.
- *
- * WHAT EACH TEST HERE IS FOR. Every one of them fails if the platform regains
- * the ability to tell somebody their money moved when it did not. That is the
- * only bug in this service with no recovery path: it is not detectable from
- * inside the books, because a fabricated settlement satisfies double entry
- * exactly as well as a real one, and the user has been believing it the whole
- * time.
- */
-
 const SECRET = 'posture-test-secret-at-least-32-chars-long';
 
 const cardSandbox = () => new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
 const cryptoOn = (chain: MemoryChain | UnconfiguredChain) =>
   new CryptoNativeAdapter({ chain, secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 });
 
-/** A minimal live rail. There is no live adapter in the repo yet, so the test states one. */
 const liveRail = () => {
   const adapter = cardSandbox();
   return new Proxy(adapter, {
@@ -69,21 +51,13 @@ const payout = {
   destination: { kind: 'crypto', ref: '0x0000000000000000000000000000000000000004' },
 };
 
-// ══ THE DECLARATION ═════════════════════════════════════════════════════════
-
 describe('every rail says whether it is real', () => {
   it('card-sandbox is a sandbox, and there is no option that changes it', () => {
     expect(cardSandbox().mode).toBe('sandbox');
-    // The counterparty is a Map in the same file. A flag would be a lie, so
-    // there is no flag: a live card rail is a different adapter.
     expect(Object.keys(new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 }))).not.toContain('live');
   });
 
   it('crypto-native is a SANDBOX when MemoryChain is behind it, whatever §13 says about day one', () => {
-    // §13 reads "`crypto-native` is real from day one". True of the adapter,
-    // false of this deployment — and the deployment is what a user's money
-    // depends on. The adapter derives its answer from the port rather than
-    // being told.
     expect(cryptoOn(new MemoryChain()).mode).toBe('sandbox');
   });
 
@@ -106,8 +80,6 @@ describe('every rail says whether it is real', () => {
     const absent = cryptoOn(new UnconfiguredChain());
     expect(absent.mode).toBe('absent');
 
-    // The property the rewrite must not weaken, asserted directly rather than
-    // inferred from the string: absent is not live, and neither is sandbox.
     expect(isLive(absent)).toBe(false);
     expect(isLive(cryptoOn(new MemoryChain()))).toBe(false);
     expect(isSandbox(absent)).toBe(false);
@@ -124,15 +96,10 @@ describe('every rail says whether it is real', () => {
   });
 });
 
-// ══ THE CHAIN THAT REFUSES ══════════════════════════════════════════════════
-
 describe('UnconfiguredChain — refuses, never fabricates', () => {
   const chain = new UnconfiguredChain();
 
   it('NEVER RETURNS A TRANSACTION HASH', async () => {
-    // The single most important assertion in this file. `MemoryChain.send`
-    // answers `0xout00000001` and that string reaches the user as evidence
-    // their withdrawal was sent.
     await expect(chain.send()).rejects.toBeInstanceOf(ChainNotConfiguredError);
   });
 
@@ -141,29 +108,17 @@ describe('UnconfiguredChain — refuses, never fabricates', () => {
   });
 
   it('THROWS rather than returning null for an inbound transfer', async () => {
-    // Null means "the payer has not sent anything yet" — a fact about the payer.
-    // This is a fact about us, and collapsing them leaves `authorize` reporting
-    // `pending` forever on a rail that will never answer.
     await expect(chain.inboundTransfer()).rejects.toBeInstanceOf(ChainNotConfiguredError);
   });
 
   it('turns into a rail FAILURE at the adapter, not an escaped exception', async () => {
-    // What makes the refusal safe: `UserMoneyService` reverses the hold on a
-    // failed result in the same call, so the user gets their money back. An
-    // exception escaping the adapter would leave the hold in place.
     const result = await cryptoOn(chain).payout(payout);
     expect(result.ok).toBe(false);
     expect(result.status).toBe('failed');
-    // NOT `chain.broadcast_failed`. That reads as transient and sends an
-    // operator to look at a node that does not exist; nothing configured will
-    // never fix itself.
     expect(result.failureCode).toBe('chain.not_configured');
-    // And no reference was invented on the way out.
     expect(result.railRef).toBe('');
   });
 });
-
-// ══ THE BOOT GATE ═══════════════════════════════════════════════════════════
 
 describe('assertRailPosture — the process refuses to start rather than mislead', () => {
   const sandboxRegistry = () => new RailRegistry([cardSandbox(), cryptoOn(new MemoryChain())]);
@@ -184,8 +139,6 @@ describe('assertRailPosture — the process refuses to start rather than mislead
 
     expect(err).toBeInstanceOf(SandboxRailError);
     expect(err!.sandboxRails).toEqual(['card-sandbox', 'crypto-native']);
-    // And what to obtain for each kind, because "get a live rail" is not
-    // actionable and "get a sponsor bank" is.
     expect(err!.message).toMatch(/sponsor bank/i);
     expect(err!.message).toMatch(/conformance kit/i);
   });
@@ -208,7 +161,6 @@ describe('assertRailPosture — the process refuses to start rather than mislead
   });
 
   it('lets an operator override BY NAME, and records that they did', () => {
-    // A pilot or a demo is legitimate. Doing it silently is not.
     const posture = assertRailPosture(sandboxRegistry(), { APP_ENV: 'prod', PAY_ALLOW_SANDBOX_RAILS: 'true' });
     expect(posture.policy).toBe('allow-sandbox');
     expect(posture.sandboxOverride).toBe(true);
@@ -220,8 +172,6 @@ describe('assertRailPosture — the process refuses to start rather than mislead
     }
   });
 });
-
-// ══ THE RUNTIME GATE ════════════════════════════════════════════════════════
 
 describe('assertRailMayMoveValue — the second gate, because boot config drifts', () => {
   it('REFUSES A SANDBOX PAYOUT under live-only', () => {
@@ -238,11 +188,6 @@ describe('assertRailMayMoveValue — the second gate, because boot config drifts
   });
 
   it('ALLOWS a sandbox authorize and capture even under live-only', () => {
-    // Deliberate, and the asymmetry is the argument: authorize/capture bring
-    // value IN. If a sandbox capture credits a merchant who was never paid, the
-    // platform is short — caught by reconciling the rail boundary against real
-    // custody, which is the figure that exists for it. Nobody has been told
-    // their own money left.
     expect(() => assertRailMayMoveValue(cardSandbox(), 'authorize', 'live-only')).not.toThrow();
     expect(() => assertRailMayMoveValue(cardSandbox(), 'capture', 'live-only')).not.toThrow();
   });
@@ -264,13 +209,9 @@ describe('assertRailMayMoveValue — the second gate, because boot config drifts
     })();
     expect(err!.code).toBe('pay.rail_not_live');
     expect(err!.railId).toBe('card-sandbox');
-    // States plainly that nothing was touched — the caller needs to know there
-    // is nothing to unwind.
     expect(err!.message).toMatch(/no hold has been placed/i);
   });
 });
-
-// ══ WHAT AN OPERATOR IS TOLD ════════════════════════════════════════════════
 
 describe('railPostureStatus — "how many rails can actually send money"', () => {
   it('separates live from sandbox, where the id list alone could not', () => {
@@ -279,8 +220,6 @@ describe('railPostureStatus — "how many rails can actually send money"', () =>
     expect(status.sandbox).toEqual(['card-sandbox']);
   });
 });
-
-// ══ THE PRODUCTION WIRING ═══════════════════════════════════════════════════
 
 describe('defaultChainFor — what index.ts actually gets', () => {
   it.each(RAIL_POSTURE_ENFORCED_ENVS)('gives APP_ENV=%s a chain that REFUSES, not one that simulates', (appEnv) => {
@@ -346,7 +285,6 @@ describe('defaultChainFor — what index.ts actually gets', () => {
     expect(() =>
       tryLiveChainFromEnv({
         PAY_CRYPTO_RPC_URL: 'http://127.0.0.1:8545',
-        // deliberately omit keys
       }),
     ).toThrow(/incomplete/i);
   });
@@ -394,12 +332,10 @@ describe('a watch-only live chain when the custody layer is off', () => {
         },
         new MemoryBroadcastStore(),
       );
-    // No signer and no deposit source: building it must not refuse with pay.signer_unset.
     expect(build).not.toThrow();
     const chain = build();
     expect(chain.posture).toBe('live');
     await expect(chain.watchAddress('pay-1', 'ETH', '0x00000000000000000000000000000000000000aa')).resolves.toBeTruthy();
-    // Nothing here may hand out an address of ours while custody is off.
     await expect(chain.acceptanceAddress('deposit-user:u1', 'ETH')).rejects.toThrow('pay.deposit_source_unset');
   });
 });
@@ -437,19 +373,6 @@ describe('shouldRegisterCardSandbox', () => {
   });
 });
 
-// ══ THE PUBLIC INBOUND GATE ═════════════════════════════════════════════════
-//
-// `assertRailMayMoveValue` deliberately lets a SANDBOX authorize and capture
-// through, and `rail-adapter.ts` argues for that: a sandbox capture leaves the
-// PLATFORM short, reconciliation against the rail boundary is the figure that
-// exists to catch it, and nobody has been told their own money left.
-//
-// THAT ARGUMENT ASSUMES THE PAYER IS THE MERCHANT'S OWN INTEGRATION. On a hosted
-// checkout the payer is an anonymous third party shown "paid" by a page carrying
-// our name, and the merchant is credited clearing they can settle and then
-// withdraw — so a fabricated inbound becomes a real outbound one hop later.
-// Every test below fails if the public surface loses the stricter gate.
-
 describe('the public checkout gate', () => {
   it('lets a sandbox rail take a public payment in dev, where the sandbox IS the fixture', () => {
     expect(() => assertRailMayAcceptPublicPayment(cardSandbox(), 'allow-sandbox')).not.toThrow();
@@ -462,11 +385,8 @@ describe('the public checkout gate', () => {
 
   it('is STRICTER than the value-leaving gate, which is the entire point', () => {
     const sandbox = cardSandbox();
-    // The merchant integration path: a sandbox authorize/capture is allowed,
-    // because a sandbox capture only ever leaves the platform short.
     expect(() => assertRailMayMoveValue(sandbox, 'capture', 'live-only')).not.toThrow();
     expect(() => assertRailMayMoveValue(sandbox, 'authorize', 'live-only')).not.toThrow();
-    // The same rail, the same policy, an anonymous payer: refused.
     expect(() => assertRailMayAcceptPublicPayment(sandbox, 'live-only')).toThrow(PublicCheckoutUnavailable);
   });
 
@@ -487,28 +407,15 @@ describe('the public checkout gate', () => {
 });
 
 describe('PAY_ALLOW_SANDBOX_RAILS does not reach the public checkout', () => {
-  /**
-   * The override's documented meaning is "no USER OF THIS DEPLOYMENT is being
-   * told anything true about their money" — a statement an operator can make
-   * about a pilot, a demo or a load test, because everyone it covers is inside
-   * the exercise.
-   *
-   * A hosted checkout is reachable by STRANGERS who followed a link and agreed
-   * to nothing. Their consent is not an operator's to give with an environment
-   * variable, so the public path follows the ENVIRONMENT and not the flag.
-   */
   it.each(RAIL_POSTURE_ENFORCED_ENVS)('keeps APP_ENV=%s public-live-only even with the override set', (appEnv) => {
     const posture = assertRailPosture(new RailRegistry([cardSandbox()]), {
       APP_ENV: appEnv,
       PAY_ALLOW_SANDBOX_RAILS: 'true',
     });
 
-    // The override did what it says for payouts: the process booted, and a
-    // sandbox may move value.
     expect(posture.sandboxOverride).toBe(true);
     expect(posture.policy).toBe('allow-sandbox');
 
-    // And it did NOT reach the public surface.
     expect(posture.publicCheckoutPolicy).toBe('live-only');
     expect(() => assertRailMayAcceptPublicPayment(cardSandbox(), posture.publicCheckoutPolicy)).toThrow(PublicCheckoutUnavailable);
   });
@@ -525,16 +432,10 @@ describe('selectPublicCheckoutRail', () => {
   it('walks the configured preference list, not the registry', () => {
     const live = liveRail();
     const rails = new RailRegistry([cryptoOn(new MemoryChain()), live]);
-    // crypto-native is registered FIRST and is perfectly healthy. It is not
-    // chosen, because the operator did not put it in the list — which is the
-    // whole property that stops a caller ever selecting a rail.
     expect(selectPublicCheckoutRail(rails, [live.id], 'allow-sandbox').id).toBe(live.id);
   });
 
   it('skips a rail that cannot run the whole inbound lifecycle', () => {
-    // `webhook` is the load-bearing capability: a rail that cannot deliver a
-    // verified event has no way to tell us anything true, so a session on it
-    // could only ever be completed by trusting the payer's own browser.
     const noWebhook = new Proxy(cardSandbox(), {
       get(target, prop, receiver) {
         if (prop === 'capabilities') return ['authorize', 'capture'];
@@ -567,7 +468,6 @@ describe('selectPublicCheckoutRail', () => {
     } catch (err) {
       expect(err).toBeInstanceOf(PublicCheckoutUnavailable);
       expect((err as PublicCheckoutUnavailable).reason).toBe('sandbox');
-      // No rail is named in the refusal that reaches a payer.
       expect((err as PublicCheckoutUnavailable).railId).toBeNull();
     }
   });
@@ -611,10 +511,6 @@ describe('selectPublicCheckoutRail', () => {
     }
   });
 
-  /**
-   * SPEC §5: log reason per decision. No cost/approval-rate invent — only the
-   * existing skip taxonomy. Detailed walk records every preference entry.
-   */
   it('records the full preference walk (chosen + skip reasons, no invented scores)', () => {
     const live = liveRail();
     const rails = new RailRegistry([cryptoOn(new MemoryChain()), live]);
@@ -625,7 +521,6 @@ describe('selectPublicCheckoutRail', () => {
       { railId: 'crypto-native', outcome: 'skipped', reason: 'sandbox' },
       { railId: live.id, outcome: 'chosen' },
     ]);
-    // No cost / approval / geo fields on the decision — inventing those is DIRECTION §8.
     for (const entry of decision.considered) {
       expect(Object.keys(entry).sort()).toEqual(
         entry.outcome === 'chosen' ? ['outcome', 'railId'].sort() : ['outcome', 'railId', 'reason'].sort(),

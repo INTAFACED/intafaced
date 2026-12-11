@@ -914,7 +914,6 @@ pub fn open_season_ratio_at_least(seasons: &[SeasonRecord], threshold: f64) -> b
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, reason = "tests")]
 mod tests {
     use super::super::prize::tests::s;
     use super::*;

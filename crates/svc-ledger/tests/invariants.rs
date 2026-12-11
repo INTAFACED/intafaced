@@ -445,10 +445,6 @@ fn post(rng: &mut Rng) -> PostRequest {
     }
 }
 
-/// I1 to I4, each judged on every case: `assertValidPost` accepts a post exactly when it has two legs or more, every
-/// amount above zero, sums to zero per asset (I1); every lock's growth is funded by the same owner's available in the
-/// same post (I2); every lock pot names a claim that is not `legacy:` and no available pot names one (I3); and every
-/// owner id is in its type's space (I4). A refusal carries the code of the first rule broken.
 #[test]
 fn every_post_the_ledger_accepts_is_balanced_paired_purposed_and_owned() {
     const ACCEPTED: usize = 0;
@@ -501,10 +497,6 @@ fn book_in_memory(book: &mut HashMap<String, (AccountRef, Wide)>, r: &PostReques
     true
 }
 
-/// I5: over any sequence of posts the ledger accepts, every asset's balances sum to zero (no money made or lost); no
-/// account but the treasury's is ever below zero (`accounts_balance_nonneg_ck` never fires); an own-funds place or
-/// receivable is never above zero. A case is one book of 500 booked posts (drawn until 500 book), so the cases count
-/// booked posts.
 #[test]
 fn a_book_of_accepted_posts_conserves_every_asset_and_keeps_every_balance_in_its_sign() {
     const BOOKED: usize = 0;
@@ -955,9 +947,6 @@ fn the_chain_hash_changes_with_every_field_and_only_with_one() {
     });
 }
 
-/// I10: an operator reversal of any accepted post on INTAFACED's own accounts is a balanced post that, booked after
-/// its original, returns every account to where it was; one that touches a customer's balance is refused. Counted
-/// aside, not failed: how often the reversal itself breaks the lock pairing (`assertPairedLocks`), so cannot be booked.
 #[test]
 fn an_operator_reversal_returns_every_own_account_to_where_it_was() {
     const REVERSED: usize = 0;
@@ -1172,11 +1161,6 @@ fn every_post_a_recipe_builds_from_inputs_it_accepts_is_a_valid_post() {
     assert!(c[0] >= 200_000, "only {} drawn bodies built a post", c[0]);
 }
 
-// ── 13: no own-funds recipe post is past its operator's undo ─────────────────────────────────────────────────────
-
-/// The owners whose lock a post releases into some other owner's available balance (intafaced#14571): every lock
-/// owner whose lock is credited by more than the same owner's available is debited. Reversed, such a post grows that
-/// lock from another owner's money, which `assertPairedLocks` refuses, so an operator could never undo it.
 fn ref_lock_released_to_another(entries: &[Entry]) -> Vec<String> {
     let mut released: HashMap<String, Sum> = HashMap::new();
     let mut taken_back: HashMap<String, Sum> = HashMap::new();
@@ -1199,11 +1183,6 @@ fn ref_lock_released_to_another(entries: &[Entry]) -> Vec<String> {
     out
 }
 
-/// I13 (intafaced#14571): for any inputs a recipe accepts, a post it builds on INTAFACED's own accounts alone (the
-/// only posts an operator may reverse) never releases one owner's lock into another owner's available balance, and
-/// its operator reversal is a valid post. Counted, not failed: how many posts were own-funds only, how many of those
-/// moved a lock, and how many customer posts do release a lock across owners (an escrow paid out to its seller):
-/// those an operator may never reverse at all, so their shape is not a stranded undo.
 #[test]
 fn every_own_funds_post_a_recipe_builds_can_be_reversed_by_an_operator() {
     const OWN_FUNDS: usize = 0;

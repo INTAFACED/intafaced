@@ -10,8 +10,6 @@ import { RailRegistry } from '../rails/registry.js';
 import { SubscriptionService } from './subscription-service.js';
 import { payLedgerOver } from '../ledger-client.js';
 
-/** M-bill-01 collection method against a real Postgres. */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = readdirSync(join(here, '..', '..', 'drizzle'))
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))

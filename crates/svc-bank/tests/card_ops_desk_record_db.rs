@@ -1,13 +1,3 @@
-//! LOCAL TEST: the TEST card partner's own book on loopback. Ports `cards/test-card-partner-record.test.ts` (whole),
-//! every test named after the TypeScript's, driving `card_ops_desk::record::answer` as the TypeScript drives
-//! `answerTestCardPartnerRecord`; `the_record_is_mounted_on_loopback_alone_and_reads_the_partner_card_s_own_holds` adds
-//! the door `index.ts` mounts (loopback only, the simulator only, the six routes and their methods).
-//!
-//! Seeded, not driven: the door test's hold is the TEST partner card's own (`ops.cardAuthorize` and `ops.cardCapture`
-//! leave it, the slice's other half), written through the kit's `hold`.
-//!
-//! Where the Rust differs: the TypeScript's door also sends `cache-control: no-store`; the door's answer here carries
-//! no headers (nothing on loopback reads them).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

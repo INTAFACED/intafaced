@@ -1,13 +1,3 @@
-//! What runs a reconciliation and acts on it: `LedgerService.reconcile` (the operator's run), the scheduled job
-//! (`runScheduledReconciliation`), the two events (`ledgerReconciliationFailed`, `ledgerReconciliationRunFailed`) and
-//! the hourly tick (`scheduled-reconcile-tick.ts`).
-//!
-//! Only a finished mismatch freezes, as `reconciliation mismatch`, and the freeze lands before any page is sent: an
-//! alarm nobody receives is bad, a book still taking writes because the alarm failed is worse. An incomplete run
-//! freezes nothing; the tick counts them (the larger of its own count and the durable one) and after N in a row
-//! freezes as `reconcile_unproven`, backing off 0, 1, 3, 7, then 8 ticks between attempts. Staleness is reported on
-//! every tick, and never changes the switch.
-
 use service_kit::json::Json;
 use service_kit::telemetry::Logger;
 use service_kit::time::Instant;
@@ -32,7 +22,6 @@ pub struct Reconciler<'a> {
     pub custody: CustodyLayer,
     pub statement_timeout_ms: i64,
     pub now_ms: fn() -> i64,
-    /// The operator controls' outside side, for the tick's due-controls run; none runs no controls.
     pub controls: Option<&'a dyn crate::controls::sources::Sources>,
 }
 
@@ -94,9 +83,6 @@ impl Reconciler<'_> {
         freeze::switch(self.store, &self.relay, Command::Freeze { reason, actor }).map(|_| ())
     }
 
-    /// `LedgerService.reconcile()`: the operator's run. A finished mismatch freezes and pages and returns its report;
-    /// another run in flight is `ledger.reconcile_in_progress`; anything unfinished is `ledger.reconcile_incomplete`
-    /// and freezes nothing.
     pub fn reconcile(&self) -> Result<Report, StoreError> {
         let run = reconcile::run_snapshot(self.store, &self.options())
             .map_err(|e| StoreError::new(e, None))?;
@@ -119,8 +105,6 @@ impl Reconciler<'_> {
         }
     }
 
-    /// `handleReconciliationMismatch(report)`: the freeze again (for the fallback where recording failed), which also
-    /// publishes the committed freeze intent, then the drift page. An operator freeze already standing stands.
     pub fn handle_mismatch(&self, report: &Report) -> Result<(), StoreError> {
         match self.freeze(RECONCILE_MISMATCH_REASON, RECONCILE_ACTOR) {
             Err(e) if e.code.as_deref() != Some(FREEZE_ATTRIBUTED) => return Err(e),
@@ -129,8 +113,6 @@ impl Reconciler<'_> {
         self.publish_drift(report)
     }
 
-    /// `publishReconciliationDrift`: the first drifted account, when there is one. A chain break or an unbalanced
-    /// asset pages no invented zero drift.
     fn publish_drift(&self, report: &Report) -> Result<(), StoreError> {
         if report.balances.ok {
             return Ok(());
@@ -205,7 +187,6 @@ pub trait TickLedger {
     fn consecutive_incomplete(&self) -> Option<Result<i64, StoreError>> {
         None
     }
-    /// `runDueReconciliationControls`: the operator controls that have fallen due, and each one that failed.
     fn run_due_controls(&self) -> Option<Result<Vec<ScheduleFailed>, String>> {
         None
     }
@@ -320,8 +301,6 @@ fn err_json(e: &StoreError) -> Json {
     Json::Object(o)
 }
 
-/// `freezeAsReconciliation`: freeze under `reconciliation`, taking an operator freeze already standing, or a halt that
-/// committed before its publish failed, as the halt. Anything else did not freeze the book.
 fn freeze_as_reconciliation(ledger: &dyn TickLedger, reason: &str) -> Result<(), StoreError> {
     match ledger.freeze(reason, RECONCILE_ACTOR) {
         Ok(()) => Ok(()),
@@ -466,7 +445,6 @@ pub fn tick(
                 },
                 options.max_consecutive_incomplete,
             )?,
-            // Another replica or the operator is proving the book: say nothing, change nothing.
             Ok(SnapshotRun::Skipped) => {}
         }
     }

@@ -1,15 +1,6 @@
 import { canonicalDecimal, compareDecimal, isPositiveDecimal } from './decimal.js';
 import type { FeeEstimateSource } from './schemas.js';
 
-/**
- * Pure rules for the registries. No I/O: what counts as fully configured, and
- * which changes need a second founder. Tested directly.
- *
- * BLANK REFUSES. A null limit, confirmation count, fee source or payout cap is
- * "not configured". It is never read as zero, unlimited or a default.
- */
-
-/** The only modes a stored venue may hold today. `live` exists as a type value and is refused on write. */
 export type StoredVenueMode = 'disabled' | 'testnet';
 
 export interface VenueState {
@@ -87,27 +78,13 @@ export function walletRouteMissing(s: WalletRouteState): string[] {
 }
 export const isWalletRouteRoutable = (s: WalletRouteState): boolean => s.payoutAllowed && walletRouteMissing(s).length === 0;
 
-/**
- * Rule of thumb, stated once:
- *   - turning an entry on or off ALWAYS needs a second founder, as does a venue
- *     mode change;
- *   - while an entry is on (before and after), anything that LOOSENS what it may
- *     route needs one too: a higher cap, a lower minimum, a lower confirmation
- *     count, more pairs or assets, a wider allow list, a shorter deny list,
- *     and a blank limit filled in (it makes the entry routable);
- *   - tightening, renaming and re-ordering do not.
- * A change to an entry that is off before and after is inert, so it does not.
- * The second founder approves the exact after-state (the approval is bound to its hash).
- */
 const added = (before: readonly string[], after: readonly string[]) => after.some((v) => !before.includes(v));
 
-/** Loosening for an upper bound (max order, max payout): blank to value, or a higher value. */
 function capLoosened(before: string | null, after: string | null): boolean {
   if (after === null) return false;
   if (before === null) return true;
   return compareDecimal(after, before) > 0;
 }
-/** Loosening for a lower bound (min order): blank to value, or a lower value. */
 function floorLoosened(before: string | null, after: string | null): boolean {
   if (after === null) return false;
   if (before === null) return true;
@@ -149,7 +126,6 @@ export function walletRouteDualReasons(before: WalletRouteState | null, after: W
   if (before.payoutAllowed !== after.payoutAllowed) out.push(after.payoutAllowed ? 'payout_allowed' : 'payout_disallowed');
   if (before.payoutAllowed && after.payoutAllowed) {
     if (capLoosened(before.maxSinglePayout, after.maxSinglePayout)) out.push('max_single_payout_loosened');
-    // An EMPTY allow list means "every merchant", so clearing a non-empty one widens it to everyone.
     const allowCleared = before.merchantAllow.length > 0 && after.merchantAllow.length === 0;
     if (allowCleared || added(before.merchantAllow, after.merchantAllow)) out.push('allow_list_widened');
     if (before.merchantDeny.some((m) => !after.merchantDeny.includes(m))) out.push('deny_list_shortened');

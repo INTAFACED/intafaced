@@ -654,11 +654,7 @@ impl Service<'_> {
                 ])
             })
             .collect();
-        #[allow(
-            clippy::cast_possible_wrap,
-            reason = "a list of at most 50 pages of 200"
-        )]
-        let entry_count = count as i64;
+        let entry_count = i64::try_from(count).unwrap_or(i64::MAX);
         Ok(Json::obj([
             ("assetId", Json::str(asset_id)),
             ("entries", Json::Array(entries)),

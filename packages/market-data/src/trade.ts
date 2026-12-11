@@ -12,11 +12,6 @@ export function isTradePrintKind(value: unknown): value is TradePrintKind {
   return typeof value === 'string' && TRADE_PRINT_KIND_SET.has(value);
 }
 
-/**
- * Disclose kind only when the fill said it. Missing, null, or garbage →
- * `unknown`. Callers must not pass L2 to this function; there is no
- * book-shaped overload on purpose.
- */
 export function tradePrintKindFromFill(fill: { readonly kind?: unknown }): TradePrintKind {
   return isTradePrintKind(fill.kind) ? fill.kind : TRADE_PRINT_KIND_UNKNOWN;
 }

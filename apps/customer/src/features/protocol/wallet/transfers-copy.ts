@@ -1,9 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-/**
- * Copy for the wallet room's claim links (D-swap-12), the claim page, and Activity with speed up and cancel
- * (D-portfolio-wallet-03, RC-dex-protocol-01). English only for now. Names no wallet brand.
- */
 const en = {
   linksTitle: 'Send by link',
   linksNote:

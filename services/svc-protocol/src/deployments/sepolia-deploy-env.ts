@@ -1,7 +1,3 @@
-/**
- * Sepolia deploy env — hermetic. The CLI (`scripts/deploy-sepolia.ts`) broadcasts;
- * this module only parses and refuses. Never logs the key.
- */
 import { getContractAddress, isAddress, type Address, type Hex } from 'viem';
 import { KNOWN_DEV_PRIVATE_KEYS } from '@intafaced/config';
 
@@ -9,7 +5,6 @@ export const SEPOLIA_CHAIN_ID = 84532;
 
 const DEV_KEYS = new Set<string>(KNOWN_DEV_PRIVATE_KEYS.map((k) => k.toLowerCase()));
 
-/** Whoever holds a public Anvil/Hardhat key owns what it deploys: refuse it on any chain we publish to. */
 export function assertNotDevKey(key: Hex): void {
   if (DEV_KEYS.has(key.toLowerCase())) {
     throw new Error('deploy refused: PROTOCOL_DEPLOYER_KEY is a public Anvil/Hardhat key; deploy with a fresh key');
@@ -57,7 +52,6 @@ export function parseSepoliaDeployEnv(env: NodeJS.ProcessEnv = process.env): Sep
   } catch {
     throw new Error('PROTOCOL_RPC_URL must be a URL');
   }
-  // The deploy and svc-indexer both reach the chain over HTTP; a ws(s) URL here would print a setting the indexer can't use.
   if (protocol !== 'https:' && protocol !== 'http:') {
     throw new Error('PROTOCOL_RPC_URL must be an http(s) URL');
   }
@@ -88,16 +82,10 @@ export function parseSepoliaDeployEnv(env: NodeJS.ProcessEnv = process.env): Sep
   return { chainId: SEPOLIA_CHAIN_ID, rpcUrl, deployerKey, entryPoint, usdc };
 }
 
-/**
- * CREATE address of a contract deployed after one other tx from `from`
- * (the LaunchVesting pattern: approve the yet-to-exist spender, then deploy).
- * Using `currentNonce` without +1 targets the approve itself.
- */
 export function createAddressAfterOneTx(from: Address, currentNonce: bigint | number): Address {
   return getContractAddress({ from, nonce: BigInt(currentNonce) + 1n });
 }
 
-/** Skip-if-named: existing registry row address, or undefined. */
 export function namedAddress(contracts: readonly { name: string; address: string }[], name: string): Address | undefined {
   const row = contracts.find((c) => c.name === name);
   return row ? (row.address as Address) : undefined;
