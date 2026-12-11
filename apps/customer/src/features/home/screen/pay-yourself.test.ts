@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseAmount } from '../../../shared/money';
-import { sourceFigure, spendableNow } from './pay-yourself';
+import { payRefusal, sourceFigure, spendableNow, venueFigures } from './pay-yourself';
 
 const asOf = '2026-12-06T03:15:00.000Z';
 
@@ -45,5 +45,34 @@ describe('Spendable now (J-bank-31)', () => {
     const spendable = spendableNow([sourceFigure('partner', { state: 'unread' }), sourceFigure('wallet', { state: 'unread' })]);
     expect(spendable.total).toBeNull();
     expect(spendable.notCounted).toEqual(['partner', 'wallet']);
+  });
+});
+
+describe('Pay yourself checks the balance the venue pays from (#15178)', () => {
+  // Hyperliquid in standard mode, as on the demo world: spot USDC apart from the perpetual account's USDC-PERP.
+  const rows = [
+    { asset: 'HYPE', free: '3', locked: '0' },
+    { asset: 'USDC', free: '8250.5', locked: '0' },
+    { asset: 'USDC-PERP', free: '22976.9', locked: '1200' },
+  ];
+
+  it('checks and withdraws USDC-PERP when the venue reports it', () => {
+    const paid = venueFigures(rows);
+    expect(paid).toEqual({ asset: 'USDC-PERP', withdrawable: '22976.9', locked: '1200' });
+    expect(payRefusal('10000', paid.withdrawable, null)).toBeNull();
+    expect(payRefusal('23000', paid.withdrawable, null)).toBe('above_withdrawable');
+  });
+
+  it('refuses what the perpetual account cannot cover even when spot USDC is larger', () => {
+    const paid = venueFigures([
+      { asset: 'USDC', free: '5000', locked: '0' },
+      { asset: 'USDC-PERP', free: '100', locked: '0' },
+    ]);
+    expect(payRefusal('500', paid.withdrawable, null)).toBe('above_withdrawable');
+  });
+
+  it('uses the USDC row when the venue reports no USDC-PERP row', () => {
+    expect(venueFigures([{ asset: 'USDC', free: '40', locked: '2' }])).toEqual({ asset: 'USDC', withdrawable: '40', locked: '2' });
+    expect(venueFigures([])).toEqual({ asset: 'USDC', withdrawable: '0', locked: '0' });
   });
 });
