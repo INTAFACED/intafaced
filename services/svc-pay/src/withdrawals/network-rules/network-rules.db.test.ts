@@ -62,12 +62,14 @@ describe('withdrawal network rules (real Postgres)', () => {
       return stubApprovalConsumer(approver).consume(input);
     },
   };
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let api: any;
-  const nr = () => api.founderAdmin.withdrawalNetworkRules;
+  let api: ReturnType<ReturnType<typeof createPayNamespaces>['createCaller']>;
+  const nr = () => {
+    const mounted = api.founderAdmin?.withdrawalNetworkRules;
+    if (!mounted) throw new Error('withdrawalNetworkRules is not mounted');
+    return mounted;
+  };
   const approval = { approvalId: 'appr-1', operationId: 'op-1' };
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let customer: any;
+  let customer: ReturnType<ReturnType<typeof createPayRouter>['createCaller']>;
 
   beforeAll(async () => {
     const admin = await openAdmin();
@@ -138,7 +140,7 @@ describe('withdrawal network rules (real Postgres)', () => {
     minimum: '10',
     maximum: '1000',
     step: '0.01',
-    tag: 'none',
+    tag: 'none' as const,
     expectedVersion: null,
     reason: 'TEST withdrawal rules',
     ...o,
@@ -210,7 +212,7 @@ describe('withdrawal network rules (real Postgres)', () => {
     expect((await refused(nr().save(input({ expectedVersion: 1, minimum: '30' })))).message).toContain('version_conflict');
     expect((await refused(nr().save({ ...input(), ...approval }))).message).toContain('already_exists');
     expect((await refused(nr().save(input({ assetId: 'USDC', expectedVersion: 1 })))).message).toContain('not_found');
-    expect((await nr().list())[0].minimum).toBe('20');
+    expect((await nr().list())[0]?.minimum).toBe('20');
   });
 
   it('refuses a tag by name on every network, and never as a dropped field (J-wallet-05 #1)', async () => {

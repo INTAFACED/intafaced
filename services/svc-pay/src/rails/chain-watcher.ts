@@ -1,6 +1,7 @@
 import { formatAmount } from '@intafaced/ledger-client';
 import type { FinalizedInbound } from './evm-chain.js';
 import { signPayload } from './webhook-signature.js';
+import type { TaggedSql } from '../tagged-sql.js';
 
 export const CRYPTO_NATIVE_WATCHER_ID = 'crypto-native';
 
@@ -55,10 +56,7 @@ export class MemoryChainWatcherCursorStore implements ChainWatcherCursorStore {
   }
 }
 
-export type WatcherSql = {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  (strings: TemplateStringsArray, ...values: any[]): Promise<readonly any[]>;
-};
+export type WatcherSql = TaggedSql;
 
 type CursorRow = {
   last_block: string;

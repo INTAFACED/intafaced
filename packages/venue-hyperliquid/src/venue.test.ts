@@ -471,6 +471,37 @@ describe('prepare builds exactly what the wallet signs', () => {
     await refusedWith(venue.prepare(account, ownerSigner, { ...withdraw, amount: a('1.0000001') }), 'venue_rejected');
   });
 
+  // Catches: Pay yourself on a unified or portfolio-margin account refused at prepare, since balances reports only USDC
+  // there and withdraw took only USDC-PERP; both are plain asset strings, so types pass it.
+  it('withdraw3 (#15182): a unified or portfolio-margin account withdraws the USDC its balances report; standard still refuses it', async () => {
+    const fake = fakeVenue();
+    fake.info.spotClearinghouseState = () => ({ balances: [{ coin: 'USDC', token: 0, total: '50.1', hold: '10', entryNtl: '0' }] });
+    const withdraw = {
+      kind: 'withdraw',
+      asset: 'USDC',
+      amount: a('12.5'),
+      destination: OWNER,
+      withdrawalKey: 'withdraw:test-user:15182',
+    } as const;
+    for (const reported of ['unifiedAccount', 'portfolioMargin']) {
+      fake.info.userAbstraction = () => reported;
+      const venue = venueWith(fake);
+      const listed = (await venue.balances(account)).value.map((row) => row.asset);
+      expect(listed).toContain(withdraw.asset);
+      expect(listed).not.toContain(PERP_COLLATERAL_ASSET);
+      const signed = await venue.prepare(account, ownerSigner, withdraw).then(
+        (prepared) => (prepared.typedData as UserSignedTypedData).message,
+        (error: unknown) => (error instanceof VenueRefusalError ? error.refusal : error),
+      );
+      expect(signed).toEqual({ hyperliquidChain: 'Testnet', destination: OWNER, amount: '12.5', time: BigInt(NOW) });
+      await refusedWith(venue.prepare(account, ownerSigner, { ...withdraw, asset: 'PURR' }), 'not_offered');
+    }
+    for (const reported of ['default', 'dexAbstraction']) {
+      fake.info.userAbstraction = () => reported;
+      await refusedWith(venueWith(fake).prepare(account, ownerSigner, withdraw), 'not_offered');
+    }
+  });
+
   // External: The customer's wallet is held on the app chain (Base Sepolia, 84532: apps/customer eip1193.ts APP_CHAIN_ID), and
   // the app's signing sheet refuses a typed-data domain on any other chain before the wallet is asked; a wallet such as
   // MetaMask refuses one too. Hyperliquid takes the chain the action names in `signatureChainId` (the SDK signs under the
@@ -1521,8 +1552,6 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
   // Catches: a unified or portfolio-margin account's perp read listed again as USDC-PERP beside its spot USDC, so Assets
   // counts the same dollars twice; the types and schemas take both rows as valid and no other case sets a mode.
   it('balances (#14919): a unified account holds one USDC balance, never its perp read beside it; standard keeps both', async () => {
-    // A unified account's answers as the test network recorded them (fixtures/liquidation-positions.json, TEST): the
-    // spot USDC hold is the perp read's margin in use, the same dollars, so the perp read is not a second balance.
     const recorded = JSON.parse(readFileSync(new URL('./fixtures/liquidation-positions.json', import.meta.url), 'utf8')) as {
       accounts: { userAbstraction: string; clearinghouseState: unknown; spotClearinghouseState: unknown }[];
     };
@@ -1536,7 +1565,6 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
         { asset: 'USDC', free: a('8158475.2284826'), locked: a('39852.779196'), total: a('8198328.0076786') },
       ]);
     }
-    // Standard mode: spot and perps are two balances, both listed.
     fake.info.userAbstraction = () => 'default';
     expect((await venueWith(fake).balances(account)).value.map((row) => [row.asset, row.total])).toEqual([
       ['USDC', a('8198328.0076786')],

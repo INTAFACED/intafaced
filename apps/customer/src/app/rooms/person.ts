@@ -164,6 +164,8 @@ export const personRooms = areaRooms('person', personCopy, [
     description: 'Who on our staff looked at or acted on your trading account, and when',
     area: 'person',
     screen: 'account',
+    alias: '/uc/safe?at=staff-access',
+    inPlace: true,
   },
   {
     path: '/uc/safe/api-keys',
