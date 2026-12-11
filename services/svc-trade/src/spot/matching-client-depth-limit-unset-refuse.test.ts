@@ -17,7 +17,7 @@ describe('MatchingClient depth limit refuse-closed', () => {
   it('omitted limit does not fetch matching', async () => {
     const fetch = vi.fn();
     vi.stubGlobal('fetch', fetch);
-    const client = createMatchingClient('http://matching:4005', SECRET);
+    const client = createMatchingClient('http://matching:4005', SECRET, undefined);
     await expect(client.depth(MARKET, undefined as unknown as number)).rejects.toThrow(/refuse to invent 1/);
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -31,7 +31,7 @@ describe('MatchingClient depth limit refuse-closed', () => {
         return new Response('not found', { status: 404 });
       }),
     );
-    const client = createMatchingClient('http://matching:4005', SECRET);
+    const client = createMatchingClient('http://matching:4005', SECRET, undefined);
     await expect(client.depth(MARKET, 1)).rejects.toBeInstanceOf(MatchingNoBookError);
     expect(calls[0]).toContain('limit=1');
   });

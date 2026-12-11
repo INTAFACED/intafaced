@@ -16,7 +16,7 @@ export class DarkAccountState implements AccountStateSource {
 export function createAccountStateClient(
   baseUrl: string,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
 ): AccountStateSource {
   if (!identitySecretSet(internalSecret)) {
     return {

@@ -49,9 +49,9 @@ describe('P2P ledger transport budget', () => {
   it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY, 0.5, 2_147_483_648, null as unknown as number, '15' as unknown as number])(
     'refuses invalid timeoutMs %s instead of disabling its deadline',
     (timeoutMs) => {
-      expect(() => createLedgerClient('http://fixture.invalid', 'synthetic-p2p-fixture-internal-secret', { timeoutMs })).toThrow(
-        RangeError,
-      );
+      expect(() =>
+        createLedgerClient('http://fixture.invalid', 'synthetic-p2p-fixture-internal-secret', { s2s: undefined, timeoutMs }),
+      ).toThrow(RangeError);
     },
   );
 });
@@ -73,7 +73,7 @@ it('accepts the actual published ACK fields without inventing transaction-ID or 
     ),
   );
   try {
-    const ledger = createLedgerClient('http://fixture.invalid', 'synthetic-p2p-fixture-internal-secret');
+    const ledger = createLedgerClient('http://fixture.invalid', 'synthetic-p2p-fixture-internal-secret', { s2s: undefined });
     await expect(ledger.postRecipe(lock())).resolves.toMatchObject({
       id: 'opaque-server-id',
       hash: 'opaque-server-hash',
@@ -138,7 +138,7 @@ describe('svc-p2p over the shared client: credentials and wire shape', () => {
     const calls: DoorCall[] = [];
     vi.stubGlobal('fetch', fakeLedgerDoor(book, DOOR_SECRET, calls));
     await book.post(recipes.deposit({ userId: SELLER, assetId: 'USDT', amount: parseAmount('500'), rail: 'test', railRef: 'p2p-door' }));
-    const ledger = createLedgerClient('http://ledger.test', DOOR_SECRET);
+    const ledger = createLedgerClient('http://ledger.test', DOOR_SECRET, { s2s: undefined });
 
     await ledger.postRecipe(lock());
     await ledger.balance(userAvailable(SELLER, 'USDT'));
@@ -148,7 +148,9 @@ describe('svc-p2p over the shared client: credentials and wire shape', () => {
       ['/trpc/balance', 'svc-p2p'],
     ]);
     await expect(
-      createLedgerClient('http://ledger.test', 'a-different-secret-of-32-characters!!').balance(userAvailable(SELLER, 'USDT')),
+      createLedgerClient('http://ledger.test', 'a-different-secret-of-32-characters!!', { s2s: undefined }).balance(
+        userAvailable(SELLER, 'USDT'),
+      ),
     ).rejects.toThrow(/401|unauthenticated/);
   });
 
@@ -158,7 +160,7 @@ describe('svc-p2p over the shared client: credentials and wire shape', () => {
       status: 200,
       body: { txId: 'tx-1', hash: 'h1', postedAt: '2026-10-11T00:00:00.000Z', ...named(call), entries: [] },
     }));
-    await createLedgerClient('http://ledger.test/', 'synthetic-p2p-fixture-internal-secret').postRecipe(call);
+    await createLedgerClient('http://ledger.test/', 'synthetic-p2p-fixture-internal-secret', { s2s: undefined }).postRecipe(call);
 
     expect(seen).toHaveLength(1);
     expect(seen[0]!.path).toBe('/trpc/postRecipe');
@@ -176,7 +178,7 @@ describe('svc-p2p over the shared client: credentials and wire shape', () => {
     const book = new MemoryLedger();
     vi.stubGlobal('fetch', fakeLedgerDoor(book, DOOR_SECRET));
     await book.post(recipes.deposit({ userId: SELLER, assetId: 'USDT', amount: parseAmount('500'), rail: 'test', railRef: 'p2p-door' }));
-    const ledger = createLedgerClient('http://ledger.test', DOOR_SECRET);
+    const ledger = createLedgerClient('http://ledger.test', DOOR_SECRET, { s2s: undefined });
 
     const request = posted(lock());
     const tx = await ledger.postRecipe(lock());
@@ -197,7 +199,7 @@ describe('svc-p2p budgets: a post is never retried, a read may be', () => {
 
   it('sends a post once even when the ledger answers 503: p2p claims every remote invocation, so a hidden retry would be unclaimed', async () => {
     const seen = scripted(() => ({ status: 503, body: 'busy' }));
-    await expect(createLedgerClient('http://ledger.test', SCRIPT_SECRET).postRecipe(lock())).rejects.toThrow(
+    await expect(createLedgerClient('http://ledger.test', SCRIPT_SECRET, { s2s: undefined }).postRecipe(lock())).rejects.toThrow(
       /\/trpc\/postRecipe failed \(503\)/,
     );
     expect(seen).toHaveLength(1);
@@ -205,7 +207,7 @@ describe('svc-p2p budgets: a post is never retried, a read may be', () => {
 
   it('sends a post once when it times out, and surfaces the timeout (what the sweep and the uncertainty bookkeeping read)', async () => {
     const seen = scripted(() => 'hang');
-    const failed = await createLedgerClient('http://ledger.test', SCRIPT_SECRET, { timeoutMs: 50 })
+    const failed = await createLedgerClient('http://ledger.test', SCRIPT_SECRET, { s2s: undefined, timeoutMs: 50 })
       .postRecipe(lock())
       .catch((error: unknown) => error as Error);
     expect(['TimeoutError', 'AbortError']).toContain((failed as Error).name);
@@ -216,22 +218,24 @@ describe('svc-p2p budgets: a post is never retried, a read may be', () => {
     const seen = scripted((path, nth) =>
       nth === 1 ? { status: 503, body: 'busy' } : { status: 200, body: { accountId: 'a-1', amount: '5' } },
     );
-    const balance = await createLedgerClient('http://ledger.test', SCRIPT_SECRET).balance(userAvailable(SELLER, 'USDT'));
+    const balance = await createLedgerClient('http://ledger.test', SCRIPT_SECRET, { s2s: undefined }).balance(
+      userAvailable(SELLER, 'USDT'),
+    );
     expect(balance.amount).toBe(parseAmount('5'));
     expect(seen).toHaveLength(2);
   });
 
   it('gives up a read after one retry', async () => {
     const seen = scripted(() => ({ status: 503, body: 'busy' }));
-    await expect(createLedgerClient('http://ledger.test', SCRIPT_SECRET).balance(userAvailable(SELLER, 'USDT'))).rejects.toThrow(
-      /\/trpc\/balance failed \(503\)/,
-    );
+    await expect(
+      createLedgerClient('http://ledger.test', SCRIPT_SECRET, { s2s: undefined }).balance(userAvailable(SELLER, 'USDT')),
+    ).rejects.toThrow(/\/trpc\/balance failed \(503\)/);
     expect(seen).toHaveLength(2);
   });
 
   it('refuses a malformed acknowledgement as an unknown outcome', async () => {
     scripted(() => ({ status: 200, body: { ...ack, postedAt: 'not-a-date' } }));
-    await expect(createLedgerClient('http://ledger.test', SCRIPT_SECRET).postRecipe(lock())).rejects.toThrow(
+    await expect(createLedgerClient('http://ledger.test', SCRIPT_SECRET, { s2s: undefined }).postRecipe(lock())).rejects.toThrow(
       'svc-ledger invalid post acknowledgement; outcome unknown',
     );
   });
@@ -255,7 +259,7 @@ describe('funds refusal is definitive only when the ledger body and the balance 
   ) => scripted((path) => (path === '/trpc/postRecipe' ? { status: 400, body } : balance));
 
   const run = () =>
-    createLedgerClient('http://ledger.test', SCRIPT_SECRET)
+    createLedgerClient('http://ledger.test', SCRIPT_SECRET, { s2s: undefined })
       .postRecipe(lock('100'))
       .catch((error: unknown) => error as Error);
 
@@ -282,7 +286,7 @@ describe('funds refusal is definitive only when the ledger body and the balance 
     vi.stubGlobal('fetch', fakeLedgerDoor(book, DOOR_SECRET, calls));
     await book.post(recipes.deposit({ userId: SELLER, assetId: 'USDT', amount: parseAmount('3'), rail: 'test', railRef: 'p2p-short' }));
 
-    const error = (await createLedgerClient('http://ledger.test', DOOR_SECRET)
+    const error = (await createLedgerClient('http://ledger.test', DOOR_SECRET, { s2s: undefined })
       .postRecipe(lock('100'))
       .catch((e: unknown) => e)) as InsufficientFundsError;
 

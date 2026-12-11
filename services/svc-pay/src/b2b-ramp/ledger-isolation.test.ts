@@ -142,7 +142,12 @@ describe('the B2B ramp never posts to the ledger', () => {
           headers: { 'content-type': 'application/json' },
         }),
     );
-    const founderAuthority = createFounderAuthority({ identityUrl: 'https://identity.invalid', serviceSecret: 's'.repeat(32), fetcher });
+    const founderAuthority = createFounderAuthority({
+      s2s: undefined,
+      identityUrl: 'https://identity.invalid',
+      serviceSecret: 's'.repeat(32),
+      fetcher,
+    });
     const router = ramp.createB2bRampRouter({ founderAuthority, sql, env: on });
     const caller = router.createCaller(ctx);
     const driven = {

@@ -1,5 +1,4 @@
 import { unwrapTrpcData } from './action-approval-client.js';
-import { serviceAuthHeadersForBody } from './service-auth.js';
 import { serviceCallSigner, type ServiceAuthMode } from './service-auth-http.js';
 import type { ServiceSigner } from './service-keys.js';
 import {
@@ -15,7 +14,7 @@ const UNAVAILABLE: IdentityWatchlistsResult = { state: 'unavailable', code: 'ide
 export function createIdentityWatchlistsClient(options: {
   identityUrl?: string;
   secret?: string;
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
   fetcher?: typeof fetch;
   timeoutMs?: number;
 }): IdentityWatchlistsPort {
@@ -26,9 +25,7 @@ export function createIdentityWatchlistsClient(options: {
     endpoint = `${url.href.replace(/\/$/, '')}/trpc/${IDENTITY_WATCHLISTS_PROCEDURE}`;
   } catch {}
   const secret = options.secret ?? '';
-  const sign = options.s2s
-    ? serviceCallSigner({ service: 'svc-notify', audience: 'svc-identity', legacySecret: secret, s2s: options.s2s })
-    : null;
+  const sign = serviceCallSigner({ service: 'svc-notify', audience: 'svc-identity', legacySecret: secret, s2s: options.s2s });
   return {
     async read(raw) {
       if (endpoint === null || secret.length < 32) return UNAVAILABLE;
@@ -38,9 +35,7 @@ export function createIdentityWatchlistsClient(options: {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 3000);
       try {
-        const auth = sign
-          ? sign(body, { method: 'POST', url: new URL(endpoint), contentType: 'application/json' })
-          : serviceAuthHeadersForBody('svc-notify', secret, body);
+        const auth = sign(body, { method: 'POST', url: new URL(endpoint), contentType: 'application/json' });
         const response = await (options.fetcher ?? fetch)(endpoint, {
           method: 'POST',
           redirect: 'error',

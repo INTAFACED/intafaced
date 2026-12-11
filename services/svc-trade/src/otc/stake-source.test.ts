@@ -30,7 +30,7 @@ describe('createOtcStakeSource — body-bound GET', () => {
       }),
     );
 
-    await expect(createOtcStakeSource('http://token.example', SECRET).stakeOf(USER)).resolves.toEqual(parseAmount('1000'));
+    await expect(createOtcStakeSource('http://token.example', SECRET, undefined).stakeOf(USER)).resolves.toEqual(parseAmount('1000'));
 
     expect(method).toBe('GET');
     expect(url).toBe(`http://token.example/internal/stake/${USER}`);
@@ -45,8 +45,8 @@ describe('createOtcStakeSource — body-bound GET', () => {
       'fetch',
       vi.fn(async () => new Response('down', { status: 500 })),
     );
-    await expect(createOtcStakeSource('http://token.example', SECRET).stakeOf(USER)).rejects.toBeInstanceOf(OtcError);
-    await expect(createOtcStakeSource('http://token.example', SECRET).stakeOf(USER)).rejects.toMatchObject({
+    await expect(createOtcStakeSource('http://token.example', SECRET, undefined).stakeOf(USER)).rejects.toBeInstanceOf(OtcError);
+    await expect(createOtcStakeSource('http://token.example', SECRET, undefined).stakeOf(USER)).rejects.toMatchObject({
       code: 'trade.otc_stake_unavailable',
     });
   });
@@ -56,7 +56,7 @@ describe('createOtcStakeSource — body-bound GET', () => {
       'fetch',
       vi.fn(async () => new Response(JSON.stringify({ staked: 1000 }), { status: 200 })),
     );
-    await expect(createOtcStakeSource('http://token.example', SECRET).stakeOf(USER)).rejects.toMatchObject({
+    await expect(createOtcStakeSource('http://token.example', SECRET, undefined).stakeOf(USER)).rejects.toMatchObject({
       code: 'trade.otc_stake_unavailable',
     });
   });

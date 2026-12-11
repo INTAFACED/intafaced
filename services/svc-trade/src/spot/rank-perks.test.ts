@@ -27,7 +27,7 @@ describe('createRankPerksClient — body-bound GET', () => {
       }),
     );
 
-    await expect(createRankPerksClient('http://identity.example', SECRET).perksOf(USER)).resolves.toEqual(BASE_PERKS);
+    await expect(createRankPerksClient('http://identity.example', SECRET, undefined).perksOf(USER)).resolves.toEqual(BASE_PERKS);
 
     expect(method).toBe('GET');
     expect(requestBody).toBeUndefined();
@@ -41,7 +41,7 @@ describe('createRankPerksClient — body-bound GET', () => {
       'fetch',
       vi.fn(async () => new Response('unauthenticated', { status: 401 })),
     );
-    await expect(createRankPerksClient('http://identity.example', SECRET).perksOf(USER)).rejects.toMatchObject({
+    await expect(createRankPerksClient('http://identity.example', SECRET, undefined).perksOf(USER)).rejects.toMatchObject({
       code: 'trade.perks_unavailable',
     });
   });
@@ -51,6 +51,6 @@ describe('createRankPerksClient — body-bound GET', () => {
       'fetch',
       vi.fn(async () => new Response(JSON.stringify({ feeDiscountBps: 'nope' }), { status: 200 })),
     );
-    await expect(createRankPerksClient('http://identity.example', SECRET).perksOf(USER)).rejects.toBeInstanceOf(TradeError);
+    await expect(createRankPerksClient('http://identity.example', SECRET, undefined).perksOf(USER)).rejects.toBeInstanceOf(TradeError);
   });
 });

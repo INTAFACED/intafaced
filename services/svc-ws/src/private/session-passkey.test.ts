@@ -80,6 +80,7 @@ describe('assertIdentitySessionPasskey', () => {
   it('200 with lastVerifiedAt proceeds', async () => {
     await expect(
       assertIdentitySessionPasskey({
+        s2s: undefined,
         ...options,
         fetch: async () =>
           new Response(JSON.stringify({ userId: USER, lastVerifiedAt: VERIFIED }), {
@@ -93,6 +94,7 @@ describe('assertIdentitySessionPasskey', () => {
   it('sends svc-ws v2 headers bound to the empty GET body (not svc-edge, not v1)', async () => {
     const seen: Record<string, string>[] = [];
     await assertIdentitySessionPasskey({
+      s2s: undefined,
       ...options,
       fetch: async (_input, init) => {
         seen.push(init?.headers as Record<string, string>);
@@ -121,14 +123,12 @@ describe('assertIdentitySessionPasskey', () => {
   it('500 / 401 / 403 / 404 / network refuse verify unavailable', async () => {
     for (const status of [500, 401, 403, 404]) {
       await expect(
-        assertIdentitySessionPasskey({
-          ...options,
-          fetch: async () => new Response('nope', { status }),
-        }),
+        assertIdentitySessionPasskey({ s2s: undefined, ...options, fetch: async () => new Response('nope', { status }) }),
       ).rejects.toMatchObject({ code: 'auth.passkey_verify_unavailable' });
     }
     await expect(
       assertIdentitySessionPasskey({
+        s2s: undefined,
         ...options,
         fetch: async () => {
           throw new Error('network');
@@ -140,6 +140,7 @@ describe('assertIdentitySessionPasskey', () => {
   it('userId mismatch refuses', async () => {
     await expect(
       assertIdentitySessionPasskey({
+        s2s: undefined,
         ...options,
         fetch: async () =>
           new Response(JSON.stringify({ userId: '99999999-9999-4999-8999-999999999999', lastVerifiedAt: VERIFIED }), {
@@ -154,6 +155,7 @@ describe('assertIdentitySessionPasskey', () => {
     const other = '99999999-9999-4999-8999-999999999999';
     await expect(
       assertIdentitySessionPasskey({
+        s2s: undefined,
         ...options,
         fetch: async () =>
           new Response(
@@ -169,6 +171,7 @@ describe('assertIdentitySessionPasskey', () => {
   it('tRPC envelope for the requested user with an honest passkey keeps the stream open', async () => {
     await expect(
       assertIdentitySessionPasskey({
+        s2s: undefined,
         ...options,
         fetch: async () =>
           new Response(
@@ -184,6 +187,7 @@ describe('assertIdentitySessionPasskey', () => {
   it('missing userId on the request refuses', async () => {
     await expect(
       assertIdentitySessionPasskey({
+        s2s: undefined,
         ...options,
         userId: '   ',
         fetch: async () =>
@@ -198,6 +202,7 @@ describe('assertIdentitySessionPasskey', () => {
   it('empty creds cannot keep the stream open', async () => {
     await expect(
       assertIdentitySessionPasskey({
+        s2s: undefined,
         ...options,
         fetch: async () =>
           new Response(JSON.stringify({ userId: USER, webauthnCreds: [] }), {
@@ -210,10 +215,7 @@ describe('assertIdentitySessionPasskey', () => {
 
   it('bad JSON is verify unavailable', async () => {
     await expect(
-      assertIdentitySessionPasskey({
-        ...options,
-        fetch: async () => new Response('not-json', { status: 200 }),
-      }),
+      assertIdentitySessionPasskey({ s2s: undefined, ...options, fetch: async () => new Response('not-json', { status: 200 }) }),
     ).rejects.toMatchObject({ code: 'auth.passkey_verify_unavailable' });
   });
 });

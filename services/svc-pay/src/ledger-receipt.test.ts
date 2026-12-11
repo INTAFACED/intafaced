@@ -35,7 +35,7 @@ describe('payment ledger receipt identity', () => {
         }),
       );
     };
-    const ledger = createLedgerClient('http://ledger.test', 'fixture-internal-service-secret-32-chars');
+    const ledger = createLedgerClient('http://ledger.test', 'fixture-internal-service-secret-32-chars', undefined);
     const ack = await postPayRecipe(ledger, call);
     expect(ack.entries).toHaveLength(0);
     expect(wire).toEqual(call);
@@ -44,7 +44,7 @@ describe('payment ledger receipt identity', () => {
   });
   it('refuses a malformed compact ACK without treating it as a no-effect receipt', async () => {
     globalThis.fetch = async () => new Response(JSON.stringify({ txId: '', postedAt: 'invalid' }));
-    const ledger = createLedgerClient('http://ledger.test', 'fixture-internal-service-secret-32-chars');
+    const ledger = createLedgerClient('http://ledger.test', 'fixture-internal-service-secret-32-chars', undefined);
     await expect(postPayRecipe(ledger, call)).rejects.toThrow('svc-ledger invalid post acknowledgement; outcome unknown');
   });
   it('refuses rich receipts with changed original key or legs even when current balances differ', async () => {

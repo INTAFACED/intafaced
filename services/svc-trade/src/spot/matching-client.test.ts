@@ -38,7 +38,7 @@ function stubFetch(response: Response | (() => never)) {
 describe('depth — 404 is no book, not a live empty ladder', () => {
   it('throws MatchingNoBookError on 404 rather than fabricating an empty book', async () => {
     stubFetch(new Response(JSON.stringify({ code: 'MarketNotFound' }), { status: 404 }));
-    const client = createMatchingClient('http://matching:4005', SECRET);
+    const client = createMatchingClient('http://matching:4005', SECRET, undefined);
 
     await expect(client.depth(MARKET, 1)).rejects.toBeInstanceOf(MatchingNoBookError);
     await expect(client.depth(MARKET, 1)).rejects.toMatchObject({ code: 'trade.no_book', marketId: MARKET });
@@ -47,14 +47,14 @@ describe('depth — 404 is no book, not a live empty ladder', () => {
   it('a 200 empty ladder is a real empty book, not NoBook', async () => {
     const book = { bids: [], asks: [], sequence: 3 };
     stubFetch(new Response(JSON.stringify(book), { status: 200, headers: { 'content-type': 'application/json' } }));
-    const client = createMatchingClient('http://matching:4005', SECRET);
+    const client = createMatchingClient('http://matching:4005', SECRET, undefined);
 
     await expect(client.depth(MARKET, 50)).resolves.toEqual(book);
   });
 
   it('still throws when the engine genuinely fails — 500 is not an empty book', async () => {
     stubFetch(new Response('boom', { status: 500 }));
-    const client = createMatchingClient('http://matching:4005', SECRET);
+    const client = createMatchingClient('http://matching:4005', SECRET, undefined);
 
     await expect(client.depth(MARKET, 1)).rejects.toBeInstanceOf(MatchingUnavailableError);
   });
@@ -63,21 +63,21 @@ describe('depth — 404 is no book, not a live empty ladder', () => {
     stubFetch(() => {
       throw new TypeError('fetch failed');
     });
-    const client = createMatchingClient('http://matching:4005', SECRET);
+    const client = createMatchingClient('http://matching:4005', SECRET, undefined);
 
     await expect(client.depth(MARKET, 1)).rejects.toBeInstanceOf(MatchingUnavailableError);
   });
 
   it('a 200 whose body is not JSON is unavailable, not a raw parse error', async () => {
     stubFetch(new Response('<html>gateway</html>', { status: 200 }));
-    const client = createMatchingClient('http://matching:4005', SECRET);
+    const client = createMatchingClient('http://matching:4005', SECRET, undefined);
 
     await expect(client.depth(MARKET, 1)).rejects.toMatchObject({ code: 'trade.matching_unavailable' });
   });
 
   it('a 401 is NOT an empty book — a rejected signature must stay loud', async () => {
     stubFetch(new Response('unauthenticated', { status: 401 }));
-    const client = createMatchingClient('http://matching:4005', SECRET);
+    const client = createMatchingClient('http://matching:4005', SECRET, undefined);
 
     await expect(client.depth(MARKET, 1)).rejects.toBeInstanceOf(MatchingUnavailableError);
   });
@@ -85,7 +85,7 @@ describe('depth — 404 is no book, not a live empty ladder', () => {
   it('returns the real book unchanged when the engine has one', async () => {
     const book = { bids: [['100.00', '2']], asks: [['101.00', '3']], sequence: 42 };
     stubFetch(new Response(JSON.stringify(book), { status: 200, headers: { 'content-type': 'application/json' } }));
-    const client = createMatchingClient('http://matching:4005', SECRET);
+    const client = createMatchingClient('http://matching:4005', SECRET, undefined);
 
     await expect(client.depth(MARKET, 1)).resolves.toEqual(book);
   });
@@ -94,7 +94,7 @@ describe('depth — 404 is no book, not a live empty ladder', () => {
 describe('listOrders — non-destructive liveness', () => {
   it('a 404 market is MatchingNoBookError, not an empty list', async () => {
     stubFetch(new Response(JSON.stringify({ code: 'MarketNotFound' }), { status: 404 }));
-    const client = createMatchingClient('http://matching:4005', SECRET);
+    const client = createMatchingClient('http://matching:4005', SECRET, undefined);
 
     await expect(client.listOrders(MARKET)).rejects.toBeInstanceOf(MatchingNoBookError);
     await expect(client.listOrders(MARKET)).rejects.toMatchObject({ code: 'trade.no_book', marketId: MARKET });
@@ -104,14 +104,14 @@ describe('listOrders — non-destructive liveness', () => {
     stubFetch(
       new Response(JSON.stringify({ marketId: MARKET, orders: [] }), { status: 200, headers: { 'content-type': 'application/json' } }),
     );
-    const client = createMatchingClient('http://matching:4005', SECRET);
+    const client = createMatchingClient('http://matching:4005', SECRET, undefined);
 
     await expect(client.listOrders(MARKET)).resolves.toEqual({ marketId: MARKET, orders: [] });
   });
 
   it('asks matching for a page: a bare read is refused by matching with resting_orders_limit_unset', async () => {
     const calls = stubFetch(new Response(JSON.stringify({ marketId: MARKET, orders: [] }), { status: 200 }));
-    const client = createMatchingClient('http://matching:4005', SECRET);
+    const client = createMatchingClient('http://matching:4005', SECRET, undefined);
 
     await client.listOrders(MARKET);
 
@@ -123,7 +123,7 @@ describe('listOrders — non-destructive liveness', () => {
     const full = Array.from({ length: MATCHING_RESTING_ORDERS_PAGE }, (_, i) => row(`o-${i}`));
     const respond = () => new Response(JSON.stringify({ marketId: MARKET, orders: full }), { status: 200 });
     stubFetch(respond());
-    const client = createMatchingClient('http://matching:4005', SECRET);
+    const client = createMatchingClient('http://matching:4005', SECRET, undefined);
 
     await expect(client.listOrders(MARKET, 'not-there')).rejects.toBeInstanceOf(MatchingUnavailableError);
     stubFetch(respond());
@@ -134,7 +134,7 @@ describe('listOrders — non-destructive liveness', () => {
 
   it('500 is MatchingUnavailable, not NoBook', async () => {
     stubFetch(new Response('boom', { status: 500 }));
-    const client = createMatchingClient('http://matching:4005', SECRET);
+    const client = createMatchingClient('http://matching:4005', SECRET, undefined);
 
     await expect(client.listOrders(MARKET)).rejects.toBeInstanceOf(MatchingUnavailableError);
   });
@@ -156,7 +156,7 @@ describe('listOrders — non-destructive liveness', () => {
       ],
     };
     const calls = stubFetch(new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } }));
-    const client = createMatchingClient('http://matching:4005', SECRET);
+    const client = createMatchingClient('http://matching:4005', SECRET, undefined);
 
     await expect(client.listOrders(MARKET)).resolves.toEqual(body);
     expect(calls[0]).toContain(`/markets/${MARKET}/orders`);
@@ -168,7 +168,7 @@ describe('listMarkets — market-id drift port', () => {
   it('returns engine market ids unchanged (no invent)', async () => {
     const body = { markets: [MARKET, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'] };
     const calls = stubFetch(new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } }));
-    const client = createMatchingClient('http://matching:4005', SECRET);
+    const client = createMatchingClient('http://matching:4005', SECRET, undefined);
 
     await expect(client.listMarkets()).resolves.toEqual(body);
     expect(calls[0]).toContain('/markets');
@@ -177,14 +177,14 @@ describe('listMarkets — market-id drift port', () => {
 
   it('empty engine set is honest empty, not unavailable', async () => {
     stubFetch(new Response(JSON.stringify({ markets: [] }), { status: 200, headers: { 'content-type': 'application/json' } }));
-    const client = createMatchingClient('http://matching:4005', SECRET);
+    const client = createMatchingClient('http://matching:4005', SECRET, undefined);
 
     await expect(client.listMarkets()).resolves.toEqual({ markets: [] });
   });
 
   it('transport failure stays loud', async () => {
     stubFetch(new Response('boom', { status: 500 }));
-    const client = createMatchingClient('http://matching:4005', SECRET);
+    const client = createMatchingClient('http://matching:4005', SECRET, undefined);
 
     await expect(client.listMarkets()).rejects.toBeInstanceOf(MatchingUnavailableError);
   });
@@ -224,7 +224,7 @@ describe('submit — signed lifecycle proof body', () => {
         );
       }),
     );
-    const client = createMatchingClient('http://matching:4005', SECRET);
+    const client = createMatchingClient('http://matching:4005', SECRET, undefined);
 
     await client.submit(MARKET, {
       orderId: 'order-1',
@@ -263,7 +263,7 @@ describe('submit — signed lifecycle proof body', () => {
         );
       }),
     );
-    const client = createMatchingClient('http://matching:4005', SECRET);
+    const client = createMatchingClient('http://matching:4005', SECRET, undefined);
     const result = await client.submit(MARKET, {
       orderId: 'order-1',
       accountId: 'account-1',
@@ -297,7 +297,7 @@ describe('submit — GTD expireAt', () => {
         );
       }),
     );
-    const client = createMatchingClient('http://matching:4005', SECRET);
+    const client = createMatchingClient('http://matching:4005', SECRET, undefined);
     await client.submit(MARKET, {
       orderId: 'order-gtd',
       accountId: 'account-1',
@@ -359,7 +359,7 @@ describe('amend — PATCH with AMEND proof and expected version', () => {
         );
       }),
     );
-    const client = createMatchingClient('http://matching:4005', SECRET);
+    const client = createMatchingClient('http://matching:4005', SECRET, undefined);
 
     const result = await client.amend(MARKET, 'order-1', {
       expectedVersion: 1,
@@ -394,7 +394,7 @@ describe('amend — PATCH with AMEND proof and expected version', () => {
       evidenceRefs: ['evidence-1'],
     };
     const lifecycleProof = createLifecycleAdmissionProof(snapshot, decideMarketAction(snapshot, 'AMEND'), 'AMEND');
-    const client = createMatchingClient('http://matching:4005', SECRET);
+    const client = createMatchingClient('http://matching:4005', SECRET, undefined);
 
     await expect(client.amend(MARKET, 'order-1', { expectedVersion: 1, qty: '1', lifecycleProof })).resolves.toMatchObject({
       accepted: false,
@@ -416,7 +416,7 @@ describe('submit — reduceOnly', () => {
         );
       }),
     );
-    const client = createMatchingClient('http://matching:4005', SECRET);
+    const client = createMatchingClient('http://matching:4005', SECRET, undefined);
     await client.submit(MARKET, {
       orderId: 'order-ro',
       accountId: 'account-1',
@@ -446,7 +446,7 @@ describe('submit tif PO', () => {
         );
       }),
     );
-    const client = createMatchingClient('http://matching:4005', SECRET);
+    const client = createMatchingClient('http://matching:4005', SECRET, undefined);
     await client.submit(MARKET, {
       orderId: 'order-po',
       accountId: 'account-1',
@@ -486,7 +486,7 @@ describe('massCancel — matching POST, owner is accountId, no session', () => {
         );
       }),
     );
-    const client = createMatchingClient('http://matching:4005', SECRET);
+    const client = createMatchingClient('http://matching:4005', SECRET, undefined);
     const result = await client.massCancel(MARKET, { accountId: 'desk' });
     expect(requestMethod).toBe('POST');
     expect(requestUrl).toBe(`http://matching:4005/markets/${MARKET}/orders/mass-cancel`);
@@ -499,7 +499,7 @@ describe('massCancel — matching POST, owner is accountId, no session', () => {
 
   it('matching 400 missing account is a refused mass-cancel, not MatchingUnavailable', async () => {
     stubFetch(new Response(JSON.stringify({ code: 'BadRequest' }), { status: 400 }));
-    const client = createMatchingClient('http://matching:4005', SECRET);
+    const client = createMatchingClient('http://matching:4005', SECRET, undefined);
     await expect(client.massCancel(MARKET, { accountId: '' })).resolves.toMatchObject({
       accepted: false,
       rejected: { code: 'missing_account' },

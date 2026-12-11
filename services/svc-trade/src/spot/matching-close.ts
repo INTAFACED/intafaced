@@ -42,7 +42,7 @@ export async function getNetPosition(
   internalSecret: string,
   marketId: string,
   accountId: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
   timeoutMs: number = MATCHING_FETCH_MS,
 ): Promise<Amount> {
   const url = baseUrl.replace(/\/$/, '');
@@ -82,7 +82,7 @@ export async function postClosePosition(
   internalSecret: string,
   marketId: string,
   request: MatchingCloseRequest,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
   timeoutMs: number = MATCHING_FETCH_MS,
 ): Promise<EngineSubmitResult> {
   const url = baseUrl.replace(/\/$/, '');
@@ -114,7 +114,7 @@ export async function postClosePosition(
 export function createMatchingClient(
   baseUrl: string,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
   options: { timeoutMs?: number } = {},
 ): MatchingClientWithClose {
   const inner = createMatchingClientInner(baseUrl, internalSecret, s2s, options);

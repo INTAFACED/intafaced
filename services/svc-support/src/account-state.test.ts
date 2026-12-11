@@ -26,14 +26,14 @@ describe('account state read port', () => {
   });
 
   it('an empty S2S secret is a named refuse, not silent dark', async () => {
-    const client = createAccountStateClient('http://identity:4002', '');
+    const client = createAccountStateClient('http://identity:4002', '', undefined);
     await expect(client.stateOf(USER)).rejects.toBeInstanceOf(IdentityGroundingUnwiredError);
     await expect(client.stateOf(USER)).rejects.toMatchObject({ code: IDENTITY_GROUNDING_UNWIRED });
   });
 
   it('reads the published projection over S2S credentials', async () => {
     const spy = stubFetch(() => json({ userId: USER, status: 'frozen', kycTier: 'basic' }));
-    const client = createAccountStateClient('http://identity:4002/', SECRET);
+    const client = createAccountStateClient('http://identity:4002/', SECRET, undefined);
 
     expect(await client.stateOf(USER)).toEqual({ userId: USER, status: 'frozen', kycTier: 'basic' });
 
@@ -58,7 +58,7 @@ describe('account state read port', () => {
 
     for (const [name, impl] of cases) {
       stubFetch(impl);
-      const client = createAccountStateClient('http://identity:4002', SECRET);
+      const client = createAccountStateClient('http://identity:4002', SECRET, undefined);
       expect(await client.stateOf(USER), name).toBeNull();
       vi.unstubAllGlobals();
     }
@@ -66,14 +66,14 @@ describe('account state read port', () => {
 
   it('a user id is url-encoded into the path, not concatenated', async () => {
     const spy = stubFetch(() => json({ userId: USER, status: 'active', kycTier: 'none' }));
-    await createAccountStateClient('http://identity:4002', SECRET).stateOf('../rank/x y');
+    await createAccountStateClient('http://identity:4002', SECRET, undefined).stateOf('../rank/x y');
     expect(String(spy.mock.calls[0]![0])).toBe('http://identity:4002/internal/account/..%2Frank%2Fx%20y');
   });
 
   it('a body whose userId is not the one we asked about is unread, not swapped', async () => {
     const OTHER = '99999999-9999-4999-8999-999999999999';
     stubFetch(() => json({ userId: OTHER, status: 'active', kycTier: 'none' }));
-    const client = createAccountStateClient('http://identity:4002', SECRET);
+    const client = createAccountStateClient('http://identity:4002', SECRET, undefined);
     expect(await client.stateOf(USER)).toBeNull();
   });
 });

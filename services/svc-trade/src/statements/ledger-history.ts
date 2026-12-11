@@ -49,7 +49,7 @@ type WireLine = {
 export function createLedgerPages(
   baseUrl: string,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
 ): LedgerPages {
   const call = createLedgerTransport({
     baseUrl,

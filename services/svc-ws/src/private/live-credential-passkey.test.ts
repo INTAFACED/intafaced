@@ -19,6 +19,7 @@ function port(account: unknown, http = 200, opts?: { identityUrl?: string; secre
       return LIVE_KEY;
     },
     sessionPasskey: {
+      s2s: undefined,
       identityUrl: opts?.identityUrl ?? 'http://identity.test',
       identityOwnershipSecret: opts?.secret ?? SECRET,
       fetch: async () =>

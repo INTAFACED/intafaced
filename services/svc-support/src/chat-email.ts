@@ -36,7 +36,7 @@ const FETCH_MS = 5_000;
 export function createIdentityChatMail(
   baseUrl: string,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
   fetchFn: typeof globalThis.fetch = globalThis.fetch,
 ): ChatMailPort {
   const target = `${baseUrl.replace(/\/+$/, '')}${SERVICE_MAIL_PATH}`;

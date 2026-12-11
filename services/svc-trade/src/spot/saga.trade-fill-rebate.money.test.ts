@@ -95,7 +95,7 @@ const settleRebateFill: MoneyDoorScenario = {
     const realFetch = globalThis.fetch;
     globalThis.fetch = fetchImpl;
     try {
-      const trade = tradeOver(database(), createLedgerClient('http://ledger.test', SECRET), matching, REBATE_SCHEDULE, {
+      const trade = tradeOver(database(), createLedgerClient('http://ledger.test', SECRET, undefined), matching, REBATE_SCHEDULE, {
         affiliateAccrue,
       });
       await trade.settleFillEvent({

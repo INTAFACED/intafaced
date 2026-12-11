@@ -272,7 +272,7 @@ describe('matchBookedFeeCapture', () => {
       return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
     }) as typeof fetch;
     try {
-      const tx = await createLedgerClient('http://ledger.test', 'test-internal-service-secret-32-chars').getTxByKey(key);
+      const tx = await createLedgerClient('http://ledger.test', 'test-internal-service-secret-32-chars', undefined).getTxByKey(key);
       expect(tx?.meta).toEqual({});
       expect(matchBookedFeeCapture(payment, tx!, fee({ houseFeesAccountId: 'fees-http', receivableAccountId: 'recv-http' }))).toEqual({
         ledgerTxId: txId,

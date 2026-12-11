@@ -825,7 +825,7 @@ export function createOpsRouter(
     capital: createCapitalRouter(
       new CapitalDesk({
         store: desks.capital,
-        sources: desks.capitalSources ?? createCapitalSources({}),
+        sources: desks.capitalSources ?? createCapitalSources({ s2s: undefined }),
         approvals: desks.approvals,
         ...(desks.capitalVenues ? { venues: desks.capitalVenues } : {}),
         now: () => new Date(now()),

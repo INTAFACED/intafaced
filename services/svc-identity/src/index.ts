@@ -402,7 +402,7 @@ if (env.PAY_URL) {
       secret: env.INTERNAL_SERVICE_SECRET,
       userId,
       ...(user ? { user } : {}),
-      ...(outS2s ? { s2s: outS2s } : {}),
+      s2s: outS2s,
     });
   });
   auth.usePayStepUpRoleSource(async ({ userId, merchantId }) => {
@@ -411,7 +411,7 @@ if (env.PAY_URL) {
       secret: env.INTERNAL_SERVICE_SECRET,
       userId,
       merchantId,
-      ...(outS2s ? { s2s: outS2s } : {}),
+      s2s: outS2s,
     });
     return {
       refundsCreate: grant.permissions['refunds.create'] === true,
@@ -799,7 +799,7 @@ export const appRouter = mergeRouters(
     leadCheck: httpLeadCheck({
       url: env.IDENTITY_CLOSURE_TRADE_URL,
       secret: closureSecret,
-      ...(outS2s ? { s2s: { signer: outS2s.signer, mode: outS2s.mode } } : {}),
+      s2s: outS2s ? { signer: outS2s.signer, mode: outS2s.mode } : undefined,
     }),
   }),
   createApiRateLimitsRouter(sql, ratePolicy),
@@ -1154,56 +1154,56 @@ registerRotationRequestRoutes(app, {
   sql,
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
-  ...(doorS2s ? { s2s: doorS2s } : {}),
+  s2s: doorS2s,
 });
 
 registerServiceMailRoute(app, {
   queue: (input) => auth.queueServiceMail(input),
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
-  ...(doorS2s ? { s2s: doorS2s } : {}),
+  s2s: doorS2s,
 });
 
 registerWalletSignatureVerifyRoute(app, {
   verify: (input) => verifyWalletSignature((userId) => signingAccount(sql, userId), input),
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
-  ...(doorS2s ? { s2s: doorS2s } : {}),
+  s2s: doorS2s,
 });
 
 registerLinkedWalletsRoute(app, {
   read: (userId) => linkedWallets(sql, userId),
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
-  ...(doorS2s ? { s2s: doorS2s } : {}),
+  s2s: doorS2s,
 });
 
 registerSupportDeskLayoutsRoute(app, {
   read: (userId) => deskLayoutsFor(sql, userId),
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
-  ...(doorS2s ? { s2s: doorS2s } : {}),
+  s2s: doorS2s,
 });
 
 registerAgentKeyReadRoute(app, {
   read: (userId, keyId) => readAgentKey(sql, userId, keyId),
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
-  ...(doorS2s ? { s2s: doorS2s } : {}),
+  s2s: doorS2s,
 });
 
 registerAgentKeyCallsRoute(app, {
   read: (userId, keyId, limit) => readAgentKeyCalls(sql, userId, keyId, limit),
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
-  ...(doorS2s ? { s2s: doorS2s } : {}),
+  s2s: doorS2s,
 });
 
 registerTrustedDeviceReadRoute(app, {
   read: (userId, deviceId) => auth.trustedDeviceState(userId, deviceId),
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
-  ...(doorS2s ? { s2s: doorS2s } : {}),
+  s2s: doorS2s,
 });
 
 registerRecoveryClaimVerifyRoute(app, {
@@ -1211,7 +1211,7 @@ registerRecoveryClaimVerifyRoute(app, {
   estates: (heirUserId) => listRecoveryEstates(sql, heirUserId),
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
-  ...(doorS2s ? { s2s: doorS2s } : {}),
+  s2s: doorS2s,
 });
 
 registerApiKeyOwnershipRoute(app, {

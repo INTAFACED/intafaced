@@ -126,7 +126,7 @@ function requireIdentityProvisionSigner(auth: IdentityProvisionAuth | undefined)
     service: 'svc-protocol',
     audience: 'svc-identity',
     legacySecret: secret,
-    ...(auth?.signer ? { s2s: { signer: auth.signer, mode: auth.s2sMode ?? 'dual' } } : {}),
+    s2s: auth?.signer ? { signer: auth.signer, mode: auth.s2sMode ?? 'dual' } : undefined,
   });
   return ({ method, url, body, forwarded }) =>
     sign(body, {

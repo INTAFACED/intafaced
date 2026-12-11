@@ -27,7 +27,7 @@ const reputationBody = z.object({ merchant: z.boolean().nullable() });
 function createP2pMerchantMembership(
   baseUrl: string,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
   fetchFn: typeof globalThis.fetch = globalThis.fetch,
 ): AudienceMembership {
   const base = baseUrl.replace(/\/+$/, '');
@@ -56,7 +56,7 @@ function createP2pMerchantMembership(
 
 export function audienceMembershipFromEnv(
   env: { P2P_URL?: string | undefined },
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
 ): AudienceMembership | null {
   const url = env.P2P_URL?.trim() ?? '';
   const secret = process.env.INTERNAL_SERVICE_SECRET?.trim() ?? '';

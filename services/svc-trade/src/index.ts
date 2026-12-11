@@ -380,6 +380,7 @@ const tradingControls = new TradingControls(
       env.IDENTITY_ADMISSION_SECRET !== env.INTERNAL_SERVICE_SECRET && env.IDENTITY_ADMISSION_SECRET !== env.EDGE_PRINCIPAL_SECRET
         ? env.IDENTITY_ADMISSION_SECRET
         : undefined,
+    s2s: outS2s,
   }),
 );
 const matching = createMatchingClient(env.MATCHING_URL, env.INTERNAL_SERVICE_SECRET, outS2s);

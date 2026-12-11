@@ -44,7 +44,12 @@ describe('bounded exact-body guest ingress', () => {
     const address = server.address();
     if (!address || typeof address === 'string') throw new Error('fixture address missing');
     try {
-      const client = createOutreachNotificationClient({ notifyUrl: `http://127.0.0.1:${address.port}`, secret, timeoutMs: 20_000 });
+      const client = createOutreachNotificationClient({
+        s2s: undefined,
+        notifyUrl: `http://127.0.0.1:${address.port}`,
+        secret,
+        timeoutMs: 20_000,
+      });
       const sent = client.send(input);
       const starvedUntil = Date.now() + 3_500;
       while (Date.now() < starvedUntil);
@@ -68,28 +73,32 @@ describe('bounded exact-body guest ingress', () => {
   });
   it('refuses missing config, redirects, foreign/malformed receipts and bounds stuck fetch or body independently of abort', async () => {
     const fetcher = vi.fn<typeof fetch>();
-    expect(await createOutreachNotificationClient({ fetcher }).send(input)).toBeNull();
+    expect(await createOutreachNotificationClient({ s2s: undefined, fetcher }).send(input)).toBeNull();
     expect(fetcher).not.toHaveBeenCalled();
     const configured = { notifyUrl: 'https://notify.invalid', secret };
     for (const data of [{ notificationId: randomUUID(), businessKey: 'foreign', status: 'accepted' }, { status: 'accepted' }]) {
       expect(
         await createOutreachNotificationClient({
+          s2s: undefined,
           ...configured,
           fetcher: vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({ result: { data } }), { status: 200 })),
         }).send(input),
       ).toBeNull();
     }
     fetcher.mockResolvedValue(new Response('{}', { status: 307 }));
-    expect(await createOutreachNotificationClient({ ...configured, fetcher }).send(input)).toBeNull();
+    expect(await createOutreachNotificationClient({ s2s: undefined, ...configured, fetcher }).send(input)).toBeNull();
     expect(fetcher.mock.calls.at(-1)?.[1]).toMatchObject({ redirect: 'error', cache: 'no-store' });
     vi.useFakeTimers();
     try {
-      const stuckFetch = createOutreachNotificationClient({ ...configured, fetcher: () => new Promise<Response>(() => undefined) }).send(
-        input,
-      );
+      const stuckFetch = createOutreachNotificationClient({
+        s2s: undefined,
+        ...configured,
+        fetcher: () => new Promise<Response>(() => undefined),
+      }).send(input);
       await vi.advanceTimersByTimeAsync(3000);
       expect(await stuckFetch).toBeNull();
       const stuckBody = createOutreachNotificationClient({
+        s2s: undefined,
         ...configured,
         fetcher: vi.fn<typeof fetch>().mockResolvedValue({ ok: true, json: () => new Promise(() => undefined) } as Response),
       }).send(input);

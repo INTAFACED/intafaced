@@ -115,7 +115,7 @@ function lookupError(path: string, detail: string): Error {
 export function createLedgerClient(
   baseUrl: string,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
 ): AffiliatePayoutLedger {
   const callTransport = createLedgerTransport({
     baseUrl,

@@ -44,7 +44,7 @@ describe('identity limit override read (J-ops-console-04 #12)', () => {
   }
 
   const client = (baseUrl: string, timeoutMs?: number) =>
-    createIdentityLimitOverrideClient({ baseUrl, internalSecret: SECRET, timeoutMs, now: () => NOW });
+    createIdentityLimitOverrideClient({ baseUrl, internalSecret: SECRET, s2s: undefined, timeoutMs, now: () => NOW });
 
   afterEach(async () => {
     seen.length = 0;
@@ -94,6 +94,6 @@ describe('identity limit override read (J-ops-console-04 #12)', () => {
 
   it('refuses when the transport is down, and to build without a real secret', async () => {
     await expect(client('http://127.0.0.1:1', 200)(USER, 'USDT')).rejects.toThrow(/identity/);
-    expect(() => createIdentityLimitOverrideClient({ baseUrl: 'http://identity', internalSecret: '' })).toThrow(/secret/);
+    expect(() => createIdentityLimitOverrideClient({ baseUrl: 'http://identity', internalSecret: '', s2s: undefined })).toThrow(/secret/);
   });
 });

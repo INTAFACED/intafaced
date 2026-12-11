@@ -13,7 +13,7 @@ const txByKeyWire = z.discriminatedUnion('found', [
 export function createStaffHoldLedger(options: {
   ledgerUrl?: string;
   secret?: string;
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode };
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
 }): StaffHoldLedger | undefined {
   const credentialed = Boolean(options.secret && options.secret.length >= 32) || options.s2s?.mode === 'keypair';
   if (!options.ledgerUrl || !credentialed) return undefined;

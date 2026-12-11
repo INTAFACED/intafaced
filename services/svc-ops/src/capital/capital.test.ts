@@ -354,7 +354,7 @@ describe('capital monitor (J-ops-console-24 #1)', () => {
 
 describe('capital sources', () => {
   it('reads unwired sources as unavailable, naming each', async () => {
-    const s = createCapitalSources({});
+    const s = createCapitalSources({ s2s: undefined });
     expect(await s.ownFunds()).toMatchObject({ ok: false, code: 'ops.capital.source_unavailable', message: /^svc-ledger: not wired/ });
     expect(await s.partnerReserves()).toMatchObject({ ok: false, message: /^svc-bank: not wired/ });
   });
@@ -366,6 +366,7 @@ describe('capital sources', () => {
       ['http://bank:2/internal/capital/partner-reserves', { asOf: LEDGER_AT, partners: [{ partner: 'bank', reserve: 0 }] }],
     ]);
     const s = createCapitalSources({
+      s2s: undefined,
       ledgerUrl: 'http://ledger:1',
       bankUrl: 'http://bank:2',
       secret: 'x'.repeat(40),
@@ -378,6 +379,7 @@ describe('capital sources', () => {
     expect(await s.partnerReserves()).toMatchObject({ ok: false, message: 'svc-bank: answered in a shape this service does not read.' });
     expect(asked).toEqual(['http://ledger:1/trpc/ownFunds', 'http://bank:2/internal/capital/partner-reserves']);
     const refused = createCapitalSources({
+      s2s: undefined,
       ledgerUrl: 'http://ledger:1',
       secret: 'x'.repeat(40),
       fetcher: (async () => new Response('{}', { status: 403 })) as typeof fetch,

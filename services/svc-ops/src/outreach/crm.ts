@@ -144,7 +144,7 @@ export class OutreachCrm {
     private readonly sql: Sql | null,
     private readonly configuration: unknown,
     private readonly now: () => Date = () => new Date(),
-    notify: OutreachNotificationPort = createOutreachNotificationClient({}),
+    notify: OutreachNotificationPort = createOutreachNotificationClient({ s2s: undefined }),
     archivePublisher?: ArchivePublisher,
   ) {
     this.privacy = new OutreachPrivacy(sql, configuration, notify, now, archivePublisher);

@@ -115,7 +115,11 @@ describe('merchantMetrics.settlementAssets', { timeout: 30_000 }, () => {
       { sql, pay: balances ?? pay, trees: new SubMerchantService(sql), rails: { health: () => [] } },
       settlementAssets === undefined ? {} : { settlementAssets },
     );
-    const founderAuthority = createFounderAuthority({ identityUrl: 'https://identity.invalid', serviceSecret: 's'.repeat(32) });
+    const founderAuthority = createFounderAuthority({
+      s2s: undefined,
+      identityUrl: 'https://identity.invalid',
+      serviceSecret: 's'.repeat(32),
+    });
     return createPayNamespaces({ founderAuthority, metrics }).createCaller(ctxOf(principal(userId))) as Caller;
   }
   const failure = async (p: Promise<unknown>) => {

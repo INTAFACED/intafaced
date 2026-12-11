@@ -11,7 +11,7 @@ export function createIdentityAuthorityClient(options: {
   baseUrl: string;
   secret: string;
   fetch?: typeof globalThis.fetch;
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode };
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
 }): CurrentAuthorityPort {
   const url = new URL(options.baseUrl);
   if (

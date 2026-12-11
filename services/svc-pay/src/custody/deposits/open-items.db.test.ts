@@ -142,7 +142,7 @@ describe('founderAdmin.depositOpenItems (real Postgres)', () => {
     adminStop = admin.stop;
     db = await createTestDatabase({ service: 'pay', url: admin.url, migrations });
     const router = createPayNamespaces({
-      founderAuthority: createFounderAuthority({ ...identity, fetcher }),
+      founderAuthority: createFounderAuthority({ s2s: undefined, ...identity, fetcher }),
       depositOpenItems: { sql: db.sql },
     });
     api = (principal, service = null) => router.createCaller(ctxOf(principal, service));

@@ -72,7 +72,7 @@ describe('createSubAccountOwnershipClient — body-bound GET', () => {
       }),
     );
 
-    await expect(createSubAccountOwnershipClient('http://identity.example', SECRET).get(SUB)).resolves.toEqual(row);
+    await expect(createSubAccountOwnershipClient('http://identity.example', SECRET, undefined).get(SUB)).resolves.toEqual(row);
 
     expect(method).toBe('GET');
     expect(url).toBe(`http://identity.example/internal/sub-accounts/${SUB}`);
@@ -87,7 +87,7 @@ describe('createSubAccountOwnershipClient — body-bound GET', () => {
       'fetch',
       vi.fn(async () => new Response('missing', { status: 404 })),
     );
-    await expect(createSubAccountOwnershipClient('http://identity.example', SECRET).get(SUB)).resolves.toBeNull();
+    await expect(createSubAccountOwnershipClient('http://identity.example', SECRET, undefined).get(SUB)).resolves.toBeNull();
   });
 
   it('fails closed on 401', async () => {
@@ -95,7 +95,7 @@ describe('createSubAccountOwnershipClient — body-bound GET', () => {
       'fetch',
       vi.fn(async () => new Response('unauthenticated', { status: 401 })),
     );
-    await expect(createSubAccountOwnershipClient('http://identity.example', SECRET).get(SUB)).rejects.toMatchObject({
+    await expect(createSubAccountOwnershipClient('http://identity.example', SECRET, undefined).get(SUB)).rejects.toMatchObject({
       code: 'trade.sub_account_unavailable',
     });
   });
