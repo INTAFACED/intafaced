@@ -4,6 +4,7 @@ import path from 'node:path';
 import { test, expect } from './journey.mjs';
 import { ROOT } from './stack.mjs';
 import { ADMIN, founderSignIn } from './admin.mjs';
+import { DAY, utcMinuteOf } from './clock.mjs';
 import { TEST_VENUE, TEST_VENUE_B, testVenueAt, testVenueInfoAt, venueForThisFile } from './venue.mjs';
 
 // J-ops-console-28, "Our builder fees keep coming in because our builder address stays in the venue's required mode", in
@@ -232,12 +233,12 @@ test(`${J} #4 opens the builder address's recovery: how it is recovered if the f
 
   // The founder records how the address is recovered and when that was last tested.
   const method = `TEST: restore the builder address from its sealed recovery phrase held offline (run ${Date.now()})`;
-  const tested = new Date(Date.now() - 3 * 86_400_000);
-  tested.setUTCSeconds(0, 0);
+  const testedMinute = utcMinuteOf(Date.now() - 3 * DAY);
+  const tested = new Date(`${testedMinute}:00Z`);
   const form = page.getByTestId('builder-recovery-form');
   await form.locator('textarea[name="method"]').fill(method);
-  await form.locator('input[name="lastTestedAt"]').fill(tested.toISOString().slice(0, 16));
-  await form.getByRole('button', { name: 'Record' }).click();
+  await form.locator('input[name="lastTestedAt"]').fill(testedMinute);
+  await form.getByRole('button', { name: 'Record', exact: true }).click();
   await expect(page.locator('[data-outcome="ok"]')).toBeVisible();
 
   // Read back from the console's record, not the form: a fresh page load.
@@ -247,7 +248,7 @@ test(`${J} #4 opens the builder address's recovery: how it is recovered if the f
   await expect(rec.locator('[data-field="method"]')).toHaveText(method);
   await expect(rec.locator('[data-field="last-tested"]')).toHaveText(`${tested.toISOString().slice(0, 19).replace('T', ' ')} UTC`);
   await expect(rec.locator('[data-field="last-tested"]')).toHaveAttribute('data-at', tested.toISOString());
-  await expect(page.getByText('No recovery recorded')).toHaveCount(0);
+  await expect(page.getByText('No recovery recorded', { exact: false })).toHaveCount(0);
   await stepPicture(page);
   await founder?.context().close();
   founder = undefined;
