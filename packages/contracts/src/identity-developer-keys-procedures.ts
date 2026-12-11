@@ -25,16 +25,6 @@ import {
 } from './api-keys.js';
 import { defineProcedure, NO_INPUT, type RefusalStatus } from './procedure.js';
 
-/**
- * External: svc-identity's developer key doors (`developerKeys.*`), one record per call; the service mounts its whole router from
- * here (`services/svc-identity/src/developer-keys-router.ts`). Every person door refuses an API key or a sub-account
- * before anything is read (`identity.delegated_refused`, sent without a cause code); two doors are the edge's own.
- *
- * The four doors that take a fresh second factor (`create`, `setExpiry`, `rotate`, `approveRotation`) have no record yet:
- * a passkey assertion carries the browser's `clientExtensionResults`, any JSON, which the language-neutral export can't
- * say. They stay mounted by hand in the router until that shape has a record.
- */
-
 export const DEVELOPER_KEY_REFUSALS = {
   'auth.scope_empty': 'BAD_REQUEST',
   'auth.scope_unknown': 'BAD_REQUEST',

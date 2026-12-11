@@ -43,8 +43,7 @@ export async function migrateOutreach(sql: Sql, direction: 'up' | 'down' = 'up')
   );
   await sql.begin(async (tx) => {
     await tx`SELECT pg_advisory_xact_lock(hashtext('ops.crm.migrations'))`;
-    // External: A preprovisioned service role owns its schema, without database CREATE.
-    // PostgreSQL checks database CREATE even for CREATE SCHEMA IF NOT EXISTS.
+    // External: PostgreSQL checks database CREATE even for CREATE SCHEMA IF NOT EXISTS.
     const schema = await tx`SELECT 1 FROM pg_namespace WHERE nspname='ops'`;
     if (!schema.length) await tx`CREATE SCHEMA ops`;
     await tx`CREATE TABLE IF NOT EXISTS ops.crm_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`;

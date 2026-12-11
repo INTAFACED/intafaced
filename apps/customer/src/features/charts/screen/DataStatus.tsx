@@ -27,6 +27,10 @@ function chipText(status: DataStatus, t: Words): string {
   const word = t(CHIP_KEY[status.chip]);
   const showsAge = ['live', 'delayed', 'stale', 'down', 'threshold_unset'].includes(status.chip);
   if (!showsAge) return word;
+  if (status.chip === 'down' && status.feedStoppedAtMs !== null)
+    return status.stoppedAgeSeconds === null
+      ? `${word} · ${t('Status no age')}`
+      : `${word} · ${t('Status tick age', { seconds: String(status.stoppedAgeSeconds) })}`;
   return status.ageSeconds === null
     ? `${word} · ${t('Status no age')}`
     : `${word} · ${t('Status age', { seconds: String(status.ageSeconds) })}`;
@@ -77,6 +81,9 @@ export function StatusBanner({ status, format }: { status: DataStatus; format: (
   } else if (status.chip === 'book_unavailable') {
     kind = 'book';
     body = t('Banner book');
+  } else if (status.chip === 'down' && status.feedStoppedAtMs !== null) {
+    kind = 'down';
+    body = t('Banner feed stopped', { tick: format(status.feedStoppedAtMs) });
   } else if (status.chip === 'down') {
     kind = 'down';
     body = t('Banner down', { tick });

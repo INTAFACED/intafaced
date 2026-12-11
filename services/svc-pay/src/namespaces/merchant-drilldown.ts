@@ -14,8 +14,7 @@ export async function readMerchantDrilldown(deps: {
   window: PayMetricWindow;
 }): Promise<FounderMerchantDrilldown> {
   const { control, metrics, halts, window } = deps;
-  // External: Postgres returns uuid text in lowercase. Compare and answer in that form so an
-  // uppercase id still finds the merchant it names.
+  // External: Postgres returns uuid text in lowercase.
   const merchantId = deps.merchantId.toLowerCase();
   const [listed, record, metricsSnapshot, controlProfile, haltsView, pendingApprovals, openLimit, audit] = await Promise.all([
     metrics.reader.merchantList({ limit: 1, filter: { merchantId } }),

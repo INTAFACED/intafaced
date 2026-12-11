@@ -29,7 +29,7 @@ function normalisePayerName(name: string): string {
 
 export function givenPayerName(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
-  // External: A control character is never part of a name (and Postgres text cannot hold NUL): refused, not cleaned up.
+  // External: Postgres text cannot hold NUL.
   if (/\p{Cc}/u.test(raw.replace(/[\t\n\r]/g, ' '))) return null;
   const name = raw.trim().replace(/\s+/g, ' ');
   if (!name || name.length > PAYER_NAME_MAX || !normalisePayerName(name)) return null;
