@@ -16,19 +16,6 @@ import { admitEngineOrder, engineActor, restsStill, signForEngine, stopWorstPric
 import type { ServerAgentKeys } from './server-agent-keys.js';
 import { UserVenueDoorError, type UserVenueDoor } from './user-venue-door.js';
 
-/**
- * THE STOP AND TARGET OF AN ENTRY THAT STILL RESTS (J-derivatives-03 #4), on a venue that links no exits to an entry.
- *
- * Our engine reads the entry and, as each part fills, rests one reduce-only trigger order on that part at the venue, signed
- * by the protection key the person approved. No page has to be open. Until that key is approved the exit waits, and its
- * list says what has filled with no exit.
- *
- * Crash points: none strands funds (no value moves through INTAFACED, and the ledger posts nothing). Each part's order is
- * stored under `protection:<owner>:<kind>:<client key>:<n>:<filled>` before it is sent, and what is already covered is
- * read back from those stored orders, never kept beside them: a worker that stops after sending one never sends it twice.
- */
-
-/** How often one entry is read, and how long an unapproved key waits before the venue's agents are read again. */
 const ENTRY_READ_MS = 5_000;
 const UNAPPROVED_READ_MS = 15_000;
 const FAILED_SHOWN_MS = 24 * 60 * 60 * 1000;
@@ -45,7 +32,6 @@ export interface EntryExitsDeps extends EngineGates {
 
 export class VenueEntryExits {
   private readonly nextRead = new Map<string, number>();
-  /** Exits whose filled position was not there on the last read: a second read that agrees ends them. */
   private readonly positionGone = new Set<string>();
 
   constructor(private readonly deps: EntryExitsDeps) {}
@@ -87,7 +73,6 @@ export class VenueEntryExits {
     };
   }
 
-  /** One pass of our engine over every entry with an exit still waiting. */
   async tick(): Promise<void> {
     const entries = new Map<string, EntryExit[]>();
     for (const row of await this.deps.store.waiting()) {
@@ -111,7 +96,6 @@ export class VenueEntryExits {
     }
   }
 
-  /** Sets what one entry's fills are due. False: a part waits for the person to approve the protection key. */
   private async pass({ venueId, owner, entryKey }: EntryExit, rows: readonly EntryExit[]): Promise<boolean> {
     const venue = await this.deps.door.venue();
     if (venue.venue.id !== venueId) return true;
@@ -140,10 +124,6 @@ export class VenueEntryExits {
     return approved;
   }
 
-  /**
-   * What this exit's stored orders cover of the entry's fills, read from the orders themselves. A refused one answers the
-   * venue's words; one signed with no definite answer is sent again as its stored bytes (`sending`).
-   */
   private async covered(row: EntryExit): Promise<{ covered: Amount; sent: number } | 'sending' | string> {
     const actor = engineActor(row.userId, 'none');
     const stored = await this.deps.door.storedByPrefix(actor, `${partPrefix(row)}:`);
@@ -235,12 +215,10 @@ export class VenueEntryExits {
   }
 }
 
-/** A refusal of the order itself, in its words; null for a venue that is down, a busy key or a failed read, tried again. */
 function orderRefusal(err: unknown): string | null {
   if (err instanceof VenueRefusalError) return err.refusal.code === 'venue_down' ? null : err.refusal.detail;
   if (err instanceof UserVenueDoorError) return err.status >= 500 || err.code.startsWith('idempotency.') ? null : err.message;
   return null;
 }
 
-/** What every order of one exit is stored under; its own list shows them as the position's exit orders (protections.ts). */
 const partPrefix = (row: EntryExit) => `protection:${row.owner}:${row.kind}:${row.clientKey}`;

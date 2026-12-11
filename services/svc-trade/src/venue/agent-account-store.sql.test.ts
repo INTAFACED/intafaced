@@ -76,7 +76,6 @@ describe('SqlAgentAccountStore on Postgres (trade.user_venue_agent_accounts, tra
     const limits = { maxOrderNotional: a('50'), maxLeverage: 2, maxDailyLoss: a('25.5') };
     await store.lockedUpdate(USER, ACCOUNT, async () => ({ limits }));
     expect((await store.find(USER, ACCOUNT))?.limits).toEqual(limits);
-    // Another field's update leaves them as they were.
     await store.update(USER, ACCOUNT, { cap: a('200') });
     expect((await store.find(USER, ACCOUNT))?.limits).toEqual(limits);
     await expect(
@@ -98,7 +97,6 @@ describe('SqlAgentAccountStore on Postgres (trade.user_venue_agent_accounts, tra
       store.reserveMove(move('5a5a5a5a-0000-4000-8000-0000000002d1', '40'), (_acc, moves) => room(moves, '40')),
     ]);
     expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
-    // The same move id again is the stored move, not a second one.
     const replay = await store.reserveMove(move('5a5a5a5a-0000-4000-8000-0000000001d1', '40'), () => {
       throw new Error('a stored move is never judged again');
     });
@@ -125,7 +123,6 @@ describe('SqlAgentAccountStore on Postgres (trade.user_venue_agent_accounts, tra
 
   it('one open submitted many times at once stores one account and answers every call with it, never 23505 on the agent key (#8886)', async () => {
     const store = new SqlAgentAccountStore(db!.sql);
-    // The same open carries the same (user_id, account_id) and the same agent_address, the address made from them.
     for (let round = 0; round < 40; round += 1) {
       const id = `5a5a5a5a-0000-4000-8000-${(0x100000000 + round).toString(16).padStart(12, '0')}`;
       const same: AgentAccountRecord = { ...account, accountId: id, agentAddress: `0x${(0xb100 + round).toString(16).padStart(40, '0')}` };

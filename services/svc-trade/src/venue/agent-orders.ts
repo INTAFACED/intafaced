@@ -38,53 +38,13 @@ import { assertNotSelfFrozen, freezePrincipal } from './self-freeze.js';
 import { dailyLossOf, startOfUtcDay } from './daily-loss.js';
 import { AGENT_ORDER_PREFIX, UserVenueDoorError, type UserVenueDoor } from './user-venue-door.js';
 
-/**
- * THE ASSISTANT'S TRADE PATH (J-agents-21 #6 #7 #8 #10; piece 1: svc-trade, spot; piece 2: perpetuals). The person's own outside assistant calls our
- * API with an `agent` API key the person made; the person binds that key to one of their open agent accounts; from then on
- * every order from that key is placed on that account's venue sub-account and nowhere else.
- *
- * Money (J-agents-21): INTAFACED holds and moves nothing, and the ledger posts nothing. The order locks and fills only on
- * the agent's venue sub-account, as the venue reports it. Before the agent key signs, `CappedAgentSigner` holds the order
- * to the person's cap and the owner's drain bounds (venue-contracts agent-cap.ts); the key it signs with is the venue
- * agent key derived for that account (agent-key.ts), which the venue lets trade that sub-account and nothing else (no
- * move, no withdrawal). The main venue account is never named: the account an order is prepared on is read from the
- * connection's agent account, never from the request.
- *
- * A perpetual (#8) opens isolated on the agent's venue account, at the leverage the assistant names: before the order,
- * the agent key sets that market's leverage and isolated margin on the sub-account (`update_leverage`, held to the cap and
- * the owner's market list like an order, sent once under `agent:leverage:<keyId>:<clientOrderId>`), unless the venue's
- * record already shows exactly that setting. The venue then takes the margin on the sub-account and nowhere else. A
- * reduce-only order (a close) changes no setting.
- *
- * Each order is sent once: it is stored under `agent:order:<keyId>:<clientOrderId>`, the assistant's own client order id
- * as the business key, and the venue's client order id derives from it. A retry with the same id reads the venue's record
- * by that client order id first and re-sends only the stored, signed bytes, never a new signature on a new nonce.
- *
- * Crash points (whose funds are stranded?): none, ever. Before the signature nothing exists outside our store. After it,
- * the bytes are stored before they are sent; a lost answer is read back by client order id; the order can only rest or
- * fill on the person's own sub-account, which their wallet controls.
- *
- * One signer per agent key, in this process (agent-cap.ts: "the service holding the agent key runs exactly one signer for
- * it"); every cap check reads both in-memory reservations and every stored signed order or leverage change on the
- * sub-account without a definite venue answer (`door.pendingAgentActions`), alongside the venue's own record of resting
- * orders, so a restart never forgets an unsettled signed order.
- */
-
-/** The scopes an assistant's key may hold, and the one it must: trading, never moving funds or settings. */
 const AGENT_KEY_TRADE_SCOPES: ReadonlySet<string> = new Set(['trade:read', 'trade:write']);
 
 export const agentOrderKey = (keyId: string, clientOrderId: string) => `${AGENT_ORDER_PREFIX}${keyId}:${clientOrderId}`;
-/** The business key of the leverage setting an assistant's perpetual order needs first (#8). */
 export const agentLeverageKey = (keyId: string, clientOrderId: string) => `agent:leverage:${keyId}:${clientOrderId}`;
-/**
- * #12: the business key of the person's own `revoke_agent` for an agent account's venue agent. Once an action is stored
- * under it, our copy of that account's venue agent key is dropped: it signs nothing more, for any key connected to it.
- */
 export const agentRevokeKey = (accountId: string) => `agent:account:${accountId}:revoke`;
-/** #12: the business key of the one cancel a revoke sends for one of the assistant's resting orders (its order key). */
 const agentRevokeCancelKey = (keyId: string, orderKey: string) => `agent:revoke:${keyId}:cancel:${orderKey}`;
 const revokeCancelPrefix = (keyId: string) => `agent:revoke:${keyId}:cancel:`;
-/** 1x in basis points of 1x, the unit a venue's leverage travels in. */
 const ONE_X_BPS = 10_000;
 const LEVERAGE_RE = /^[1-9][0-9]{0,2}$/;
 
@@ -93,7 +53,6 @@ const CLIENT_ORDER_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const DECIMAL_RE = /^[0-9]+(\.[0-9]+)?$/;
 const TWO = parseAmount('2');
 
-/** The venue refused the assistant's order on its own record (not enough funds, say): its words, with the venue named. */
 export class AgentVenueRefusal extends Error {
   constructor(
     readonly refusal: VenueRefusal,
@@ -110,32 +69,22 @@ export interface AgentConnectionView {
   readonly accountId: string;
   readonly subAccount: string | null;
   readonly connectedAt: Date;
-  /**
-   * #19: the key's end date, as identity holds it: `null` when it has none; after it, every call with the key is refused
-   * at the door. Unknown (`known: false`) only when identity could not be asked just now.
-   */
   readonly expiry: { readonly known: true; readonly expiresAt: Date | null } | { readonly known: false };
 }
 
-/** #12: the assistant revoked. */
 export interface AgentRevokeView {
   readonly keyId: string;
   readonly accountId: string;
   readonly subAccount: string | null;
-  /** When the connection ended: from then on the key places nothing on the account. */
   readonly endedAt: Date;
-  /** The assistant's orders resting when it was revoked, each cancelled once on the venue, as the venue answered. */
   readonly cancels: readonly {
     readonly orderKey: string;
     readonly venueClientOrderId: string | null;
     readonly symbol: string;
     readonly state: 'cancelled' | 'refused' | 'unknown';
   }[];
-  /** True once our copy of the account's venue agent key is dropped: it signs nothing more. */
   readonly agentKeyDropped: boolean;
-  /** The venue agent behind the key, and whether the venue still lists it on the agent account, as it reports it. */
   readonly agent: { readonly address: string; readonly onVenue: boolean };
-  /** The venue's revoke of that agent, for the person's wallet to sign, until the venue no longer lists it. */
   readonly next: NextSignature | null;
   readonly test: boolean;
 }
@@ -143,16 +92,12 @@ export interface AgentRevokeView {
 export interface AgentOrderView {
   readonly actionKey: string;
   readonly clientOrderId: string;
-  /** `agent:<keyId>`: /trade/orders tags it "by your assistant". */
   readonly origin: string;
   readonly venueId: string;
-  /** The agent's own venue sub-account: the only account this route ever names. */
   readonly account: { readonly owner: string; readonly subAccount: string };
-  /** `accepted`: the venue's record of the order. `unknown`: sent, no definite answer yet; retry the same clientOrderId. */
   readonly state: 'accepted' | 'unknown';
   readonly order: UserVenueOrder | null;
   readonly asOf: Date | null;
-  /** True when this answer is the venue's record of an order sent earlier under the same clientOrderId: nothing was sent now. */
   readonly replayed: boolean;
   readonly test: boolean;
 }
@@ -164,7 +109,6 @@ export interface AgentOrdersDeps {
   readonly keys: AgentKeyReader;
   readonly stepUp: StepUpCheck;
   readonly values: AgentAccountValues;
-  /** The owner's own freeze, read from identity before a connection or an assistant order (null refuses). */
   readonly freeze: AccountFreezeRead | null;
   readonly now: () => Date;
 }
@@ -188,7 +132,6 @@ function amountOf(value: unknown, label: string): Amount {
   return v;
 }
 
-/** The mid of a book's best bid and best ask; unknown when either side is empty (never a one-sided guess). */
 function midOf(book: { bids: readonly { price: Amount }[]; asks: readonly { price: Amount }[] }) {
   const bid = book.bids[0]?.price;
   const ask = book.asks[0]?.price;
@@ -198,20 +141,12 @@ function midOf(book: { bids: readonly { price: Amount }[]; asks: readonly { pric
 }
 
 export class AgentOrders {
-  /** One capped signer per agent key (by its address), so two orders from one key can't both fit in the same room. */
   private readonly signers = new Map<string, CappedAgentSigner>();
-  /** The marks the signer for each key judges by, refreshed from the venue's books before each check. */
   private readonly holdingMarks = new Map<string, Map<string, Amount | null>>();
   private readonly orderMarks = new Map<string, Map<string, Amount | null>>();
 
   constructor(private readonly deps: AgentOrdersDeps) {}
 
-  /**
-   * Bind one of the person's own `agent` API keys to one of their open agent accounts. The person's own session only
-   * (never an API key: the assistant can't connect itself), with step-up, as every other agent-account write. Identity
-   * says the key is theirs, an agent key, live, and holding trade scopes only, before step-up is spent. A key has one
-   * active connection: the same key and account again is the same connection; another account refuses.
-   */
   async connect(
     principal: Principal,
     accountId: string,
@@ -281,11 +216,6 @@ export class AgentOrders {
     return this.connectedOrRefused(stored, principal.userId, id, account, expiresAt);
   }
 
-  /**
-   * #19: a key with an end date is connected only when the venue lets an agent permission last that long, counted from
-   * now. Later than the venue's maximum refuses naming it; a venue that declares no maximum refuses every dated key.
-   * Checked before step-up is spent, so a refused connect spends nothing.
-   */
   private async withinVenueAgentMax(expiresAt: Date): Promise<void> {
     const venue = (await this.deps.door.venue()).venue;
     const maxMs = venue.agentValidityMaxMs;
@@ -329,7 +259,6 @@ export class AgentOrders {
     };
   }
 
-  /** The person's keys that trade an agent account, each with its end date as identity holds it (#19). */
   async connections(principal: Principal): Promise<readonly AgentConnectionView[]> {
     assertPerson(principal);
     const rows = await this.deps.connections.listActive(principal.userId);
@@ -346,16 +275,10 @@ export class AgentOrders {
     return out;
   }
 
-  /**
-   * #9: true when `principal` is an API key that is or was ever connected to one of its person's agent accounts.
-   * Stays true after the connection ends so a revoked or frozen assistant key never gains main-account access;
-   * enforced in one place for REST and tRPC by `installAgentKeyConfinement` (agent-key-confinement.ts).
-   */
   async confined(principal: Principal): Promise<boolean> {
     return isConfinedAgentKey(this.deps.connections, principal);
   }
 
-  /** The connected key's agent account, open, or the typed refusal. */
   private async boundAccount(principal: Principal): Promise<{ keyId: string; account: AgentAccountRecord & { subAccount: string } }> {
     if (!isApiKeyPrincipal(principal) || principal.sub_account) {
       throw new AgentAccountError(
@@ -382,7 +305,6 @@ export class AgentOrders {
     return { keyId, account: a as AgentAccountRecord & { subAccount: string } };
   }
 
-  /** #12: refuses once the person revoked this account's venue agent (our copy of its key is dropped). */
   private async notRevoked(principal: Principal, a: AgentAccountRecord): Promise<void> {
     if (await this.deps.door.stored(principal, agentRevokeKey(a.accountId))) {
       throw new AgentAccountError(
@@ -394,11 +316,6 @@ export class AgentOrders {
     }
   }
 
-  /**
-   * #12: each revoked assistant whose venue revoke the person's wallet has not signed yet (or whose signed revoke the
-   * venue has not taken), one per agent account, with the key it was revoked under: the page asks the wallet again from
-   * this after a reload, since the connection itself has ended and is no longer listed. Reads only.
-   */
   async revokesWaiting(principal: Principal): Promise<readonly { readonly keyId: string; readonly accountId: string }[]> {
     assertPerson(principal);
     const out: { keyId: string; accountId: string }[] = [];
@@ -414,21 +331,6 @@ export class AgentOrders {
     return out;
   }
 
-  /**
-   * #12: the person revokes their assistant, from their own session (never an API key). In order, each step safe to
-   * repeat, so a crash anywhere is finished by the same call again:
-   *   1. The key's connection ends: from then on the key places nothing on the agent account (identity's own revoke of
-   *      the API key, which the person's Revoke also sends, refuses its next call at the door: `auth.api_key_revoked`).
-   *   2. Each of the assistant's orders resting on the agent account's venue account is cancelled once, signed by the
-   *      agent key (a revoked cap still signs a cancel, agent-cap.ts), under `agent:revoke:<keyId>:cancel:<orderKey>`, so
-   *      a repeat re-reads the stored answer and sends nothing new. The person's own orders there are left as they are.
-   *   3. Our copy of the venue agent key is dropped: the venue's `revoke_agent` is prepared for the person's wallet and
-   *      stored under `agent:account:<accountId>:revoke`, after which that key signs nothing more (no new cancel either:
-   *      a cancel not signed before then is the person's own to make) and is let go from this process.
-   *   4. With `{ actionKey, signature }`, the wallet's signature of that revoke is sent to the venue, once.
-   * Money: nothing moves. A cancel only releases what the order had locked on the agent account; positions stay open.
-   * Crash points: none strand anything; the funds stay on the person's own sub-account under their own wallet.
-   */
   async revoke(
     principal: Principal,
     keyIdRaw: string,
@@ -453,7 +355,6 @@ export class AgentOrders {
         404,
       );
     }
-    // 1. The connection ends.
     const endedAt = c.endedAt ?? (await this.deps.connections.end(keyId, this.deps.now()))?.endedAt;
     if (!endedAt) throw new Error(`the connection of key ${keyId} did not end`);
 
@@ -461,10 +362,8 @@ export class AgentOrders {
     if (a.venueId !== venue.venue.id) {
       throw new AgentAccountError('agents.account_not_open', `agent account ${a.accountId} is on ${a.venueId}, not ${venue.venue.id}`, 409);
     }
-    // 2. The assistant's resting orders, each cancelled once, while our copy of the agent key still signs.
     const dropped = (await this.deps.door.stored(principal, revokeKey)) !== null;
     if (!dropped) await this.cancelResting(principal, a as AgentAccountRecord & { subAccount: string }, keyId, venue, sub);
-    // 3. Our copy of the venue agent key is dropped.
     if (!dropped) {
       await this.deps.door.prepare(
         principal,
@@ -481,7 +380,6 @@ export class AgentOrders {
     this.signers.delete(a.agentAddress);
     this.holdingMarks.delete(a.agentAddress);
     this.orderMarks.delete(a.agentAddress);
-    // 4. The wallet's signature of the venue's revoke, sent once.
     if (req.signature !== undefined) await this.deps.door.submit(principal, revokeKey, req.signature, { agentAccount: true });
 
     if (!hasSubAccountReads(venue)) throw new Error(`${venue.venue.displayName} offers no sub-account reads`);
@@ -520,27 +418,15 @@ export class AgentOrders {
     };
   }
 
-  /**
-   * J-wallet-13 #1: the owner froze their own account (the `selfFreezeApplied` event). Every agent permission kept here
-   * for them is revoked at once, the way the person's own Revoke does it (#12): each active assistant connection ends,
-   * the assistant's resting orders are cancelled once on the venue, and our copy of each open agent account's venue
-   * agent key is dropped (its `revoke_agent` prepared for the wallet), so it signs nothing more, for the assistant or a
-   * copy. Positions stay; nothing moves. The venue's own approval is withdrawn only by the wallet's signature of that
-   * revoke, which the person can send whenever they like. Safe to repeat: an ended connection stays ended and a dropped
-   * key is read back from its stored revoke, so a second delivery sends nothing new. A venue that does not answer throws,
-   * so the event is delivered again; the connection has already ended by then. Nothing is restored on the lift.
-   */
   async applySelfFreeze(userId: string): Promise<{ readonly connections: number; readonly accounts: number }> {
     const principal = freezePrincipal(userId, 'none');
     const now = this.deps.now();
     const connections = await this.deps.connections.listActive(userId);
-    // Every connection ends first, so no assistant order passes while the rest is done.
     for (const c of connections) await this.deps.connections.end(c.keyId, now);
     for (const c of connections) {
       try {
         await this.revoke(principal, c.keyId);
       } catch (error) {
-        // An account that is gone or never opened holds no agent key; its connection has ended, which is all there is.
         if (error instanceof AgentAccountError && (error.code === 'agents.account_unknown' || error.code === 'agents.account_not_open'))
           continue;
         throw error;
@@ -572,7 +458,6 @@ export class AgentOrders {
     return { connections: connections.length, accounts };
   }
 
-  /** #12 step 2: cancel, once each, the assistant's orders the venue shows resting on the agent account. */
   private async cancelResting(
     principal: Principal,
     a: AgentAccountRecord & { subAccount: string },
@@ -590,7 +475,7 @@ export class AgentOrders {
     const seed = this.deps.values.keySeed;
     for (const order of resting) {
       const orderKey = order.venueClientOrderId ? mine.get(order.venueClientOrderId) : undefined;
-      if (!orderKey) continue; // not the assistant's: the person's own order stays
+      if (!orderKey) continue;
       const key = agentRevokeCancelKey(keyId, orderKey);
       const stored = await this.deps.door.stored(principal, key);
       if (stored?.lastOutcome?.definite) continue;
@@ -671,11 +556,6 @@ export class AgentOrders {
     return s;
   }
 
-  /**
-   * The marks the cap and the price bound judge by, from the venue's own books: the order's market for its price, and a
-   * spot market quoted in the cap's asset for each other asset the sub-account holds. A side that is empty leaves the
-   * mark unknown, and the signer then refuses `agent_cap_unmeasured`: never a guess.
-   */
   private async refreshMarks(a: AgentAccountRecord, venue: UserVenue, sub: UserVenueAccount, symbol: string, baseAsset: string) {
     const holding = this.holdingMarks.get(a.agentAddress);
     const priced = this.orderMarks.get(a.agentAddress);
@@ -698,12 +578,6 @@ export class AgentOrders {
     }
   }
 
-  /**
-   * #7 #8 #10: the assistant places a spot or perpetual order. Only on the connected key's own agent sub-account; held to
-   * the cap and the owner's bounds before the agent key signs; sent once under `agent:order:<keyId>:<clientOrderId>`. An
-   * opening perpetual names its leverage and opens isolated (`isolatedAt`). A venue refusal (not enough funds or margin)
-   * is the venue's, named, and nothing is open.
-   */
   async place(principal: Principal, req: Record<string, unknown>): Promise<AgentOrderView> {
     await assertNotSelfFrozen(this.deps.freeze, principal.userId, "an assistant's order");
     const { keyId, account: a } = await this.boundAccount(principal);
@@ -740,10 +614,8 @@ export class AgentOrders {
       throw new AgentAccountError('agents.account_not_open', `agent account ${a.accountId} is on ${a.venueId}, not ${venue.venue.id}`, 409);
     }
 
-    // A clientOrderId already signed is never signed again: the venue's record by its client order id first.
     const stored = await this.deps.door.stored(principal, key);
     if (stored?.signature) {
-      // The same terms only: a different order under a used clientOrderId is a new order and needs a new id.
       const was = stored.prepared.intent;
       const same =
         was.kind === 'place_order' &&
@@ -790,14 +662,11 @@ export class AgentOrders {
       clientOrderKey: key,
       builderFee: null,
     };
-    // #17: the person's own per-order size and leverage caps, before anything is set or signed.
     this.withinAccountLimits(a, intent, leverageBps);
-    // #18: the person's daily-loss cap, from the venue's own fills on the sub-account today.
     await this.withinDailyLoss(a, venue, sub);
     await this.notRevoked(principal, a);
     const signer = this.signerFor(a, venue, seed);
     const cap: AgentCap = { account: sub, agentAddress: a.agentAddress, asset: a.asset, cap: a.cap, validUntil: null, revokedAt: null };
-    // #8: an opening perpetual is isolated at the named leverage on the sub-account, set first by the agent key.
     if (perp && leverageBps !== null) {
       await this.refreshMarks(a, venue, sub, symbol, market.baseAsset);
       await this.isolatedAt(
@@ -828,7 +697,6 @@ export class AgentOrders {
     } catch (error) {
       throw this.venueNamed(error, venue, key);
     }
-    // The invariant this route keeps: the order names the bound agent sub-account and its agent key, nothing else.
     if (
       prepared.account.venueId !== sub.venueId ||
       prepared.account.owner.toLowerCase() !== a.owner ||
@@ -851,14 +719,6 @@ export class AgentOrders {
     return this.send(principal, a, keyId, clientOrderId, key, signature, venue, false);
   }
 
-  /**
-   * A spot order INTAFACED places for the person on one of their own open agent accounts, under the business key its
-   * caller derives (copy trading on the venue: `copy-mirror:…`, `copy.close:…`; copy/venue-copy.ts). The same path as
-   * the assistant's order: the person's own per-order and daily-loss caps, then the account's cap and the owner's bounds
-   * held by the capped signer before the agent key signs, the bytes stored before they are sent, and a retry of the key
-   * read back from the venue's record by its client order id, never signed again. Only on the account's own
-   * sub-account; the main venue account is never named.
-   */
   async placeOnAccount(
     principal: Principal,
     accountId: string,
@@ -884,8 +744,6 @@ export class AgentOrders {
       );
     }
     const account = a as AgentAccountRecord & { subAccount: string };
-    // Our copy of the account's venue agent key, once dropped (the person's revoke, #12, or their own freeze), signs
-    // nothing more, for a copy as for the assistant: a new permission is the person's to sign.
     await this.notRevoked(principal, account);
     if (compare(order.amount, ZERO) <= 0 || compare(order.price, ZERO) <= 0) orderInvalid('amount and price must be above zero');
     const venue = await this.deps.door.venue();
@@ -978,11 +836,6 @@ export class AgentOrders {
     return this.send(principal, account, tag, key, key, signature, venue, false);
   }
 
-  /**
-   * #17: an order past the person's own per-order size cap (its notional, amount × price as signed, in the account's
-   * asset) or an opening perpetual past their leverage cap is refused naming the cap, before the leverage is set or the
-   * agent key signs anything. A cap not set leaves only the owner's bounds.
-   */
   private withinAccountLimits(a: AgentAccountRecord, intent: PlaceUserOrderIntent, leverageBps: number | null): void {
     const { maxOrderNotional, maxLeverage } = a.limits;
     if (maxOrderNotional !== null) {
@@ -1006,17 +859,6 @@ export class AgentOrders {
     }
   }
 
-  /**
-   * #18: once the agent account's loss for the day reaches the person's daily-loss cap, every further order from the
-   * assistant is refused naming the cap, before the leverage is set or the agent key signs anything. Open positions are
-   * left as they are: nothing is closed or cancelled.
-   *
-   * The day's loss is read from the venue's own fills on the agent sub-account since 00:00 UTC: the realised result the
-   * venue reports on each closing fill, less the venue's fee and the builder fee on every fill (a fee charged in the
-   * market's base asset is valued at that fill's price; one in any other asset leaves the loss uncounted, and the order is
-   * refused `agents.daily_loss_uncounted`). A loss is what that comes to below zero; a gain is no loss.
-   * Unrealised results on open positions are not counted. A cap not set leaves only the owner's bounds.
-   */
   private async withinDailyLoss(a: AgentAccountRecord, venue: UserVenue, sub: UserVenueAccount): Promise<void> {
     const cap = a.limits.maxDailyLoss;
     if (cap === null) return;
@@ -1040,7 +882,6 @@ export class AgentOrders {
     }
   }
 
-  /** A refusal before the agent key signs: the cap's and the bounds' own codes, else the venue's, named. */
   private signRefusal(error: unknown, venue: UserVenue, key: string): unknown {
     if (error instanceof AgentCapError) capErrorAs(error);
     if (error instanceof VenueRefusalError && error.refusal.code.startsWith('agent_cap')) {
@@ -1054,12 +895,6 @@ export class AgentOrders {
     return this.venueNamed(error, venue, key);
   }
 
-  /**
-   * #8: the market's leverage and isolated margin on the agent sub-account, as `want` names them, before an opening
-   * perpetual order. Nothing is signed when the venue's record already shows exactly that. Otherwise the agent key signs
-   * `update_leverage` (held to the cap and the owner's markets first) under `key`, stored before it is sent; a retry
-   * re-sends the stored bytes, never a new signature. The order goes on only once the venue has accepted the setting.
-   */
   private async isolatedAt(
     principal: Principal,
     a: AgentAccountRecord & { subAccount: string },
@@ -1149,11 +984,6 @@ export class AgentOrders {
     return this.view(a, keyId, clientOrderId, key, venue, 'unknown', null, null, wasReplay);
   }
 
-  /**
-   * The same clientOrderId again, after its bytes were signed: read the venue's record by client order id. On it: that is
-   * the answer, nothing is sent. Refused: the refusal. Not there yet: the stored bytes are sent again (the venue places one
-   * order per client order id), never a new signature.
-   */
   private async readBackOrResend(
     principal: Principal,
     a: AgentAccountRecord & { subAccount: string },
@@ -1176,7 +1006,6 @@ export class AgentOrders {
     return this.send(principal, a, keyId, clientOrderId, key, signature, venue, true);
   }
 
-  /** A venue's own refusal (not down) becomes the venue-named refusal; anything else stays as it is. */
   private venueNamed(error: unknown, venue: UserVenue, key: string): unknown {
     if (error instanceof VenueRefusalError && error.refusal.code !== 'venue_down') {
       return new AgentVenueRefusal(error.refusal, venue.venue.displayName, key);
@@ -1210,5 +1039,4 @@ export class AgentOrders {
   }
 }
 
-/** #18: the loss the venue's fills come to (daily-loss.ts, shared with the person's own daily loss limit). */
 export { dailyLossOf };

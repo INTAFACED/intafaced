@@ -1,14 +1,3 @@
-/**
- * VIP trial passes (CM-vip-tiers-01, J-campaigns-14 #2 to #4): a fee tier granted for a span of seconds as a campaign
- * reward. svc-campaigns grants one from a `trial_pass` campaign through `POST /internal/tier-pass`
- * (tier-pass-internal.ts), keyed `trial-pass:<campaignId>:<userId>`.
- *
- * A pass is in force from its start until it ends. While it is, an order is charged at the higher of the person's snapshot
- * tier and the pass's tier (`feeTierAt`), so the discount applies to the next fill. A later pass replaces the one in
- * force: the earlier ends at the later one's grant (`replaced`). A pass that runs its span ends at its end time
- * (`expired`), written by `endExpiredPasses` or by the first read after it. Either way `ended_at` is written once (a
- * trigger refuses a second write) and the badge goes. It moves no money: the fill posts its fee at the tier's rate.
- */
 import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 
@@ -21,16 +10,12 @@ export interface TierPassRow {
   readonly startsAt: string;
   readonly endsAt: string;
   readonly grantedAt: string;
-  /** When it ended and why; null while it has not. */
   readonly endedAt: string | null;
   readonly endReason: TierPassEnd | null;
-  /** The pass that replaced it, when one did. */
   readonly replacedBy: string | null;
 }
 
-/** The longest pass, in seconds: a year, as the longest VIP trial. */
 export const TIER_PASS_MAX_SECONDS = 366 * 86_400;
-/** The shortest pass, in seconds. */
 export const TIER_PASS_MIN_SECONDS = 60;
 
 const tierPassKey = (campaignId: string, userId: string): string => `trial-pass:${campaignId}:${userId}`;
@@ -73,23 +58,15 @@ export interface GrantTierPass {
 
 export interface GrantedTierPass {
   readonly pass: TierPassRow;
-  /** False when this key was granted before: the pass as it was granted then, nothing written. */
   readonly granted: boolean;
-  /** The pass this grant replaced, as it ended; null when none was in force. */
   readonly replaced: TierPassRow | null;
 }
 
-/**
- * Grants the pass keyed by campaign and person, once. A pass in force then ends `replaced` at `at`, in the same
- * transaction, so two passes are never in force together. Granting the same key again returns the pass it granted and
- * writes nothing.
- */
 export async function grantTierPass(sql: Sql, input: GrantTierPass): Promise<GrantedTierPass> {
   const key = tierPassKey(input.campaignId, input.userId);
   const at = input.at.toISOString();
   const ends = new Date(input.at.getTime() + input.seconds * 1000).toISOString();
   return sql.begin(async (tx) => {
-    // One grant per person at a time, so the replaced pass and the new one are decided together.
     await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`tier-pass:${input.userId}`}, 0))`;
     const [existing] = await tx<DbRow[]>`SELECT ${tx.unsafe(COLUMNS)} FROM trade.tier_passes WHERE pass_key = ${key}`;
     if (existing) return { pass: present(existing), granted: false, replaced: null };
@@ -107,7 +84,6 @@ export async function grantTierPass(sql: Sql, input: GrantTierPass): Promise<Gra
   });
 }
 
-/** Ends, once, every pass whose span is over by `at` and that has not ended: `ended_at` is its end time. */
 export async function endExpiredPasses(sql: Sql, at: Date, userId?: string): Promise<TierPassRow[]> {
   const rows = await sql<DbRow[]>`
     UPDATE trade.tier_passes
@@ -117,7 +93,6 @@ export async function endExpiredPasses(sql: Sql, at: Date, userId?: string): Pro
   return rows.map(present);
 }
 
-/** `userId`'s pass in force at `at` (started, not ended, its span not over), or null. */
 export async function passInForce(sql: Sql, userId: string, at: Date): Promise<TierPassRow | null> {
   const [row] = await sql<DbRow[]>`
     SELECT ${sql.unsafe(COLUMNS)} FROM trade.tier_passes
@@ -128,7 +103,6 @@ export async function passInForce(sql: Sql, userId: string, at: Date): Promise<T
   return row ? present(row) : null;
 }
 
-/** `userId`'s passes, newest grant first. */
 export async function passesOf(sql: Sql, userId: string, limit: number): Promise<TierPassRow[]> {
   const rows = await sql<DbRow[]>`
     SELECT ${sql.unsafe(COLUMNS)} FROM trade.tier_passes WHERE user_id = ${userId}

@@ -1,10 +1,3 @@
-/**
- * D26-P1-T7 — trade.forex mount vs tracker honest gaps.
- *
- * Refuse-closed settlement posture on public doors; P0-05 env pass-through.
- * Fiat settle rails remain Class X.
- */
-
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,7 +14,6 @@ const FOREX_DONE_BAR_TEST_FILES = [
   'forex-compose-wiring.test.ts',
 ] as const;
 
-/** P0-05 compose wired; fiat settle rails remain Class X. */
 export const FOREX_HONEST_GAPS = ['gap.fiat_settle_rails'] as const;
 
 function forexDoorsInRouterSource(): readonly (typeof FOREX_MOUNTED_DOORS)[number][] {
