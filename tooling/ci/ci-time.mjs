@@ -6,7 +6,9 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { countCall } from './api-count.mjs';
 import { NUMBERS } from './ceilings.mjs';
+import { runJobsSync } from './run-jobs.mjs';
 
 const NAME = 'CI time';
 const JOB = 'Doctrine gates';
@@ -37,16 +39,11 @@ function main(argv) {
   const c = JSON.parse(readFileSync(file, 'utf8')).numbers?.[NAME];
   if (!c) return void console.log(`${file} holds no ${NAME} ceiling yet: nothing to judge by`);
   const { GITHUB_REPOSITORY: repo, GITHUB_RUN_ID: run, GITHUB_RUN_ATTEMPT: attempt } = process.env;
-  const pages = JSON.parse(
-    execFileSync('gh', ['api', '--paginate', '--slurp', `repos/${repo}/actions/runs/${run}/attempts/${attempt}/jobs?per_page=30`], {
-      encoding: 'utf8',
-      maxBuffer: 1 << 26,
-    }),
-  );
-  const v = verdict(
-    pages.flatMap((p) => p.jobs),
-    c.max,
-  );
+  const gh = (path) => {
+    countCall();
+    return JSON.parse(execFileSync('gh', ['api', path], { encoding: 'utf8', maxBuffer: 1 << 26 }));
+  };
+  const v = verdict(runJobsSync(`repos/${repo}/actions/runs/${run}/attempts/${attempt}/jobs`, gh) ?? [], c.max);
   if (v.skip) return void console.log(v.skip);
   if (v.nothing || v.over) {
     console.log(`::error title=Ceilings::${v.nothing ?? v.over}`);
