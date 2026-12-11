@@ -321,15 +321,6 @@ export function quotesThisCycle(symbol, holds, now = Date.now()) {
 
 export const HOLD_MAX_MS = 150_000;
 
-/**
- * The maker's newest whole cycle, as data a journey waits on (exported for tests): `{ pid, runId, cycle, startedAt,
- * endedAt, markets }`, where each market is `{ held: true }` or `{ held: false, resting, ladder, shiftBps }` (`shiftBps`
- * is null for a market that follows another's book). Written whole (a temporary file renamed over it), only after a
- * cycle has gone through every market; a cycle the stack's guard stops part-way writes none. The log lines stay as they
- * are. Failure it prevents: waits that read the log's wording (`unquotedMarkets`, `shiftQuoted`) returned before the
- * book was what they waited for. The world restore saw every market quoted earlier in the run and went on at once after
- * its `unshift`, so the next file could read a book still shifted or held until the next cycle.
- */
 export function writeCycleRecord(p, record) {
   fs.mkdirSync(p.runDir, { recursive: true, mode: 0o700 });
   const tmp = `${p.cycleFile}.${process.pid}.tmp`;

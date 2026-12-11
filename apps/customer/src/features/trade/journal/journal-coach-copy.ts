@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The Coach asked from Journal (J-portfolio-19 #7). English source; curly apostrophes on purpose.
 export const journalCoachCopy = defineCopy('trade.journalCoach', {
   title: 'Coach',
   intro:
