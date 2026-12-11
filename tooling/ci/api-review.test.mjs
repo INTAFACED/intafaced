@@ -38,6 +38,8 @@ const api =
     };
   };
 
+// Catches: the credit caller reading .git, .env, $RUNNER_TEMP or a symlink out (a public log would show it), or its model, effort or caps
+// drifting from the CLI calls', so a credit verdict is not the CLI's; no type or lint reads the caller's confinement or a workflow's flags.
 test("the CLI call's review, flags and result line; the denies (.git, .env, $RUNNER_TEMP, /proc, outside, a symlink out); the caps", async (c) => {
   const t = mkdtempSync(join(tmpdir(), 'api-review-'));
   c.after(() => rmSync(t, { recursive: true, force: true }));
@@ -144,6 +146,8 @@ test("the CLI call's review, flags and result line; the denies (.git, .env, $RUN
   assert.equal(onKey.split('--add-dir').length, 2, 'one folder, as the CLI calls');
 });
 
+// Catches: the look gate's pictures or the review ask dropped on the credit path, so a Customer-room change is judged blind; the
+// CLI path's tests never run the credit caller.
 test("the look gate's stream input goes as its blocks, pictures and the ask included, and the answer is one result line", async () => {
   const ws = mkdtempSync(join(tmpdir(), 'api-review-stream-'));
   try {

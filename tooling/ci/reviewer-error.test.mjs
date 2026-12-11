@@ -301,6 +301,8 @@ const creditStep = (keys, setup) => {
   });
 };
 
+// Catches: the credit key asked after the subscription keys (the credit then expires unspent), a subscription token in the
+// credit caller's environment, or a credit answer recorded as a spare key's; YAML lint and the rotation cases still pass.
 test('the Review step: a credit key answers first, through the API caller, and no subscription key is asked (project-state#4724)', () => {
   const r = creditStep({ ANTHROPIC_API_KEY_1: 'c-ok' });
   assert.equal(r.code, 0, r.stdout);
@@ -311,6 +313,8 @@ test('the Review step: a credit key answers first, through the API caller, and n
   assert.ok(!/c-ok|k1|k2/.test(r.stdout), 'no key in the log');
 });
 
+// Catches: a spent org's refusal ending the review instead of reaching the subscription keys, so a spent month is judge down
+// again (#4662); the rotation cases set no credit key.
 test('the Review step: spent credit keys are passed over in order, then the subscription keys answer as before', () => {
   const r = creditStep({ ANTHROPIC_API_KEY_1: 'c-spent', ANTHROPIC_API_KEY_3: 'c-spent2' });
   assert.equal(r.code, 0, r.stdout);
@@ -322,6 +326,8 @@ test('the Review step: spent credit keys are passed over in order, then the subs
   assert.match(r.outputs, /^key=second$/m);
 });
 
+// Catches: a review cut short repeated on every credit key (six times ten minutes past the job's limit), or a split part asked
+// on credit again after its key failure; nothing else runs the parts path with a credit key.
 test('the Review step: a credit call cut short skips the other credit keys; a split review asks each part on credit once', () => {
   const r = creditStep({ ANTHROPIC_API_KEY_1: 'c-turns', ANTHROPIC_API_KEY_2: 'c-ok' });
   assert.equal(r.code, 0, r.stdout);
@@ -336,6 +342,8 @@ test('the Review step: a credit call cut short skips the other credit keys; a sp
   assert.doesNotMatch(parts.outputs, /^key=/m);
 });
 
+// Catches: the stream input sent to the credit caller as plain text, so its answer.jsonl is not the stream the read step reads;
+// only this case runs the step with input.jsonl and a credit key.
 test("the Review step: the look gate's stream input goes to the credit key as a stream, its answer where the read step reads it", () => {
   const r = creditStep({ ANTHROPIC_API_KEY_1: 'c-ok' }, (dir) => writeFileSync(join(dir, 'input.jsonl'), '{"type":"user"}\n'));
   assert.equal(r.code, 0, r.stdout);
