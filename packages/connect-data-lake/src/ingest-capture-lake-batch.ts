@@ -1,11 +1,3 @@
-/**
- * Fabric capture batch ingest + persistence handoff (D-S-18 / §27:762).
- *
- * Ingests CaptureLake rows into the stage-1 log, then attempts persistence
- * flush through the owner-wired gate. Refuse when env is incomplete; INSERT
- * measured rows when TSDB URL and retention days are both owner-set.
- */
-
 import { CaptureLog, type CaptureRecord } from './capture.js';
 import { ingestCaptureLakeRecords, type CaptureLakeRecord, type IngestCaptureLakeOptions } from './capture-lake-consumer.js';
 import { flushCaptureLogToPersistenceSink, type PersistenceSinkResult } from './persistence-sink.js';
@@ -17,7 +9,6 @@ export type IngestCaptureLakeBatchResult = {
 
 export type IngestCaptureLakeBatchSummary = ReturnType<typeof describeIngestCaptureLakeBatch>;
 
-/** Honesty board — batch ingest + persistence gate. */
 export function describeIngestCaptureLakeBatch(env: NodeJS.ProcessEnv = process.env) {
   const tsdbUrl = env.CONNECT_DATA_LAKE_TSDB_URL?.trim() ?? '';
   const retentionDays = env.CONNECT_DATA_LAKE_RETENTION_DAYS?.trim() ?? '';
@@ -31,9 +22,6 @@ export function describeIngestCaptureLakeBatch(env: NodeJS.ProcessEnv = process.
   };
 }
 
-/**
- * Ingest fabric capture facts, then evaluate persistence sink wiring on the full log.
- */
 export async function ingestCaptureLakeBatch(
   log: CaptureLog,
   records: readonly CaptureLakeRecord[],

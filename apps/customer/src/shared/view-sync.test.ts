@@ -6,7 +6,6 @@ import { createViewSync } from './view-sync';
 
 type Sent = { value: UiViewValue; ifVersion: number; clientRequestId: string };
 
-/** The account side of the identity door: one record, compare-and-set on the version, a receipt per request id. */
 function accountServer(initial?: { version: number; value: UiViewValue }) {
   let version = initial?.version ?? 0;
   let value: UiViewValue | null = initial?.value ?? null;
@@ -56,7 +55,6 @@ function accountServer(initial?: { version: number; value: UiViewValue }) {
       input?: unknown,
       opts?: unknown,
     ) {
-      // tooling/codemod/call-records: a call by its record reaches this double's own query or mutate, as the client sends it.
       return Reflect.apply(record.kind === 'query' ? this.query : this.mutate, this, [
         record.module,
         record.path,
@@ -73,7 +71,6 @@ function accountServer(initial?: { version: number; value: UiViewValue }) {
     offline,
     hooks,
     record: () => ({ version, value }),
-    /** Another device writes. */
     external(next: UiViewValue) {
       version += 1;
       value = next;
@@ -81,7 +78,6 @@ function accountServer(initial?: { version: number; value: UiViewValue }) {
   };
 }
 
-/** A device's own copy of the view, as the app keeps it. */
 function device(start: Partial<Preferences> = {}) {
   let copy = {
     layoutMode: 'pro',
@@ -260,7 +256,6 @@ describe('account view sync', () => {
     const view = sync(server, phone);
     server.hooks.onRead = () => phone.set({ layoutMode: 'simple', hideBalances: false });
     expect(await view.pull()).toBe('synced');
-    // The account holds hideBalances, so it wins; it holds no layoutMode, so the choice made during the read is kept and sent.
     expect(phone.get()).toMatchObject({ layoutMode: 'simple', hideBalances: true });
     expect(await view.push()).toBe('synced');
     expect(server.record().value).toEqual({ hideBalances: true, layoutMode: 'simple' });
@@ -292,7 +287,6 @@ describe('the desk’s display fields on the account view record', () => {
     expect(phone.get()).toMatchObject({ soundLoading: true, soundTrading: true });
   });
 
-  // intafaced#13361: the desk's single keys turned off are kept with the account, so a second device has them off too.
   it('writes the desk’s single keys turned off into the record, and a second device reads them off', async () => {
     const server = accountServer({ version: 1, value: { theme: 'dark' } });
     const laptop = device({ deskKeys: true });

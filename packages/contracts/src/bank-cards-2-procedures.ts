@@ -4,15 +4,8 @@ import { amountString, cardOutput, shippingAddressInput } from './bank-call-sche
 import { stepUpApprovalField } from './bank-cards-procedures.js';
 import { assetIdSchema } from './asset-id.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-bank `cards.*`, one record per call, written from its router while its Rust port is in flight: every app caller calls it by its record, and the router keeps its own schemas until the port's switch. */
-
 const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
 
-/**
- * `cardId` is supplied by the client so a retried request is the same card,
- * not a second one drawing on the same balance (§5).
- */
 export const BANK_CARDS_ISSUE = defineProcedure({
   ...base,
   name: 'bank.cards.issue',
@@ -23,15 +16,6 @@ export const BANK_CARDS_ISSUE = defineProcedure({
   input: z.object({
     cardId: z.string().guid(),
     assetId: assetIdSchema.min(1).max(16),
-    /**
-     * What merchants charge this card in. Omitted means the funding asset,
-     * which is no conversion — the shape every card had before §18.
-     *
-     * A card may be issued with a settlement asset nothing can quote; the
-     * refusal belongs on the authorisation, where the rate is needed, not
-     * on a path that moves no money and could be refused by one transient
-     * feed outage.
-     */
     settlementAssetId: z.string().min(1).max(16).optional(),
     cashbackBps: z.number().int().min(0).max(10_000).optional(),
     perAuthorizationLimit: amountString,
@@ -46,10 +30,6 @@ export const BANK_CARDS_ISSUE = defineProcedure({
   ],
 });
 
-/**
- * Spending ceilings. Step-up only when a ceiling is raised or removed.
- * Tightening does not prompt. `commandId` retries the same change.
- */
 export const BANK_CARDS_SET_LIMITS = defineProcedure({
   ...base,
   name: 'bank.cards.setLimits',
@@ -80,7 +60,6 @@ export const BANK_CARDS_SET_LIMITS = defineProcedure({
   ],
 });
 
-/** Online, contactless, ATM and abroad. `commandId` retries the same four flags. */
 export const BANK_CARDS_SET_CHANNELS = defineProcedure({
   ...base,
   name: 'bank.cards.setChannels',

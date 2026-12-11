@@ -3,9 +3,6 @@ import { defineProcedure } from './procedure.js';
 import { operatorApprovalIds } from './academy-appoint-ambassador-procedures.js';
 import { ambassadorOut } from './academy-ambassadors-procedures.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-academy `freezeAmbassador.*`, one record per call: svc-academy mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-academy', module: 'academy', transport: 'trpc' } as const;
 
 export const ACADEMY_FREEZE_AMBASSADOR = defineProcedure({

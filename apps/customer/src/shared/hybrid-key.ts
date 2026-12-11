@@ -1,16 +1,6 @@
-/**
- * Hybrid keys made and used in this browser: an ML-DSA-65 key and a P-256 key that sign the same text, so a
- * signature holds while either algorithm does. svc-identity accepts one only when both halves verify
- * (`services/svc-identity/src/auth/hybrid-signature.ts`).
- *
- * The P-256 half is Web Crypto's. The ML-DSA-65 half is Web Crypto's where this browser has it, otherwise
- * `@noble/post-quantum`, from a 32-byte seed. Both produce and accept the same pure ML-DSA-65 signatures (empty context),
- * so the service cannot tell, and need not.
- */
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import { HYBRID_ALG, hybridSignedText, type HybridPublicKey, type HybridSignature } from '@intafaced/contracts/device-signature';
 
-/** The private halves as this browser keeps them. A Web Crypto key is never extractable; a seed is held as bytes. */
 export type HybridSigner = {
   readonly alg: typeof HYBRID_ALG;
   readonly p256: CryptoKey;
@@ -30,10 +20,6 @@ export const fromBase64url = (text: string): Uint8Array => {
 
 const ML_DSA_65 = 'ML-DSA-65';
 
-/**
- * An ML-DSA-65 key pair from this browser's own Web Crypto, or null where it has none. A browser that names the algorithm
- * but signs in another shape is not used: one round trip, checked by the library, proves it.
- */
 async function webCryptoMlDsa(subtle: SubtleCrypto): Promise<{ privateKey: CryptoKey; publicKey: Uint8Array } | null> {
   try {
     const pair = (await subtle.generateKey({ name: ML_DSA_65 } as Algorithm, false, ['sign', 'verify'])) as CryptoKeyPair;
@@ -47,7 +33,6 @@ async function webCryptoMlDsa(subtle: SubtleCrypto): Promise<{ privateKey: Crypt
   }
 }
 
-/** A new hybrid pair: its public halves for the service, and its private halves for this browser. */
 export async function makeHybridKey(
   options: { subtle?: SubtleCrypto; extractableP256?: boolean; preferWebCrypto?: boolean } = {},
 ): Promise<{ publicKey: HybridPublicKey; signer: HybridSigner; p256Private?: JsonWebKey }> {
@@ -75,7 +60,6 @@ export async function makeHybridKey(
   };
 }
 
-/** Both halves over `hybridSignedText(alg, message)`. */
 export async function signHybrid(
   signer: HybridSigner,
   message: string,
@@ -90,7 +74,6 @@ export async function signHybrid(
   return { alg: signer.alg, mldsa: toBase64url(mldsa), p256: toBase64url(p256) };
 }
 
-/** A signer from a seed and a P-256 private coordinate, as a recovery key's text carries them. */
 export async function signerFromParts(
   parts: { seed: Uint8Array; d: string; x: string; y: string },
   subtle: SubtleCrypto = globalThis.crypto.subtle,

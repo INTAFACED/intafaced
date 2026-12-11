@@ -2,16 +2,8 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { amountString } from './bank-call-schemas.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-bank `loans.*`, one record per call, written from its router while its Rust port is in flight: every app caller calls it by its record, and the router keeps its own schemas until the port's switch. */
-
 const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
 
-/**
- * `loanId` is supplied by the client so a retried request is the same loan,
- * not a second one (§5). A timeout on this call must not leave a borrower with
- * two leveraged positions against collateral they meant to pledge once.
- */
 export const BANK_LOANS_OPEN = defineProcedure({
   ...base,
   name: 'bank.loans.open',
@@ -24,7 +16,6 @@ export const BANK_LOANS_OPEN = defineProcedure({
     productId: z.string().guid(),
     collateralAmount: amountString,
     principal: amountString,
-    /** The rate the borrower was shown; a new loan refuses bank.loan_rate_changed when it no longer matches. */
     expectedAprBps: z.number().int().min(0).max(10_000).optional(),
   }),
   output: z.object({ loanId: z.string(), status: z.string(), ltvBps: z.number().int(), drawLedgerTxId: z.string() }),
@@ -67,10 +58,6 @@ export const BANK_LOANS_REPAY = defineProcedure({
   ],
 });
 
-/**
- * `eventId` is the client retry key (§5). Required: omit used to allocate
- * MAX+1 and post a second loanCollateralLock. Same eventId + amount is one lock.
- */
 export const BANK_LOANS_ADD_COLLATERAL = defineProcedure({
   ...base,
   name: 'bank.loans.addCollateral',
@@ -107,7 +94,6 @@ export const BANK_LOANS_RELEASE_EXCESS = defineProcedure({
   ],
 });
 
-/** Release collateral on a loan that owes nothing. Refuses otherwise. */
 export const BANK_LOANS_CLOSE = defineProcedure({
   ...base,
   name: 'bank.loans.close',

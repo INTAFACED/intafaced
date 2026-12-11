@@ -57,8 +57,6 @@ const pause = () => {
   return { promise, release };
 };
 
-// Existing mounted Money/Bank schemas, isolated HTTP replies in the ordinary App.
-// This suite authorizes no financial method and supplies no production sample mode.
 async function network(context) {
   const state = {
     reads: [],
@@ -203,7 +201,6 @@ test('four widths promote supported quantities and useful tasks while keeping al
     await expect(primary).toContainText('Primary · included in your account balances');
     await expect(named).toContainText('Named space · balance shown separately');
     await expect(named).toContainText('1,250 USDT');
-    // Named1250 and primary7500 must not be added again to the actual total8000.
     await expect(quantity(page, 'USDT')).toHaveText(/^8,000(?: USDT)?$/);
     for (const [width, height] of [
       [1440, 976],
