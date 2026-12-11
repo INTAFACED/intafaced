@@ -45,11 +45,11 @@ describe("the seal's wait for its inputs", () => {
           if (p.unanswered) throw Object.assign(new Error(`${path}: HTTP ${p.unanswered}`), { status: p.unanswered });
           return { number: 7, state: 'open', draft: false, head: { sha: SHA } };
         };
-        const sleep = async (ms: number) => {
+        const advance = async (ms: number) => {
           sleptAt.push(clock);
           clock += ms;
         };
-        const ended = await waitInputs({ get, repo: REPO, sha: SHA, number: '7', sleep, log: () => {}, now: () => clock }).then(
+        const ended = await waitInputs({ get, repo: REPO, sha: SHA, number: '7', sleep: advance, log: () => {}, now: () => clock }).then(
           () => 'judged',
           (e: Error) => e.message,
         );
