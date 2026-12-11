@@ -4,11 +4,6 @@ import { Banner, useProtocolTab } from '../volt/frame';
 import { Panel } from '../volt/parts';
 import { BridgeRoutes } from './BridgeRoutes';
 
-/**
- * /protocol/rails on the monitor template: where each rail stands (Base Sepolia on testnet, INTACHAIN approved to build and
- * not running, the bridge), the bridge's routes and the person's transfers, then the tab's actions, each disabled with its
- * first blocker. Custody stays on the one ledger; nothing here reads as INTACHAIN mainnet or audited.
- */
 export function RailsRoom() {
   const tab = useProtocolTab('protocol', 'rails');
   const { t, transport } = tab.room;

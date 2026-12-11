@@ -14,7 +14,6 @@ import { toHexChainId } from './wallet/eip1193';
 
 type Translate = ReturnType<typeof copy.forLocale>['t'];
 
-/** Only an https address is ever rendered as a link; anything else is shown as plain text. */
 const isHttps = (url: string) => url.startsWith('https://');
 function ExternalLink({ url, label }: { url: string; label: string }) {
   return isHttps(url) ? (
@@ -26,7 +25,6 @@ function ExternalLink({ url, label }: { url: string; label: string }) {
   );
 }
 
-/** The configured chain as the room knows it: still being read, not readable, or known. Never guessed from a null. */
 export type ChainRef =
   | { status: 'loading' }
   | { status: 'failed'; failure: Extract<ApiResult<unknown>, { ok: false }>; reload: () => void }
@@ -46,7 +44,6 @@ function usePublishedApi(): ProtocolApi {
   return useMemo(() => createProtocolApi(transport), [transport]);
 }
 
-/** The EIP-3085 request a wallet needs to add this network. Only built from published fields. */
 function addChainParams(network: NetworkEntry) {
   if (!canAddToWallet(network)) return null;
   return {
@@ -160,7 +157,6 @@ function NetworkCard({ network, t }: { network: NetworkEntry; t: Translate }) {
   );
 }
 
-/** The Network card on the /chain Status tab: the owner-published entry for the configured chain, nothing filled in. */
 export function NetworkPanel({ chain, t }: { chain: ChainRef; t: Translate }) {
   const api = usePublishedApi();
   const { resource, reload } = useResource((signal) => api.networksList(signal), 'protocol-room:networks');
@@ -219,7 +215,6 @@ function ContractsTable({ chainId, t }: { chainId: number; t: Translate }) {
   );
 }
 
-/** The Deployed contracts table for the configured chain, read from the service. There is no built-in copy to fall back on. */
 export function ContractsPanel({ chain, t }: { chain: ChainRef; t: Translate }) {
   return (
     <Panel title={t('contractsTitle')}>
@@ -232,10 +227,6 @@ export function ContractsPanel({ chain, t }: { chain: ChainRef; t: Translate }) 
 
 type SupportedRow = { chainId: number; name: string | null; deployments: Deployments | 'unrecorded' | 'unreadable' };
 
-/**
- * The fast-confirmation cell. The service probes only the configured chain (`protocol.capabilities`): "not offered" comes
- * only from a probe the node answered; every other chain, and a probe that could not tell, is not confirmed.
- */
 type FastConfirmations = 'not_offered' | 'unknown' | 'unreadable' | 'checking';
 const FAST_COPY: Record<FastConfirmations, 'fast_not_offered' | 'fast_unknown' | 'fast_unreadable' | 'fast_checking'> = {
   not_offered: 'fast_not_offered',
@@ -258,10 +249,6 @@ function useFastConfirmations(api: ProtocolApi, chain: ChainRef): (chainId: numb
   };
 }
 
-/**
- * Every published network with its recorded router versions and its fast-confirmation status. A chain with nothing recorded
- * gets one honest row.
- */
 export function SupportedNetworksPanel({ t, chain, now = new Date() }: { t: Translate; chain: ChainRef; now?: Date }) {
   const api = usePublishedApi();
   const fastOf = useFastConfirmations(api, chain);

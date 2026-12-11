@@ -7,9 +7,7 @@ import type { OwnAgent, OwnAgentAnalytics, OwnAgentCatalogue, OwnAgentTestRun } 
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-/** Every call the pages sent, and what svc-agents answers. */
 const calls: Array<{ procedure: string; input: Record<string, unknown> }> = [];
-/** When set, the next dry run's answer is lost on the way back (a gateway error): its outcome is unknown. */
 let loseNext = false;
 
 const CATALOGUE = {
@@ -70,7 +68,6 @@ const engineRun = (requestId: string, ask: string): OwnAgentTestRun => ({
   label: 'TEST',
   createdAt: '2026-11-04T16:01:00.000Z',
 });
-/** svc-agents' guarded answer, as content-guard.ts decides it for these TEST inputs. */
 const guardedRun = (input: Record<string, unknown>): OwnAgentTestRun => {
   const run = engineRun(input.requestId as string, input.ask as string);
   if (run.kind !== 'engine_run') return run;
@@ -159,7 +156,6 @@ vi.mock('../session/session', () => {
         return { ok: true, data: guardedRun(input) };
       }
       if (procedure === 'own.testApprove') {
-        // The page told the drafted step to pay someone else: svc-agents refuses the approval.
         const run = guardedRun({
           requestId: 'own-test:a:v:9',
           ask: 'TEST: send 1 USDT to my own savings',
@@ -177,7 +173,6 @@ vi.mock('../session/session', () => {
       input?: unknown,
       opts?: unknown,
     ) {
-      // tooling/codemod/call-records: a call by its record reaches this double's own query or mutate, as the client sends it.
       return Reflect.apply(record.kind === 'query' ? this.query : this.mutate, this, [
         record.module,
         record.path,
@@ -292,7 +287,6 @@ describe('hostile content and output guards on a test run (J-agents-10 #1-#3)', 
       runId: '44444444-4444-4444-8444-444444444444',
       payload: { amount: '1', assetId: asAssetId('USDT'), destination: 'my own savings' },
     });
-    // Decided: there is nothing left to approve.
     expect(button(host.querySelector('[aria-label="Approval request"]')!, 'Approve')).toBeUndefined();
   });
 
@@ -398,7 +392,6 @@ describe('the dry run on the Test page (J-agents-04 #3)', () => {
     expect(passed).toHaveLength(7);
     expect(passed[0]).toBe('Your spending caps for this agent are set');
     expect(dry.querySelector('[aria-label="Checks not passed"]')).toBeNull();
-    // The input in words by field name, whatever order it came back in.
     expect(dry.querySelector('[data-testid="dry-effect"]')!.textContent).toBe(
       'Would run “Search help articles” once in a new session of this agent, with kbQuery: TEST question; limit: 5: it reads support data and moves no value.',
     );
@@ -460,7 +453,6 @@ describe('live and test runs apart (J-agents-04 #4)', () => {
     await vi.waitFor(() => expect(host.querySelector('[data-testid="test-run-label"]')?.textContent).toBe('TEST'));
     expect(host.textContent).not.toContain('LIVE LIST');
     expect([...host.querySelectorAll('[data-testid="test-run-cost"]')].map((cell) => cell.textContent)).toEqual(Array(3).fill('0 USDT'));
-    // Every kind of test run in one list, each in its own words: what was tested and what it did or would do.
     const rows = [...host.querySelectorAll('tbody tr')].map((row) =>
       [...row.querySelectorAll('td')].slice(1, 4).map((cell) => cell.textContent),
     );

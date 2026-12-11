@@ -44,7 +44,6 @@ function scaleDecimal(value: string): bigint | null {
   return BigInt(m[1]!) * 10n ** 18n + BigInt((m[2] ?? '').padEnd(18, '0'));
 }
 
-/** `a >= b` for two non-negative decimal strings, exactly (no floating point). */
 export function decimalAtLeast(a: string, b: string): boolean {
   const x = scaleDecimal(a.trim());
   const y = scaleDecimal(b.trim());
@@ -55,7 +54,6 @@ export type ExpectedOwnerAction =
   | { readonly kind: 'approve_agent'; readonly agentAddress: string }
   | { readonly kind: 'revoke_agent'; readonly agentAddress: string; readonly agentName: string }
   | { readonly kind: 'approve_builder_fee'; readonly builder: string; readonly maxFeeBps: string }
-  /** A send of `amount` USDC to the person's own post-quantum account (J-wallet-27 #3), and to nowhere else. */
   | { readonly kind: 'usd_send'; readonly destination: string; readonly amount: string };
 
 export interface OwnerActionContext {
@@ -308,16 +306,8 @@ export function matchesOwnerActionTypedData(typedData: unknown, expected: Expect
   return false;
 }
 
-/** What this section says after a press, in its own words. */
 type Said = { tone: 'status' | 'alert'; text: string; code?: string };
 
-/**
- * J-wallet-22 #8 in the wallet room: the trading session. One approval, signed by the person's wallet at its provider
- * after the passkey, for a fresh session key made on this device; two (or any number of) orders signed by that key with
- * no second prompt; End trading session (the wallet's revoke) or the expiry ends it; a new session is a new key.
- * The orders are the venue's own, through svc-trade's user-venue door (`/api/v1/venue/*`), and every figure is the
- * venue's: TEST on a TEST venue.
- */
 export function TradingSession(props: {
   api: ApiClient;
   userId: string;
@@ -334,8 +324,6 @@ export function TradingSession(props: {
   const doorReady =
     door.resource.status === 'ready' && door.resource.data.enabled && door.resource.data.available ? door.resource.data : null;
   const [held, setHeld] = useState<HeldKey | null>(() => heldKey(userId));
-  // Each read of the session: when it is live under a key another of the person's tabs holds, this tab takes that key
-  // too (one key per sign-in), so no tab needs its own approval.
   const session = useResource(
     async (signal): Promise<ApiResult<SessionStatus | null>> => {
       if (!doorReady) return { ok: true, data: null };
@@ -362,8 +350,6 @@ export function TradingSession(props: {
   const [placed, setPlaced] = useState<{ key: string; status: string }[]>([]);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
-  // The key this tab just made for a session it is starting: kept while the read still names the session before it, and
-  // judged like any other key once a read names it (or the start was refused).
   const starting = useRef<string | null>(null);
   const [order, setOrder] = useState({ symbol: '', side: 'buy', amount: '0.001', price: '1000' });
   const [uncertainOf, setUncertainOf] = useState<{ userId: string; order: UncertainOrder | null }>(() => ({
@@ -418,11 +404,8 @@ export function TradingSession(props: {
   );
 
   const read = session.resource.status === 'ready' ? session.resource.data : null;
-  // Until this sign-in's session has been read, no session action is offered: a press then could not know whether an
-  // approval is still out (to be read back, never a second key) or a session is already on.
   const sessionRead = session.resource.status === 'ready';
   const current: SessionView | null = read?.current ?? null;
-  // Judged only against a real read of this sign-in's session: never while the door or the read is still loading.
   const use = read ? keyFor(current, held) : 'none';
   useWhenSet(JSON.stringify([use, userId, held?.address ?? null, current]), () => {
     if (starting.current && current?.agentAddress.toLowerCase() === starting.current) starting.current = null;
@@ -460,14 +443,12 @@ export function TradingSession(props: {
     });
   const reread = () => setEpoch((n) => n + 1);
 
-  /** The wallet signs a prepared owner action at its provider, after the passkey; the door sends it. */
   async function ownerSigns(
     prepared: Prepared,
     expected: ExpectedOwnerAction | null,
   ): Promise<{ status: 'sent'; data: SubmitAnswer } | { status: 'mismatch' | 'failed' }> {
     if (!doorReady) return { status: 'failed' };
     let signature = { digest: prepared.prepared.digest, signature: '0x', signedBy: owner };
-    // An action the wallet already signed is re-sent with its stored signature: the wallet is not asked again.
     if (!prepared.signed) {
       if (!client) return { status: 'failed' };
       if (
@@ -520,15 +501,11 @@ export function TradingSession(props: {
   const start = () =>
     once(async () => {
       if (!sessionRead) return;
-      // A session live under a key another of the person's tabs holds is joined: a new key would take that tab's away.
       const joined = await joinLiveSession(userId, current, held);
       if (joined) {
         setHeld(joined);
         return reread();
       }
-      // The key for an approval still out is the same key, so a retry is the same approval. An approval that was sent
-      // with no answer, whose key this tab does not hold (a closed tab), is read back by sending the stored approval
-      // again, with no new prompt; the venue's answer then decides. Otherwise a new key.
       const readBack = use !== 'pending' && current?.state === 'approving';
       const createdFresh = !(use === 'pending' && held) && !readBack;
       const key = use === 'pending' && held ? held : readBack ? null : await freshKey(userId);
@@ -551,8 +528,6 @@ export function TradingSession(props: {
         dropKey(userId);
         setHeld(null);
       }
-      // A refusal, or an answer that is not definite, is read back from the venue by the re-read below: the session's
-      // own state says it (refused, approving, or live when the venue lists the key).
       reread();
     });
 
@@ -577,8 +552,6 @@ export function TradingSession(props: {
     once(async () => {
       if (!current || !held || use !== 'use' || orphaned) return;
       let key = held;
-      // An order sent with no definite answer is re-sent as that same order (one business key, one venue order); a new
-      // order takes the next ticket, kept with the key so no press reuses one.
       const hadPending = key.pendingOrder !== null;
       const pending = key.pendingOrder ?? {
         key: orderKey(userId, current.sessionId, key.nextTicket, key.lane),
@@ -603,7 +576,6 @@ export function TradingSession(props: {
         dropUncertainOrder(userId);
         setUncertain(null);
       };
-      /** A definite answer for this ticket: the next order takes the next one. */
       const settled = () => {
         clearUncertain();
         keep({ ...key, pendingOrder: null, nextTicket: key.nextTicket + 1 });
@@ -612,13 +584,10 @@ export function TradingSession(props: {
       keep({ ...key, pendingOrder: pending });
       const prepared = await venue.prepare({ owner, signer: { role: 'agent', address: key.address }, intent: pending.intent });
       if (!prepared.ok) {
-        // Nothing was stored under the key when a fresh order's prepare was refused: the same ticket serves the next order.
         if (!hadPending && prepared.reason !== 'uncertain') {
           clearUncertain();
           keep({ ...key, pendingOrder: null });
         }
-        // The ticket's key already holds another order (or one stored under the old builder fee): the next order takes
-        // the next ticket, never this one again.
         if (prepared.code === 'trade.venue_action_key_reused' || prepared.code === 'trade.venue_builder_fee_changed') settled();
         if (prepared.code === 'trade.venue.signer_not_authorised') {
           setSaid({ tone: 'alert', text: t('orderKeyEnded'), code: prepared.code });
@@ -626,12 +595,9 @@ export function TradingSession(props: {
         }
         return refused(prepared);
       }
-      // The session key signs it here: no passkey, no provider.
       const signature = await signWithSessionKey(key, prepared.data.prepared);
       const sent = await venue.submit(prepared.data.actionKey, signature);
       if (!sent.ok) {
-        // A definite refusal of the send (a 4xx): this order is never sent again; the next press is a new order. With no
-        // definite answer (no answer, a 5xx), the same order is sent again.
         if (sent.reason === 'error' || sent.reason === 'not_mounted') settled();
         return refused(sent);
       }
@@ -726,7 +692,6 @@ export function TradingSession(props: {
             {builderApproved ? (
               <p data-builder-approved>{t('builderApproved')}</p>
             ) : approval.resource.status === 'loading' ? (
-              // Not read yet: offering Approve now could ask the wallet for an approval it has already given.
               <p role="status" data-builder-reading>
                 {t('builderReading')}
               </p>

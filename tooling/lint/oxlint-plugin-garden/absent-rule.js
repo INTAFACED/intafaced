@@ -1,11 +1,3 @@
-// garden/count-zero-needs-shown: in a journey step, a count of 0 proves something is absent only on a page that has drawn.
-// `await page.goto(url); await expect(page.getByTestId('campaign-budget-left')).toHaveCount(0);` (J-campaigns-01 #3 at
-// #8498) passes the moment the navigation returns, before the room has rendered anything, so it would pass on a page that
-// later shows the line. The fix is `absentIn(container, locator)` (the `absent` module beside the journey files), which shows
-// the container first. A count of 0 is judged by what came before it in the same step: it is fine after a check that
-// something is shown (toBeVisible, toHaveText, toContainText, toHaveCount(n > 0), ...), and flagged when a navigation
-// (goto, reload, goBack, goForward) comes after the last such check.
-// Judged by the lint ratchet: a new copy fails, the copies on main are the baseline (tooling/ci/lint-ratchet.mjs).
 const JOURNEY = /(?:^|\/)apps\/customer\/tests\/real-app\/[^/]+\.pw\.mjs$/u;
 const SHOWN = new Set([
   'toBeVisible',
@@ -22,10 +14,7 @@ const SHOWN = new Set([
   'toHaveTitle',
   'toBeAttached',
 ]);
-// Only a navigation clears what was shown.
 const MOVES = new Set(['goto', 'reload', 'goBack', 'goForward']);
-// An action on an element waits until it is visible (Playwright's actionability), so the page has drawn: a count of 0
-// after a click is usually a dialog or row seen going away.
 const ACTIONS = new Set([
   'click',
   'dblclick',
@@ -43,7 +32,6 @@ const ACTIONS = new Set([
   'type',
 ]);
 
-/** The matcher call chain of `expect(x)[.not].matcher(args)`: { matcher, negated, args } or null. */
 function matcherOf(call) {
   if (call?.type !== 'CallExpression' || call.callee?.type !== 'MemberExpression' || call.callee.computed) return null;
   let obj = call.callee.object;
@@ -74,10 +62,6 @@ const isShown = (call) => {
   if (m.matcher === 'toHaveCount') return !isZero(m.args[0]);
   return SHOWN.has(m.matcher);
 };
-/** What a statement says about the page, read from its calls in source order; the last that counts decides: 'move' (a
- * navigation) or 'shown' (a shown check, an action on an element, or an awaited helper of the file, such as
- * `await openRoom(page)`, which may wait for the room; given the benefit of the doubt). Functions passed to `expect` (a
- * `toPass` or `poll` callback) run here and are read; other nested functions are not. */
 function lastSignal(stmt) {
   let last = null;
   const walk = (n, inExpect = false) => {
@@ -109,9 +93,6 @@ function lastSignal(stmt) {
 }
 
 const BODY = new Set(['BlockStatement', 'Program', 'StaticBlock', 'SwitchCase']);
-/** Is there a navigation since the last shown check, looking back from `node` through the statements before it, block by
- * block, up to the enclosing function? Reaching the function's start decides nothing (a helper it calls may have shown
- * the room), so only a navigation found first is flagged. */
 function navigatedSinceShown(node) {
   let child = node;
   for (let n = node.parent; n; child = n, n = n.parent) {
@@ -137,7 +118,6 @@ const countZeroNeedsShown = {
     return {
       CallExpression(node) {
         if (!isCountZero(node)) return;
-        // Judged from the statements before the one that holds the count.
         const stmt = (() => {
           let s = node;
           while (s.parent && !BODY.has(s.parent.type)) s = s.parent;

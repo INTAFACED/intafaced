@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-/** Words for getting a card (J-bank-13): the product list and order at /bank/cards/new, and each card's own panels. */
 const en = {
   title: 'Get a card',
   description: 'Check which cards you can get where you live, read and accept the cardholder terms, then order a card.',
@@ -57,7 +56,6 @@ const en = {
   issuedVirtual: 'Virtual card issued ·{tail}.',
   issuedSingle: 'Single-use virtual card issued ·{tail}.',
   orderedPhysical: 'Physical card ordered ·{tail}. Activate it when it arrives.',
-  // Each card's own panels on /bank/cards.
   statusLabel: 'Status: {status}',
   statusActive: 'Active',
   statusInactive: 'Not activated',

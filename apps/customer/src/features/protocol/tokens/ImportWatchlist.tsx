@@ -18,16 +18,9 @@ function dismissedFor(): string | null {
 function dismiss(signature: string): void {
   try {
     window.sessionStorage.setItem(DISMISSED_KEY, signature);
-  } catch {
-    // Without session storage the offer closes for this page view only.
-  }
+  } catch {}
 }
 
-/**
- * After sign-in, the tokens this browser watched while signed out are offered for import into the account's list
- * (D-portfolio-wallet-07). Only tokens the account does not already watch are offered; "Not now" closes the offer for this
- * browser session, and the browser list itself is never deleted.
- */
 export function ImportWatchlist({ t }: { t: TokensTranslate }) {
   const { list, change } = useAccountTokenWatchlist();
   const [closed, setClosed] = useState(false);

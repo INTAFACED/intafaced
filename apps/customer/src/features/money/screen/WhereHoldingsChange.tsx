@@ -23,11 +23,6 @@ function signedAmount(change: string, asset: string): string {
   return `${(dec(change) ?? 0n) > 0n ? '+' : ''}${fmtAmount(change)} ${asset}`;
 }
 
-/**
- * Holdings change over a period on the launch model (J-portfolio-06 #3): reads the venue account's balances, fills,
- * credits from outside (`arrivals`, falling back to credited `deposits`), markets and vault positions, and shows what
- * each coin held then and now, what rose and what fell, and each end's value where a price is published.
- */
 export function WhereHoldingsChange({
   owner,
   prices,

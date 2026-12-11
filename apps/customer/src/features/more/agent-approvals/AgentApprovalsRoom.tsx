@@ -12,11 +12,6 @@ import { agentGuardrailsCopy } from '../agent-guardrails-copy';
 import { agentApprovalsCopy, hasApprovalsWords } from '../agent-approvals-copy';
 import { localeDateTime } from '@intafaced/i18n/display';
 
-/**
- * The Approvals inbox (/agents/approvals, AG-approvals-01) on the record-list template: every call of the person's own
- * agents that a rule held for them, newest first, with Approve, Edit and Reject. The reads and decisions are
- * `useApprovalsInbox` (AgentApprovals.tsx); this file only draws them.
- */
 export function AgentApprovalsRoom() {
   const { t } = agentApprovalsCopy.useCopy();
   const tools = agentGuardrailsCopy.useCopy().t;
@@ -124,7 +119,6 @@ export function AgentApprovalsRoom() {
   );
 }
 
-/** A refusal as words with its code beside them, or the app's own account of a failure that is not one. */
 function AnswerLine({ failed }: { failed: Failed }) {
   const { t } = agentGuardrailsCopy.useCopy();
   const refusal = refusalWords(t, failed);
@@ -136,7 +130,6 @@ function AnswerLine({ failed }: { failed: Failed }) {
   );
 }
 
-/** The request's input, one field per field it holds; saving makes a new request for it, which waits for approval. */
 function EditRequest({
   row,
   busy,

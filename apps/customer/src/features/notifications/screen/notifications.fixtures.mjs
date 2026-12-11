@@ -1,5 +1,3 @@
-// LOCAL TEST DATA for the Playwright harness: made-up users, orders and prices, not from any service. Shapes follow the real
-// svc-notify router (services/svc-notify/src/router.ts). Times are built from "now" so relative labels are stable.
 const USER = '00000000-0000-4000-8000-000000000001';
 export const BTC_MARKET = '0f7bf12e-3e49-4ad6-920f-25dc5c39e860';
 const ETH_MARKET = '5a0c9b1e-7d44-4c0b-9d1f-2f6a3c1b8e77';
@@ -74,7 +72,6 @@ const verified = (minutes, readAt = null) => ({
   createdAt: ago(minutes),
 });
 
-/** 12 notifications, newest first: 3 unread (a fill, a cancelled order, a fill), then read ones. */
 export function inbox() {
   return [
     fill(1, 2),

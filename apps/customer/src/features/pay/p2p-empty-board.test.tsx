@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-// Issue 14896: an empty offer board was a dead end (no way to post, nowhere to fund), and Asset was a blank text box.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -25,7 +24,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** A pay client whose board has no offers at all, and the other reads the board makes answered empty. */
 const payOf = (fake: Partial<PersonalPayApi>): PersonalPayApi => fake as PersonalPayApi;
 const emptyPay = payOf({
   offerPage: async () => ({ ok: true as const, data: { offers: [], nextCursor: null } }),
@@ -39,7 +37,6 @@ async function renderBoard() {
   await act(async () => mounted.render(<P2POffers pay={emptyPay} userId="a0000000-0000-4000-8000-000000000001" mine={false} />));
   return host;
 }
-/** The links the empty board's notice draws, with their words. */
 const nextSteps = (page: HTMLElement) => {
   const notice = page.querySelector('section[aria-label="No offers match"]');
   expect(notice, 'the empty board notice').not.toBeNull();

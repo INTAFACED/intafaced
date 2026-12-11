@@ -11,27 +11,12 @@ import type { ContractEscrowOffer, Offer, Trade } from '../schemas';
 import { contractEscrowCopy } from './contract-escrow-copy';
 import { attachWhenLocked, DEAL_MINED_TIMEOUT_MS, pendingLocks, type PendingLock } from './contract-escrow-lock';
 
-/**
- * RC-p2p-02 (J-p2p-21): the contract escrow beside the ledger escrow.
- *
- * On the order form the buyer of a sell ad chooses who holds the seller's coins: the ledger (as before) or the
- * SovereignEscrow contract on the TEST network, which pays the buyer's own connected wallet on release. The choice is
- * made here and fixed once the order is placed. Contract stays visible on every order and is disabled with its real
- * blocker when it cannot be used. Mainnet is always shown switched off (`audit.external`).
- *
- * On the order page the parties act on the contract from their own wallets: the seller opens and funds the deal, and
- * later releases, refunds before payment, or opens a dispute; the buyer may open a dispute; anyone may settle a dispute
- * past its window by the refund agreed at open. Each call is built by svc-protocol, signed in the wallet, and then the
- * order reads the deal from the chain (svc-p2p checks it). Nothing here moves money in the ledger.
- */
-
 export type EscrowChoice = { kind: 'ledger' } | { kind: 'contract'; buyerWallet: string };
 
 const DEAL_OPENED = parseAbi([
   'event DealOpened(uint256 indexed dealId, address indexed seller, address indexed buyer, address token, uint128 amount, address arbiter, uint8 timeoutDisposition, uint32 disputeWindow)',
 ]);
 
-/** What the order form's escrow choice reads and holds. Call it inside a WalletProvider (the take panel holds one). */
 export function useContractEscrowChoice(pay: PersonalPayApi, offer: Offer, buyerTakes: boolean) {
   const { t } = contractEscrowCopy.useCopy();
   const wallet = useWallet();
@@ -39,8 +24,6 @@ export function useContractEscrowChoice(pay: PersonalPayApi, offer: Offer, buyer
   const [picked, setKind] = useState<'ledger' | 'contract' | null>(null);
   const status = escrow.resource;
   const terms: ContractEscrowOffer | null = status.status === 'ready' ? status.data : null;
-  // With the custody switch off the ledger escrow is offered nowhere (`p2p.ledger_escrow_off`): it stays shown, switched
-  // off with its reason, and the contract is the escrow.
   const ledgerOff = terms !== null && !terms.ledgerEscrow.available;
   const address = wallet.status === 'connected' && wallet.guard?.ok ? wallet.address : null;
   const blocked = !buyerTakes
@@ -52,16 +35,13 @@ export function useContractEscrowChoice(pay: PersonalPayApi, offer: Offer, buyer
         : terms && !terms.available
           ? t('escrowContractUnavailable', { reason: terms.reason ?? terms.blocker ?? '' })
           : null;
-  // Until the buyer picks, the ledger escrow is the default, or the contract where the ledger escrow is off.
   const kind = picked ?? (ledgerOff && !blocked ? 'contract' : 'ledger');
-  // The order is placed with the contract only while it is chosen, offered and a wallet on the right network is connected.
   const choice: EscrowChoice = kind === 'contract' && !blocked && address ? { kind: 'contract', buyerWallet: address } : { kind: 'ledger' };
   return { wallet, kind, setKind, terms, address, blocked, ledgerOff, choice };
 }
 
 export type ContractEscrowChoiceState = ReturnType<typeof useContractEscrowChoice>;
 
-/** The order form's escrow choice: the ledger, or the contract paying the wallet the buyer connects here. */
 export function ContractEscrowChoice({ state }: { state: ContractEscrowChoiceState }) {
   const { t } = contractEscrowCopy.useCopy();
   const { wallet, kind, setKind, terms, address, blocked, ledgerOff } = state;
@@ -133,7 +113,6 @@ export function ContractEscrowChoice({ state }: { state: ContractEscrowChoiceSta
   );
 }
 
-/** The order page's contract escrow: what holds the coins, the deal as the chain has it, and the parties' wallet actions. */
 export function ContractEscrowPanel(props: { pay: PersonalPayApi; trade: Trade; userId: string | null; reload: () => void }) {
   return (
     <WalletProvider>
@@ -187,7 +166,6 @@ function ContractEscrowInner({
   const failed = (result: SequenceResult): string | null =>
     result.status === 'sent' ? null : result.status === 'rejected' ? 'rejected in the wallet' : result.message;
 
-  /** Builds `inputs` with svc-protocol and sends them as one wallet sequence. */
   const send = async (
     title: string,
     steps: Array<{ label: string; input: ProtocolEscrowBuildInput }>,
@@ -201,7 +179,6 @@ function ContractEscrowInner({
     return wallet.sendSequence({ title, steps: built, ...(escrowAddress ? { facts: [{ label: t('fact'), value: escrowAddress }] } : {}) });
   };
 
-  /** `work` answers null when done, a reason when nothing changed, or `{ notice }` for an outcome said as it is. */
   const act = async (work: () => Promise<string | { notice: string } | null>) => {
     if (busy) return;
     setBusy(true);
@@ -219,7 +196,6 @@ function ContractEscrowInner({
 
   const readReceipt = (hash: string) => wallet.read('eth_getTransactionReceipt', [hash]);
 
-  /** Attaches the deal once its lock is mined; a lock not mined yet stays kept for this order until it is. */
   const attachLock = async (lock: PendingLock) => {
     const outcome = await attachWhenLocked({
       readReceipt,
@@ -238,7 +214,6 @@ function ContractEscrowInner({
     return synced.ok ? null : synced.message || synced.code || 'the order could not read the deal';
   };
 
-  /** The seller opens the deal paying the buyer's wallet, reads its id from the chain, locks the coins, and attaches it. */
   const fund = () =>
     act(async () => {
       const opened = await send(t('fundSteps'), [
@@ -270,9 +245,7 @@ function ContractEscrowInner({
         try {
           const decoded = decodeEventLog({ abi: DEAL_OPENED, topics: log.topics as [`0x${string}`], data: log.data as `0x${string}` });
           if (decoded.args) newDeal = decoded.args.dealId.toString();
-        } catch {
-          /* another event */
-        }
+        } catch {}
       }
       if (!newDeal) return t('noDealId');
       const locked = await send(t('fundLockSteps'), [
@@ -281,14 +254,12 @@ function ContractEscrowInner({
       if (typeof locked === 'string') return locked;
       const lockWhy = failed(locked);
       if (lockWhy || locked.status !== 'sent') return lockWhy;
-      // Kept before the wait, so a reload or a slow chain leaves the seller the deal id to attach.
       const lock = { dealId: newDeal, lockHash: locked.hashes[0]! };
       pendingLocks.write(trade.id, lock);
       setPendingLock(lock);
       return attachLock(lock);
     });
 
-  /** One deal call from the party's wallet, then the order reads the deal again. */
   const onDeal = (action: 'release' | 'refund' | 'dispute' | 'settleTimeout', label: string) =>
     act(async () => {
       if (!dealId) return t('dealWaiting');

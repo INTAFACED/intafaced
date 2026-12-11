@@ -1,4 +1,3 @@
-// node --test tooling/scripts/service-reach.test.mjs
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -55,7 +54,6 @@ test('a built service file is named by the source it was built from, and nothing
   assert.deepEqual(ran, ['services/svc-x/src/b.ts'], 'only a script with a function that ran, and only a service source');
 });
 
-/** Runs `body` in a child that records into `out` with every file:// script named by its basename. */
 function child(dir, out, body) {
   const mod = path.join(dir, 'work.mjs');
   writeFileSync(mod, 'export function work() { return 1; }\nexport function idle() { return 2; }\n');
@@ -77,8 +75,6 @@ ${body}
 test('a process records each window, the files whose functions ran in it, and its end when it exits', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'svc-reach-'));
   const out = path.join(dir, 'x.jsonl');
-  // Wait until the recorder's ticks have written the import window and an empty window after it, then run work()
-  // in beforeExit so no interval tick can land between work() and the exit handler's final read.
   const body = `
 const { readFileSync } = await import('node:fs');
 await new Promise((resolve) => {
@@ -107,7 +103,6 @@ process.once('beforeExit', () => {
   assert.ok(windows.length >= 2, 'a window each tick, an empty one too');
   for (let i = 1; i < windows.length; i++) assert.equal(windows[i].from, windows[i - 1].to, 'the windows leave no time out');
   assert.equal(windows[0].from, got[0].start);
-  // The module's top level ran on import, in the first window; work() ran in the last one, read as the process exited.
   assert.deepEqual(windows[0].files, ['services/svc-x/src/work.ts']);
   assert.deepEqual(windows.at(-1).files, ['services/svc-x/src/work.ts'], 'what ran just before exit is read at exit');
   assert.ok(
@@ -141,7 +136,6 @@ test('the stack starts a Node service with the preload, which writes nothing a r
   assert.equal(node.env.A, '1');
   assert.equal(node.env[CODE_REACH_ENV], path.join(code, 'bank.jsonl'));
   assert.throws(() => nodeServiceReach(code, '../bank', {}), /not a service name/);
-  // A stack no journey runs on starts its services without the preload.
   assert.deepEqual(nodeServiceReach(code, 'bank', { A: '1' }, { [STACK_CODE_REACH_ENV]: 'off' }), { flags: [], env: { A: '1' } });
   assert.deepEqual(nodeServiceReach(code, 'bank', { A: '1' }, { [STACK_CODE_REACH_ENV]: 'on' }).flags, node.flags);
   const script = path.join(dir, 'svc.mjs');
@@ -154,7 +148,6 @@ test('the stack starts a Node service with the preload, which writes nothing a r
     got.every((l) => !l.files),
     'a file outside services/svc-*/dist is never named',
   );
-  // Imported for its helpers (the stack, the journey harness), it records nothing.
   const quiet = path.join(dir, 'quiet.jsonl');
   const q = spawnSync(process.execPath, ['-e', `import(${JSON.stringify(pathToFileURL(PRELOAD).href)})`], {
     env: { ...process.env, [CODE_REACH_ENV]: quiet },
@@ -168,7 +161,6 @@ test('a window goes to every journey file that ran inside it; a killed process a
   const bank = path.join(dir, 'bank.jsonl');
   const pay = path.join(dir, 'pay.jsonl');
   const w = (f, o) => appendFileSync(f, `${JSON.stringify(o)}\n`);
-  // What ran before the reader starts (the stack's own start) is nobody's.
   w(bank, { pid: 1, start: 0 });
   w(bank, { pid: 1, from: 0, to: 50, files: ['services/svc-bank/src/boot.ts'] });
   w(pay, { pid: 7, start: 0 });
@@ -180,7 +172,6 @@ test('a window goes to every journey file that ran inside it; a killed process a
   w(bank, { pid: 1, from: 50, to: 150, files: ['services/svc-bank/src/cards/card-service.ts', '../../etc/passwd'] });
   w(bank, { pid: 1, from: 150, to: 210 });
   w(bank, { pid: 1, from: 210, to: 250, files: ['services/svc-bank/src/loans/loan-service.ts'] });
-  // Killed with no end: the next process's start means what the first ran after its last window is lost.
   w(bank, { pid: 2, start: 320 });
   w(bank, { pid: 2, from: 320, to: 400 });
   w(pay, { pid: 7, from: 0, to: 400 });
@@ -216,7 +207,6 @@ test("the reader starts at each file's last process: an earlier process's histor
   const dir = mkdtempSync(path.join(tmpdir(), 'svc-reach-'));
   const bank = path.join(dir, 'bank.jsonl');
   const w = (o) => appendFileSync(bank, `${JSON.stringify(o)}\n`);
-  // Over 2 MiB of an earlier process, ended, then the live one: the start line sits past the first 1 MiB step back.
   w({ pid: 1, start: 0 });
   const many = Array.from({ length: 400 }, (_, i) => `services/svc-bank/src/a/f${i}.ts`);
   for (let t = 0; t < 200; t++) w({ pid: 1, from: t, to: t + 1, files: many });
@@ -233,7 +223,6 @@ test("the reader starts at each file's last process: an earlier process's histor
   const one = path.join(dir, 'pay.jsonl');
   appendFileSync(one, `${JSON.stringify({ pid: 7, start: 0 })}\n`);
   assert.equal(lastStart(one), 0, 'a file that is one process from its first line');
-  // Every boundary of a 1 MiB step: a start line split across two steps is still found.
   for (const pad of [2 ** 20 - 30, 2 ** 20 - 5, 2 ** 20, 2 ** 20 + 3]) {
     const f = path.join(dir, `ledger.jsonl`);
     writeFileSync(f, `${'x'.repeat(pad - 1)}\n`);

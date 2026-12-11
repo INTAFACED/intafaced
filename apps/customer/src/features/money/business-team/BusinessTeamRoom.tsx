@@ -61,17 +61,6 @@ import {
 import { callAs, type AppProcedure } from '../../../shared/api';
 import { localeDateTime } from '@intafaced/i18n/display';
 
-/**
- * A business bank team and its approval rules (J-bank-19; BK-biz-01 to BK-biz-04), on the flow template.
- *
- * `/bank/business/team`: in Business mode, the business picked in the account menu: its roles, members, advisors,
- * invites, approval rules and payments. `/bank/business/spend`: team spend by member and departments.
- * `/bank/business/payment?id=`: one payment's approval page. `/bank/business/join#<secret>`: an invite opened.
- *
- * The business's money is the partner bank's. A payment is one instruction to the partner, sent once when the last
- * approval its rule asks for is given; nothing is posted to INTAFACED's own books. Every check is the bank's: this page
- * shows the permissions it reports and the refusals it gives, by name.
- */
 const copy = defineCopy('money.business-team', {
   title: 'Team and approvals',
   description: 'Roles, invites, approval rules and payments for your business',
@@ -209,7 +198,6 @@ type T = ReturnType<typeof copy.useCopy>['t'];
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
-/** A refusal shown in place, with its code, so the person (and a test) sees exactly what the bank said. */
 function Refused({ out, t }: { out: Failed | null; t: T }) {
   if (!out) return null;
   return (
@@ -237,11 +225,6 @@ function signedOutState(t: T, path: string): RoomState {
   };
 }
 
-/**
- * One read of the bank. `base` names what is read (it changes when the business or payment does); `rev` reloads it. While
- * a reload of the same read is on its way the last answer stays on screen, so a change never blanks the room and the
- * refusal or link it just showed stays with it.
- */
 function useBank<S>(
   procedure: AppProcedure,
   input: unknown,
@@ -266,7 +249,6 @@ function useBank<S>(
   return read;
 }
 
-/** A change through the bank: the refusal it gives is kept to show, and every read reloads after a success. */
 function useChange(after: () => void) {
   const { api } = useSession();
   const [busy, setBusy] = useState(false);
@@ -372,7 +354,6 @@ function MemberLine({ m, t }: { m: BusinessTeamMember; t: T }) {
   );
 }
 
-/** `/bank/business/team` and `/bank/business/spend`. */
 export function BusinessTeamRoom({ part }: { part: 'team' | 'spend' }) {
   const { t } = copy.useCopy();
   const { userId, profiles } = useSession();
@@ -432,7 +413,6 @@ function TeamParts({ o, reloadTop, t }: { o: BusinessTeamOverview; reloadTop: ()
   const invites = useBank(BANK_BUSINESS_TEAM_INVITES, manage ? input : null, z.array(businessTeamInviteSchema), key, rev);
   const rules = useBank(BANK_BUSINESS_TEAM_RULES, input, z.array(businessTeamRuleSchema), key, rev);
   const payments = useBank(BANK_BUSINESS_TEAM_PAYMENTS, input, z.array(businessTeamPaymentSchema), key, rev);
-  // Each form keeps its request's id until the bank answers it (useHeldId), so a press after a lost answer is the same request.
   const roleId = useHeldId();
   const inviteId = useHeldId();
   const ruleId = useHeldId();
@@ -971,7 +951,6 @@ function SpendPart({ o, t }: { o: BusinessTeamOverview; t: T }) {
   );
 }
 
-/** `/bank/business/payment?id=<payment id>`: the rule that applied, each approval and the result. */
 export function BusinessPaymentRoom({ search }: { search: string }) {
   const { t } = copy.useCopy();
   const { userId } = useSession();
@@ -1100,7 +1079,6 @@ export function BusinessPaymentRoom({ search }: { search: string }) {
   );
 }
 
-/** `/bank/business/join#<secret>`: the invitee joins. The secret stays in the fragment, never sent as part of the URL. */
 export function BusinessJoinRoom() {
   const { t } = copy.useCopy();
   const { userId, profiles } = useSession();
@@ -1110,7 +1088,6 @@ export function BusinessJoinRoom() {
   let state: RoomState = { kind: 'ready' };
   if (!userId) state = signedOutState(t, `/bank/business/join${typeof window === 'undefined' ? '' : window.location.hash}`);
   else if (!token)
-    // Nothing is wrong here: the page waits for its link, so it is the room's first state, not a refusal.
     state = { kind: 'empty', title: t('joinNoLinkTitle'), body: t('joinNoLink'), action: { label: t('joinBack'), href: '/bank/business' } };
   return (
     <FlowTemplate

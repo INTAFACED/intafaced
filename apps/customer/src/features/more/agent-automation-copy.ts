@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-/** Words of an own agent's Schedules and Triggers pages (AG-sessions-02). */
 const en = {
   loading: 'Reading…',
   schedulesTitle: 'Schedules',
@@ -276,5 +275,4 @@ const fr = {
 } satisfies Record<keyof typeof en, string>;
 export const agentAutomationCopy = defineCopy('more.agents.automation', en, { es, fr });
 type PlainKey = { [K in keyof typeof en]: (typeof en)[K] extends `${string}{${string}` ? never : K }[keyof typeof en];
-/** Whether the copy has plain words (no placeholders) for `key`, so a code or reason is worded only when it has some. */
 export const hasAutomationWords = (key: string): key is PlainKey => Object.hasOwn(en, key) && !en[key as keyof typeof en].includes('{');

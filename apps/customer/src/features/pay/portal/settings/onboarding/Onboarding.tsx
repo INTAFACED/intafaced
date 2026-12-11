@@ -48,11 +48,6 @@ type Rails = Array<{ id: string; capabilities: string[]; mode: 'live' | 'sandbox
 export type SavedDestination = { railId: string; kind: string; ref: string };
 type StepState = 'done' | 'current' | 'waiting' | 'todo';
 
-/**
- * `/pay/onboarding` and its three step addresses (`/business`, `/verification`, `/go-live`) on the flow template.
- * Renders without a business (`withoutBusiness: 'render'`): a team member sees `OwnerSetsUp`, a session without
- * two-step sign-in sees `TwoStepFirst`, and otherwise `Onboarding` drives the steps.
- */
 export function OnboardingRoom({
   step,
   portal,
@@ -91,12 +86,6 @@ export function OnboardingRoom({
   );
 }
 
-/**
- * `/pay/onboarding`: the setup overview, and its three steps at their own addresses. Progress is read from the
- * service (a business record, the verification status, the saved destinations), so reloading or switching device
- * never loses it. `starterFee` is the fee INTAFACED has published for new accounts, as the service states it. Until one exists a new
- * account cannot be opened from here: a blank price is refused, never defaulted.
- */
 function Onboarding({
   portal,
   merchant,
@@ -175,7 +164,6 @@ export type OnboardingViewProps = {
   retry: () => void;
 };
 
-/** The three steps' states, from the service's progress when it answers and from the account record when it does not. */
 function stepStates(props: Pick<OnboardingViewProps, 'merchant' | 'kyb' | 'progress' | 'saved'>) {
   const progress = props.progress.status === 'ready' ? props.progress.data : null;
   const kybStatus = progress?.kybStatus ?? (props.kyb.status === 'ready' && props.kyb.data ? props.kyb.data.kybStatus : null);
@@ -227,10 +215,6 @@ function OnboardingView(props: OnboardingViewProps) {
   );
 }
 
-/**
- * The merchant terms: a blocker naming what is missing while none are published, the published version to read and
- * accept, or when it was accepted. Only the owner signs for the business; svc-pay refuses anyone else.
- */
 function Terms({
   portal,
   merchantId,
@@ -244,7 +228,6 @@ function Terms({
 }) {
   const { t: a } = accountCopy.useCopy();
   const owner = readyAccess(useOptionalMerchantAccess())?.role === 'owner';
-  // Unknown until progress answers: say nothing rather than claim none are published (the step notes a failed read).
   if (!terms) return null;
   if (terms.state === 'not_configured')
     return (
@@ -280,7 +263,6 @@ function Terms({
   );
 }
 
-/** Where things stand: what is done, what is left, and what can be done right now. */
 function Overview(props: OnboardingViewProps) {
   const { t: a } = accountCopy.useCopy();
   const { t } = portalCopy.useCopy();
@@ -361,7 +343,6 @@ function Overview(props: OnboardingViewProps) {
 function StepBusiness({ portal, merchant, starterFee, onCreated, progress }: OnboardingViewProps) {
   const { t } = portalCopy.useCopy();
   const { t: a } = accountCopy.useCopy();
-  // What is typed is kept as a saved draft by the service until the account is opened (J-merchant-02 #1).
   const { form, setForm, unsaved } = useBusinessDraft(portal, !merchant);
   const [tried, setTried] = useState(false);
   useUnsavedForm(!merchant && unsaved, a('acUnsaved'));
@@ -703,7 +684,6 @@ function StepGoLive(props: OnboardingViewProps) {
                     </>
                   }
                   perform={() => {
-                    // A code is good once: the next try asks for a new one, whatever this one's answer.
                     if ('code' in proof) setProof({ code: '' });
                     return portal.setPayoutDestination(merchant.id, chosen.id, kind, normaliseReference(ref), proof);
                   }}

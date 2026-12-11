@@ -12,7 +12,6 @@ import { useWorkList } from './work-list-data';
 import { usePreferences } from '../../../shared/preferences';
 import { useWhenSet } from '../../../shared/outside';
 
-/** The owners' copy keys Home words. A key this build does not know falls back to its kind's own words. */
 const TITLE = {
   'identity.verification.start': 'Work verification start',
   'identity.verification.pending': 'Work verification pending',
@@ -48,10 +47,6 @@ const SEVERITY = {
   info: { status: 'working', label: 'Work severity info' },
 } as const;
 
-/**
- * What "Needs you" shows, for a page that draws it while `shown`: the list's last report, and `null` from the render it
- * leaves the page, so the inbox carries every notice again and a list drawn anew starts from nothing.
- */
 export function useNeedsYou(shown: boolean): [NeedsYouShown | null, (next: NeedsYouShown | null) => void] {
   const [needsYou, setNeedsYou] = useState<NeedsYouShown | null>(null);
   const [wasShown, setWasShown] = useState(shown);
@@ -62,12 +57,6 @@ export function useNeedsYou(shown: boolean): [NeedsYouShown | null, (next: Needs
   return [shown ? needsYou : null, setNeedsYou];
 }
 
-/**
- * "Needs you" (HM-dashboard-03): what needs the person now, each row from its owner's record and opening the owner's
- * room. With the owner values blank the list is refused with its code; an owner that has not answered is named, so an
- * empty list never claims "nothing needs you" on a missing answer. `onShown` hears what the list shows (the page that
- * draws it reads `null` once it leaves: `useNeedsYou`), so Home's inbox does not show a notice a second time that an item here already carries.
- */
 export function WorkList({
   hidden,
   testId,
@@ -76,16 +65,13 @@ export function WorkList({
 }: {
   hidden: boolean;
   testId?: string;
-  /** Inside Home A's "Your next step" card, whose heading names it: the list keeps its own name for screen readers only. */
   quietTitle?: boolean;
   onShown?: (shown: NeedsYouShown | null) => void;
 }) {
   const { t } = homeCopy.useCopy();
   const { list, retry } = useWorkList();
-  // Once it has settled, a re-read (Try again) keeps reporting the last answer, so the inbox row does not blink.
   const settledOnce = useRef(false);
   const shownKey = list.state === 'ready' ? `ready:${list.items.map((item) => item.id).join('|')}` : list.state;
-  // Reported again only when what is shown changes, not on every render.
   useWhenSet(shownKey, () => {
     if (list.state === 'loading' && settledOnce.current) return;
     if (list.state !== 'loading') settledOnce.current = true;
@@ -124,8 +110,6 @@ function Body({ list, hidden, retry }: { list: List; hidden: boolean; retry: () 
   }
   const unwired = list.missing.filter((entry) => entry.state === 'unwired');
   const failed = list.missing.filter((entry) => entry.state === 'failed');
-  // Each sentence carries its own language and direction (Copy): an English fallback on a right-to-left page keeps
-  // its full stop and brackets where English puts them.
   const noneKey = list.missing.length === 0 ? 'Work nothing' : 'Work nothing so far';
   const names = (entries: typeof list.missing) => entries.map((entry) => t(SOURCE_NAME[entry.source])).join(', ');
   return (

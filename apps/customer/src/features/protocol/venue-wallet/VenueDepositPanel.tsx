@@ -5,11 +5,6 @@ import { createVenueAccountApi } from './venue-account-api';
 import { venueWalletCopy } from './venue-wallet-copy';
 import { DepositTerms } from './DepositTerms';
 
-/**
- * Where a deposit from the person's own wallet goes, as the venue publishes it (intafaced#14801): the same terms, under the
- * same network name, as Money's Deposit shows before the account is connected. Nothing while the venue door is off, not
- * answering, or names no deposit route: the page it sits on says the rest.
- */
 export function VenueDepositPanel() {
   const { t } = venueWalletCopy.useCopy();
   const { api, userId } = useSession();

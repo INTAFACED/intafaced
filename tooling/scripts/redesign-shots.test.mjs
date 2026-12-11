@@ -1,5 +1,3 @@
-// Tests for redesign-shots.mjs: argument parsing, the 127.0.0.1 guard, the assertion regexes, the keyboard
-// runner and the side-by-side composer. Run: node tooling/scripts/redesign-shots.test.mjs
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -51,7 +49,6 @@ const test = async (name, fn) => {
 const throwsUsage = (fn, re) => assert.throws(fn, (e) => e instanceof UsageError && (!re || re.test(e.message)));
 
 try {
-  // ---- arguments ----
   await test('parseArgs accepts a full valid command line', () => {
     const o = parseArgs(['--milestone', 'm2', '--base', 'http://127.0.0.1:3210', '--out', '/tmp/x', '--refs', '/tmp/r.json']);
     assert.equal(o.milestone, 'M2');
@@ -80,7 +77,6 @@ try {
   });
   await test('parseArgs --help short-circuits', () => assert.deepEqual(parseArgs(['--help']), { help: true }));
 
-  // ---- 127.0.0.1 guard ----
   await test('assertLoopbackBase allows only the literal host 127.0.0.1', () => {
     assert.equal(assertLoopbackBase('http://127.0.0.1:3210'), 'http://127.0.0.1:3210');
     assert.equal(assertLoopbackBase('http://127.0.0.1:3210/'), 'http://127.0.0.1:3210');
@@ -137,7 +133,6 @@ try {
     assert.equal(isLoopbackUrl('http://localhost:3210/'), false);
   });
 
-  // ---- regexes ----
   await test('banned words regex matches the spec list, case-insensitively, and reports context', () => {
     for (const w of ['unavailable', 'Not connected', 'RESTRICTED', 'fixture', 'Lifecycle']) assert.ok(BANNED_WORDS_RE.test(w), w);
     for (const ok of ['Available', 'connected', 'Est. total value', 'Buy', 'Convert']) assert.equal(BANNED_WORDS_RE.test(ok), false, ok);
@@ -200,7 +195,6 @@ try {
     assert.equal(locationMatches('/exchange', '/trade'), false);
   });
 
-  // ---- focus matching, colours, step validation ----
   await test('matchFocus checks name, href, container, outline and lime', () => {
     const info = { tag: 'A', role: '', name: 'Buy', href: '/coin/BTC', within: true, outlineVisible: true, limeOk: true };
     assert.equal(matchFocus(info, { name: '^buy$', href: '^/coin/', within: 'main', lime: true }).ok, true);
@@ -214,7 +208,7 @@ try {
   await test('hasLimeColor finds #C8F64A in outlines and shadows only', () => {
     assert.equal(hasLimeColor('rgb(200, 246, 74) 0px 0px 0px 2px'), true);
     assert.equal(hasLimeColor('rgb(205, 240, 80) none'), true);
-    assert.equal(hasLimeColor('rgb(188, 255, 47) none'), false); // OKX's own lime must not pass
+    assert.equal(hasLimeColor('rgb(188, 255, 47) none'), false);
     assert.equal(hasLimeColor('rgba(200, 246, 74, 0) none'), false);
     assert.equal(hasLimeColor('rgb(0, 95, 204) auto'), false);
   });
@@ -246,7 +240,6 @@ try {
     assert.throws(() => pickAccount({ kind: 'k' }), UsageError);
   });
 
-  // ---- refs file ----
   const goodRoute = {
     id: 'home',
     milestone: 'M1',
@@ -314,7 +307,6 @@ try {
     assert.ok(home.references.length >= 1);
   });
 
-  // ---- composer (pure) ----
   await test('referenceLabel and composer HTML follow the spec labels', () => {
     assert.equal(referenceLabel({ vendor: 'OKX' }), 'Reference: OKX, captured 2026-10-13');
     assert.equal(referenceLabel({ vendor: 'Vendor B', captured: '2026-10-13' }), 'Reference: Vendor B, captured 2026-10-13');
@@ -357,7 +349,6 @@ try {
     assert.equal(findChromiumExecutable({ env: {}, home: '/nohome', listDir: () => [], isFile: () => false }), undefined);
   });
 
-  // ---- browser-backed tests (skipped when no Chromium is installed) ----
   let browser = null;
   try {
     const { chromium } = await import('@playwright/test');
@@ -380,7 +371,7 @@ try {
     };
     await test('composeSideBySide writes ours-left / reference-right at 1440 wide each (2 x 1440 + gutter)', async () => {
       await png(join(tmp, 'ours.png'), 1440, 900, '#222');
-      await png(join(tmp, 'ref.png'), 720, 450, '#a33'); // narrower reference: must be scaled up to 1440 wide
+      await png(join(tmp, 'ref.png'), 720, 450, '#a33');
       const out = join(tmp, 'sbs', 'home.png');
       await composeSideBySide(browser, {
         oursPath: join(tmp, 'ours.png'),

@@ -1,8 +1,3 @@
-/**
- * The More rooms' staged action, without its drawing: the review it admits, the one send under its journal, the original
- * outcome read back, and what the room shows. `useAction` (common.tsx) draws it with the old parts; `useKitAction`
- * (volt-action.tsx) draws the same states with the kit's. The logic is one.
- */
 import { t as copyText } from './copy';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
@@ -17,18 +12,15 @@ import { useEventListener, useMounted } from '../../shared/outside';
 import { pageWindow } from '../../shared/page-window';
 import type { UiLocale } from '../../shared/i18n';
 
-// Presentation may follow View while the staged operation and journal stay fixed.
 export type Presented<T> = T | (() => T);
 export function present<T>(value: Presented<T>): T {
   return typeof value === 'function' ? (value as () => T)() : value;
 }
 type FailurePresentation = (locale: UiLocale) => { message: string; language: UiLocale };
 const failurePresentations = new WeakMap<object, FailurePresentation>();
-/** Academy's compatible action hook shares authored failure presentation only. */
 export function actionFailurePresentation(result: ApiResult<unknown>, locale: UiLocale) {
   return failurePresentations.get(result)?.(locale);
 }
-/** Register explicit authored copy at its origin. Opaque service prose stays outside this seam. */
 export function presentActionFailure<T extends Extract<ApiResult<unknown>, { ok: false }>>(
   result: T,
   presentation: FailurePresentation,
@@ -37,7 +29,6 @@ export function presentActionFailure<T extends Extract<ApiResult<unknown>, { ok:
   return result;
 }
 
-/** The refusal every write in a More room's simulated view answers with, before any request. */
 export function paperRefusal() {
   return presentActionFailure(
     { ok: false as const, reason: 'forbidden' as const, code: 'more.paper_view', message: moreRoomRoutesCopy.t('paperRefused') },
@@ -75,8 +66,6 @@ export function useActionState(
   )
     owner.current = { userId, api, session, key, href: location.href, epoch: owner.current.epoch + 1 };
   const context = owner.current;
-  // Opaque RAM identity for private projections. Consumers never receive the
-  // owner/session context or use this identity as original settlement proof.
   const viewIdentity = useMemo(() => ({}), [context]);
   const shownNow = useMounted(true);
   const lifetime = useRef({ context });
@@ -143,7 +132,6 @@ export function useActionState(
     }
   });
   function stage(input: Stage) {
-    // A simulated view (MC-order-01) never sends: the control answers with the refusal instead of the review dialog.
     if (paper) {
       update(paperRefusal());
       return;
@@ -248,7 +236,6 @@ export function useActionState(
     unresolvedId: saved.status === 'present' && !snapshot.known && !operation.current ? saved.value.id : null,
     result: shown.result,
     disabled: Boolean(operation.current || saved.status !== 'empty' || snapshot.known || !live()),
-    /** What the room draws: the wait, the failure, the success line, the journal's notices and the review. */
     view: {
       language,
       running: Boolean(operation.current),

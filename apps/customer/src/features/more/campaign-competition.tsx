@@ -8,12 +8,6 @@ import { EmptyNote, FailureNote, ScrollTable, Section, Waiting } from './volt-pa
 import { campaignCompetitionCopy } from './campaign-competition-copy';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 
-/**
- * A trading competition's board (CM-promotions-events-01, J-campaigns-11): its rules' terms (ranking basis, threshold,
- * seats left, prize table), the leaderboard read from the venue's own fills, the caller's entry and milestones, and
- * the results once the period closed. Everything shown is read from svc-campaigns; entrants are shown by seat, never by
- * who they are. `version` changes after a join, so the board is read again.
- */
 export function CampaignCompetition({ campaign, version }: { campaign: CampaignView; version: string }) {
   const api = useApi();
   const { t, renderedLocale } = campaignCompetitionCopy.useCopy();

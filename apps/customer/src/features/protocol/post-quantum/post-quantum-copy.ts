@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-/** The Post-quantum account room and its signing page (J-wallet-27). Says only what the account does, never more. */
 export const postQuantumCopy = defineCopy('post-quantum', {
   title: 'Post-quantum account',
   description: 'An account of your own for trading, where moving money out needs a post-quantum signature from your passkey.',
@@ -239,7 +238,6 @@ export const postQuantumCopy = defineCopy('post-quantum', {
 
 type Copy = ReturnType<typeof postQuantumCopy.useCopy>['t'];
 
-/** A withdrawal address's wait, in words: whole hours when it is whole hours, else minutes. */
 export function waitText(seconds: string | number, t: Copy): string {
   const s = Number(seconds);
   if (s >= 3600 && s % 3600 === 0) return s === 3600 ? t('hour') : t('hours', { n: String(s / 3600) });

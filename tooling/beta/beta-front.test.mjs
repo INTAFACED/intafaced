@@ -1481,3 +1481,37 @@ test("#14902: a viewer's own Access email signs up with its code filled for them
     for (const s of [front, mailbox, stack]) s.close();
   }
 });
+
+// Catches: the page's beacon filing the browser's ResizeObserver loop notice as an app crash again (#14917); it is an
+// ordinary error event from the page's own address, so the origin filter, types and the #12399 test all let it through.
+test("#14917: the browser's ResizeObserver loop notice is no crash of the app's code, so the page's script sends no beacon for it", async () => {
+  const vm = await import('node:vm');
+  const { WATCH_SCRIPT, BEACON_PATH } = await import('./beta-front.mjs');
+  const beacons = [];
+  const listeners = {};
+  const sandbox = {
+    fetch: async () => ({ json: async () => ({ hold: null, changed: null }) }),
+    setInterval: () => 1,
+    clearInterval: () => {},
+    location: { reload: () => {}, origin: 'https://beta.intafaced.com', pathname: '/trade/futures' },
+    navigator: { sendBeacon: (url, body) => beacons.push({ url, body: JSON.parse(body) }) },
+    addEventListener: (type, fn) => (listeners[type] = fn),
+  };
+  sandbox.window = sandbox;
+  vm.runInNewContext(WATCH_SCRIPT, sandbox);
+  // The tester's report, as Chrome raised it: the page's own address as its file, no error object, line 0.
+  const page = 'https://beta.intafaced.com/trade/futures';
+  listeners.error({
+    message: 'ResizeObserver loop completed with undelivered notifications.',
+    filename: page,
+    lineno: 0,
+    colno: 0,
+    error: null,
+  });
+  listeners.error({ message: 'ResizeObserver loop limit exceeded', filename: page, lineno: 0, colno: 0, error: null });
+  listeners.error({ message: 'Uncaught TypeError: boom', filename: 'https://beta.intafaced.com/assets/index.js', lineno: 3, colno: 9 });
+  assert.deepEqual(
+    beacons.map((b) => [b.url, b.body.kind, b.body.message, b.body.where]),
+    [[BEACON_PATH, 'error', 'Uncaught TypeError: boom (index.js:3:9)', '/trade/futures']],
+  );
+});

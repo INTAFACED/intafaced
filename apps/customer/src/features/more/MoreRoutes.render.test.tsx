@@ -1,16 +1,12 @@
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
-// Server rendering has no browser store to subscribe to, so the preferences hook answers with the stored defaults.
 vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
 vi.stubGlobal('location', new URL('https://app.example.com/'));
-// A room may tidy its own address while it renders; on the server there is no history to tidy.
 vi.stubGlobal('history', { state: null, replaceState: () => undefined, pushState: () => undefined });
-// The rooms render as a signed-out visitor (the app holds every room until the boot refresh answers, #8658), so a private
-// section draws the sign-in panel, whose return link reads the address through a browser store; on the server it is `/`.
 vi.mock('../../app/location', async (original) => {
   const real = await original<typeof import('../../app/location')>();
   return { ...real, useReturnLocation: () => '/', currentReturnLocation: () => '/' };
@@ -54,7 +50,6 @@ describe('More room sections and records (MC-order-01)', () => {
   });
 
   it("opens each section address on its own tab, not on the room's first one (Phantom 24 Oct)", () => {
-    // A room on its Volt template names its open section as the current link of its section links; the others press a tab.
     const selected = (html: string) => [...html.matchAll(/aria-(?:pressed="true"|current="page")[^>]*>([^<]*)</g)].map((hit) => hit[1]);
     expect(selected(page('/mining'))).toEqual(['Overview']);
     for (const [path, tab] of [
@@ -126,7 +121,6 @@ describe('More room sections and records (MC-order-01)', () => {
       expect(html, path).toContain(`aria-label="${group}"`);
       expect(selected(html), path).toEqual([tab]);
     }
-    // Signed out, /launch is the public catalogue with the shared sign-in panel above it (J-more-catalogue-01 #6).
     expect(page('/launch')).toContain('Sign in to continue');
   });
 

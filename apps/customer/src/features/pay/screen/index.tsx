@@ -23,11 +23,6 @@ import { rooms, roomTitle } from '../../../app/navigation';
 import { usePreferences } from '../../../shared/preferences';
 import './pay-hub.css';
 
-/**
- * The other personal Pay rooms beyond the card's own tabs (J-pay-01 #1), read from the one route table so a new room is
- * listed where it is routed. Pay's own address and the tabs are already on the page; a parameter room, a business room
- * and a hidden one are not listed.
- */
 export const payRooms = () =>
   rooms.filter(
     (room) =>
@@ -53,14 +48,8 @@ export const tabOf = (path: string): Tab => {
   const clean = path.split('?')[0]!.replace(/\/+$/, '');
   return (Object.keys(ROUTES) as Tab[]).find((tab) => ROUTES[tab] === clean) ?? 'send';
 };
-/** The id of a tab's panel, for the tab that names it. */
 const panelId = (tab: Tab) => `pay-panel-${tab}`;
 
-/**
- * Pay: Send, Receive, Request, Bills and Global (UI-SPEC 5.10), on the Volt kit's overview template: the card with its
- * tabs is the room's lead, what waits for the person under it, and recent payments beside it. Every Pay room, the
- * personal record rooms included, raises its confirmations through the kit's one toast host here.
- */
 export default function PayScreen(props: ScreenProps) {
   const { t } = payCopy.useCopy();
   const room = personalRoomFor(props.path);
@@ -75,7 +64,6 @@ function PayTabs({ path, search }: ScreenProps) {
   const identity = useIdentity(api, userId);
   const tab = tabOf(path);
   const otherRooms = useMemo(payRooms, []);
-  // A payment link opens Send already filled in. It is only a suggestion: Send still reviews every field.
   const prefill = useMemo(() => (tab === 'send' ? parseRequestSearch(search) : null), [tab, search]);
   const tagline =
     tab === 'request'
@@ -93,9 +81,7 @@ function PayTabs({ path, search }: ScreenProps) {
     { value: 'global', label: copy.t('tabGlobal') },
   ];
   const label = (value: Tab) => tabs.find((item) => item.value === value)!.label;
-  // Send and Receive stay drawn (hidden) while another tab shows; the others are drawn only while chosen.
   const drawn = (value: Tab) => Boolean(session) && (value === 'send' || value === 'receive' || value === tab);
-  // The Send card stays mounted (hidden) while the other tabs show, so a payment on its way is never cut off by a tab change.
   const loginHref = `/login?redirect=${encodeURIComponent(`${location.pathname}${location.search}`)}`;
   const card = (
     <section data-testid="pay-card" aria-label={t('Pay')} className="lt-stack">
@@ -150,8 +136,6 @@ function PayTabs({ path, search }: ScreenProps) {
     </section>
   );
   const mode = layoutMode === 'pro' ? 'pro' : 'simple';
-  // Pay's own address is the door's overview; each tab's address is that one task, on the flow template, with the same
-  // card leading it, what waits for the person above it and recent payments beside it.
   const own = path.split('?')[0]!.replace(/\/+$/, '') === '/pay';
   return (
     <div data-testid="if-pay" className="pay-hub">

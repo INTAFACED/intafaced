@@ -8,7 +8,6 @@ export default defineConfig({
   workers: 1,
   reporter: 'list',
   outputDir: process.env.PORTAL_PW_OUT ?? '/tmp/intafaced-portal-browser-results',
-  // PORTAL_CHROMIUM points at a browser binary when Playwright's own download is not on this machine.
   use: {
     baseURL: `http://127.0.0.1:${port}`,
     headless: true,
