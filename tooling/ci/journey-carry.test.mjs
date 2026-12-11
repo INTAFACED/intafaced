@@ -21,13 +21,11 @@ test('stripComments: any change to code, a string, a template or a regular expre
   assert.ok(!same('const r = /\\/\\/a/; // x', 'const r = /\\/\\/b/; // x'));
   assert.ok(!same('const r = /[/]a/;', 'const r = /[/]b/;'));
   assert.ok(!same('const t = `a${ {b:1}.b }c // words`;', 'const t = `a${ {b:1}.b }c // changed`;'));
-  // A comment that held a line break can end a statement (`return` then a line break returns undefined).
   assert.ok(!same('return /*\n*/ x', 'return /* */ x'));
   assert.ok(!same('a\n(b)', 'a (b)'));
 });
 
 test("stripComments: what it can't read for certain is null, never a guess", () => {
-  // `/` after `)` is division or a regular expression; with another `/` or a quote on its line it can't tell.
   assert.equal(stripComments('if (x) /re/.test(y) // c'), null);
   assert.equal(stripComments('const s = "open'), null);
   assert.equal(stripComments('const t = `open'), null);
@@ -36,7 +34,6 @@ test("stripComments: what it can't read for certain is null, never a guess", () 
 });
 
 test("stripComments: no change to any token of this repository's own code goes unseen", () => {
-  // Every identifier and string in the carry and journey-touch.mjs, each changed in turn, changes the result.
   for (const f of ['tooling/ci/journey-carry.mjs', 'tooling/ci/journey-touch.mjs']) {
     const text = readFileSync(f, 'utf8');
     const base = stripComments(text);
@@ -46,7 +43,6 @@ test("stripComments: no change to any token of this repository's own code goes u
       if (n++ > 400) break;
       const at = m.index + (m[0].startsWith("'") ? 1 : 0);
       const changed = text.slice(0, at) + 'Q' + text.slice(at);
-      // Inside a comment the change is no code change; elsewhere it must show.
       const inComment = stripComments(changed) === base;
       if (inComment) {
         const line = text.slice(text.lastIndexOf('\n', m.index) + 1, m.index);
@@ -91,7 +87,6 @@ test('quietDelta: product code, a rename, a new file, JSX, an unreadable file or
   assert.equal(await not(many, async () => 'x(); // same'), false);
   assert.equal(await not(Array.from({ length: 300 }, (_, i) => ({ filename: `AGENTS${i}.md`, status: 'modified' }))), false);
   assert.equal(await not(null), false);
-  // A doc the journeys run reads (DOCS_READ) and the journeys workflow itself are not quiet.
   assert.equal(await not([{ filename: 'docs/runbooks/journey-baseline.json', status: 'modified' }]), false);
   assert.equal(await not([{ filename: '.github/workflows/real-app-journeys.yml', status: 'modified' }]), false);
 });
@@ -166,7 +161,6 @@ test("supersededRuns: stops this pull request's runs still going on another comm
     { ...base, id: 9, head_sha: sha('a'), status: 'queued' },
   ];
   assert.deepEqual(supersededRuns(runs, { head: sha('d'), carried: [sha('b')], complete: true, self: 8, repo, branch: 'b1' }), [1]);
-  // A walk that could not finish (a read failed, or the limit) stops nothing (#11098 review).
   assert.deepEqual(supersededRuns(runs, { head: sha('d'), carried: [sha('b')], complete: false, self: 8, repo, branch: 'b1' }), []);
 });
 
@@ -174,7 +168,6 @@ test('stripComments: a bare carriage return, U+2028 or U+2029 ends a line commen
   assert.equal(stripComments('a // c\rb()'), null);
   assert.equal(stripComments('a // c b()'), null);
   assert.equal(stripComments('a // c b()'), null);
-  // Windows line ends are line feeds too.
   assert.ok(same('a(); // one\r\nb();\r\n', 'a(); // two\r\nb();\r\n'));
   assert.ok(!same('a(); // one\r\nb();\r\n', 'a(); // one\r\nc();\r\n'));
 });
@@ -186,7 +179,6 @@ test('carriedHeads: complete only when the walk ends on a commit shown to change
   const walk = (filesOf) => carriedHeads({ head: h, commits: [a, b, h], compare: async (base) => filesOf(base), text: async () => null });
   assert.equal((await walk((x) => ({ status: 'ahead', files: x === b ? quiet : code }))).complete, true);
   assert.equal((await walk(() => ({ status: 'ahead', files: quiet }))).complete, true);
-  // A file that could not be read is no proof the code differs.
   assert.equal(
     (await walk(() => ({ status: 'ahead', files: [{ filename: 'services/svc-bank/src/a.ts', status: 'modified' }] }))).complete,
     false,
@@ -195,7 +187,6 @@ test('carriedHeads: complete only when the walk ends on a commit shown to change
     throw new Error('HTTP 502');
   });
   assert.equal(boom.complete, false);
-  // Past the limit of commits read back: nothing older is shown superseded.
   const many = Array.from({ length: 12 }, (_, i) => i.toString(16).padStart(40, 'f'));
   const long = await carriedHeads({
     head: h,

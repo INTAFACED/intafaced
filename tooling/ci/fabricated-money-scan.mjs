@@ -1,33 +1,4 @@
 #!/usr/bin/env node
-/**
- * FABRICATED-MONEY GUARD FOR REACT CUSTOMER SURFACES (`apps/customer` + `apps/invitation`).
- *
- * Enforces AGENTS.md floor 8: never show invented live money data (balances, prices, P&L,
- * increments, or computed notionals) to a customer. Illustrative figures are allowed only
- * where clearly marked `TEST` or `DEMO`.
- *
- * Replaces the retired Vue-only `fabricated-money-scan.mjs` (retired in #4570, tracked by #4571).
- *
- * What it checks across `apps/customer/src` and `apps/invitation/src`:
- *   1. Empty-denominator refusal: if either surface directory is missing or yields 0 scanned
- *      production files, exit 1 by name (empty-denominator law).
- *   2. Production imports of test fixtures/mocks: no production module may import a test fixture,
- *      mock, or render-record harness (`*.fixtures.*`, `*.mock.*`, `__fixtures__/`, `fixtures/`,
- *      `mock/`, `render-record/`), nor may code outside `apps/customer/src/app/kit/` import `KitParts`.
- *   3. Literal money values in rendered JSX markup (text nodes, display/value string props, and
- *      JSX expression string/template literals) unless labelled `TEST` or `DEMO`.
- *   4. Literal money values in component-local or module data fixtures (money-named object
- *      properties, money-named constants, and production JSON files) unless labelled `TEST` or `DEMO`
- *      and visibly tagged in every component that renders them.
- *   5. Invented money increments (`tickSize`, `lotSize`, `stepSize`, `minQty`, `minNotional`,
- *      `maxQty`, `priceDp`, `sizeDp`, `pipSize`, `contractSize`, `coinScale`, `baseCoinScale`,
- *      `quoteScale`) defaulted to a non-zero decimal string, numeric digit count, ternary, or
- *      hardcoded decimal constant. `?? null` and `?? '0'` are allowed.
- *   6. Money-times-money arithmetic in JSX expressions (`{row.price * row.amount}`).
- *
- * Usage:
- *   node tooling/ci/fabricated-money-scan.mjs
- */
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -36,13 +7,8 @@ export const SURFACES = ['apps/customer/src', 'apps/invitation/src'];
 
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', 'static', '.git', 'vendor', 'vendored', '__tests__']);
 
-/** Non-money JSON metadata files that live inside the scanned surface trees. */
 const METADATA_JSON = new Set(['apps/customer/src/app/beta-screens.json', 'apps/invitation/src/components/SOURCE-PROVENANCE.json']);
 
-/**
- * Dedicated `/kit` design-preview surfaces whose entire route is illustrative.
- * Allowed ONLY while the file still visibly renders a `TEST` or `DEMO` marker in JSX.
- */
 export const DEDICATED_DEMO_SURFACES = new Set(['apps/customer/src/app/kit/VoltKit.tsx', 'apps/customer/src/app/kit/KitParts.tsx']);
 
 /**
@@ -72,7 +38,6 @@ export const MONEY_SHAPES = [
   },
 ];
 
-/** Non-money technical/visual JSX attributes whose string literals are never customer money figures. */
 const NON_MONEY_ATTRS = new Set([
   'className',
   'class',
@@ -236,10 +201,6 @@ export function isTestOrFixtureFile(relPath) {
   return false;
 }
 
-/**
- * Blank line comments, block/JSX comments, and regex literals while preserving newlines so
- * reported line numbers remain exact.
- */
 export function stripCommentsAndRegex(source) {
   let out = '';
   let i = 0;
@@ -249,7 +210,6 @@ export function stripCommentsAndRegex(source) {
     const c = source[i];
     const next = source[i + 1];
 
-    // Closing JSX tag `</` — never a regex start.
     if (c === '<' && next === '/') {
       out += '</';
       i += 2;
@@ -257,7 +217,6 @@ export function stripCommentsAndRegex(source) {
       continue;
     }
 
-    // Line comment
     if (c === '/' && next === '/') {
       while (i < n && source[i] !== '\n') {
         out += ' ';
@@ -266,7 +225,6 @@ export function stripCommentsAndRegex(source) {
       continue;
     }
 
-    // Block comment (also blanks JSX `{/* ... */}`)
     if (c === '/' && next === '*') {
       out += '  ';
       i += 2;
@@ -281,7 +239,6 @@ export function stripCommentsAndRegex(source) {
       continue;
     }
 
-    // Quoted strings
     if (c === "'" || c === '"') {
       out += c;
       i++;
@@ -302,7 +259,6 @@ export function stripCommentsAndRegex(source) {
       continue;
     }
 
-    // Template literals (track nested `${...}` carefully)
     if (c === '`') {
       out += c;
       i++;
@@ -323,7 +279,6 @@ export function stripCommentsAndRegex(source) {
       continue;
     }
 
-    // Regex literal heuristic: `/` after an operator or keyword that precedes an expression.
     if (c === '/' && next !== '/' && next !== '*' && (prev === '' || prev === 'op')) {
       let j = i + 1;
       let inClass = false;
@@ -375,10 +330,6 @@ export function stripCommentsAndRegex(source) {
   return out;
 }
 
-/**
- * Split comment-stripped source into top-level blocks so we can scope local `const` data fixtures
- * to the specific component functions that render them (never exempting a whole mixed file).
- */
 function topLevelBlocks(clean) {
   const blocks = [];
   let i = 0;
@@ -421,7 +372,6 @@ function topLevelBlocks(clean) {
       if (depth > 0) depth--;
       i++;
       if (depth === 0 && c === '}') {
-        // Don't split inside a TS type annotation like `const X: ReadonlyArray<{ a: string }> = [...]`.
         const rest = clean.slice(i).trimStart();
         if (!/^(?:[>=,:|&.;]|as\b|satisfies\b)/.test(rest)) flush(i);
       }
@@ -438,17 +388,11 @@ function topLevelBlocks(clean) {
   return blocks;
 }
 
-/**
- * A top-level non-exported `const NAME = ...` holding illustrative data is allowed ONLY when at
- * least one top-level component in the same file references `NAME`, AND every referencing block
- * visibly renders `<TestTag` or a `TEST`/`DEMO` label in JSX.
- */
 function labelledLocalFixtureRanges(clean) {
   const blocks = topLevelBlocks(clean);
   const ranges = [];
   for (const b of blocks) {
     if (b.exported || !b.name || (b.kind !== 'const' && b.kind !== 'let')) continue;
-    // Only consider data declarations (not component functions themselves).
     if (/=>\s*(?:\(|\{[\s\S]*?<)/.test(b.text)) continue;
     const refRe = new RegExp(`\\b${b.name}\\b`);
     const consumers = blocks.filter((other) => other !== b && refRe.test(other.text));
@@ -471,18 +415,15 @@ function hasInlineDemoLabel(text) {
   return /\b(?:TEST|DEMO)\b/.test(text);
 }
 
-/** Extract balanced `{...}` blocks immediately inside JSX (`> { ... } <`, including multiline). */
 function jsxChildExpressions(clean) {
   const out = [];
   const n = clean.length;
   for (let i = 0; i < n - 1; i++) {
     if (clean[i] !== '>') continue;
     if (i > 0 && (clean[i - 1] === '=' || clean[i - 1] === '-')) continue;
-    // Skip whitespace between `>` and `{`.
     let k = i + 1;
     while (k < n && /\s/.test(clean[k])) k++;
     if (clean[k] !== '{') continue;
-    // Exclude TS declarations (`function foo<T>() {}`, `class A<T> {}`, `interface A<T> {}`, `type X = A<T> {}`).
     const beforeLine = clean.slice(Math.max(0, clean.lastIndexOf('\n', i) + 1), i);
     if (/\b(?:function|class|interface|type|extends|implements)\b/.test(beforeLine)) continue;
     let depth = 1;
@@ -510,7 +451,6 @@ function jsxChildExpressions(clean) {
   return out;
 }
 
-/** Extract balanced `{...}` expressions on money-named JSX props (`value={...}`, `price={...}`). */
 function jsxMoneyExprProps(clean) {
   const out = [];
   const n = clean.length;
@@ -535,7 +475,6 @@ function jsxMoneyExprProps(clean) {
     }
     if (depth === 0) {
       const expr = clean.slice(start, j - 1);
-      // Plain single string props `prop={'...'}` are already handled by propRe; only check compound expressions here.
       if (/^\s*(?:"[^"\n]*"|'[^'\n]*')\s*$/.test(expr)) continue;
       out.push({ prop, start, expr });
     }
@@ -543,11 +482,6 @@ function jsxMoneyExprProps(clean) {
   return out;
 }
 
-/**
- * Blank nested JSX opening/closing tags (`<div style={{...}}>`, `</div>`) and `t('...')` i18n
- * keys inside a JSX child expression so 2c inspects only the expression's own string literals
- * (nested tags' own props and children are already scanned by 2a/2b/2c).
- */
 function stripNestedJsxTagsAndI18n(expr) {
   let out = '';
   let i = 0;
@@ -592,7 +526,6 @@ function stripNestedJsxTagsAndI18n(expr) {
     out += expr[i];
     i++;
   }
-  // Blank i18n lookup keys like `t('1 coin under $1')` or `tp('...')`.
   return out.replace(/\b(?:[a-z]+\.)?t[a-z]?\(\s*(?:'[^'\n]*'|"[^"\n]*")/g, (m) => m.replace(/[^\n]/g, ' '));
 }
 
@@ -625,7 +558,6 @@ export function scanSource(source, relPath) {
 
   const clean = stripCommentsAndRegex(source);
 
-  // 1. Production code importing test fixtures, mocks, or /kit preview parts.
   for (const m of clean.matchAll(IMPORT_RE)) {
     const spec = m[1] ?? m[2] ?? m[3] ?? '';
     if (TEST_FIXTURE_SPEC_RE.test(spec)) {
@@ -645,7 +577,6 @@ export function scanSource(source, relPath) {
     }
   }
 
-  // Dedicated `/kit` preview surfaces: allowed only while visibly labelled TEST/DEMO in JSX.
   if (DEDICATED_DEMO_SURFACES.has(rel)) {
     if (!VISIBLE_DEMO_JSX_RE.test(clean)) {
       findings.push({
@@ -661,9 +592,7 @@ export function scanSource(source, relPath) {
   const isJsx = rel.endsWith('.tsx') || rel.endsWith('.jsx');
   const localDemoRanges = isJsx ? labelledLocalFixtureRanges(clean) : [];
 
-  // 2. Literal money in rendered JSX markup (props, text nodes, and child expressions).
   if (isJsx) {
-    // 2a. JSX string props (excluding non-money technical/visual attributes and `data-*`)
     const propRe = /\b([A-Za-z_][\w-]*)\s*=\s*(?:"([^"\n]*)"|'([^'\n]*)'|\{\s*(?:"([^"\n]*)"|'([^'\n]*)')\s*\})/g;
     for (const m of clean.matchAll(propRe)) {
       const prop = m[1];
@@ -682,7 +611,6 @@ export function scanSource(source, relPath) {
       }
     }
 
-    // 2b. JSX text children (`>text<`, including multiline)
     const textRe = /(?<![=\s-])>([^<>{}]+)<(?=[A-Za-z/])/g;
     for (const m of clean.matchAll(textRe)) {
       const txt = m[1].trim();
@@ -699,12 +627,10 @@ export function scanSource(source, relPath) {
       }
     }
 
-    // 2c. JSX child expressions (`>{...}<`): string/template literals and money * money arithmetic
     for (const { start, expr } of jsxChildExpressions(clean)) {
       const trimmed = expr.trim();
       if (!trimmed) continue;
 
-      // Money * money arithmetic in JSX
       for (const am of expr.matchAll(JSX_ARITHMETIC_RE)) {
         findings.push({
           file: rel,
@@ -732,7 +658,6 @@ export function scanSource(source, relPath) {
       }
     }
 
-    // 2d. Compound JSX expression props on money-named attributes (`value={live ?? '$12,468.50'}`)
     for (const { prop, start, expr } of jsxMoneyExprProps(clean)) {
       if (/^\s*(?:[a-z]+\.)?t\s*\(/.test(expr)) continue;
       for (const sm of expr.matchAll(/['"`]([^'"`\n]+)['"`]/g)) {
@@ -752,7 +677,6 @@ export function scanSource(source, relPath) {
     }
   }
 
-  // 3. Literal money in component-local or module data fixtures.
   for (const m of clean.matchAll(STRICT_MONEY_PROP_RE)) {
     if (inRanges(m.index, localDemoRanges)) continue;
     const val = m[2] ?? m[3] ?? '';
@@ -802,7 +726,6 @@ export function scanSource(source, relPath) {
     }
   }
 
-  // 4. Invented money increments.
   for (const rule of INCREMENT_RULES) {
     for (const m of clean.matchAll(rule.pattern)) {
       if (inRanges(m.index, localDemoRanges)) continue;

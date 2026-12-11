@@ -54,7 +54,6 @@ function checkService(serviceDir) {
   const service = basename(serviceDir);
   const failures = [];
 
-  // 1 · README with the three contract sections
   const readme = join(serviceDir, 'README.md');
   if (!existsSync(readme)) {
     failures.push('README.md is missing (§14: "Docs: service README with API contract, event subjects, ledger recipes used")');
@@ -65,7 +64,6 @@ function checkService(serviceDir) {
     }
   }
 
-  // 2 · No "later" TODOs without a §13 socket
   for (const file of walk(join(serviceDir, 'src'), ['.ts', '.tsx'])) {
     const lines = readFileSync(file, 'utf8').split('\n');
     lines.forEach((line, i) => {
@@ -76,24 +74,15 @@ function checkService(serviceDir) {
     });
   }
 
-  // 3 · Every module touching money has tests beside it
   const srcDir = join(serviceDir, 'src');
   const moneyFiles = [];
   for (const file of walk(srcDir, ['.ts'])) {
     if (file.includes('.test.')) continue;
     const content = readFileSync(file, 'utf8');
-    // A file MOVES value if it posts to the ledger or builds a recipe.
-    //
-    // Merely importing `@intafaced/ledger-client` is not enough — svc-matching
-    // imports it for `Amount`/`parseAmount` and posts nothing at all, so the
-    // old test flagged its router as an untested money path. Widening a gate
-    // until it cries wolf is how a gate gets ignored.
-    // `postRecipe(` names a recipe on svc-ledger's door, which runs it: the same money path.
     if (/ledger\.post\(|recipes\.[a-zA-Z]|\bpostRecipe\(/.test(content)) moneyFiles.push(file);
   }
   const testFiles = [...walk(srcDir, ['.test.ts'])];
 
-  /** Relative import specifiers in a file, resolved to absolute .ts paths. */
   function importsOf(sourceFile) {
     if (!existsSync(sourceFile)) return [];
     const source = readFileSync(sourceFile, 'utf8');
@@ -121,21 +110,6 @@ function checkService(serviceDir) {
   }
 
   for (const file of moneyFiles) {
-    // A money file is covered when SOME test in the service actually imports it.
-    //
-    // Two failure modes to avoid, and this sits between them:
-    //
-    //   · "any .test.ts anywhere under src/" — the original, a false green. One
-    //     unrelated test satisfied the check for every money path in the
-    //     service. Found by partner audit.
-    //   · "a test in the same directory" — my first fix, too prescriptive. It
-    //     dictates layout rather than checking coverage: svc-bank keeps its
-    //     money paths in src/earn/ and src/transfers/ with one integration
-    //     suite at the service root, which is a perfectly good structure and
-    //     would have failed. Found by the agent building it.
-    //
-    // Following the import graph checks the thing we actually care about —
-    // that the file is exercised — and leaves the layout to the author.
     const covered = reachable.has(file);
 
     if (!covered) {
@@ -146,25 +120,16 @@ function checkService(serviceDir) {
     }
   }
 
-  // 4 · Observability
   const hasTracing = [...walk(srcDir, ['.ts'])].some((f) => /@opentelemetry|initTracing|withSpan/.test(readFileSync(f, 'utf8')));
   if (existsSync(srcDir) && !hasTracing) {
     failures.push('no OpenTelemetry instrumentation found (§14: traces + one SLO dashboard panel)');
   }
 
-  // 5 · Admin kill-switch
-  //
-  // This was `flags.includes("'<moduleId>'")` — a substring search over the
-  // whole file, which a flag KEY, a description, or an unrelated import could
-  // satisfy without any kill-switch existing. A gate that can be passed by
-  // coincidence is not a gate. It now parses the module argument of each
-  // `def(...)` call, which is the thing that actually confers the switch.
   const flagsFile = join(ROOT, 'packages', 'config', 'src', 'flags.ts');
   if (existsSync(flagsFile)) {
     const moduleId = service.replace(/^svc-/, '');
     const flags = readFileSync(flagsFile, 'utf8');
 
-    // def('some.key', 'module-id', …) — the second argument names the module.
     const declared = new Set([...flags.matchAll(/\bdef\(\s*'[^']+'\s*,\s*'([^']+)'/g)].map((m) => m[1]));
 
     if (!declared.has(moduleId)) {
@@ -176,8 +141,6 @@ function checkService(serviceDir) {
 
   return { service, failures };
 }
-
-// ── Run ─────────────────────────────────────────────────────────────────────
 
 const services = existsSync(SERVICES)
   ? readdirSync(SERVICES)
@@ -193,22 +156,6 @@ if (target && services.length === 0) {
 
 console.log('\n══ DEFINITION OF DONE GATE (§14) ══\n');
 
-// The repo-wide doctrine scans used to run here, from a list this file kept:
-// brand, custody, vendor-shell, vendor-java-money, dual-book-door, secret,
-// migration-check, killswitch-reachability.
-//
-// They have moved to `tooling/ci/gates.mjs`, the ONE list that `pnpm verify`
-// and the `gates` job in ci.yml both consume. Nothing was dropped — all eight
-// are in that list, which now also carries the two gates CI ran and verify
-// never did (`dual-book-door-paths`, `test-db`).
-//
-// Two reasons for the move. They were running twice per CI run, once in the
-// `gates` job and again here in the `dod` job. And, worse, they ran LAST in
-// `pnpm verify` — behind build, typecheck and the entire test suite — so an
-// engineer with one failing test never saw a doctrine result at all. Two
-// seconds of structural checks belong in front of a two-minute build.
-//
-// This file is now what its name says: the per-service §14 Definition of Done.
 console.log('  Repo-wide doctrine gates run separately — `pnpm gates` (tooling/ci/gates.mjs).');
 console.log('  `pnpm verify` runs those FIRST; this gate is the per-service §14 DoD.\n');
 

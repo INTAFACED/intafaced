@@ -37,7 +37,6 @@ test("an account is an invited person's only at their token, or their token and 
   assert.equal(invitedOwner(`${alice}@local-test.invalid`, tokens), alice);
   assert.equal(invitedOwner(`${alice}.1@local-test.invalid`, tokens), alice);
   assert.equal(invitedOwner(`${alice.toUpperCase()}.Two@LOCAL-TEST.INVALID`, tokens), alice);
-  // Uninvited: another person's token, a lookalike, another domain, the token's readable part alone.
   assert.equal(invitedOwner(`${bob}.1@local-test.invalid`, tokens), null);
   assert.equal(invitedOwner(`${alice}x@local-test.invalid`, tokens), null);
   assert.equal(invitedOwner(`x${alice}@local-test.invalid`, tokens), null);
@@ -60,7 +59,6 @@ test('a pass approves and funds the invited, and leaves everyone else as they ar
     approve: [],
     fund: [{ userId: 'u1', email: users[0].email, token: alice }],
   });
-  // Nobody recorded: nothing at all.
   assert.deepEqual(planPass({ users, approved: full('u1'), pending, tokens: new Set(), granted: {} }), { approve: [], fund: [] });
 });
 
@@ -71,21 +69,17 @@ test('TEST funds are capped: once per account, at most MAX_FUNDED_PER_PERSON acc
   assert.equal(first.fund.length, MAX_FUNDED_PER_PERSON);
   const granted = Object.fromEntries(first.fund.map((f) => [f.userId, { token: f.token }]));
   assert.deepEqual(planPass({ users, approved, pending: [], tokens, granted }).fund, []);
-  // A basic-only account waits for full; a granted one is never funded twice.
   assert.deepEqual(
     planPass({ users: users.slice(0, 1), approved: new Map([['u0', new Set(['basic'])]]), pending: [], tokens, granted: {} }).fund,
     [],
   );
   assert.deepEqual(planPass({ users: users.slice(0, 1), approved, pending: [], tokens, granted: { u0: { token: alice } } }).fund, []);
-  assert.deepEqual(GRANT, { asset: 'USDC', amount: '1000' }); // the venue's deposit asset (#14647)
+  assert.deepEqual(GRANT, { asset: 'USDC', amount: '1000' });
   assert.equal(grantRef('2f1c7a3e-0000-4000-8000-000000000000'), 'beta-invite-2f1c7a3e-0000-4000-8000-000000000000');
-  assert.match(grantRef('2f1c7a3e-0000-4000-8000-000000000000'), /^[A-Za-z0-9-]{4,64}$/); // local:fund's --ref rule
+  assert.match(grantRef('2f1c7a3e-0000-4000-8000-000000000000'), /^[A-Za-z0-9-]{4,64}$/);
 });
 
 test("the agents' own invite is funded past the per-person cap; every other person stays capped (#11104)", () => {
-  // Every walk, plant and ready check signs up anew under the agents' one invite (project-state tooling/beta/kit.mjs).
-  // With the cap's three places spent on 24-25 Nov, the 27 Nov walk's verified account (`<token>.walk@`) was approved
-  // and given nothing, so Home and Money showed no balance.
   const agents = viewerToken('zenyoda@example.com');
   const both = new Set([alice, agents]);
   const spent = (token) => Object.fromEntries(Array.from({ length: MAX_FUNDED_PER_PERSON }, (_, i) => [`old-${token}-${i}`, { token }]));
@@ -101,7 +95,6 @@ test("the agents' own invite is funded past the per-person cap; every other pers
     planPass({ users, approved, pending: [], tokens: both, granted }).fund.map((f) => f.userId),
     ['walk', 'ready', 'demo'],
   );
-  // Still once per account.
   assert.deepEqual(
     planPass({
       users,
@@ -121,8 +114,6 @@ test("a granted account's TEST funds are kept at the TEST partner on every pass,
     u3: { token: bob, amount: GRANT.amount },
     u4: { token: alice, amount: GRANT.amount },
   };
-  // u1 and u4 first time (a line), u2 again (kept silently, so a restarted partner is funded again), u3's token is no
-  // longer recorded. No live session is needed: the stack's tool door takes no person token (#12441).
   const expected = [
     { userId: 'u1', first: true },
     { userId: 'u2', first: false },
@@ -132,7 +123,6 @@ test("a granted account's TEST funds are kept at the TEST partner on every pass,
   assert.deepEqual(planPartner({ granted, tokens }), expected);
   assert.deepEqual(planPartner({ granted: {}, tokens }), []);
   assert.deepEqual(planPartner({ granted, tokens: new Set() }), []);
-  // One fixed fund id: the partner pays it in once per person, so a repeat pass credits nothing.
   assert.equal(PARTNER_FUND_ID, 'beta-invite:v2');
 });
 
@@ -177,7 +167,6 @@ test('keepAtPartner keeps grants through the tool door without reading live sess
     assert.equal(changed.tokens[bob], undefined);
     assert.equal(logs.length, 1);
 
-    // Second pass: still calls the tool door so a restarted svc-bank is re-funded, without logging again.
     calls.length = 0;
     logs.length = 0;
     await invited.keepAtPartner({ gates, tokens, files, door, log: (l) => logs.push(l) });
@@ -193,8 +182,6 @@ test('keepAtPartner keeps grants through the tool door without reading live sess
 });
 
 test("the beta's grant lands through the stack's own TEST partner door, never a person's session (#12422)", async () => {
-  // Before #12422 the grant went through the person's own session (`testPartner.fund` at the edge), which a tester can
-  // call too; the stack's own door is the only way that leaves them unable to add to it.
   assert.equal(typeof invited.keepGrantAtPartner, 'function', "the grant is paid through the stack's own TEST partner door");
   const { keepGrantAtPartner } = invited;
   const user = '11111111-1111-4111-8111-111111111111';
@@ -208,7 +195,6 @@ test("the beta's grant lands through the stack's own TEST partner door, never a 
     ['/set', { owner: user, custody: 'off' }],
     ['/fund', { owner: user, fundId: PARTNER_FUND_ID, assetId: GRANT.asset, amount: GRANT.amount }],
   ]);
-  // A refusal is named, and a refused switch funds nothing.
   calls.length = 0;
   const why = await keepGrantAtPartner(
     door({ '/set': { status: 401, json: { error: 'test_partner.unauthenticated', message: 'signed only' } } }),
@@ -256,7 +242,6 @@ test('the invited pass runs only on an up stack someone invited has opened, one 
   for (const state of ['down', 'blocked', 'refused', undefined]) assert.equal(invitedPassDue({ state, invited: 1, running: false }), false);
 });
 
-// #11217: the pass notes each viewer whose account it approved or funded, for the front to reload their open app.
 test('markChanged records when a viewer’s account changed; a malformed token is never kept', () => {
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-changed-')), 'changed.json');
   const token = viewerToken('alice@gmail.com');
@@ -269,7 +254,6 @@ test('markChanged records when a viewer’s account changed; a malformed token i
   assert.equal(fs.statSync(file).mode & 0o777, 0o600);
 });
 
-// #12398: a tester can be removed: the token leaves the invite list, is never recorded again, and a pass gives it nothing.
 test('a revoked token is off the invite list for good, and a pass gives its accounts nothing', async () => {
   const { revokeInvited, readRevoked, revokePlan } = await import('./beta-invited.mjs');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-revoke-'));
@@ -290,14 +274,12 @@ test('a revoked token is off the invite list for good, and a pass gives its acco
     { id: 'b1', email: `${bob}.1@local-test.invalid` },
   ];
   const pending = users.map((u) => ({ userId: u.id, tier: 'full' }));
-  // Even handed a token list that still names alice, a pass that knows she is revoked gives her nothing.
   const both = new Set([alice, bob]);
   const revoked = readRevoked(file);
   assert.deepEqual(planPass({ users, approved: new Map(), pending, tokens: both, granted: {}, revoked }), { approve: ['b1'], fund: [] });
   assert.deepEqual(planPass({ users, approved: full('a1', 'a2', 'b1'), pending: [], tokens: both, granted: {}, revoked }).fund, [
     { userId: 'b1', email: users[2].email, token: bob },
   ]);
-  // Her TEST partner grant is no longer kept, and the accounts whose sessions end are exactly hers.
   const granted = { a1: { token: alice }, b1: { token: bob } };
   assert.deepEqual(planPartner({ granted, tokens: readInvited(file) }), [{ userId: 'b1', first: true }]);
   assert.deepEqual(revokePlan({ users, token: alice }), ['a1', 'a2']);
