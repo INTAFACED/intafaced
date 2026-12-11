@@ -60,6 +60,9 @@ afterEach(() => {
 });
 
 describe("the desk's first view (desk-first.ts)", () => {
+  // Catches: a frame that takes a press, or holds a word, role or test id, outside #root: the desk's phone tests and a
+  // person's tap would land on it, and every selector by text or test id would find two copies. The frame is a string in
+  // a script, so no type, lint or render test reads its markup.
   it('holds no words, roles or test ids a page selector could find twice, and takes no press', () => {
     const holder = document.createElement('div');
     holder.innerHTML = FIRST_VIEW.html;
@@ -73,6 +76,8 @@ describe("the desk's first view (desk-first.ts)", () => {
     expect(FIRST_VIEW.css).toMatch(/#desk-first\{[^}]*pointer-events: none/);
   });
 
+  // Catches: the frame drawn at a computer's width or on another room, covering it for up to 10 s; or drawn after the
+  // body, too late for the first paint. Only running the script string shows where it goes.
   it('goes on the page before the body at a phone width on the desk, and nowhere else', () => {
     venue();
     for (const path of ['/trade/futures', '/trade/perps']) {
@@ -93,6 +98,9 @@ describe("the desk's first view (desk-first.ts)", () => {
     }
   });
 
+  // Catches: the first view reading the wrong fields or market (the public chart reads name them openPrice, highPrice…,
+  // not the desk's o/h/l/c) and showing no prices, so the desk opens at the app's 6 s again; or sending the person's
+  // cookie on reads that need none. The script is a string: no type checks its reads.
   it("draws the market and its newest candle's prices from the venue's public reads, with no token or cookie", async () => {
     const asked = venue();
     open('/trade/futures');
@@ -106,16 +114,14 @@ describe("the desk's first view (desk-first.ts)", () => {
       '59,876.5',
       '60,001.2',
     ]);
-  });
-
-  it('opens on the market the address names when the venue lists it', async () => {
-    const asked = venue();
+    const named = venue();
     open('/trade/futures?symbol=ETH-PERP');
-    await vi.waitFor(() => expect(frame()!.hasAttribute('data-ready')).toBe(true));
-    expect(asked[1]).toContain('symbol=ETH-PERP');
+    await vi.waitFor(() => expect(shown('symbol')).toBe('ETH-PERP'));
+    expect(named[1]).toContain('symbol=ETH-PERP');
     expect(shown('close')).toBe('60,001.20');
   });
 
+  // Catches: a first view marked ready with no prices: the desk bench would count an empty frame as the desk opening.
   it('stays a frame with no figures when a read fails, and is never marked ready', async () => {
     venue({ candles: 'refused' });
     open('/trade/futures');
@@ -126,9 +132,11 @@ describe("the desk's first view (desk-first.ts)", () => {
     expect(shown('close')).toBeNull();
   });
 
-  it("leaves once the app's own chart shows its live price, and not before", async () => {
+  // Catches: a first view that stays over the live desk (up to its 10 s cap) or leaves before the app's prices are on
+  // screen, which shows the person the app's loading state between two pictures of the same prices.
+  it("leaves once the app's own chart shows its live price and not before, on another phone part at once, or 1.5 s after the app's desk is drawn", async () => {
     venue();
-    const root = open('/trade/futures');
+    let root = open('/trade/futures');
     root.innerHTML = DESK;
     await check();
     expect(html.getAttribute('data-boot')).toBe('desk');
@@ -137,11 +145,7 @@ describe("the desk's first view (desk-first.ts)", () => {
     expect(html.hasAttribute('data-boot')).toBe(false);
     expect(frame()).toBeNull();
     expect(look()).toBeNull();
-  });
-
-  it("leaves when the app's desk opens on a part that is not the chart, or 1.5 s after the app's desk is drawn", async () => {
-    venue();
-    let root = open('/trade/futures');
+    root = open('/trade/futures');
     root.innerHTML = DESK.replace('data-tab="chart"', 'data-tab="order"');
     await check();
     expect(frame()).toBeNull();
@@ -153,6 +157,8 @@ describe("the desk's first view (desk-first.ts)", () => {
     expect(frame()).toBeNull();
   });
 
+  // Catches: a first view covering an error, another room after the address changed, or a page whose script failed,
+  // instead of getting out of the way.
   it('leaves on an error the app shows, an error event, the address changing, and after its time cap', async () => {
     venue();
     let root = open('/trade/futures');
