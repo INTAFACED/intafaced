@@ -1380,6 +1380,7 @@ function watchLadder(page) {
 
 test(`${J} #9 opens depth or the ladder: the full book at once from a first snapshot, then its updates; never blank until the first update`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(240_000);
   const s = state();
@@ -1522,6 +1523,10 @@ test(`${J} #9 opens depth or the ladder: the full book at once from a first snap
         .map((x) => x.state)
         .filter((x) => x !== 'rows'),
     ).toEqual([]);
+    // The step's picture: the ladder brought into view in its own column, while it shows the book with the update.
+    await ladder(page).scrollIntoViewIfNeeded();
+    await expect(ladder(page)).toBeInViewport();
+    await stepPicture(page);
 
     // Reading sends nothing, signs nothing, and the ledger posts nothing.
     expect(door.sent()).toEqual([]);
