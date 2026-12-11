@@ -16,6 +16,7 @@ import {
   metricView,
   publicRefusal,
   TOTAL_KEYS,
+  thresholdText,
   utcText,
 } from '../result-words';
 
@@ -144,7 +145,7 @@ function Checks({ checks }: { checks: readonly QuantCheck[] }) {
               <strong>{t(`s_${check.status}`)}</strong>
             </p>
             <p>{checkDetail(t, check)}</p>
-            {check.threshold !== null && <p className="lt-hint">{t('checkThreshold', { threshold: check.threshold })}</p>}
+            {check.threshold !== null && <p className="lt-hint">{thresholdText(t, { ...check, threshold: check.threshold })}</p>}
           </li>
         ))}
       </ul>

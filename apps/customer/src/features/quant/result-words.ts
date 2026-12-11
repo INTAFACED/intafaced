@@ -1,4 +1,10 @@
-import type { QuantBacktestLogLine, QuantBacktestMetrics, QuantCheck, QuantMetric } from '@intafaced/contracts/quant-algo';
+import {
+  QUANT_CHANCE_CHECKS,
+  type QuantBacktestLogLine,
+  type QuantBacktestMetrics,
+  type QuantCheck,
+  type QuantMetric,
+} from '@intafaced/contracts/quant-algo';
 import type { ApiResult } from '../../shared/api';
 import type { backtestCopy } from './backtest-copy';
 
@@ -81,6 +87,13 @@ export function checkDetail(t: BacktestT, check: QuantCheck): string {
             own: figure('returnPercent'),
           });
   }
+}
+
+const CHANCE = new Set<string>(QUANT_CHANCE_CHECKS);
+
+/** A check's threshold in words: a chance test fails above its p-value (J-algo-dev-02 #8); the others warn above theirs. */
+export function thresholdText(t: BacktestT, check: QuantCheck & { threshold: string }): string {
+  return CHANCE.has(check.name) ? t('checkPValue', { threshold: check.threshold }) : t('checkThreshold', { threshold: check.threshold });
 }
 
 export function checkData(check: QuantCheck): Record<string, string> {

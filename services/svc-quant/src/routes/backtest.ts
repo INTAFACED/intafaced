@@ -76,8 +76,8 @@ export function backtestRoutes(core: QuantCore) {
    * number of trials it counts for: every variant of one search counts all of the search's trials (J-algo-dev-02 #8).
    */
   /** A key's call sends an Idempotency-Key; the same key for a different request runs nothing (J-algo-dev-14 #4). */
-  const claimKey = (ctx: unknown, accountId: string, procedure: string, input: unknown) =>
-    claimKeyIdempotency(ctx as QuantContext, accountId, procedure, input, keyIdempotency, new Date(now()));
+  const claimKey = (ctx: unknown, accountId: string, call: { readonly procedure: string; readonly input: unknown }) =>
+    claimKeyIdempotency(ctx as QuantContext, accountId, call.procedure, call.input, keyIdempotency, new Date(now()));
 
   async function startOne({
     accountId,
@@ -296,7 +296,7 @@ export function backtestRoutes(core: QuantCore) {
           try {
             const accountId = accountOf(ctx, input.accountId);
             // A key sends an Idempotency-Key; the same key for a different request runs nothing (J-algo-dev-14 #4).
-            await claimKey(ctx, accountId, 'backtest.start', input);
+            await claimKey(ctx, accountId, { procedure: 'backtest.start', input });
             return await startOne({ accountId, input });
           } catch (err) {
             toTrpc(err);
@@ -316,7 +316,7 @@ export function backtestRoutes(core: QuantCore) {
         withQuantSpan('quant.backtest.search', { language: 'rules' }, async () => {
           try {
             const accountId = accountOf(ctx, input.accountId);
-            await claimKey(ctx, accountId, 'backtest.search', input);
+            await claimKey(ctx, accountId, { procedure: 'backtest.search', input });
             const { grid, ...run } = input;
             const pairs = searchPairs(grid);
             const found = await strategies.get({ accountId, id: input.strategyId });
