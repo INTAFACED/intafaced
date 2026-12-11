@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The credit previews (J-bank-12; BK-loan-08, BK-loan-09, BK-loan-10, BK-cops-09). Every figure is TEST sample data the
-// bank serves, and every engine action is refused by the bank with the typed Preview refusal.
 const en = {
   label: 'Preview · sample data',
   noticeBody:
@@ -93,7 +91,6 @@ const en = {
   tab_repayment: 'Repayment',
   tab_usage_rules: 'Usage rules and fees',
   tab_statements: 'Statements',
-  // Each rule the bank serves (`creditCard.preview` rows), in words; the bank's item key is never shown.
   rule_soft_eligibility_check: 'Soft eligibility check, with no mark on your credit file',
   rule_personalised_rate: 'Your personalised rate',
   rule_representative_apr: 'Representative APR',

@@ -16,10 +16,6 @@ import { AcademyCourseEnrol } from './AcademyCourseEnrol';
 import { AcademyAuthoredCourse, AcademyLinkedCourse } from './AcademyAuthoredCourse';
 import { Section, Waiting } from './volt-parts';
 
-/**
- * /academy/learning/course/:slug on the reading template (intafaced issue 9568): a course's page, the same signed in and
- * signed out, under the Academy's sections. Signed out it is the visitor's Academy, so it keeps that marker.
- */
 export function AcademyCourseRoom({ slug, signedIn }: { slug: string | undefined; signedIn: boolean }) {
   return (
     <div data-academy-visitor={signedIn ? undefined : 'true'}>
@@ -34,10 +30,6 @@ export function AcademyCourseRoom({ slug, signedIn }: { slug: string | undefined
   );
 }
 
-/**
- * The course page route: a private link (`#key=`) opens a course's unlisted page; a curriculum path is its own course
- * page; any other address is a course staff made. The key sits after `#`, which the browser never sends to a server.
- */
 function AcademyCoursePage({ slug, signedIn }: { slug: string | undefined; signedIn: boolean }) {
   const key = new URLSearchParams(window.location.hash.slice(1)).get('key');
   if (key) return <AcademyLinkedCourse slug={slug ?? ''} linkKey={key} />;
@@ -45,10 +37,6 @@ function AcademyCoursePage({ slug, signedIn }: { slug: string | undefined; signe
   return <AcademyAuthoredCourse slug={slug} signedIn={signedIn} />;
 }
 
-/**
- * The public course page (AC-catalogue-03), the same signed in and signed out. Summary and instructor show their
- * absence in words; the outcomes are the lessons' own objectives. Signed in, Enrol now sits here (AC-enrolment-01).
- */
 function AcademyCourse({ slug, signedIn }: { slug: string | undefined; signedIn: boolean }) {
   const api = useApi();
   const { t, Copy } = copy.useCopy();

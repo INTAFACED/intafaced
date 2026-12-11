@@ -28,7 +28,6 @@ import { preservePaperHref } from '../trade-context';
 import { useKitAction, type KitAction } from '../volt-action';
 import { EmptyNote, KitRead, Section } from '../volt-parts';
 
-/** Each section's own address; /token itself is staking. */
 const SECTION_PATHS: Readonly<Record<TokenTab, string>> = {
   Staking: '/token',
   Governance: '/token/governance',
@@ -36,11 +35,6 @@ const SECTION_PATHS: Readonly<Record<TokenTab, string>> = {
   Burn: '/token/burn',
 };
 
-/**
- * `/token/governance` on the record-list template (J-more-catalogue-09, J-more-catalogue-10): the IFC governance space,
- * proposal list with filters and compose/edit/cancel, selected proposal inspection and signed voting, delegation and
- * treasury readouts.
- */
 export function TokenGovernanceRoom({ paper }: { paper: boolean }) {
   const routes = moreRoomRoutesCopy.useCopy();
   const { userId } = useSession();

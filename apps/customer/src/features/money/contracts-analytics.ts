@@ -1,12 +1,6 @@
-/** Spending analytics, budgets, plans, fees and what the partner bank holds back. */
 import { z } from 'zod';
 import { decimalSchema as money } from '../../shared/money';
 
-/**
- * J-wallet-01 #3: svc-bank `partnerHolds`. What a partner-held person can withdraw from their main balance at the partner,
- * and what the partner still holds back of their purchases, each with its release time, and each release once. `reported:
- * false` is a partner that does not report its holds: held back and withdrawable read "not reported", never 0.
- */
 const partnerHoldSchema = z.object({
   id: z.string(),
   assetId: z.string(),
@@ -36,4 +30,3 @@ export const partnerHoldsSchema = z.discriminatedUnion('held', [
 ]);
 export type PartnerHolds = z.infer<typeof partnerHoldsSchema>;
 
-/** This area's writes to svc-bank `bank.*`, composed into `bankWrites` in contracts.ts. */

@@ -37,7 +37,6 @@ const BREAKDOWN_COPY: Record<Breakdown, 'Breakdown asset' | 'Breakdown market' |
   day: 'Breakdown day',
 };
 
-/** The service's own refusals for this read, in plain words; any other code takes the shared refusal words. */
 const RANGE_REFUSAL: Record<string, 'Pnl range refused' | 'Pnl range too long' | 'Pnl prices unavailable' | 'Pnl mismatch'> = {
   'tax.pnl_range_invalid': 'Pnl range refused',
   'tax.pnl_range_too_long': 'Pnl range too long',
@@ -49,7 +48,6 @@ function usdText(value: string | null, copy: Copy): string {
   return value === null ? copy.t('Not known') : fmtUsd(value, { showPlus: true });
 }
 
-/** The cumulative line (J-portfolio-05 #4). */
 function PnlLine({ data, hidden, copy }: { data: PnlOverTime; hidden: boolean; copy: Copy }) {
   const { timeZone } = usePreferences();
   const points = useMemo(() => pnlLinePoints(data.points), [data.points]);
@@ -142,10 +140,6 @@ function rowLabel(by: Breakdown, key: string, copy: Copy): string {
   return market.market;
 }
 
-/**
- * Where the change over the range came from (J-portfolio-05 #5): by coin, by market or by day. The service refuses to
- * answer a breakdown that does not add up, so the rows shown always sum to the total above them.
- */
 function BreakdownCard({ data, search, hidden, copy }: { data: PnlOverTime; search: string; hidden: boolean; copy: Copy }) {
   const { t } = copy;
   const by = breakdownFromQuery(search);
@@ -232,10 +226,6 @@ function BreakdownCard({ data, search, hidden, copy }: { data: PnlOverTime; sear
   );
 }
 
-/**
- * Profit and loss over time: the cumulative line over a range and where the change came from. Read from
- * `tax.pnlOverTime` under the saved choices, whatever method the room previews.
- */
 export function PnlOverTimeCards({ book, search, hidden }: { book: LotBook; search: string; hidden: boolean }) {
   const copy = moneyCopy.useCopy();
   const { t } = copy;
@@ -246,8 +236,6 @@ export function PnlOverTimeCards({ book, search, hidden }: { book: LotBook; sear
   // eslint-disable-next-line react-hooks/exhaustive-deps -- kept by the range alone: `view=` or `by=` keeps the same read
   const ask = useMemo(() => parsed, [askKey]);
   const first = firstActivity(book);
-  // Read the clock only when the range or the zone changes (a new zone is a new read anyway), so a preset's start stays
-  // put while the page is open.
   const now = useMemo(() => Date.now(), [ask, offset]);
   const range = useMemo(() => resolveRange(ask, now, offset, first), [ask, now, offset, first]);
   const result = usePnlOverTime(range === null ? null : { ...range, utcOffsetMinutes: offset });

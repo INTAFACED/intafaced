@@ -9,7 +9,6 @@ import type { protocolCopy } from '../copy';
 type Translate = ReturnType<typeof protocolCopy.forLocale>['t'];
 type Api = ReturnType<typeof createProtocolApi>;
 
-/** A service refusal reads "protocol.<code>: <sentence>"; the person sees the sentence. */
 const sentence = (message: string) => message.replace(/^protocol\.[a-z_.]+:\s*/, '');
 
 const READS_ID = 'contract-read-docs';
@@ -20,10 +19,6 @@ type Review =
   | { status: 'ready'; review: ProtocolAssetLinkReview }
   | { status: 'refused'; message: string };
 
-/**
- * The asset link review (D-bridge-chain-04, J-dex-protocol-05 #10): whether a token is one of the trading venue's own two
- * assets, with its decimals, read by svc-protocol from the token and the venue contract at one block. Nothing is stored.
- */
 export function AssetLinkReview({ api, t }: { api: Api; t: Translate }) {
   const [open, setOpen] = useState(false);
   const [token, setToken] = useState('');
@@ -87,7 +82,6 @@ export function AssetLinkReview({ api, t }: { api: Api; t: Translate }) {
   );
 }
 
-/** The contract-read docs: the venue's public getters, each with an example aimed at the configured venue. */
 export function VenueReadDocs({ api, t }: { api: Api; t: Translate }) {
   const docs = useResource((signal) => api.venueReads(signal), 'protocol-room:venue-reads');
   const { resource } = docs;

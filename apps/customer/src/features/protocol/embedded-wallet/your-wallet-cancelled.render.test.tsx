@@ -3,7 +3,6 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 
-// The card asks the passkey twice: to make the wallet, then to sign. Cancelling the second leaves the wallet made.
 const WALLET = { address: `0x${'ab'.repeat(20)}`, providerWalletId: 'w-1', test: true };
 const PROVIDER = { displayName: 'TEST provider' };
 vi.mock('../../session', async (original) => ({

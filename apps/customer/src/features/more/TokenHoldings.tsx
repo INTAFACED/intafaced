@@ -20,7 +20,6 @@ import {
 import { tokenHoldingsCopy } from './token-holdings-copy';
 import { Text } from '@intafaced/ui/lit';
 
-/** Every stake of mine, up to the service's cap, for the holdings summary; shared with the /token room on the kit. */
 export function useTokenHoldings() {
   const api = useApi();
   const { userId } = useSession();
@@ -31,7 +30,6 @@ export function useTokenHoldings() {
   );
 }
 
-/** Holdings summary, unlock calendar, stake ticket and export. */
 export function TokenHoldings() {
   const { hideBalances } = usePreferences();
   const { Copy, t } = tokenHoldingsCopy.useCopy();

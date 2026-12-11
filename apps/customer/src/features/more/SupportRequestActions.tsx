@@ -34,18 +34,12 @@ const REASON_KEY = {
   attachClosed: 'attachClosed',
 } as const satisfies Partial<Record<ActionReason, 'closeAlreadyClosed' | 'rateNotYet' | 'attachClosed'>>;
 type State = ReturnType<typeof requestActionStates>[keyof ReturnType<typeof requestActionStates>];
-/** The line beside a control: what it does when it works, why it is off when it is not. */
 function line(state: State, help: 'closeHelp' | 'rateHelp' | 'attachHelp'): string {
   if (state.available) return deskCopy.t(help);
   const key = REASON_KEY[state.reason as keyof typeof REASON_KEY];
   return key ? deskCopy.t(key) : deskCopy.t(help);
 }
 
-/**
- * Close, rate and attach, each wired to the support service. Every send goes through the shared review step (so it cannot
- * be sent twice) and carries its own request id, so a repeat of the same send is answered with the first result instead of
- * doing it again. A control that does not apply to this status stays on the page, switched off, with the reason beside it.
- */
 export function SupportRequestActions({ ticket, action, onChanged }: { ticket: Ticket; action: KitAction; onChanged: () => void }) {
   const copy = deskCopy.useCopy();
   const api = useApi(),
@@ -116,7 +110,6 @@ function CloseControl({ ticket, action, state, describedBy, onChanged }: Control
         disabled={!state.available || action.disabled}
         aria-describedby={describedBy}
         onClick={() => {
-          // One id per decision to close: the service answers a repeat of this id with the first result.
           const clientRequestId = `close:${crypto.randomUUID()}`;
           action.stage({
             title: () => deskCopy.t('closeTitle'),
@@ -224,7 +217,6 @@ function RateControl({
   );
 }
 
-/** A page of the files on one request. A page size has to be asked for; this is only how many rows the list reads. */
 const FILES_PAGE = 100;
 type FileRows = Extract<Awaited<ReturnType<typeof readTicketFiles>>, { ok: true }>['data'];
 
@@ -238,8 +230,6 @@ function AttachControl({ ticket, action, state, describedBy }: ControlProps) {
       'attachNoFile' | 'attachEmpty' | 'attachUnreadable' | 'refuseAttachLarge' | 'refuseAttachType' | 'attachDownloadFailed' | null
     >(null),
     [busyFile, setBusyFile] = useState<string | null>(null);
-  // While an attach is in flight, the list is read from the service again every half second: the service records the
-  // file as being checked before it scans it, so the person sees it being checked, then checked or not accepted.
   const [live, setLive] = useState<Resource<FileRows> | null>(null);
   const limits = useResource((signal) => readAttachLimits(api, signal), `support-attach-limits:${userId}`);
   const files = useResource((signal) => readTicketFiles(api, id, userId, FILES_PAGE, signal), `support-files:${userId}:${id}`);
@@ -265,7 +255,6 @@ function AttachControl({ ticket, action, state, describedBy }: ControlProps) {
             return setProblem(
               read.reason === 'empty' ? 'attachEmpty' : read.reason === 'tooLarge' ? 'refuseAttachLarge' : 'attachUnreadable',
             );
-          // The service's own limits, already read: spare the person a send the service will refuse.
           const refused = precheckFile(view, read);
           if (refused) return setProblem(refused as 'refuseAttachLarge' | 'refuseAttachType');
           setProblem(null);

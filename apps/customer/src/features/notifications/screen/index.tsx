@@ -16,11 +16,6 @@ const viewOf = (search: string): NotifyView => {
   return view === 'settings' || view === 'delivery' || view === 'alerts' ? view : 'inbox';
 };
 
-/**
- * The Notifications centre (UI-SPEC 5.12) on the record-list template: the inbox at `/notifications`, price alerts at
- * `/notifications?view=alerts`, preferences at `/notifications?view=settings` and the delivery history at
- * `/notifications?view=delivery`. The four parts share one frame: the part's name as the room's title, and the links between them.
- */
 export default function NotificationsScreen({ search }: ScreenProps) {
   const view = viewOf(search);
   const inbox = notifyCopy.useCopy();

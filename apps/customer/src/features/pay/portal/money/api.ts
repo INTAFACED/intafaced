@@ -44,7 +44,6 @@ import {
 import { PAY_MERCHANT_OPS_EXPORTS_CREATE, PAY_MERCHANT_OPS_PAYOUTS_LIST } from '@intafaced/contracts/pay-merchant-ops-procedures';
 import { PAY_MERCHANT_ANALYTICS_FEES } from '@intafaced/contracts/pay-merchant-analytics-procedures';
 
-/** The filters a list sends to the service. A blank one is left out, never sent empty. */
 export type ListQuery = { status?: string; assetId?: string; from?: string; to?: string; search?: string };
 const only = (q: ListQuery) => Object.fromEntries(Object.entries(q).filter(([, v]) => v !== undefined && v !== ''));
 
@@ -52,7 +51,6 @@ export const moneyApi = ({ queryRecord, mutateRecord }: PortalTools) => ({
   settlement: (settlementId: string, signal?: AbortSignal) => queryRecord(PAY_SETTLEMENT_GET, { settlementId }, signal),
   control: (merchantId: string, signal?: AbortSignal) => queryRecord(PAY_MERCHANT_CONTROL_GET, { merchantId }, signal),
   reserve: (merchantId: string, signal?: AbortSignal) => queryRecord(PAY_MERCHANT_CONTROL_RESERVE, { merchantId }, signal),
-  /** M-money-out-02. With no top-up rail the service always refuses `pay.topup_unconfigured`; there is no answer shape yet. */
   topUpOptions: (merchantId: string, signal?: AbortSignal) => queryRecord(PAY_MERCHANT_CONTROL_TOP_UP_OPTIONS, { merchantId }, signal),
   usage: (merchantId: string, signal?: AbortSignal) => queryRecord(PAY_MERCHANT_CONTROL_USAGE, { merchantId }, signal),
   pricingPreview: (input: { merchantId: string; assetCode: string; amount: string; monthlyVolume?: string; conversion?: boolean }) =>
@@ -60,7 +58,6 @@ export const moneyApi = ({ queryRecord, mutateRecord }: PortalTools) => ({
   approvals: async (merchantId: string, status: string, signal?: AbortSignal) => {
     const result = await queryRecord(
       PAY_MERCHANT_CONTROL_APPROVALS_LIST,
-      // The page's filter text is sent as before; the service checks it against its own list and refuses any other.
       {
         merchantId,
         limit: 200,
@@ -78,9 +75,7 @@ export const moneyApi = ({ queryRecord, mutateRecord }: PortalTools) => ({
     queryRecord(PAY_SETTLEMENT_LIST, { merchantId, limit: 25, ...only(q), ...(cursor ? { cursor } : {}) }, signal),
   settlementLines: (settlementId: string, cursor: string | undefined, signal?: AbortSignal) =>
     queryRecord(PAY_SETTLEMENT_LINES, { settlementId, limit: 25, ...(cursor ? { cursor } : {}) }, signal),
-  /** RC-merchant-10: captured payments the rail has not made available yet, with the day it named. */
   clearing: (merchantId: string, signal?: AbortSignal) => queryRecord(PAY_SETTLEMENT_CLEARING, { merchantId }, signal),
-  /** mirrors feat/pay-portal-be-reads-money settlement.lifecycle */
   settlementLifecycle: (settlementId: string, signal?: AbortSignal) => queryRecord(PAY_SETTLEMENT_LIFECYCLE, { settlementId }, signal),
   payoutPage: (q: ListQuery, cursor: string | undefined, signal?: AbortSignal, limit = 25) =>
     queryRecord(PAY_MERCHANT_OPS_PAYOUTS_LIST, { limit, ...only(q), ...(cursor ? { cursor } : {}) }, signal),
@@ -91,30 +86,20 @@ export const moneyApi = ({ queryRecord, mutateRecord }: PortalTools) => ({
   refundGet: (refundEventId: string, signal?: AbortSignal) => queryRecord(PAY_PAYMENT_REFUNDS_GET, { refundEventId }, signal),
   destinationPage: (merchantId: string, cursor: string | undefined, signal?: AbortSignal) =>
     queryRecord(PAY_MERCHANT_PAYOUT_DESTINATIONS_LIST, { merchantId, limit: 50, ...(cursor ? { cursor } : {}) }, signal),
-  /**
-   * Owner or admin. Saves a destination unverified (J-merchant-02 #5): nothing is paid to it until it is verified with a
-   * fresh confirmation (`setPayoutDestination`), and then only after the hold.
-   */
   destinationAdd: (input: { merchantId: string; railId: string; kind: string; ref: string }) =>
     mutateRecord(PAY_MERCHANT_PAYOUT_DESTINATIONS_ADD, input),
-  /** Owner only. A held destination goes back to unverified; nothing is paid to it until it is verified again. */
   destinationCancelHold: (input: { merchantId: string; destinationId: string }) =>
     mutateRecord(PAY_MERCHANT_PAYOUT_DESTINATIONS_CANCEL_HOLD, input),
-  /** Owner only. Marks one saved destination as the default; the previous mark is cleared by the service. */
   destinationSetDefault: (input: { merchantId: string; destinationId: string }) =>
     mutateRecord(PAY_MERCHANT_PAYOUT_DESTINATIONS_SET_DEFAULT, input),
-  /** Owner only. Refuses with `pay.payout_destination_in_flight` while a payout to it is waiting or on its way. */
   destinationRemove: (input: { merchantId: string; destinationId: string }) => mutateRecord(PAY_MERCHANT_PAYOUT_DESTINATIONS_REMOVE, input),
   approvalPage: (merchantId: string, q: ListQuery, cursor: string | undefined, signal?: AbortSignal) =>
     queryRecord(PAY_MERCHANT_CONTROL_APPROVALS_LIST, { merchantId, limit: 50, ...only(q), ...(cursor ? { cursor } : {}) }, signal),
-  /** The payments that can be refunded, found by the words a merchant remembers (customer, reference), not by an id. */
   refundablePayments: (merchantId: string, search: string, signal?: AbortSignal) =>
     queryRecord(PAY_PAYMENT_LIST, { merchantId, limit: 10, ...(search ? { search } : {}) }, signal),
 
-  /** Asks for a second person's approval. The service answers `approval_not_required` below the approval limit. */
   requestPayoutApproval: (input: { merchantId: string; settlementId: string; railId: string }) =>
     mutateRecord(PAY_MERCHANT_CONTROL_APPROVALS_REQUEST, input),
-  /** Sends the payout straight away to the saved destination, when no approval is needed. */
   sendPayout: (input: { settlementId: string; railId: string }) => mutateRecord(PAY_SETTLEMENT_PAYOUT, input),
 
   limitOpen: (merchantId: string, signal?: AbortSignal) => queryRecord(PAY_MERCHANT_CONTROL_LIMITS_OPEN, { merchantId }, signal),
@@ -126,7 +111,6 @@ export const moneyApi = ({ queryRecord, mutateRecord }: PortalTools) => ({
   pricingHistory: (merchantId: string, signal?: AbortSignal) =>
     queryRecord(PAY_MERCHANT_CONTROL_PRICING_HISTORY, { merchantId, limit: 50 }, signal),
 
-  /** The effective fee rate per asset over a window (fees ÷ gross, by INTAFACED). One small page: only `rates` is read. */
   feeRates: (input: { merchantId: string; from: string; to: string; assetId?: string }, signal?: AbortSignal) =>
     queryRecord(PAY_MERCHANT_ANALYTICS_FEES, { ...input, bucket: 'day', limit: 1 }, signal),
 

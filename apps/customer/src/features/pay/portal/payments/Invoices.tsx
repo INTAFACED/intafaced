@@ -46,25 +46,21 @@ import { invoiceDisplayStatuses, type Invoice, type InvoiceLine, type InvoiceLin
 export const invoiceHref = (id: string) => `/pay/invoices/${encodeURIComponent(id)}`;
 const name = (invoice: Invoice) => invoiceName(invoice, (short) => c.t('inv_fallbackName', { short }));
 
-/** `/pay/invoices` on the record-list template: every invoice the business's role may read, newest first. */
 export function InvoicesRoom({ portal }: { portal: PortalApi }) {
   return <RecordListRoom need="invoices.read">{() => ({ list: <InvoiceList portal={portal} /> })}</RecordListRoom>;
 }
 
-/** `/pay/invoices/:invoiceId` on the record-list template: one invoice's own page. */
 export function InvoiceRoom({ portal, invoiceId }: { portal: PortalApi; invoiceId: string }) {
   return (
     <RecordListRoom need="invoices.read">{() => ({ detail: <InvoiceDetail portal={portal} invoiceId={invoiceId} /> })}</RecordListRoom>
   );
 }
 
-/** Every invoice, newest first, filtered by the service. */
 function InvoiceList({ portal }: { portal: PortalApi }) {
   const { t } = c.useCopy();
   const { can } = useMerchantAccess();
   const filters = useListFilters();
   const range = dateRange(filters.date as DatePreset, Date.now(), { from: filters.from, to: filters.to });
-  // Overdue is not stored: ask for sent invoices and keep the ones whose due date has passed.
   const overdueOnly = filters.status === 'overdue';
   const query = {
     status: overdueOnly ? 'sent' : filters.status,
@@ -197,7 +193,6 @@ function InvoiceList({ portal }: { portal: PortalApi }) {
   );
 }
 
-/** The lines of an invoice, a credit shown as a minus, with the exact total underneath. */
 export function LineTable({ lines, asset, total }: { lines: readonly InvoiceLine[]; asset: string; total: string }) {
   const { t } = c.useCopy();
   return (
@@ -393,14 +388,12 @@ export function InvoiceDetailView({
   );
 }
 
-/** Pick the paid payment that settled this invoice: same asset, same amount, captured or settled. The service checks the same three things. */
 function MarkPaid({ portal, invoice, disabled, onDone }: { portal: PortalApi; invoice: Invoice; disabled: boolean; onDone: () => void }) {
   const { t } = c.useCopy();
   const { access } = useMerchantAccess();
   const merchantId = access.status === 'ready' ? access.merchantId : '';
   const [search, setSearch] = useState('');
   const [picked, setPicked] = useState('');
-  // The service is asked once typing pauses, not on every key.
   const term = useDebouncedValue(search.trim());
   const key = useMemo(() => `portal:invoice-payments:${invoice.id}:${term}`, [invoice.id, term]);
   const found = useResource((signal) => portal.paymentPage(merchantId, { assetId: invoice.assetId, search: term }, undefined, signal), key);

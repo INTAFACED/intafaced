@@ -5,8 +5,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-// J-more-catalogue-01 #5: in the simulated view (/token/governance?simulated=true) the Delegate control answers the paper
-// refusal and `token.delegate` never leaves the browser; in the live room the same press sends the write.
 const asked: string[] = [];
 
 vi.mock('../../shared/preferences', async (original) => {

@@ -24,11 +24,6 @@ function passkeyRefusal(failure: PasskeyFailure, t: T): Refusal {
 
 const hexBytes = (hex: string) => new Uint8Array((hex.slice(2).match(/../g) ?? []).map((b) => Number.parseInt(b, 16)));
 
-/**
- * One post-quantum approval on the signing page (J-wallet-27 #4, #5, #6): it shows what is approved, decoded from the address
- * it was opened with, has one of the person's passkeys sign the 32 bytes the account will check (worked out by the caller
- * from those same fields alone): one passkey prompt. Only the signature and which passkey made it go back to the app.
- */
 function PqSigning(props: {
   visit: string;
   keys: Pick<PqApproval, 'mainKey' | 'backupKey'>;
@@ -37,7 +32,6 @@ function PqSigning(props: {
   title: string;
   what: string;
   rows: ReactNode;
-  /** A signer this approval can't take, named before anything goes back to the app. */
   refuseSigner?: (by: PqSigner) => Refusal | null;
 }) {
   const { visit, keys, digest, panel, title, what, rows, refuseSigner } = props;
@@ -113,7 +107,6 @@ function Row({ label, field, value }: { label: string; field: string; value: str
   );
 }
 
-/** Approving a trading key for the post-quantum account (J-wallet-27 #4). */
 function ApprovalSigning({ visit, approval }: { visit: string; approval: PqApproval }) {
   const { t } = postQuantumCopy.useCopy();
   const until = expiryOf(approval.name);
@@ -139,7 +132,6 @@ function ApprovalSigning({ visit, approval }: { visit: string; approval: PqAppro
   );
 }
 
-/** Adding or cancelling a withdrawal address of the post-quantum account (J-wallet-27 #5). */
 function AddressSigning({ visit, approval }: { visit: string; approval: PqAddressApproval }) {
   const { t } = postQuantumCopy.useCopy();
   const adding = approval.action === 'add';
@@ -165,10 +157,6 @@ function AddressSigning({ visit, approval }: { visit: string; approval: PqAddres
   );
 }
 
-/**
- * Sending USDC from the post-quantum account to one of its waited withdrawal addresses (J-wallet-27 #6), from its venue
- * account or, as its own signed action, from its HyperEVM side (#9).
- */
 function WithdrawSigning({ visit, approval }: { visit: string; approval: PqWithdrawApproval }) {
   const { t } = postQuantumCopy.useCopy();
   const usdc = (figure: string) => (approval.test ? `TEST ${figure} USDC` : `${figure} USDC`);
@@ -197,7 +185,6 @@ function WithdrawSigning({ visit, approval }: { visit: string; approval: PqWithd
   );
 }
 
-/** Moving USDC from the post-quantum account's venue account to its own HyperEVM side (J-wallet-27 #9). */
 function EvmMoveSigning({ visit, approval }: { visit: string; approval: PqEvmMoveApproval }) {
   const { t } = postQuantumCopy.useCopy();
   return (
@@ -226,7 +213,6 @@ function EvmMoveSigning({ visit, approval }: { visit: string; approval: PqEvmMov
   );
 }
 
-/** Removing one of the post-quantum account's two passkeys, signed by the other one (J-wallet-27 #8). */
 function PasskeySigning({ visit, approval }: { visit: string; approval: PqPasskeyApproval }) {
   const { t } = postQuantumCopy.useCopy();
   return (
@@ -261,12 +247,6 @@ interface Made {
   publicKey: string;
 }
 
-/**
- * The separate signing page (J-wallet-27 #2, #4, #5, #6, #8, #9), on the app's `sign.` host: the person makes the passkey and
- * the backup passkey of their post-quantum account here, and goes back to the app with the two public keys; later, one of
- * them approves what the account does: a trading key, adding or cancelling a withdrawal address, a withdrawal, a move to
- * the HyperEVM side, or removing the other passkey.
- */
 export function SigningPage() {
   const [asked] = useState(() => approvalOf(window.location.href));
   const [address] = useState(() => addressApprovalOf(window.location.href));
@@ -281,7 +261,6 @@ export function SigningPage() {
   return <TurnOnSigning />;
 }
 
-/** The signing page making the account's two passkeys (J-wallet-27 #2). */
 function TurnOnSigning() {
   const { t } = postQuantumCopy.useCopy();
   const [visit] = useState(() => visitOf(window.location.href));

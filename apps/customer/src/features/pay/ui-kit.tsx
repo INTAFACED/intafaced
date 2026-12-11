@@ -1,15 +1,6 @@
 import type { ReactNode } from 'react';
 import { Field as LitField, PageColumn, PageGrid, StateBlock, type FieldProps } from '@intafaced/ui/lit';
 
-/**
- * Pay screens' thin adapters over the lit kit (`@intafaced/ui/lit`).
- *
- * The Pay pages need a one-call page frame with an eyebrow, a labelled native input (email, url, password, inputMode,
- * onChange events) and an empty state with a router-link action, so they go through these adapters instead of
- * growing the kit's own parts.
- */
-
-/** Page frame for Pay screens: the lit page grid and title row, with an eyebrow line above the title. The app Shell owns `<main>`. */
 export function Page({
   eyebrow,
   title,
@@ -40,12 +31,10 @@ export function Page({
   );
 }
 
-/** Labelled native input: the lit `Field`. Keeps browser validation and links its hint or refusal to the input. */
 export function Field(props: FieldProps) {
   return <LitField {...props} />;
 }
 
-/** Empty panel with a caller-owned action (including router links). */
 export function EmptyState({ title, children, action }: { title: ReactNode; children?: ReactNode; action?: ReactNode }) {
   return (
     <div data-slot="empty-state" className="lt-stack">

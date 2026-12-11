@@ -245,7 +245,6 @@ export function MerchantBilling({ pay, invoices }: { pay: BusinessPayApi; invoic
     </div>
   );
 }
-/** A billing cadence in words, never the service's raw value. An unknown one is shown as it came rather than guessed. */
 export function cadenceWord(cadence: string): string {
   return cadence === 'daily'
     ? payCopy.t('daily')
@@ -255,7 +254,6 @@ export function cadenceWord(cadence: string): string {
         ? payCopy.t('monthly')
         : cadence;
 }
-/** Has the person typed anything? The asset starts on the default, so only a different asset counts: an untouched form never warns. */
 export function mandateFormDirty(form: {
   customer: string;
   asset: string;
@@ -269,7 +267,6 @@ export function mandateFormDirty(form: {
   const { asset, ...typed } = form;
   return asset !== DEFAULT_ASSET || Object.values(typed).some(Boolean);
 }
-/** Sends the validated `mandate.create` mutation for `CreateMandate`, keeping the call site in this file. */
 export function submitCreateMandate(
   pay: BusinessPayApi,
   form: {

@@ -14,12 +14,10 @@ import { areaWords, bpsPercent, isPlatformAccount, nodeName } from '../account/m
 import type { SubMerchant, SubSummary } from '../account/schemas';
 import { NotPlatform } from './NotPlatform';
 
-/** `/pay/network/:child` on the monitor template, for the account the access resolved. */
 export function NetworkChildRoom({ portal, childId, mode }: { portal: PortalApi; childId: string; mode: string | null }) {
   return <MonitorRoom>{() => ({ panels: <NetworkChild portal={portal} childId={childId} mode={mode} /> })}</MonitorRoom>;
 }
 
-/** `/pay/network/:child`: one sub-merchant, its last 30 days, its newest payments and who holds permissions over it. */
 function NetworkChild({ portal, childId, mode }: { portal: PortalApi; childId: string; mode: string | null }) {
   const node = useResource((s) => portal.subGet(childId, s), `portal:sub:${childId}`);
   const summary = useResource((s) => portal.subSummary(childId, s), `portal:sub-summary:${childId}`);

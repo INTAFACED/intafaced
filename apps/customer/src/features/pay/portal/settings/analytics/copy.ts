@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../../../shared/i18n';
 
-/** Words only the analytics pages use. Plain English: what the figures are, how fresh they are, what they leave out. */
 const en = {
   volumeTitle: 'Volume',
   volumePurpose: 'How much money you captured over time, by day or week, for one asset or all of them.',
@@ -87,5 +86,4 @@ const en = {
     'The fee summary for your account has not been switched on. Your settlements list already shows the fees on each settlement.',
 } as const;
 export const analyticsCopy = defineCopy('pay.portal.settings.analytics', en);
-/** The wording as written, for the copy lint. */
 export const analyticsMessages: Record<string, string> = en;

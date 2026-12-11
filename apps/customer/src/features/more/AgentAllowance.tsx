@@ -95,13 +95,8 @@ function AllowanceDesk({ agent }: { agent: OwnAgent }) {
   const [refused, setRefused] = useState<Refusal | null>(null);
   const [busy, setBusy] = useState(false);
   const grants = access.resource.status === 'ready' ? access.resource.data.grants : null;
-  // The allowance is on the sub-account the person gave the agent access to (J-agents-08 #2).
   const granted = grants?.find((g) => owner && g.owner.toLowerCase() === owner) ?? null;
 
-  /**
-   * An approved agent order draws on the allowance (J-agents-08 #4 #6): its Left is read again from svc-trade once the
-   * order is answered, so the page never shows the figure from before the draw.
-   */
   async function readAgain(): Promise<void> {
     const again = await api.rest(`${base}/allowances`, allowancesSchema);
     if (again.ok) setAllowances(again.data.allowances);
@@ -113,7 +108,6 @@ function AllowanceDesk({ agent }: { agent: OwnAgent }) {
       return [a, ...list.filter((x) => x.allowanceId !== a.allowanceId)];
     });
 
-  /** The wallet signs what the allowance asks next, and the signature is sent once; a rejection grants or revokes nothing. */
   async function signNext(a: Allowance): Promise<void> {
     let current = a;
     for (let i = 0; current.next && i < 3 && owner; i += 1) {
@@ -239,7 +233,6 @@ function AllowanceDesk({ agent }: { agent: OwnAgent }) {
   );
 }
 
-/** The person asks the agent for an order (#3 #5), sees the venue's preview, and approves it (#6). */
 function AskAgent({ agent, base, onOrdered }: { agent: OwnAgent; base: string; onOrdered: () => Promise<void> }) {
   const api = useApi();
   const { t } = agentAllowanceCopy.useCopy();
@@ -270,7 +263,6 @@ function AskAgent({ agent, base, onOrdered }: { agent: OwnAgent; base: string; o
       if (!drafted.ok) return setRefused(refusalOf(drafted));
       const preview = await api.rest(`${base}/orders/preview`, previewSchema, { method: 'POST', body: body(drafted.data) });
       if (!preview.ok) return setRefused(refusalOf(preview));
-      // The order's id is chosen once, here: an approval sent again is the same order, never a second one.
       setDraft({ order: drafted.data, preview: preview.data, orderId: crypto.randomUUID() });
     } finally {
       setBusy(false);

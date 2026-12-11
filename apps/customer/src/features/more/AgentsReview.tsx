@@ -17,12 +17,6 @@ import { AGENTS_USAGE_SUMMARY } from '@intafaced/contracts/agents-usage-procedur
 import { AGENTS_ANALYTICS_SUMMARY } from '@intafaced/contracts/agents-analytics-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 
-/**
- * What my agents did (J-agents-13): the dashboard over a range of days, the activity log with its outcome filter and a
- * whole-log export, usage by agent, user and task, and one run's trace. Every figure is read from the service's stored
- * rows for the signed person; spend is the sum of sealed usage windows as stored. Nothing here writes or moves money.
- */
-
 const RANGE_REFUSALS = {
   'agents.refused.analytics_from_unset': 'fromUnset',
   'agents.refused.analytics_to_unset': 'toUnset',
@@ -157,16 +151,13 @@ function DashboardFigures({ data }: { data: ProcedureOutput<typeof AGENTS_ANALYT
 
 type Outcome = '' | 'executed' | 'refused' | 'failed';
 const EXPORT_PAGE = ACTION_LOG_EXPORT_PAGE;
-/** How many of the newest rows the screen loads; the export always holds every row of the filter. */
 const LOAD_SIZES = [50, 100, 250, 500] as const;
 
-/** A refusal code as words only: a code this screen does not know reads as a plain sentence, never as the code. */
 function reasonWords(code: string, other: string) {
   const words = refusalWords(code);
   return words === code ? other : words;
 }
 
-/** `empty` is the room's own words for a log with nothing in it; a filter that matches nothing says so instead. */
 export function AgentsActivity({ title, note, empty }: { title: string; note: ReactNode; empty: string }) {
   const api = useApi(),
     { userId } = useSession();
@@ -187,7 +178,6 @@ export function AgentsActivity({ title, note, empty }: { title: string; note: Re
     setExporting(true);
     setExported(null);
     const all: ActionLogRow[] = [];
-    // One id for the whole export: its last page writes the one audit row of it.
     const requestId = `export:${crypto.randomUUID()}`;
     let cursor: string | null | undefined;
     try {
@@ -388,7 +378,6 @@ const STATE_KEYS = {
 const TERMINAL = new Set(['completed', 'refused', 'failed']);
 const clock = (at: string) => `${new Date(at).toISOString().slice(11, 23)} UTC`;
 
-/** The runs of one recorded session, each with its trace on request. */
 export function RunTraces({
   sessionId,
   runs,

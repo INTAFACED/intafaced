@@ -7,7 +7,6 @@ const USER = '22222222-2222-4222-8222-222222222222';
 const MERCHANT = '11111111-1111-4111-8111-111111111111';
 const NOW = Date.parse('2026-10-17T04:00:00.000Z');
 
-/** The real client against the stand-in with no browser: each request is handed to the mock as a route. */
 function clientFor(scenario = 'active', role = 'owner'): { api: SettingsBApi; ctx: ReturnType<typeof mockContext> } {
   const ctx = mockContext(scenario, NOW, { role });
   const mock = createSettingsBMock(ctx);
@@ -32,7 +31,6 @@ function clientFor(scenario = 'active', role = 'owner'): { api: SettingsBApi; ct
 
 const ID = 'f1000000-0000-4000-8000-000000000001';
 const q = { merchantId: MERCHANT, from: '2026-09-17T00:00:00.000Z', to: '2026-10-18T00:00:00.000Z', bucket: 'day' as const };
-// reportPeople reads the team list, which the shared stand-in answers; analyticsDailySeries reads the shared metrics series.
 
 describe('the developers, reports and analytics client against the stand-in', () => {
   it('shows a secret only on the first rotate of a request id', async () => {

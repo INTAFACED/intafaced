@@ -3,11 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-/**
- * Instant-access savings on the Spaces page (BK-pots-03, J-bank-07 #5): the rate from the bank, a blank rate said in
- * words, and each paid day of interest with the total the bank gives, never one the page adds up.
- */
-
 vi.mock('../../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
@@ -17,7 +12,6 @@ const OTHER_POOL = '22222222-2222-4222-8222-222222222222';
 let reads: Record<string, { status: 'ready'; data: unknown } | { status: 'failed'; failure: unknown }>;
 vi.mock('../components', async (original) => {
   const real = await original<typeof import('../components')>();
-  // The room reads by its records now: each record's read is served from the same answers, by its path.
   const useBankRead = (procedure: string) => ({ resource: reads[procedure] ?? { status: 'loading' }, reload: () => undefined });
   return { ...real, useBankRead, useBankRecord: (record: { path: string }) => useBankRead(record.path) };
 });
@@ -86,7 +80,6 @@ describe('InstantSavings', () => {
     expect(host.querySelector('[data-testid="instant-savings-position"]')!.textContent).toContain('1,000 USDT');
     const days = [...host.querySelectorAll('[data-testid="instant-savings-day"]')].map((el) => el.textContent);
     expect(days).toEqual(['4 Mar 2026: 0.10958904 USDT at 4%', '3 Mar 2026: 0.10958904 USDT at 4%']);
-    // The total is the bank's sum of every paid day, which can be more than this page shows.
     expect(host.querySelector('[data-testid="instant-savings-earned"]')!.textContent).toBe('0.32876712 USDT');
   });
 
