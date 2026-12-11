@@ -9,13 +9,16 @@
 use crate::authoring_kit;
 
 use authoring_kit::{
-    at, at_path, code, equals, is_null, len, matches, message, n, s, same, store, v,
+    at, at_path, code, data, door, equals, is_null, len, matches, message, n, refused, s, same,
+    store, v, visitor,
 };
 use service_kit::json::Json;
 use svc_academy::authoring::courses::{CourseRecords, Limits};
-use svc_academy::authoring::lessons::{Lessons, public_lesson};
+use svc_academy::authoring::lessons::Lessons;
 use svc_academy::db::Store;
 use svc_academy::errors::Refusal;
+use svc_academy::ports::Ports;
+use svc_academy::settings::Settings;
 
 const A: &str = "33333333-3333-4333-8333-333333333333";
 const B: &str = "44444444-4444-4444-8444-444444444444";
@@ -1049,13 +1052,42 @@ fn address(
     )
 }
 
+/// `publicLesson` as a visitor asks it, through the door: its data, or the refusal's code.
+fn read_public(gate: &svc_academy::door::AcademyDoor, slug: &str) -> Result<Json, Refusal> {
+    let answer = visitor(
+        gate,
+        "publicLesson",
+        Some(&Json::obj([("slug", Json::str(slug))])),
+    );
+    if answer.0 == 200 {
+        return Ok(data(&answer));
+    }
+    let cause = answer
+        .1
+        .get("error")
+        .and_then(|e| e.get("data"))
+        .and_then(|d| d.get("cause"))
+        .and_then(|c| c.get("code"))
+        .and_then(|c| match c {
+            Json::String(code) => Some(code.clone()),
+            _ => None,
+        })
+        .unwrap_or_else(|| refused(&answer).1);
+    Err(Refusal::Academy(svc_academy::errors::AcademyError::new(
+        answer.1.compact(),
+        &cause,
+    )))
+}
+
 // Catches: a lesson read without an account before staff gave it an address, while its course is a draft, after it is
 // withdrawn, or under a tab, a shipped lesson or another lesson's address, and a republish moving its first date (J-academy-01
 // #6); no type or schema sees which rows the public read selects or which address a save lets through.
 #[test]
 fn a_visitor_reads_a_lesson_only_at_the_address_staff_gave_it_while_it_is_live_in_a_published_course()
  {
-    let Some((_db, st)) = store() else { return };
+    let Some((db, st)) = store() else { return };
+    let gate = door(&db, Settings::empty(), Ports::unwired());
+    let public_lesson = |_st: &Store, slug: &str| read_public(&gate, slug);
     let d = draft_with_outline(&st);
     let c = courses();
     let l = Lessons {

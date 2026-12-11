@@ -112,8 +112,8 @@ pub fn handle(ctx: &Ctx<'_>) -> Answer {
         }
         "publicLesson" => {
             enter(ctx)?;
-            let slug = text(input, "slug").unwrap_or("");
-            gates::require_slug(slug)?;
+            let slug = js_trim(text(input, "slug").unwrap_or(""));
+            spine::assert_slug_not_reserved(slug)?;
             lessons::public_lesson(ctx.store, slug)?
         }
         "publicHub" => {
