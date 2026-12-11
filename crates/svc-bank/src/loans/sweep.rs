@@ -389,6 +389,14 @@ fn release_all(d: &Deps<'_>, l: &Loan, held: Amount) -> Result<(), Refusal> {
     super::service::release_collateral_closing(d, l, held).map(|_| ())
 }
 
+fn int4(v: i64) -> Result<i32, Refusal> {
+    i32::try_from(v).map_err(|_| Refusal::Other(format!("{v} does not fit an int4 column")))
+}
+
+fn ltv_capped_to_int4(ltv: i64) -> i32 {
+    i32::try_from(ltv.clamp(0, i64::from(i32::MAX))).unwrap_or(i32::MAX)
+}
+
 #[allow(
     clippy::too_many_arguments,
     reason = "the TypeScript's own parameter list"
@@ -478,10 +486,7 @@ fn raise_margin_call(
     let sequence = with(d.store, |c| {
         next_sequence(c, "loan_margin_calls", &l.id, "sequence")
     })?;
-    let int4 = |v: i64| {
-        i32::try_from(v).map_err(|_| Refusal::Other(format!("{v} does not fit an int4 column")))
-    };
-    let (seq32, ltv32) = (int4(sequence)?, int4(ltv)?);
+    let (seq32, ltv32) = (int4(sequence)?, ltv_capped_to_int4(ltv));
     with(d.store, |c| {
         c.execute(
             "INSERT INTO bank.loan_margin_calls (loan_id, sequence, ltv_bps, cure_collateral_amount, called_at, grace_expires_at)
@@ -813,10 +818,7 @@ fn sell(
           WHERE id = $1::text::uuid AND status IN ('active', 'margin_call')",
         &l.id,
     )?;
-    let int4 = |v: i64| {
-        i32::try_from(v).map_err(|_| Refusal::Other(format!("{v} does not fit an int4 column")))
-    };
-    let (t32, ltv32) = (int4(tranche)?, int4(r.ltv)?);
+    let (t32, ltv32) = (int4(tranche)?, ltv_capped_to_int4(r.ltv));
     driven_post(
         d,
         "loan_liquidations",
@@ -982,9 +984,6 @@ fn cover_shortfall(d: &Deps<'_>, l: &Loan, tranche: i64, shortfall: Amount) -> R
             ));
         }
         Err(e) => return Err(e.refusal()),
-    };
-    let int4 = |v: i64| {
-        i32::try_from(v).map_err(|_| Refusal::Other(format!("{v} does not fit an int4 column")))
     };
     let t32 = int4(tranche)?;
     with(d.store, |c| {
