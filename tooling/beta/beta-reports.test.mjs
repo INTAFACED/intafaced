@@ -189,6 +189,42 @@ test('an idle tester is never an issue of their own: the idle testers of a day a
   assert.equal(gh.made.length, 2);
 });
 
+test('#14946: the real-path walker, signed up with its own Access email, is the agents’ walk: idle, it is never filed', () => {
+  // Its viewer token ends in the first 10 hex of its Access email's SHA-256 (beta-invited.mjs AGENTS_ACCESS_EMAIL_SHA256).
+  const walkerToken = 'walker-access-97b039f8f2';
+  const lookalike = 'walker-access-0123456789';
+  const access = Object.assign(new Set([walkerToken, lookalike]), {
+    emails: new Map([
+      ['walker@access.example', walkerToken],
+      ['person@access.example', lookalike],
+    ]),
+  });
+  const walker = { id: 'dddddddd-0000-4000-8000-000000000004', email: 'walker@access.example', createdAt: '2026-11-27T09:00:00Z' };
+  const person = { id: 'eeeeeeee-0000-4000-8000-000000000005', email: 'person@access.example', createdAt: '2026-11-27T09:00:00Z' };
+  const quiet = (p) => [call(p.id, 1, 'POST', '/api/protocol/trpc/embeddedWallet.create', 200)];
+  const at = min(1) + STUCK_AFTER_MS;
+  const rows = testerView({
+    users: [walker, person],
+    tokens: access,
+    granted: {},
+    testnet: [],
+    calls: new Map([walker, person].map((p) => [p.id, quiet(p)])),
+    now: at,
+  });
+  assert.deepEqual(
+    rows.map((r) => [r.accountId, r.agents, r.stuckKind]).sort(),
+    [
+      [walker.id, true, 'idle'],
+      [person.id, false, 'idle'],
+    ].sort(),
+  );
+  const gh = fakeGh();
+  runReports({ rows, file: tmpFile(), deps: gh, now: at });
+  assert.equal(gh.made.length, 1, 'one idle issue, for the person only');
+  assert.match(gh.made[0].body, new RegExp(person.id));
+  assert.doesNotMatch(gh.made[0].body, new RegExp(walker.id));
+});
+
 test('a tester whose last call failed is filed at once, even when also past the idle time', () => {
   const rows = view({ now: min(5) + STUCK_AFTER_MS * 3 });
   const row = rows.find((r) => r.accountId === tester.id);
