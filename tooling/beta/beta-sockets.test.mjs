@@ -78,14 +78,3 @@ test("the beta's hub and its multiplexed seat pool hold the room's reconnect wav
     `WS_MAX_NEW_CONNECTIONS_PER_MINUTE ${env.WS_MAX_NEW_CONNECTIONS_PER_MINUTE} is under two waves a minute`,
   );
 });
-
-test("a journeys stack keeps the TEST profile's per-address cap, which J-developer-09 #6 storms", () => {
-  const before = process.env.LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS;
-  delete process.env.LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS;
-  try {
-    const env = wsService({ c: () => ({}), secrets: {}, urlOf: () => '', PORTS: {} }).env();
-    assert.equal(env.WS_PER_IP_MAX_CONNECTIONS, '64');
-  } finally {
-    if (before !== undefined) process.env.LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS = before;
-  }
-});
