@@ -1,6 +1,6 @@
 import type { MemberRole } from '../schemas';
 
-export const CAPABILITIES = [
+const CAPABILITIES = [
   'team.read',
   'team.manage',
   'disputes.read',

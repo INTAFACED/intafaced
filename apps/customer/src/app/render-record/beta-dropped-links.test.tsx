@@ -148,8 +148,8 @@ describe("the beta's rooms keep nothing around a link the beta drops (#13313)", 
   });
 
   it('/help/mule-policy: the report section offers support alone, with no empty bullet and no words about a scam report it cannot open', async () => {
-    const { MulePolicyRoom } = await import('../../features/public/help/MulePolicyRoom');
-    const root = await draw(<MulePolicyRoom />);
+    const { MulePolicyPart } = await import('../../features/public/help/MulePolicyRoom');
+    const root = await draw(<MulePolicyPart />);
     const report = host.querySelector('[aria-labelledby="mule-report"]');
     expect(report?.textContent).toContain('Tell us through a support request.');
     expect(report?.textContent).not.toMatch(/report the scam/i);

@@ -1,12 +1,10 @@
-// volt-room: /help/official-channels
-import { useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent, type Ref } from 'react';
 import { checkOfficialChannel, type OfficialChannelList } from '@intafaced/contracts/support-official-channels';
 import { Button, EmptyState, Field } from '@intafaced/ui/lit';
-import { ReadingTemplate, type RoomState } from '@intafaced/ui/lit/templates';
 import { useResource } from '../../../shared/resource';
 import { useSession } from '../../session';
 import { defineCopy } from '../../../shared/i18n';
-import { FailureNote } from '../../more';
+import { FailureNote, Waiting } from '../../more';
 import { SUPPORT_OFFICIAL_CHANNELS } from '@intafaced/contracts/support-official-channels-procedures';
 
 const copy = defineCopy('public.official-channels', {
@@ -31,6 +29,7 @@ const copy = defineCopy('public.official-channels', {
   dusting: 'Unknown tokens and dust in your wallet',
   emailCompromise: 'If your email may be compromised',
   report: 'Report a scam message',
+  loading: 'Loading the official channel list',
 });
 
 const GUIDES = [
@@ -40,53 +39,56 @@ const GUIDES = [
   ['kb-security-email-compromise', 'emailCompromise'],
 ] as const;
 
-export function OfficialChannelsRoom() {
+export function OfficialChannelsPart({ headingRef }: { headingRef?: Ref<HTMLHeadingElement> }) {
   const { t, languageFor } = copy.useCopy();
   const { api } = useSession();
+  const heading = useId();
   const { resource, reload } = useResource((signal) => api.call(SUPPORT_OFFICIAL_CHANNELS, undefined, { signal }), 'official-channels');
   const list = resource.status === 'ready' && resource.data.published ? resource.data : null;
-  const state: RoomState = resource.status === 'loading' ? { kind: 'loading' } : { kind: 'ready' };
   return (
-    <div data-testid="official-channels" lang={languageFor('title')}>
-      <ReadingTemplate
-        title={t('title')}
-        description={t('intro')}
-        state={state}
-        body={
-          resource.status === 'loading' ? null : (
-            <div className="lt-stack">
-              {resource.status === 'failed' && <FailureNote result={resource.failure} retry={reload} />}
-              {resource.status === 'ready' && !resource.data.published && (
-                <div role="status" data-testid="official-channels__unpublished">
-                  <EmptyState title={t('unpublished')} />
-                </div>
-              )}
-              {list && <Published list={list} />}
-              {resource.status === 'ready' && <Check list={list} />}
+    <section
+      id="official-channels"
+      className="lt-stack"
+      aria-labelledby={heading}
+      data-testid="official-channels"
+      lang={languageFor('title')}
+    >
+      <h2 id={heading} ref={headingRef} tabIndex={-1}>
+        {t('title')}
+      </h2>
+      <p className="lt-hint">{t('intro')}</p>
+      {resource.status === 'loading' ? (
+        <Waiting label={t('loading')} />
+      ) : (
+        <div className="lt-stack">
+          {resource.status === 'failed' && <FailureNote result={resource.failure} retry={reload} />}
+          {resource.status === 'ready' && !resource.data.published && (
+            <div role="status" data-testid="official-channels__unpublished">
+              <EmptyState title={t('unpublished')} />
             </div>
-          )
-        }
-        related={
-          <section aria-labelledby="official-guides" className="lt-stack">
-            <h2 id="official-guides">{t('guidesTitle')}</h2>
-            <ul data-testid="official-channels__guides">
-              {GUIDES.map(([id, key]) => (
-                <li key={id}>
-                  <a className="lt-link" href={`/helpdetail?id=${id}`}>
-                    {t(key)}
-                  </a>
-                </li>
-              ))}
-            </ul>
-            <p>
-              <a className="lt-link" href="/support/new?topic=phishing">
-                {t('report')}
+          )}
+          {list && <Published list={list} />}
+          {resource.status === 'ready' && <Check list={list} />}
+        </div>
+      )}
+      <section aria-labelledby="official-guides" className="lt-stack">
+        <h3 id="official-guides">{t('guidesTitle')}</h3>
+        <ul data-testid="official-channels__guides">
+          {GUIDES.map(([id, key]) => (
+            <li key={id}>
+              <a className="lt-link" href={`/helpdetail?id=${id}`}>
+                {t(key)}
               </a>
-            </p>
-          </section>
-        }
-      />
-    </div>
+            </li>
+          ))}
+        </ul>
+        <p>
+          <a className="lt-link" href="/support/new?topic=phishing">
+            {t('report')}
+          </a>
+        </p>
+      </section>
+    </section>
   );
 }
 
@@ -99,7 +101,7 @@ function Published({ list }: { list: OfficialChannelList }) {
           {t('test')}
         </p>
       )}
-      <h2>{t('domainsTitle')}</h2>
+      <h3>{t('domainsTitle')}</h3>
       <ul lang="zxx">
         {list.domains.map((domain) => (
           <li key={domain}>{domain}</li>
@@ -107,7 +109,7 @@ function Published({ list }: { list: OfficialChannelList }) {
       </ul>
       {list.senders.length > 0 && (
         <>
-          <h2>{t('sendersTitle')}</h2>
+          <h3>{t('sendersTitle')}</h3>
           <ul lang="zxx">
             {list.senders.map((sender) => (
               <li key={sender}>{sender}</li>
@@ -117,7 +119,7 @@ function Published({ list }: { list: OfficialChannelList }) {
       )}
       {list.channels.length > 0 && (
         <>
-          <h2>{t('channelsTitle')}</h2>
+          <h3>{t('channelsTitle')}</h3>
           <ul>
             {list.channels.map((channel) => (
               <li key={channel.url}>
@@ -142,7 +144,7 @@ function Check({ list }: { list: OfficialChannelList | null }) {
   }
   return (
     <section aria-labelledby="official-check" className="lt-stack">
-      <h2 id="official-check">{t('checkTitle')}</h2>
+      <h3 id="official-check">{t('checkTitle')}</h3>
       <p className="lt-hint">{t('checkBody')}</p>
       <form className="lt-stack" onSubmit={submit} noValidate>
         <Field

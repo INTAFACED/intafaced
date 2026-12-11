@@ -1,0 +1,1077 @@
+/*
+ * The APP system's shared parts the money family uses (Trade sheet, Activity, P&L, Wallet, P2P), ported from
+ * project-state design/new-look/app-2026-12-11/system/app/parts.css. Every size, radius, shadow, duration and colour is
+ * an --app- token (app.css) or a lit role; a raw number here is a layout fact. Load after app.css and parts.css.
+ */
+
+/* ── the scope: the APP look inside another frame (a screen wrapped in AppScope) ── */
+.app-shell.app-scope {
+  min-block-size: auto;
+  display: grid;
+  gap: var(--app-gap-panel);
+  align-content: start;
+  padding: var(--app-sp-4) var(--app-margin-phone);
+}
+
+/* ── type and words ── */
+.app-body {
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+}
+.app-fig {
+  font-size: var(--app-t-head);
+  line-height: var(--app-lh-head);
+  font-weight: var(--app-w-figure);
+}
+.app-mono {
+  font-family: var(--app-font-mono);
+  font-size: var(--app-t-label);
+  letter-spacing: 0;
+}
+.app-t1 {
+  color: var(--app-text-1);
+}
+.app-grow {
+  flex: 1;
+}
+
+/* ── page layout: one column on a phone, twelve on a laptop ── */
+.app-grid {
+  display: grid;
+  gap: var(--app-gap-panel);
+}
+.app-grid > * {
+  min-inline-size: 0;
+  grid-column: 1 / -1;
+}
+.app-stack {
+  display: contents;
+}
+.app-bleed {
+  margin-inline: calc(var(--app-margin-phone) * -1);
+}
+.app-pagehead {
+  display: grid;
+  gap: var(--app-sp-1);
+}
+
+/* the Home-style hero: on a phone on the page, on a laptop in a panel */
+.app-heropanel {
+  display: grid;
+  grid-template-columns: 1fr;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+  overflow: visible;
+}
+.app-heropanel .app-chips {
+  order: 4;
+  justify-content: space-between;
+  padding: var(--app-sp-2) 0 0;
+}
+.app-heropanel .app-chips .app-chip {
+  flex: 1;
+}
+.app-heropanel .app-figs {
+  order: 2;
+  margin-block: 0 var(--app-sp-2);
+  margin-inline: calc(var(--app-pad) * -1);
+}
+.app-heropanel .app-figs > div {
+  padding-inline: var(--app-margin-phone) var(--app-sp-2);
+}
+.app-chartwrap {
+  order: 3;
+  position: relative;
+}
+
+/* ── a panel head's link ── */
+.app-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-sp-1);
+  position: relative;
+  font-size: var(--app-t-label);
+  font-weight: var(--app-w-body);
+  color: var(--app-text-2);
+  border-radius: var(--app-r-chip);
+  padding: var(--app-sp-1) var(--app-sp-2);
+  margin-inline-end: calc(var(--app-sp-2) * -1);
+  transition:
+    color var(--app-m-quick) var(--app-ease),
+    background var(--app-m-quick) var(--app-ease);
+}
+/* what a link holds sits over its hit area, so a press on its words lands on them */
+.app-link > * {
+  position: relative;
+  z-index: 1;
+}
+.app-link .app-ic {
+  transition: transform var(--app-m-quick) var(--app-ease);
+}
+.app-link:hover {
+  color: var(--app-text-1);
+  background: var(--app-e2);
+}
+.app-link:hover .app-ic {
+  transform: translateX(var(--app-nudge));
+}
+.app-link[hidden] {
+  display: none;
+}
+.app-panel__head .app-chips {
+  flex: 1;
+}
+
+/* a text door or link written as a button reads as the link it is */
+button.app-door,
+button.app-link {
+  background: transparent;
+  border: 0;
+  margin: 0;
+  cursor: pointer;
+  font-family: inherit;
+}
+button.app-door {
+  padding: 0;
+}
+button.app-door:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--app-line-2);
+  text-underline-offset: 3px;
+}
+
+/* ── coin marks: one grey, the symbol drawn in text 1 ── */
+.app-coin {
+  inline-size: var(--app-mark);
+  block-size: var(--app-mark);
+  flex: none;
+  border-radius: var(--app-r-round);
+  display: grid;
+  place-items: center;
+  background: var(--app-e2);
+  color: var(--app-text-1);
+  box-shadow: var(--app-hair-inset-rim);
+}
+.app-coin svg {
+  inline-size: var(--app-ic-s);
+  block-size: var(--app-ic-s);
+  fill: currentColor;
+  stroke: none;
+}
+
+/* ── a status word at a row's end; the chosen row ── */
+.app-row__end .app-state {
+  justify-content: flex-end;
+}
+.app-row--sel {
+  background: var(--app-row-hover);
+}
+.app-row--sel::before,
+.app-rows > li:has(> .app-row--sel) + li > .app-row::before {
+  opacity: 0;
+}
+
+/* ── tables (laptop) ── */
+.app-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: var(--app-t-body);
+}
+.app-table th {
+  block-size: var(--app-row-receipt);
+  text-align: end;
+  font-size: var(--app-t-label);
+  font-weight: var(--app-w-body);
+  color: var(--app-text-2);
+  padding: 0 var(--app-sp-3);
+  white-space: nowrap;
+}
+.app-table td {
+  block-size: var(--app-row-1);
+  text-align: end;
+  padding: 0 var(--app-sp-3);
+  border-block-start: var(--app-hairline) solid var(--app-line);
+  white-space: nowrap;
+}
+.app-table th:first-child,
+.app-table td:first-child {
+  text-align: start;
+  padding-inline-start: var(--app-pad);
+}
+.app-table th:last-child,
+.app-table td:last-child {
+  padding-inline-end: var(--app-pad);
+}
+.app-table tbody tr {
+  cursor: pointer;
+  transition: background var(--app-m-quick) var(--app-ease);
+}
+.app-table tbody tr:hover {
+  background: var(--app-row-hover);
+}
+.app-table__mk {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-3);
+  font-weight: var(--app-w-body);
+}
+.app-table__mk .app-coin,
+.app-table__mk .app-avatar {
+  inline-size: var(--app-mark-s);
+  block-size: var(--app-mark-s);
+}
+.app-table__mk .app-coin svg {
+  inline-size: var(--app-ic-xs);
+  block-size: var(--app-ic-xs);
+}
+.app-table__mk .app-row__lead {
+  inline-size: var(--app-mark-s);
+  block-size: var(--app-mark-s);
+}
+.app-table__go {
+  inline-size: 40px;
+  color: var(--app-text-3);
+}
+.app-table td.app-t2 {
+  color: var(--app-text-2);
+  font-size: var(--app-t-label);
+}
+
+/* ── empty: one line, at most one key, a dimmed preview ── */
+.app-preview {
+  position: relative;
+}
+.app-preview__ghost {
+  opacity: 0.16;
+  filter: saturate(0) blur(1.2px);
+  pointer-events: none;
+}
+.app-preview__over {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--app-sp-3);
+  text-align: center;
+  padding: var(--app-sp-4);
+  background: radial-gradient(60% 70% at 50% 50%, var(--app-panel) 30%, transparent);
+}
+.app-preview__over p {
+  margin: 0;
+  font-size: var(--app-t-body);
+  color: var(--app-text-2);
+  max-inline-size: 26ch;
+}
+
+/* ── a field: its name over a sunk box as tall as a key ── */
+.app-fields {
+  display: grid;
+  gap: var(--app-sp-3);
+}
+.app-fields--two {
+  grid-template-columns: 1fr 1fr;
+  row-gap: 0;
+}
+/* two side by side share their rows (subgrid): names, boxes and hints each stay level, whichever wraps */
+.app-fields--two > .app-field {
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  row-gap: 0;
+}
+.app-fields--two > .app-field > :not(:first-child) {
+  margin-block-start: 6px;
+}
+.app-fields--two > .app-field:nth-child(n + 3) {
+  margin-block-start: var(--app-sp-3);
+}
+.app-field {
+  display: grid;
+  gap: 6px;
+  min-inline-size: 0;
+  align-content: start;
+}
+.app-field > span,
+.app-field > label,
+.app-field__k {
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-field__k {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-2);
+}
+.app-field__k .app-tag {
+  flex: none;
+  white-space: nowrap;
+}
+.app-field__in {
+  min-block-size: var(--app-field-h);
+  inline-size: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-2);
+  padding: 0 var(--app-sp-3);
+  border: 0;
+  border-radius: var(--app-r-field);
+  background: var(--app-e0);
+  box-shadow: var(--app-e-sunk);
+  outline: none;
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  color: var(--app-text-1);
+  transition: box-shadow var(--app-m-quick) var(--app-ease);
+}
+.app-field__in::placeholder,
+.app-field__ph {
+  color: var(--app-text-3);
+}
+.app-field__in:hover {
+  box-shadow: var(--app-e-sunk), var(--app-hair-inset-2);
+}
+.app-field__in:focus,
+.app-field__in:focus-within {
+  box-shadow: var(--app-e-sunk), var(--app-hair-inset-control);
+  outline: none;
+}
+/* a refused value: a brighter rim and a plain line, never the loss colour */
+.app-field--bad .app-field__in {
+  box-shadow: var(--app-e-sunk), var(--app-hair-inset-control-on);
+}
+.app-field__in--tall {
+  min-block-size: var(--app-field-tall);
+  align-items: flex-start;
+  padding-block-start: var(--app-sp-3);
+}
+textarea.app-field__in {
+  block-size: auto;
+  min-block-size: var(--app-field-area);
+  padding: var(--app-sp-3);
+  resize: vertical;
+  display: block;
+}
+select.app-field__in {
+  appearance: none;
+  cursor: pointer;
+  background-image: none;
+}
+.app-field__in .app-grow {
+  min-inline-size: 0;
+}
+.app-field__in .app-t3 {
+  flex: none;
+}
+.app-field__cur {
+  margin-inline-start: auto;
+  color: var(--app-text-2);
+  font-size: var(--app-t-label);
+}
+.app-field__hint {
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-3);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.app-field__hint .app-ic {
+  color: var(--app-text-1);
+}
+
+/* ── a switch: on is white, off is grey (a choice, not a gain: never lime); a 44 hit band ── */
+.app-switch {
+  position: relative;
+  flex: none;
+  inline-size: var(--app-switch-w);
+  block-size: var(--app-switch-h);
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  border-radius: var(--app-r-round);
+  background: var(--app-e2);
+  box-shadow: var(--app-hair-inset-2);
+  transition:
+    background var(--app-m-tab) var(--app-ease),
+    box-shadow var(--app-m-tab) var(--app-ease);
+}
+.app-switch::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 3px;
+  inset-inline-start: 3px;
+  inline-size: var(--app-switch-knob);
+  block-size: var(--app-switch-knob);
+  border-radius: var(--app-r-round);
+  background: var(--app-text-2);
+  box-shadow: var(--app-e2-depth);
+  transition:
+    transform var(--app-m-tab) var(--app-ease),
+    background var(--app-m-tab) var(--app-ease);
+}
+.app-switch[aria-checked='true'] {
+  background: var(--app-text-1);
+  box-shadow: none;
+}
+.app-switch[aria-checked='true']::before {
+  transform: translateX(16px);
+  background: var(--app-page);
+}
+[dir='rtl'] .app-switch[aria-checked='true']::before {
+  transform: translateX(-16px);
+}
+.app-switch[aria-disabled='true'] {
+  cursor: default;
+}
+
+/* ── a tick box: white when ticked (a choice, not a gain); its own 44 band ── */
+.app-tick {
+  inline-size: var(--app-tick);
+  block-size: var(--app-tick);
+  flex: none;
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  border-radius: var(--app-r-chip);
+  background: transparent;
+  box-shadow: var(--app-ring-tick);
+  color: var(--app-page);
+  transition:
+    background var(--app-m-quick) var(--app-ease),
+    box-shadow var(--app-m-quick) var(--app-ease);
+}
+.app-tick svg {
+  inline-size: var(--app-ic-xs);
+  block-size: var(--app-ic-xs);
+  stroke-width: 2.4;
+  opacity: 0;
+}
+.app-tick[aria-checked='true'],
+[aria-checked='true'] > .app-tick {
+  background: var(--app-text-1);
+  box-shadow: none;
+}
+.app-tick[aria-checked='true'] svg,
+[aria-checked='true'] > .app-tick svg {
+  opacity: 1;
+}
+.app-tickrow {
+  display: flex;
+  inline-size: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: start;
+  align-items: center;
+  gap: var(--app-sp-3);
+  min-block-size: var(--app-hit);
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  cursor: pointer;
+}
+
+/* ── a checklist or step mark: done is filled white, to do a grey ring ── */
+.app-mark {
+  inline-size: var(--app-step-mark);
+  block-size: var(--app-step-mark);
+  flex: none;
+  border-radius: var(--app-r-round);
+  display: grid;
+  place-items: center;
+  box-shadow: var(--app-ring-tick);
+  color: var(--app-page);
+}
+.app-mark--done {
+  background: var(--app-text-1);
+  box-shadow: none;
+}
+.app-mark--done svg {
+  inline-size: var(--app-ic-xs);
+  block-size: var(--app-ic-xs);
+  stroke-width: 2.4;
+}
+.app-mark--n {
+  color: var(--app-text-2);
+  font-size: var(--app-t-label);
+  font-weight: var(--app-w-strong);
+}
+.app-mark--n.app-mark--done {
+  color: var(--app-page);
+}
+
+/* ── segments of two or three (.app-seg is four), in a page or a form; links as tabs ── */
+.app-seg--n2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+.app-seg--n3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+.app-seg--inpage {
+  margin: 0;
+}
+.app-seg a {
+  display: grid;
+  place-items: center;
+  block-size: var(--app-seg-h);
+  position: relative;
+  border-radius: var(--app-r-chip);
+  font-size: var(--app-t-label);
+  font-weight: var(--app-w-body);
+  color: var(--app-text-2);
+  transition:
+    background var(--app-m-tab) var(--app-ease),
+    color var(--app-m-tab) var(--app-ease);
+}
+.app-seg a[aria-selected='true'] {
+  background: var(--app-e2);
+  color: var(--app-text-1);
+  box-shadow: var(--app-e2-depth);
+}
+
+/* ── chips that scroll sideways on a phone, never wrap; a chip's count; a chip that removes its filter ── */
+.app-chips--scroll {
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: var(--app-sp-2) 0;
+  margin-block: calc(var(--app-sp-2) * -1);
+}
+.app-panel:has(.app-chips--scroll, .app-actchips) {
+  min-inline-size: 0;
+  overflow: visible;
+}
+.app-chips--scroll::-webkit-scrollbar {
+  display: none;
+}
+.app-chips--scroll .app-chip {
+  flex: none;
+  white-space: nowrap;
+}
+.app-chip__n {
+  color: var(--app-text-3);
+  margin-inline-start: var(--app-sp-1);
+  font-variant-numeric: tabular-nums;
+}
+.app-chip[aria-pressed='true'] .app-chip__n {
+  color: inherit;
+}
+.app-chip--x {
+  background: var(--app-e2);
+  color: var(--app-text-1);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-sp-1);
+  padding-inline-end: var(--app-sp-1);
+}
+.app-chip--x svg {
+  inline-size: var(--app-ic-xs);
+  block-size: var(--app-ic-xs);
+  color: var(--app-text-2);
+}
+
+/* ── one designed message where a panel's rows would be: empty, failed, refused ── */
+.app-note {
+  display: grid;
+  justify-items: start;
+  gap: var(--app-sp-1);
+  padding: var(--app-sp-1) var(--app-pad) var(--app-pad);
+}
+.app-note__name {
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  font-weight: var(--app-w-body);
+}
+.app-note__sub {
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-note p {
+  margin: 0;
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  color: var(--app-text-2);
+}
+.app-note > .app-key,
+.app-note > .app-label,
+.app-note > .app-link {
+  margin-block-start: var(--app-sp-2);
+}
+.app-note--center {
+  justify-items: center;
+  text-align: center;
+  gap: var(--app-sp-2);
+  padding: var(--app-sp-6) var(--app-pad);
+}
+.app-note--center.app-note--tight {
+  padding: var(--app-sp-5) var(--app-pad);
+}
+.app-note--center .app-head {
+  max-inline-size: 30ch;
+}
+.app-note--center p {
+  max-inline-size: 34ch;
+}
+.app-note__disc {
+  inline-size: var(--app-disc);
+  block-size: var(--app-disc);
+  border-radius: var(--app-r-round);
+  display: grid;
+  place-items: center;
+  background: var(--app-e2);
+  color: var(--app-text-2);
+  box-shadow: var(--app-e2-depth);
+}
+.app-note .app-receipt__mark {
+  margin-block-end: var(--app-sp-2);
+}
+.app-note__keys {
+  display: flex;
+  gap: var(--app-sp-2);
+  margin-block-start: var(--app-sp-3);
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+/* ── a state across the page: frozen, refused, secured (a white rim, never amber: amber is TEST's) ── */
+.app-banner {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: var(--app-sp-3) var(--app-sp-4);
+  padding: var(--app-pad);
+  background: var(--app-e1);
+  border-radius: var(--app-r-panel);
+  box-shadow: var(--app-e1-depth), var(--app-hair-inset-2);
+}
+.app-banner__disc {
+  inline-size: var(--app-disc);
+  block-size: var(--app-disc);
+  border-radius: var(--app-r-round);
+  display: grid;
+  place-items: center;
+  background: var(--app-e2);
+  color: var(--app-text-1);
+  box-shadow: var(--app-e2-depth);
+}
+.app-banner__txt {
+  display: grid;
+  gap: 2px;
+  min-inline-size: 0;
+}
+.app-banner__txt p {
+  margin: 0;
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-banner__do {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-3);
+  flex-wrap: wrap;
+}
+.app-banner__do .app-label {
+  color: var(--app-text-2);
+}
+
+/* ── waiting: the panel's rows held as quiet bars that pulse (never a spinner forever) ── */
+.app-skel {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.app-skel li {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-3);
+  min-block-size: var(--app-row-2);
+  padding: 0 var(--app-pad);
+  position: relative;
+}
+.app-skel li + li::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: var(--app-pad);
+  block-size: var(--app-hairline);
+  background: var(--app-line);
+}
+.app-skel__lead,
+.app-skel__bar,
+.app-skel__end {
+  display: block;
+  background: var(--app-e2);
+  animation: app-live var(--app-m-live) var(--app-ease) infinite;
+}
+.app-skel__lead {
+  inline-size: var(--app-mark);
+  block-size: var(--app-mark);
+  border-radius: var(--app-r-round);
+  flex: none;
+}
+.app-skel__main {
+  flex: 1;
+  display: grid;
+  gap: var(--app-sp-2);
+}
+.app-skel__bar {
+  block-size: var(--app-skel-bar);
+  inline-size: 46%;
+  border-radius: var(--app-r-chip);
+}
+.app-skel__bar + .app-skel__bar {
+  inline-size: 28%;
+  block-size: var(--app-skel-bar-2);
+}
+.app-skel__end {
+  inline-size: 64px;
+  block-size: var(--app-skel-bar);
+  border-radius: var(--app-r-chip);
+}
+.app-skel li:nth-child(2) .app-skel__bar {
+  inline-size: 58%;
+}
+.app-skel li:nth-child(3) .app-skel__bar {
+  inline-size: 38%;
+}
+.app-skel li:nth-child(2) :is(.app-skel__lead, .app-skel__bar, .app-skel__end) {
+  animation-delay: var(--app-m-stagger);
+}
+.app-skel li:nth-child(3) :is(.app-skel__lead, .app-skel__bar, .app-skel__end) {
+  animation-delay: calc(var(--app-m-stagger) * 2);
+}
+
+/* ── failed: one line where the panel's rows were, its reason and one key ── */
+.app-fail {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-3);
+  padding: var(--app-sp-4) var(--app-pad) var(--app-pad);
+}
+.app-fail__lead {
+  inline-size: var(--app-mark);
+  block-size: var(--app-mark);
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: var(--app-r-round);
+  background: var(--app-e2);
+  color: var(--app-text-1);
+}
+.app-fail__main {
+  flex: 1;
+  min-inline-size: 0;
+  display: grid;
+  gap: 2px;
+}
+.app-fail__name {
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  font-weight: var(--app-w-body);
+}
+.app-fail__sub {
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+
+/* ── a panel's foot: one key or door under its rows, on a hairline; keys inside a panel ── */
+.app-pfoot {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-3);
+  padding: var(--app-sp-3) var(--app-pad) var(--app-pad);
+  border-block-start: var(--app-hairline) solid var(--app-line);
+}
+.app-pfoot--center {
+  justify-content: center;
+}
+.app-pfoot--bare {
+  border-block-start: 0;
+  padding-block-start: 0;
+}
+.app-pfoot--col {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--app-sp-2);
+}
+.app-pfoot .app-label {
+  color: var(--app-text-2);
+}
+.app-panelkeys {
+  display: flex;
+  gap: var(--app-sp-2);
+  padding: 0 var(--app-pad) var(--app-pad);
+  flex-wrap: wrap;
+}
+.app-panelkeys--even .app-key {
+  flex: 1;
+}
+
+/* ── a line of grey words in a panel, under its rows or its figures ── */
+.app-pline {
+  margin: 0;
+  padding: 0 var(--app-pad) var(--app-sp-3);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-pline--top {
+  padding-block-start: var(--app-sp-1);
+}
+.app-pline--ruled {
+  padding-block-start: var(--app-sp-3);
+}
+.app-pline b {
+  color: var(--app-text-1);
+  font-weight: var(--app-w-body);
+}
+.app-ruled {
+  border-block-start: var(--app-hairline) solid var(--app-line);
+}
+
+/* ── a quiet tag row under a name ── */
+.app-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-sp-1);
+}
+
+/* ── a sheet's foot whose key is not a money flow's last step: the key at its own width, at the end ── */
+.app-sheet__foot--end {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--app-sp-3);
+}
+.app-sheet__foot--end > .app-label,
+.app-sheet__foot--end > .app-what {
+  flex: 1;
+  min-inline-size: 0;
+}
+.app-sheet__foot--end > .app-label {
+  color: var(--app-text-2);
+}
+.app-sheet__foot--end > .app-door {
+  flex: 1;
+  justify-content: flex-start;
+}
+.app-what {
+  display: grid;
+  gap: 2px;
+}
+.app-what__k {
+  font-size: var(--app-t-label);
+  color: var(--app-text-2);
+}
+.app-what__v {
+  font-size: var(--app-t-body);
+}
+
+/* ── keys that are not the one: a line key and a quiet key ── */
+.app-key--line {
+  background: transparent;
+  box-shadow: var(--app-hair-inset-2);
+}
+.app-key--line:hover {
+  box-shadow: var(--app-hair-inset-control);
+  background: transparent;
+}
+.app-key--quiet {
+  background: transparent;
+  color: var(--app-text-2);
+  padding: 0 var(--app-sp-3);
+}
+.app-key--quiet:hover {
+  color: var(--app-text-1);
+  background: var(--app-e2);
+}
+
+/* ── what a thing can and cannot do: two short lists, each line with its mark ── */
+.app-cando {
+  list-style: none;
+  margin: 0;
+  padding: var(--app-sp-1) 0;
+}
+.app-cando li {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-3);
+  min-block-size: var(--app-row-receipt);
+  padding: 0 var(--app-pad);
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+}
+.app-cando li .app-ic {
+  flex: none;
+  color: var(--app-text-1);
+}
+.app-cando--no li {
+  color: var(--app-text-2);
+}
+.app-cando--no li .app-ic {
+  color: var(--app-text-3);
+}
+
+/* ══ hit areas: everything a thumb presses is at least --hit, even drawn smaller ══ */
+.app-link::after,
+.app-seg a::after,
+.app-switch::after {
+  content: '';
+  position: absolute;
+  inset-inline-start: calc(50% - max(100%, var(--app-hit)) / 2);
+  inset-block-start: calc(50% - max(100%, var(--app-hit)) / 2);
+  inline-size: max(100%, var(--app-hit));
+  block-size: max(100%, var(--app-hit));
+}
+.app-tick::after {
+  content: '';
+  position: absolute;
+  inset-inline-start: calc(50% - var(--app-hit) / 2);
+  inset-block-start: calc(50% - var(--app-hit) / 2);
+  inline-size: var(--app-hit);
+  block-size: var(--app-hit);
+}
+
+/* ══ phone ══ */
+@media (max-width: 1023.98px) {
+  .app-only-l,
+  .app-hide-p {
+    display: none !important;
+  }
+  .app-chips--scroll .app-chip {
+    min-inline-size: var(--app-hit);
+  }
+}
+
+/* ══ laptop: a 12-column grid ══ */
+@media (min-width: 1024px) {
+  .app-shell.app-scope {
+    padding: var(--app-sp-5) var(--app-margin-laptop) var(--app-sp-6);
+    max-inline-size: calc(var(--app-content-max) + var(--app-margin-laptop) * 2);
+    margin-inline: auto;
+  }
+  .app-only-p {
+    display: none !important;
+  }
+  .app-grid {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    align-items: start;
+  }
+  .app-grid > .app-c3 {
+    grid-column: span 3;
+  }
+  .app-grid > .app-c4 {
+    grid-column: span 4;
+  }
+  .app-grid > .app-c5 {
+    grid-column: span 5;
+  }
+  .app-grid > .app-c6 {
+    grid-column: span 6;
+  }
+  .app-grid > .app-c7 {
+    grid-column: span 7;
+  }
+  .app-grid > .app-c8 {
+    grid-column: span 8;
+  }
+  .app-grid > .app-c12 {
+    grid-column: span 12;
+  }
+  .app-stack {
+    display: grid;
+    gap: var(--app-gap-panel);
+    align-content: start;
+  }
+  /* ends at its content: no stretched last panel */
+  .app-stack--col {
+    display: flex;
+    flex-direction: column;
+    gap: var(--app-gap-panel);
+  }
+  .app-bleed {
+    margin: 0;
+  }
+  .app-pagehead {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--app-sp-4);
+    padding-block-end: var(--app-sp-2);
+  }
+  .app-pagehead .app-label + .app-label {
+    margin-inline-start: auto;
+  }
+  .app-pagehead .app-title {
+    margin-inline-end: var(--app-sp-2);
+  }
+  .app-heropanel {
+    background: var(--app-e1);
+    box-shadow: var(--app-e1-depth);
+    border-radius: var(--app-r-panel);
+    overflow: hidden;
+    grid-template-columns: 1fr auto;
+    grid-template-areas: 'bal chips' 'figs figs' 'chart chart';
+    padding: var(--app-pad) 0 var(--app-sp-3);
+  }
+  .app-heropanel .app-balance {
+    grid-area: bal;
+    padding: 0 var(--app-pad) var(--app-sp-3);
+  }
+  .app-heropanel .app-chips {
+    grid-area: chips;
+    align-self: start;
+    padding: 0 var(--app-pad);
+  }
+  .app-heropanel .app-chips .app-chip {
+    flex: none;
+  }
+  .app-heropanel .app-figs {
+    grid-area: figs;
+    margin: 0 0 var(--app-sp-3);
+    border-block: var(--app-hairline) solid var(--app-line);
+  }
+  .app-heropanel .app-chartwrap {
+    grid-area: chart;
+  }
+  .app-heropanel .app-chart {
+    margin-inline-end: 72px;
+  }
+  .app-fields--two-l {
+    grid-template-columns: 1fr 1fr;
+    row-gap: 0;
+  }
+  .app-fields--two-l > .app-field {
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+    row-gap: 0;
+  }
+  .app-fields--two-l > .app-field > :not(:first-child) {
+    margin-block-start: 6px;
+  }
+  .app-fields--two-l > .app-field:nth-child(n + 3) {
+    margin-block-start: var(--app-sp-3);
+  }
+  .app-banner {
+    grid-template-columns: auto 1fr auto;
+  }
+  .app-banner__do {
+    grid-column: auto;
+  }
+  /* the bar's Trade key is a laptop screen's one lime key, so a page's own lime key goes grey, in a scope too */
+  .app-scope .app-key--lime:not(.app-sheet .app-key--lime),
+  .app-scope .app-act--lime .app-act__disc {
+    background: var(--app-e2);
+    color: var(--app-text-1);
+  }
+  .app-scope .app-key--lime:not(.app-sheet .app-key--lime):hover {
+    background: var(--app-raised-hover);
+  }
+}

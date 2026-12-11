@@ -170,7 +170,7 @@ export async function drawnOf(tx: Queryable, campaignId: string): Promise<bigint
   return parseAmount(drawn!.total);
 }
 
-export const welcomePeriodOf = (event: TaskEvent) => `welcome:${event}`;
+const welcomePeriodOf = (event: TaskEvent) => `welcome:${event}`;
 
 type WelcomeWindow = { opensAt: Date; closesAt: Date | null; state: 'open' | 'expired' | 'unset' };
 
@@ -262,7 +262,7 @@ const WELCOME_DEPOSIT_ASSET = 'USDC';
 
 export type WelcomeDepositSource = { source: 'read' | 'unread' | 'no_wallet'; asOf: string | null };
 
-export function firstCountingDeposit(
+function firstCountingDeposit(
   deposits: readonly { depositRef: string; asset: string; amount: string; status: string; seenAt: string }[],
   paidToWallet: bigint,
 ): { depositRef: string; seenAt: Date } | null {

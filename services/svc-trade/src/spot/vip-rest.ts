@@ -14,7 +14,7 @@ import {
 } from './vip-applications.js';
 import { privateRead, privateWrite } from '../route-inventory.js';
 
-export const VIP_APPLICATIONS_PATH = '/api/v1/vip/applications';
+const VIP_APPLICATIONS_PATH = '/api/v1/vip/applications';
 
 const VIP_APPLICATION_BODY_LIMIT = Math.ceil(VIP_PROOF_MAX_BYTES_CEILING / 3) * 4 + 16 * 1024;
 

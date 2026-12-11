@@ -65,6 +65,8 @@ describe('a deleted address opens its target in place (beta blueprint, issue 150
     ['/status/manage', 'Platform status · INTAFACED'],
     ['/status/unsubscribe', 'Platform status · INTAFACED'],
     ['/uc/safe/staff-access', 'Security · INTAFACED'],
+    ['/help/mule-policy', 'Help centre · INTAFACED'],
+    ['/help/official-channels', 'Help centre · INTAFACED'],
   ] as const) {
     // Catches: App redirecting a deleted address or drawing its old room instead of its target in place; App's routing is not typed against the room table and no other test renders these addresses.
     it(`${path} draws ${title} and keeps ${path} in the bar`, async () => {
@@ -93,4 +95,16 @@ describe('a deleted address opens its target in place (beta blueprint, issue 150
     expect(document.activeElement?.closest('[data-testid="staff-access"]')).not.toBeNull();
     expect(location.pathname).toBe('/uc/safe/staff-access');
   }, 90_000);
+  for (const [path, heading, part] of [
+    ['/help/mule-policy', 'Money mule policy', 'mule-policy'],
+    ['/help/official-channels', 'Official channels', 'official-channels'],
+  ] as const) {
+    // Catches: a folded help address opening Help without its article, or with focus left at the top, so the reader never sees the policy or channel list the link was for.
+    it(`${path} opens Help at ${heading}, focus on its heading`, async () => {
+      await open(path);
+      await vi.waitFor(() => expect(document.activeElement?.textContent).toBe(heading), { timeout: 60_000 });
+      expect(document.activeElement?.closest(`[data-testid="${part}"]`)?.closest('[data-room="help"]')).not.toBeNull();
+      expect(location.pathname).toBe(path);
+    }, 90_000);
+  }
 });
