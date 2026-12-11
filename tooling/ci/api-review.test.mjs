@@ -7,9 +7,14 @@ import test from 'node:test';
 import { parseArgs, readInput, review } from '../../.github/workflows/ci-review/api-review.mjs';
 import { REVIEW_ASK, streamInput } from './ci-review.mjs';
 
+// The model the workflow pins for every review call (read, not named: the brand scan keeps vendor names out of this tree).
+const MODEL = /--model (\S+) --effort medium/.exec(
+  readFileSync(new URL('../../.github/workflows/ci-review.yml', import.meta.url), 'utf8'),
+)[1];
+
 const usage = { input_tokens: 1000, output_tokens: 100 };
 const o = (ws, more) => ({
-  model: 'claude-opus-5-5',
+  model: MODEL,
   effort: 'medium',
   addDirs: [ws],
   append: 'reads',
@@ -78,7 +83,7 @@ test("the CLI call's review, flags and result line; the denies (.git, .env, $RUN
     ),
   });
   assert.deepEqual([r.type, r.subtype, r.is_error, r.num_turns, r.structured_output], ['result', 'success', false, 3, { checked: 'all' }]);
-  assert.deepEqual(r.modelUsage['claude-opus-5-5'], {
+  assert.deepEqual(r.modelUsage[MODEL], {
     inputTokens: 3000,
     outputTokens: 300,
     cacheReadInputTokens: 0,
@@ -93,13 +98,7 @@ test("the CLI call's review, flags and result line; the denies (.git, .env, $RUN
       seen[0].messages[0].content[0].text,
       seen[0].system.endsWith('reads'),
     ],
-    [
-      'claude-opus-5-5',
-      { effort: 'medium', format: { type: 'json_schema', schema: {} } },
-      ['Read', 'Grep', 'Glob'],
-      'BRIEF\n\nAnswer.',
-      true,
-    ],
+    [MODEL, { effort: 'medium', format: { type: 'json_schema', schema: {} } }, ['Read', 'Grep', 'Glob'], 'BRIEF\n\nAnswer.', true],
   );
   const out = (n) => seen[n].messages.at(-1).content.map((c) => (c.is_error ? 'ERR ' : '') + c.content);
   assert.deepEqual(out(1), [
@@ -132,12 +131,12 @@ test("the CLI call's review, flags and result line; the denies (.git, .env, $RUN
   const step = wf.slice(wf.indexOf('- name: Review\n'), wf.indexOf('- name: Verdict\n'));
   const onKey = step.slice(step.indexOf('api-review.mjs" \\'), step.indexOf('< "$in" > "$out"'));
   const clis = step
-    .split('node_modules/.bin/claude" -p')
+    .split('node_modules/.bin/')
     .slice(1)
     .map((c) => c.slice(0, c.indexOf(' || rc=$?')));
   assert.equal(clis.length, 2);
   for (const flag of [
-    '--model claude-opus-5-5 --effort medium',
+    `--model ${MODEL} --effort medium`,
     '--add-dir "$GITHUB_WORKSPACE"',
     '--append-system-prompt "$reads" --max-turns 40 --max-budget-usd 15',
   ]) {
@@ -153,7 +152,7 @@ test("the look gate's stream input goes as its blocks, pictures and the ask incl
   try {
     const o = parseArgs([
       '--model',
-      'claude-opus-5-5',
+      MODEL,
       '--effort',
       'medium',
       '--add-dir',
