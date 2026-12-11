@@ -8,7 +8,6 @@ import { usePolled } from './use-polled';
 
 type Level = { level: number };
 type Reply = ReturnType<typeof usePolled<Level>>;
-/** A render with nothing new, or a reload whose read answers this level (a fresh object each time, as a parsed reply is). */
 type Step = { kind: 'render' } | { kind: 'reload'; level: number };
 
 const level = fc.integer({ min: 0, max: 2 });
@@ -17,7 +16,6 @@ const step: fc.Arbitrary<Step> = fc.oneof(
   level.map((n): Step => ({ kind: 'reload', level: n })),
 );
 
-/** Mounts a caller of usePolled whose read answers the current level, then plays the steps, checking each reply. */
 async function play(first: number, steps: Step[]): Promise<void> {
   let current = first;
   const load = () => Promise.resolve<ApiResult<Level>>({ ok: true, data: { level: current } });
@@ -59,7 +57,6 @@ describe('usePolled, as a property', () => {
   it('hands back the same reply and the same reload until a read answers something new', async () => {
     await fc.assert(
       fc.asyncProperty(level, fc.array(step, { minLength: 1, maxLength: 8 }), (first, steps) => play(first, steps)),
-      // A seed of its own: fast-check's default seed reads the real clock, which this app's year-ahead run forbids.
       { numRuns: 60, includeErrorInReport: true, seed: Math.floor(Math.random() * 2 ** 31) },
     );
   });

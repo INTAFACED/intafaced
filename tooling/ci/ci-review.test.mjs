@@ -89,13 +89,11 @@ test('a gate-file or Customer-room PR needs item 8; a money-only, security-only 
 });
 
 test('fails on (planted): the seal rule with a check dropped, or the old money, security or lockfile check put back', async () => {
-  // Each mutant is review-marker.mjs with one line changed, loaded from a temporary copy; sealRule must refuse every one.
   const fs = await import('node:fs');
   const os = await import('node:os');
   const path = await import('node:path');
   const { pathToFileURL } = await import('node:url');
   const here = new URL('.', import.meta.url);
-  // Every relative import points back at the real file, so the copy loads from the temporary folder.
   const src = fs
     .readFileSync(new URL('review-marker.mjs', here), 'utf8')
     .replace(/(from\s+)'(\.\.?\/[^']+)'/g, (_, from, rel) => `${from}'${new URL(rel, here).href}'`);

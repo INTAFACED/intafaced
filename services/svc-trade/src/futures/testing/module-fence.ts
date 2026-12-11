@@ -8,19 +8,6 @@ function srcFile(path: string): string {
 
 const specifier = (path: string) => (path.startsWith('@') ? path : srcFile(path));
 
-export const LEDGER_CLIENT_ENTRIES = [
-  '@intafaced/ledger-client',
-  '@intafaced/ledger-client/money',
-  '@intafaced/ledger-client/recipes',
-  '@intafaced/ledger-client/testing',
-  '@intafaced/ledger-client/testing/ledger-door',
-  '@intafaced/ledger-client/testing/saga',
-  '@intafaced/ledger-client/history-page',
-  '@intafaced/ledger-client/post-recipe',
-  '@intafaced/ledger-client/operator-reverse',
-  '@intafaced/ledger-client/gate',
-] as const;
-
 export interface FenceAnswer {
   reached: string[];
   error: unknown;

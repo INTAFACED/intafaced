@@ -143,7 +143,7 @@ function groupByOf(value: unknown): string[] | null {
   });
 }
 
-export function timingOf(input: {
+function timingOf(input: {
   readonly groupBy?: readonly string[] | null;
   readonly groupWaitSeconds?: number | null;
   readonly groupIntervalSeconds?: number | null;
@@ -169,7 +169,7 @@ export function timingStored(timing: Partial<Timing> | null | undefined): Timing
   };
 }
 
-export function timingReady(timing: Timing): boolean {
+function timingReady(timing: Timing): boolean {
   return (
     timing.groupBy !== null &&
     timing.groupBy.length > 0 &&
@@ -320,7 +320,7 @@ function zonedMinute(iso: string, timeZone: string): { year: number; month: numb
   return { year: Number(parts.year), month: Number(parts.month), day: Number(parts.day), minute: hour * 60 + Number(parts.minute) };
 }
 
-export function windowCovers(window: NoticeWindow, nowIso: string, code: WindowCode): boolean {
+function windowCovers(window: NoticeWindow, nowIso: string, code: WindowCode): boolean {
   let parts: { year: number; month: number; day: number; minute: number };
   try {
     parts = zonedMinute(nowIso, window.location);
@@ -567,7 +567,7 @@ export function parseIntegrations(raw: unknown, previous: readonly StoredIntegra
   });
 }
 
-export function maskIntegration(row: StoredIntegration): OpsAlertContact['integrations'][number] {
+function maskIntegration(row: StoredIntegration): OpsAlertContact['integrations'][number] {
   return {
     id: row.id,
     kind: row.kind,

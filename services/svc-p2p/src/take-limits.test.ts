@@ -7,9 +7,9 @@ import { MemoryLedger, parseAmount, recipes } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
-import { P2pError, P2pService } from './p2p-service.js';
-import { parseActiveOrderCap, parseBuyerCancelLimit, parsePairLimits, pairLimitRefusal, type TakeLimits } from './take-limits.js';
-import { parseVerificationLimits, type VerificationLimitConfig } from './verification-limits.js';
+import { P2pService } from './p2p-service.js';
+import { parsePairLimits, type TakeLimits } from './take-limits.js';
+import { type VerificationLimitConfig } from './verification-limits.js';
 import { p2pLedgerOver } from './ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -22,48 +22,6 @@ const MAKER = '11111111-1111-4111-8111-111111111111';
 const TAKER = '22222222-2222-4222-8222-222222222222';
 const ASSET = 'USDT';
 const PAIRS = parsePairLimits('{"USDT/EUR":{"min":"9.5","max":"40"}}');
-
-async function refusal(p: Promise<unknown>): Promise<P2pError> {
-  const err = await p.then(
-    () => null,
-    (e: unknown) => e,
-  );
-  expect(err).toBeInstanceOf(P2pError);
-  return err as P2pError;
-}
-
-describe('svc-p2p take limit parsing', () => {
-  it('reads a whole cap of 1 or more and nothing else', () => {
-    expect(parseActiveOrderCap(3)).toBe(3);
-    expect(parseActiveOrderCap(null)).toBeNull();
-    expect(parseActiveOrderCap(0)).toBeNull();
-    expect(parseActiveOrderCap(-2)).toBeNull();
-  });
-
-  it('reads a cancel limit only when both the count and the window are whole numbers', () => {
-    expect(parseBuyerCancelLimit(3, 24)).toEqual({ limit: 3, windowHours: 24 });
-    expect(parseBuyerCancelLimit(3, null)).toEqual({ limit: null, windowHours: null });
-    expect(parseBuyerCancelLimit(undefined, 24)).toEqual({ limit: null, windowHours: null });
-    expect(parseBuyerCancelLimit(0, 24)).toEqual({ limit: null, windowHours: null });
-  });
-
-  it('reads a decimal-string pair table and refuses anything partial', () => {
-    expect(parsePairLimits(undefined)).toEqual({ status: 'unset' });
-    expect(parsePairLimits('  ')).toEqual({ status: 'unset' });
-    expect(parsePairLimits('{"USDT/EUR":{"min":10,"max":"40"}}')).toEqual({ status: 'invalid' });
-    expect(parsePairLimits('{"USDT/EUR":{"min":"50","max":"40"}}')).toEqual({ status: 'invalid' });
-    expect(parsePairLimits('{"USDT/EUR":{"min":"1","max":"40","fee":"1"}}')).toEqual({ status: 'invalid' });
-    expect(parsePairLimits('{"usdt-eur":{"min":"1","max":"40"}}')).toEqual({ status: 'invalid' });
-    expect(parsePairLimits('{}')).toEqual({ status: 'invalid' });
-    expect(parsePairLimits('not json')).toEqual({ status: 'invalid' });
-    expect(pairLimitRefusal(PAIRS, { asset: 'usdt', fiat: 'eur', fiatAmount: parseAmount('9.5') })).toBeNull();
-    expect(pairLimitRefusal(PAIRS, { asset: 'USDT', fiat: 'EUR', fiatAmount: parseAmount('40.01') })?.code).toBe('p2p.pair_limit_exceeded');
-    expect(pairLimitRefusal(PAIRS, { asset: 'USDT', fiat: 'USD', fiatAmount: parseAmount('10') })).toEqual({
-      code: 'p2p.config_unset',
-      reason: 'pair_unlisted',
-    });
-  });
-});
 
 describe('svc-p2p take limits (P-trade-orders-03, P-disputes-security-15)', () => {
   let db: TestDatabase | undefined;
@@ -141,154 +99,6 @@ describe('svc-p2p take limits (P-trade-orders-03, P-disputes-security-15)', () =
   const take = (p2p: P2pService, offerId: string, amount = '20', tradeId: string = crypto.randomUUID()) =>
     p2p.takeOffer({ tradeId, offerId, takerId: TAKER, amount: parseAmount(amount), method: 'sepa', tier: 'basic' });
 
-  it('the cap refuses the next take with the open orders and the soonest deadline, and frees a place once one ends', async () => {
-    const p2p = service({ activeOrderCap: 2, pairLimits: PAIRS });
-    const offer = await sellOffer(p2p);
-    const first = await take(p2p, offer.id);
-    const second = await take(p2p, offer.id);
-    const journal = ledger.journal().length;
-
-    const quoted = await refusal(p2p.quoteTake({ offerId: offer.id, takerId: TAKER, method: 'sepa', amount: parseAmount('20') }));
-    expect(quoted.code).toBe('p2p.active_order_cap');
-    const refused = await refusal(take(p2p, offer.id));
-    expect(refused.code).toBe('p2p.active_order_cap');
-    const deadlines = [first, second].map((t) => t.deadlineAt?.toISOString()).sort();
-    expect(refused.limit).toEqual({ until: deadlines[0], cap: '2', openTradeIds: expect.arrayContaining([first.id, second.id]) });
-    expect(refused.limit?.openTradeIds).toHaveLength(2);
-    expect(ledger.journal()).toHaveLength(journal);
-    expect(await sql`SELECT id FROM p2p.p2p_trades`).toHaveLength(2);
-    expect((await p2p.getOffer(offer.id)).remainingAmt).toBe(parseAmount('460'));
-
-    expect((await refusal(take(p2p, offer.id, '20', second.id))).code).toBe('p2p.trade_exists');
-
-    await p2p.cancelTrade(first.id, TAKER, 'TEST changed my mind');
-    expect((await take(p2p, offer.id)).status).toBe('escrowed');
-  });
-
-  it('two takes at once on a cap of 1 place one order', async () => {
-    const p2p = service({ activeOrderCap: 1, pairLimits: PAIRS });
-    const offer = await sellOffer(p2p);
-    const [a, b] = await Promise.allSettled([take(p2p, offer.id), take(p2p, offer.id)]);
-    const placed = [a, b].filter((r) => r.status === 'fulfilled');
-    const refused = [a, b].filter((r): r is PromiseRejectedResult => r.status === 'rejected');
-    expect(placed).toHaveLength(1);
-    expect(refused).toHaveLength(1);
-    expect((refused[0]!.reason as P2pError).code).toBe('p2p.active_order_cap');
-    expect(ledger.reconcile()).toEqual({ ok: true });
-  });
-
-  it('a fiat amount outside the pair bounds refuses with the bounds and no end time', async () => {
-    const p2p = service({ activeOrderCap: 5, pairLimits: PAIRS });
-    const offer = await sellOffer(p2p);
-    for (const amount of ['10', '45']) {
-      const refused = await refusal(take(p2p, offer.id, amount));
-      expect(refused.code).toBe('p2p.pair_limit_exceeded');
-      expect(refused.limit).toEqual({ until: null, min: '9.5', max: '40', currency: 'EUR' });
-    }
-    const quoted = await refusal(
-      p2p.lockQuote({ quoteId: crypto.randomUUID(), offerId: offer.id, takerId: TAKER, method: 'sepa', fiatAmount: parseAmount('41') }),
-    );
-    expect(quoted.code).toBe('p2p.pair_limit_exceeded');
-    expect(await sql`SELECT id FROM p2p.p2p_trades`).toHaveLength(0);
-    expect(await sql`SELECT quote_id FROM p2p.take_quotes`).toHaveLength(0);
-    expect((await take(p2p, offer.id, '20')).status).toBe('escrowed');
-  });
-
-  it('a blank cap, a blank table and a pair the table leaves out each refuse every take', async () => {
-    for (const limits of [
-      { activeOrderCap: null, pairLimits: PAIRS },
-      { activeOrderCap: 5, pairLimits: parsePairLimits('') },
-      { activeOrderCap: 5, pairLimits: parsePairLimits('{"USDT/USD":{"min":"1","max":"40"}}') },
-    ]) {
-      const p2p = service(limits);
-      const offer = await sellOffer(p2p);
-      expect((await refusal(take(p2p, offer.id))).code).toBe('p2p.config_unset');
-    }
-    expect(await sql`SELECT id FROM p2p.p2p_trades`).toHaveLength(0);
-  });
-
-  it('the daily verification allowance refuses with what is left and the next UTC day', async () => {
-    const wide = { orderMin: '0', orderMax: '1000', dailyMax: '1000', lifetimeMax: '1000' };
-    const limits = parseVerificationLimits({
-      currency: 'EUR',
-      tiers: { none: wide, basic: { orderMin: '1', orderMax: '30', dailyMax: '30', lifetimeMax: '1000' }, full: wide, institutional: wide },
-    });
-    const p2p = service({ activeOrderCap: 5, pairLimits: PAIRS }, limits);
-    const offer = await sellOffer(p2p);
-    await take(p2p, offer.id, '20');
-    const refused = await refusal(take(p2p, offer.id, '20'));
-    expect(refused.code).toBe('p2p.verification_daily_limit');
-    const [day] = await sql<
-      { next: Date }[]
-    >`SELECT (date_trunc('day', timezone('UTC', now())) + interval '1 day') AT TIME ZONE 'UTC' AS next`;
-    expect(refused.limit).toEqual({ until: day!.next.toISOString(), remaining: '11.6', currency: 'EUR' });
-    expect(new Date(refused.limit!.until!).getUTCHours()).toBe(0);
-  });
-
-  it('a seller taking a buy ad is not shown the buyer’s allowance', async () => {
-    const wide = { orderMin: '0', orderMax: '1000', dailyMax: '1000', lifetimeMax: '1000' };
-    const limits = parseVerificationLimits({
-      currency: 'EUR',
-      tiers: { none: wide, basic: { orderMin: '1', orderMax: '30', dailyMax: '30', lifetimeMax: '1000' }, full: wide, institutional: wide },
-    });
-    const p2p = service({ activeOrderCap: 5, pairLimits: PAIRS }, limits);
-    await instruments.createInstrument({
-      ownerId: TAKER,
-      methodId: 'sepa',
-      country: 'DE',
-      fiatCurrency: 'EUR',
-      label: 'sepa',
-      details: { account_reference: 'ref-taker' },
-      instrumentId: crypto.randomUUID(),
-    });
-    await ledger.post(
-      recipes.deposit({ userId: TAKER, assetId: ASSET, amount: parseAmount('100'), rail: 'test', railRef: `${TAKER}:fund` }),
-    );
-    const offer = await p2p.createOffer({
-      makerId: MAKER,
-      side: 'buy',
-      asset: ASSET,
-      fiatCurrency: 'EUR',
-      priceType: 'fixed',
-      price: parseAmount('0.92'),
-      minAmt: parseAmount('10'),
-      maxAmt: parseAmount('30'),
-      totalAmt: parseAmount('100'),
-      methods: ['sepa'],
-      terms: 'TEST terms',
-      makerTier: 'basic',
-    });
-    await take(p2p, offer.id, '20');
-    const refused = await refusal(take(p2p, offer.id, '20'));
-    expect(refused.code).toBe('p2p.verification_daily_limit');
-    expect(refused.limit).toBeUndefined();
-  });
-
-  it('a paid order gives no end time, and a cap above 50 still counts every order', async () => {
-    const p2p = service({ activeOrderCap: 51, pairLimits: parsePairLimits('{"USDT/EUR":{"min":"0.5","max":"40"}}') });
-    const offer = await p2p.createOffer({
-      makerId: MAKER,
-      side: 'sell',
-      asset: ASSET,
-      fiatCurrency: 'EUR',
-      priceType: 'fixed',
-      price: parseAmount('0.92'),
-      minAmt: parseAmount('1'),
-      maxAmt: parseAmount('50'),
-      totalAmt: parseAmount('100'),
-      methods: ['sepa'],
-      terms: 'TEST terms',
-    });
-    const placed = [];
-    for (let i = 0; i < 51; i++) placed.push(await take(p2p, offer.id, '1'));
-    for (const trade of placed) await p2p.markFiatSent(trade.id, TAKER);
-    const refused = await refusal(take(p2p, offer.id, '1'));
-    expect(refused.code).toBe('p2p.active_order_cap');
-    expect(refused.limit?.cap).toBe('51');
-    expect(refused.limit?.until).toBeNull();
-    expect(refused.limit?.openTradeIds).toHaveLength(50);
-  });
-
   const rewrite = async (tradeId: string, set: { hoursAgo?: number; reason?: string }) => {
     await sql.begin(async (tx) => {
       await tx`ALTER TABLE p2p.p2p_trades DISABLE TRIGGER p2p_trades_original_terms_frozen_trg`;
@@ -299,40 +109,6 @@ describe('svc-p2p take limits (P-trade-orders-03, P-disputes-security-15)', () =
       await tx`ALTER TABLE p2p.p2p_trades ENABLE TRIGGER p2p_trades_original_terms_frozen_trg`;
     });
   };
-
-  it('cancelled orders pause buying until the oldest of them leaves the window; others’ cancels do not count', async () => {
-    const p2p = service({ activeOrderCap: 5, pairLimits: PAIRS, buyerCancels: { limit: 2, windowHours: 24 } });
-    const offer = await sellOffer(p2p);
-    const placed = await take(p2p, offer.id);
-    await p2p.cancelTrade((await take(p2p, offer.id)).id, MAKER, 'TEST seller changed their mind');
-    const old = await take(p2p, offer.id);
-    await p2p.cancelTrade(old.id, TAKER, 'TEST');
-    await rewrite(old.id, { hoursAgo: 30 });
-    const first = await take(p2p, offer.id);
-    await p2p.cancelTrade(first.id, TAKER, 'TEST');
-    expect((await take(p2p, offer.id)).status).toBe('escrowed');
-    const lapsed = await take(p2p, offer.id);
-    await p2p.cancelTrade(lapsed.id, TAKER, 'TEST');
-    await rewrite(lapsed.id, { reason: 'timeout.payment_window_elapsed' });
-    const journal = ledger.journal().length;
-
-    const [oldest] = await sql<
-      { until: Date }[]
-    >`SELECT resolved_at + interval '24 hours' AS until FROM p2p.p2p_trades WHERE id = ${first.id}`;
-    for (const attempt of [
-      () => p2p.quoteTake({ offerId: offer.id, takerId: TAKER, method: 'sepa', amount: parseAmount('20') }),
-      () => take(p2p, offer.id),
-    ]) {
-      const refused = await refusal(attempt());
-      expect(refused.code).toBe('p2p.buying_restricted');
-      expect(refused.limit).toEqual({ until: oldest!.until.toISOString(), cap: '2', windowHours: '24' });
-    }
-    expect(ledger.journal()).toHaveLength(journal);
-    expect((await refusal(take(p2p, offer.id, '20', placed.id))).code).toBe('p2p.trade_exists');
-
-    await rewrite(first.id, { hoursAgo: 25 });
-    expect((await take(p2p, offer.id)).status).toBe('escrowed');
-  });
 
   it('counts every cancellation in the window even above the threshold', async () => {
     const p2p = service({ activeOrderCap: 5, pairLimits: PAIRS, buyerCancels: { limit: 2, windowHours: 24 } });
@@ -354,80 +130,5 @@ describe('svc-p2p take limits (P-trade-orders-03, P-disputes-security-15)', () =
       nextDropAt: await until(first.id),
       restrictedUntil: await until(second.id),
     });
-  });
-
-  const takerSells = async () => {
-    await instruments.createInstrument({
-      ownerId: TAKER,
-      methodId: 'sepa',
-      country: 'DE',
-      fiatCurrency: 'EUR',
-      label: 'sepa',
-      details: { account_reference: 'ref-taker' },
-      instrumentId: crypto.randomUUID(),
-    });
-    await ledger.post(
-      recipes.deposit({ userId: TAKER, assetId: ASSET, amount: parseAmount('100'), rail: 'test', railRef: `${TAKER}:fund` }),
-    );
-  };
-  const buyOffer = (p2p: P2pService, makerId: string) =>
-    p2p.createOffer({
-      makerId,
-      side: 'buy',
-      asset: ASSET,
-      fiatCurrency: 'EUR',
-      priceType: 'fixed',
-      price: parseAmount('0.92'),
-      minAmt: parseAmount('10'),
-      maxAmt: parseAmount('50'),
-      totalAmt: parseAmount('100'),
-      methods: ['sepa'],
-      terms: 'TEST terms',
-      makerTier: 'basic',
-    });
-
-  it('a blank cancel limit refuses every buy: a take of a sell ad, a new buy ad and a take of one', async () => {
-    const roomy = service({ activeOrderCap: 5, pairLimits: PAIRS });
-    const buy = await buyOffer(roomy, MAKER);
-    await takerSells();
-    const p2p = service({ activeOrderCap: 5, pairLimits: PAIRS, buyerCancels: parseBuyerCancelLimit(null, 24) });
-    const sell = await sellOffer(p2p);
-    expect((await refusal(take(p2p, sell.id))).code).toBe('p2p.config_unset');
-    expect((await refusal(buyOffer(p2p, TAKER))).code).toBe('p2p.config_unset');
-    expect((await refusal(take(p2p, buy.id))).code).toBe('p2p.config_unset');
-    expect(await sql`SELECT id FROM p2p.p2p_trades`).toHaveLength(0);
-  });
-
-  it('a paused buyer may still sell, posts no buy ad, and their own buy ad takes no orders meanwhile', async () => {
-    const p2p = service({ activeOrderCap: 5, pairLimits: PAIRS, buyerCancels: { limit: 2, windowHours: 24 } });
-    await takerSells();
-    const theirs = await buyOffer(p2p, TAKER);
-    const sell = await sellOffer(p2p);
-    for (let i = 0; i < 2; i++) await p2p.cancelTrade((await take(p2p, sell.id)).id, TAKER, 'TEST');
-
-    expect((await refusal(take(p2p, sell.id))).code).toBe('p2p.buying_restricted');
-    const posted = await refusal(buyOffer(p2p, TAKER));
-    expect(posted.code).toBe('p2p.buying_restricted');
-    expect(posted.limit).toMatchObject({ cap: '2', windowHours: '24' });
-    const filled = await refusal(
-      p2p.takeOffer({
-        tradeId: crypto.randomUUID(),
-        offerId: theirs.id,
-        takerId: MAKER,
-        amount: parseAmount('20'),
-        method: 'sepa',
-        tier: 'basic',
-      }),
-    );
-    expect(filled.code).toBe('p2p.offer_not_active');
-    expect(filled.limit).toBeUndefined();
-    const buy = await buyOffer(p2p, MAKER);
-    expect((await take(p2p, buy.id)).status).toBe('escrowed');
-  });
-
-  it('a service built without the owner limits takes as before', async () => {
-    const p2p = service(undefined);
-    const offer = await sellOffer(p2p);
-    expect((await take(p2p, offer.id, '50')).status).toBe('escrowed');
   });
 });

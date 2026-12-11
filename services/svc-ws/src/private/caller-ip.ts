@@ -21,7 +21,7 @@ export function apiKeyIpAllowed(allowlist: readonly string[], requestIp: string 
   return false;
 }
 
-export function callerIpFromUpgrade(req: IncomingMessage): string | null {
+function callerIpFromUpgrade(req: IncomingMessage): string | null {
   return normalizeIp(req.socket.remoteAddress);
 }
 
